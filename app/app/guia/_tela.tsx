@@ -5,6 +5,9 @@ import { useMemo, useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
+import { useMarcarItemDaTrilha, useTrilhaDoGuia } from "@/hooks/guia/useTrilhaDoGuia";
+import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
+import { toast } from "sonner";
 import { ApiError } from "@/lib/api/types";
 import { abaDoGuia } from "@/lib/guia/retorno";
 import { FASES } from "@/lib/guia/tipos";
@@ -16,6 +19,7 @@ import { FormularioDoPerfil } from "./_perfil";
 import { PassoDoGuia } from "./_passo";
 import { rotuloDaFase } from "./_rotulos";
 import { VisaoDoGuia } from "./_visao";
+import { Fase0DoGuia } from "./_fase0";
 
 /**
  * A tela do Guia: pede o perfil na primeira vez, mostra a prontidão, os próximos passos e o mapa
@@ -24,6 +28,8 @@ import { VisaoDoGuia } from "./_visao";
 export function GuiaTela() {
   const t = useT();
   const q = useDiagnosticoDoGuia();
+  const trilha = useTrilhaDoGuia();
+  const marcarItem = useMarcarItemDaTrilha();
   const [verTodos, setVerTodos] = useState(false);
   const [editandoPerfil, setEditandoPerfil] = useState(false);
   // Quem volta de uma tela de configuração (`?aba=plano`) cai na aba de onde saiu.
@@ -65,6 +71,7 @@ export function GuiaTela() {
       >
         {(
           [
+            ["fase0", t("Perguntas iniciais")],
             ["guia", t("Guia")],
             ["visao", t("Visão geral")],
             ["plano", t("Plano")],
@@ -84,7 +91,30 @@ export function GuiaTela() {
           </button>
         ))}
       </div>
-      {aba === "visao" ? <VisaoDoGuia passosFeitos={passosFeitos} perfil={perfil} /> : null}
+      {aba === "fase0" ? <Fase0DoGuia /> : null}
+      {aba === "visao" ? (
+        <VisaoDoGuia
+          passosFeitos={passosFeitos}
+          perfil={perfil}
+          trilha={trilha.data ?? null}
+          onMarcar={(itemId, feito) =>
+            marcarItem.mutate(
+              { itemId, feito },
+              {
+                onSuccess: () =>
+                  registrarDesfazer({
+                    rotulo: "Marcação da trilha",
+                    desfazer: () => marcarItem.mutateAsync({ itemId, feito: !feito }),
+                  }),
+                onError: () =>
+                  toast.error(t("Não foi possível salvar a marcação."), {
+                    action: { label: t("Desfazer"), onClick: () => void desfazerUltimo() },
+                  }),
+              },
+            )
+          }
+        />
+      ) : null}
       {aba === "dossie" ? <DossieEIa /> : null}
       {aba === "plano" ? <PlanoDoGuia resposta={q.data} /> : null}
       {aba === "ideias" ? <IdeiasDoGuia temPerfil={!!perfil} /> : null}

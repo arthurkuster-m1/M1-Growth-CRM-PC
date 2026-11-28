@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import type { RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
 
 import type { PerfilGravado } from "@/lib/guia/tipos";
 
@@ -90,5 +92,102 @@ describe("rotuloDoPrazo", () => {
     expect(rotuloDoPrazo(2, { dias: [20, 30] })).toBe("Dias 20 a 30 da fase");
     expect(rotuloDoPrazo(3, { recorrencia: "quinzenal" })).toBe("A cada 2 semanas");
     expect(rotuloDoPrazo(3, { sobDemanda: true })).toBe("Quando houver demanda");
+  });
+});
+
+const trilhaVazia: RespostaDaTrilha = {
+  disponivel: true,
+  respostas: {},
+  liberadoEm: null,
+  exigida: false,
+  feitas: [],
+  faltando: [],
+  alvo: {
+    cacCents: null,
+    vendasNecessarias: null,
+    leadsNecessarios: null,
+    investimentoNecessarioCents: null,
+  },
+};
+
+describe("VisaoDoGuia com marcação à mão", () => {
+  it("marcar uma ação sem configurações chama onMarcar com o id da ação", async () => {
+    const user = userEvent.setup();
+    const onMarcar = vi.fn();
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={trilhaVazia}
+        onMarcar={onMarcar}
+      />,
+    );
+    const onboarding = screen.getByRole("region", { name: "Onboarding" });
+    await user.click(within(onboarding).getByRole("button", { name: /Analisar gargalos/ }));
+    await user.click(within(onboarding).getByRole("checkbox", { name: "Marcar como feita" }));
+    expect(onMarcar).toHaveBeenCalledWith("F1.ON.07", true);
+  });
+
+  it("ação marcada à mão aparece como concluída", () => {
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{ ...trilhaVazia, feitas: ["F1.ON.07"] }}
+      />,
+    );
+    const onboarding = screen.getByRole("region", { name: "Onboarding" });
+    const cartao = within(onboarding).getByRole("button", { name: /Analisar gargalos/ });
+    expect(within(cartao).getByText("Concluída")).toBeInTheDocument();
+  });
+
+  it("marcar todas as configurações conclui a ação", () => {
+    const ids = ["F1.ON.01.c1", "F1.ON.01.c2", "F1.ON.01.c3"];
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{ ...trilhaVazia, feitas: ids }}
+      />,
+    );
+    const onboarding = screen.getByRole("region", { name: "Onboarding" });
+    const cartao = within(onboarding).getByRole("button", { name: /Revisar o Raio-X/ });
+    expect(within(cartao).getByText("Concluída")).toBeInTheDocument();
+  });
+
+  it("sem a migration não mostra caixinha de marcar (só leitura)", async () => {
+    const user = userEvent.setup();
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{ ...trilhaVazia, disponivel: false }}
+        onMarcar={vi.fn()}
+      />,
+    );
+    const onboarding = screen.getByRole("region", { name: "Onboarding" });
+    await user.click(within(onboarding).getByRole("button", { name: /Analisar gargalos/ }));
+    expect(
+      within(onboarding).queryByRole("checkbox", { name: "Marcar como feita" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/migration 0708/)).toBeInTheDocument();
+  });
+
+  it("com as respostas, a trilha vira a do cliente: sem time, o treinamento some", () => {
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{
+          ...trilhaVazia,
+          respostas: { D4: { valor: false }, D1: { valor: ["whatsapp"] } },
+        }}
+      />,
+    );
+    const vendas = screen.getByRole("region", { name: "Vendas" });
+    expect(
+      within(vendas).queryByRole("button", { name: /Treinamento do time/ }),
+    ).not.toBeInTheDocument();
+    expect(within(vendas).getByRole("button", { name: /Definir quem atende/ })).toBeInTheDocument();
   });
 });

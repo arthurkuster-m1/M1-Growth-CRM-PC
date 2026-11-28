@@ -54,3 +54,6 @@ export const SEM_MIGRATION =
 
 export const SEM_IDEIAS =
   "O banco ainda não recebeu a atualização das ideias do Guia (migration 0704). Peça para aplicá-la na VPS.";
+
+export const SEM_TRILHA =
+  "O banco ainda não recebeu a atualização da Fase 0 e da trilha do Guia (migration 0708). Peça para aplicá-la na VPS.";

@@ -29,7 +29,9 @@ export const faltaMigrationDoGuia = (e: { code?: string; message?: string } | nu
   !!e &&
   (e.code === "42P01" ||
     e.code === "PGRST205" ||
-    /guia_perfil|guia_passos|schema cache|does not exist/i.test(e.message ?? ""));
+    /guia_perfil|guia_passos|guia_onboarding|guia_trilha_marcas|schema cache|does not exist/i.test(
+      e.message ?? "",
+    ));
 
 export class GuiaSemMigration extends Error {
   constructor() {

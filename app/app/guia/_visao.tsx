@@ -26,6 +26,8 @@ import {
   type ProgressoDaFase,
 } from "@/lib/guia/trilha-calculos";
 import type { PerfilGravado } from "@/lib/guia/tipos";
+import type { RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
+import { contextoDasRespostas } from "@/lib/guia/onboarding";
 import { CaretRight } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -70,12 +72,16 @@ function CartaoDaAcao({
   acao,
   estado,
   passosFeitos,
+  feitas,
+  onMarcar,
   fase,
   configuracoes,
 }: {
   acao: AcaoDaTrilha;
   estado: EstadoDaAcao;
   passosFeitos: ReadonlySet<string>;
+  feitas: ReadonlySet<string>;
+  onMarcar?: (itemId: string, feito: boolean) => void;
   fase: FaseDaTrilha;
   configuracoes: ReturnType<typeof configuracoesQueValem>;
 }) {
@@ -113,29 +119,51 @@ function CartaoDaAcao({
             <span className="font-medium text-foreground">No app:</span> {acao.onde}
           </p>
           <p className="text-xs text-muted-foreground">{SUPORTE[acao.suporte]}</p>
+          {configuracoes.length === 0 && onMarcar ? (
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={feitas.has(acao.id) || (!!acao.passo && passosFeitos.has(acao.passo))}
+                disabled={!!acao.passo && passosFeitos.has(acao.passo) && !feitas.has(acao.id)}
+                onChange={(e) => onMarcar(acao.id, e.target.checked)}
+              />
+              Marcar como feita
+            </label>
+          ) : null}
           {configuracoes.length > 0 ? (
             <ul className="grid gap-1.5" aria-label="Configurações no app">
               {configuracoes.map((c) => {
-                const pronta = c.passo !== undefined && passosFeitos.has(c.passo);
+                const detectada = c.passo !== undefined && passosFeitos.has(c.passo);
+                const marcada = feitas.has(c.id);
                 return (
-                  <li
-                    key={c.id}
-                    className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-xs"
-                  >
-                    <span
-                      aria-hidden
-                      className={pronta ? "text-success-fg" : "text-muted-foreground"}
-                    >
-                      {pronta ? "✓" : "○"}
-                    </span>
-                    <span>
-                      {c.texto}
-                      {c.passo ? (
-                        <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                          Guia {c.passo}
+                  <li key={c.id}>
+                    <label className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-xs">
+                      {onMarcar ? (
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 accent-primary"
+                          checked={detectada || marcada}
+                          disabled={detectada && !marcada}
+                          onChange={(e) => onMarcar(c.id, e.target.checked)}
+                        />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className={detectada ? "text-success-fg" : "text-muted-foreground"}
+                        >
+                          {detectada ? "✓" : "○"}
                         </span>
-                      ) : null}
-                    </span>
+                      )}
+                      <span>
+                        {c.texto}
+                        {c.passo ? (
+                          <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+                            Guia {c.passo}
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
                   </li>
                 );
               })}
@@ -157,12 +185,26 @@ function CartaoDaAcao({
 export function VisaoDoGuia({
   passosFeitos,
   perfil,
+  trilha,
+  onMarcar,
 }: {
   passosFeitos: ReadonlySet<string>;
   perfil: PerfilGravado | null;
+  /** A Fase 0 e as marcas à mão; sem ela (ou sem a migration 0708) a tela usa o perfil. */
+  trilha?: RespostaDaTrilha | null;
+  onMarcar?: (itemId: string, feito: boolean) => void;
 }) {
-  const ctx = useMemo(() => contextoDoPerfil(perfil), [perfil]);
-  const nenhuma = useMemo<ReadonlySet<string>>(() => new Set(), []);
+  const comRespostas = !!trilha?.disponivel && Object.keys(trilha.respostas).length > 0;
+  const ctx = useMemo(
+    () =>
+      comRespostas && trilha ? contextoDasRespostas(trilha.respostas) : contextoDoPerfil(perfil),
+    [comRespostas, trilha, perfil],
+  );
+  const nenhuma = useMemo<ReadonlySet<string>>(
+    () => new Set(trilha?.feitas ?? []),
+    [trilha?.feitas],
+  );
+  const marcar = trilha?.disponivel ? onMarcar : undefined;
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
   const fase = escolhida ?? atual;
@@ -219,9 +261,11 @@ export function VisaoDoGuia({
           })}
         </div>
         <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
-          Esta visão usa o perfil do Guia e os passos que o sistema já detecta. As perguntas
-          iniciais, a escolha dos motores de aquisição e a marcação à mão de cada ação chegam nas
-          próximas etapas.
+          {comRespostas
+            ? "Esta visão usa as respostas das perguntas iniciais, os passos que o sistema já detecta e o que foi marcado à mão."
+            : trilha?.disponivel
+              ? "Responda as perguntas iniciais para formatar a trilha: modelo de venda, motores, time e trilha rápida ou completa. Até lá a tela usa o perfil do Guia."
+              : "Esta visão usa o perfil do Guia e os passos que o sistema já detecta. Para salvar as perguntas iniciais e marcar ações à mão, o banco precisa da migration 0708."}
         </p>
       </section>
 
@@ -275,6 +319,8 @@ export function VisaoDoGuia({
                       fase={fase}
                       estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
                       passosFeitos={passosFeitos}
+                      feitas={nenhuma}
+                      onMarcar={marcar}
                       configuracoes={configuracoesQueValem(x, ctx)}
                     />
                   ))}

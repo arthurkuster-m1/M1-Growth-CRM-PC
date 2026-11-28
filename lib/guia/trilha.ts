@@ -1403,3 +1403,8 @@ export const acaoPorId = (id: string): AcaoDaTrilha | undefined => POR_ID.get(id
 
 export const acoesDaFase = (fase: FaseDaTrilha): readonly AcaoDaTrilha[] =>
   ACOES.filter((x) => x.fase === fase);
+
+const IDS_DE_CONFIGURACAO = new Set(ACOES.flatMap((x) => (x.configuracoes ?? []).map((c) => c.id)));
+/** O id é de uma ação ou de uma configuração que existe no catálogo? */
+export const itemDaTrilhaExiste = (id: string): boolean =>
+  POR_ID.has(id) || IDS_DE_CONFIGURACAO.has(id);

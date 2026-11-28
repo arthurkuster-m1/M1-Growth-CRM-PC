@@ -44,7 +44,7 @@ D1 como fecha: reunião ou ligação, checkout ou link de pagamento, WhatsApp di
 
 **M. Acessos e materiais:** Business Manager (tem? acesso concedido à agência?), conta de anúncios, Página, Instagram ligado pelo BM, domínio e DNS, identidade visual, referências. Cada pendência vira tarefa do **cliente**.
 
-**Obrigatórias para liberar o app (as que moldam):** A1, A2, B2, C2, C3, D1, D2, D3, D4, D6, D7, D8, D9 e orçamento. O resto pode ficar pendente e vira "Levantar X" na Fase 1.
+**Obrigatórias para liberar o app (as que moldam):** A1, A2, B2, C2, C3, D1, D2, D3, D4, D6, D7, D8, D9 e orçamento. No código são 15 campos, porque D3 tem duas perguntas (D3a quem atende e D3b em quanto tempo responde) e o orçamento é a K9 (verba disponível por mês). O resto pode ficar pendente e vira "Levantar X" na Fase 1.
 
 ## 3. O que cada resposta forma no app
 - **D1 reunião:** Agenda; Google Agenda, tipos de reunião, horários de cada atendente, anti no-show, etapas "Reunião agendada" e "Reunião realizada".

@@ -677,6 +677,10 @@ export const AUDIT_ACTIONS = [
   "guia.ideia_reaberta",
   "guia.ideia_veredito",
   "guia.aprendizado_criado",
+  // A Fase 0 do Guia (0708): salvar as respostas das perguntas iniciais e marcar à mão uma ação ou
+  // configuração da trilha. Mudam o que o app mostra para a empresa, então deixam rastro.
+  "guia.onboarding_salvo",
+  "guia.trilha_marcada",
   "financas.lancamento_criado",
   "financas.lancamento_alterado",
   "financas.lancamento_removido",
