@@ -68,5 +68,15 @@ Vêm da revisão das áreas Produto e Oferta, Marketing, Vendas e Financeiro e M
 | Integração direta com plataformas de checkout | Vendas | Link de pagamento externo e venda lançada à mão no CRM |
 | Construtor de página de captura e de formulário qualificador | Marketing | Cloudflare Pages, n8n ou Respondi, com webhook para o CRM |
 
+## Páginas de captação: criação e gestão (decisão do Arthur, 28/11/2026)
+**Como é hoje:** o Arthur constrói as páginas com o Claude, sobe para o GitHub, publica no **Cloudflare Pages**, recebe os leads pelo **n8n** e manda para o **Google Sheets**. Ele gosta do Cloudflare.
+
+**Plano em dois estágios, sem mudar o que funciona:**
+1. **Estágio 1 (primeiro).**
+   - O app **gera os prompts e as referências de página** (estrutura a partir da persona, da oferta e das objeções) para o Arthur levar ao Claude e continuar criando **fora do app**. A skill `lp-alta-conversao` (HTML estático no Cloudflare Pages, velocidade mobile, n8n, GTM e CAPI) é o destino natural desses prompts.
+   - O app **gere as páginas ativas**: cadastro de cada página (cliente, motor ou campanha, URL, projeto no Cloudflare, repositório, status, data de publicação) e uma **planilha única com todos os links**, fácil de consultar e filtrar.
+   - Ligar o destino dos leads ao CRM (ramo paralelo do n8n, ou webhook direto), em vez de só o Google Sheets.
+2. **Estágio 2 (futuro, se valer a pena).** Construir e publicar páginas dentro do app, apontando para o domínio do cliente.
+
 ## Prioridade
 A definir com o Arthur, por frequência de uso nos clientes da agência. Cada lacuna vira um plano próprio antes de ser construída.

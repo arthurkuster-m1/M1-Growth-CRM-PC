@@ -2,6 +2,8 @@
 
 Rascunho de 28/11/2026, **aguardando aprovação do Arthur**. Nada disto está no código ainda. O protótipo está no artefato "Máquina de Receita" desta sessão (https://claude.ai/artifact/Szn2GM76DZvh6Q9Mhk13Vu).
 
+> **Atualização (28/11/2026):** a Fase 0 e a Fase 1 foram revisadas e aprovadas; a fonte da verdade delas é `docs/PLANO-TRILHA-FASE-0-E-1-M1.md`. As tabelas de Fase 1 abaixo ficam como histórico. Lacunas do app: `docs/PLANO-LACUNAS-DO-APP-M1.md`.
+
 > **Versão 1 (descartada na vista):** foguete com 12 pontos e 4 níveis por faturamento. Ficou confuso. Está no histórico do git (commit `docs(guia): plano da Máquina de Receita`). O que aproveitamos dela está na seção 7.
 
 ## 1. A ideia em uma frase
