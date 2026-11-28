@@ -35,7 +35,7 @@ Uma **trilha em ordem, 1-2-3**, com a sua estrutura de sempre: **Fase → Área 
 **O que cada ação gera:**
 - uma **tarefa** com título, responsável (Agência, Cliente ou os dois), prazo e a área;
 - o **prazo** sai do que está na sua tabela: Fase 1 em dias corridos (Onboarding dia 1, Produto e Oferta dias 2 a 7, Marketing dias 6 a 13, Vendas dias 8 a 15); Fase 2 em dias da fase; Fase 3 em ciclos;
-- ações **recorrentes** (acompanhar campanhas, sessões de quebra de objeções) viram tarefa repetida (toda semana, a cada 2 semanas, todo mês), que o motor de Tarefas já suporta;
+- ações **recorrentes** (acompanhar campanhas, sessões de quebra de objeções) viram tarefa repetida (toda semana, a cada 2 semanas, todo mês), que o motor de Tarefas já suporta; **Correção (29/11/2026):** os modelos de tarefa do app só repetem por dia, semana ou mês (no máximo 60 por empresa), sem quinzenal, trimestral ou semestral. Por isso a primeira versão gera **só a primeira vez** de cada ação recorrente (prazo no fim do primeiro período, ritmo na descrição); as repetições seguintes ficam para uma etapa própria.
 - as **configurações do app** viram uma checklist dentro da tarefa. **O motor de Tarefas não tem subtarefas hoje**, então a proposta é a checklist na descrição; subtarefas de verdade ficam como decisão (seção 11);
 - aparece no **Cronograma** pelo vínculo que já existe (`crm_tasks.cronograma_item_id`).
 

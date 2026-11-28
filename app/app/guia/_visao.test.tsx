@@ -101,6 +101,9 @@ const trilhaVazia: RespostaDaTrilha = {
   liberadoEm: null,
   exigida: false,
   feitas: [],
+  tarefasDisponivel: true,
+  tarefas: {},
+  inicios: {},
   faltando: [],
   alvo: {
     cacCents: null,
@@ -189,5 +192,51 @@ describe("VisaoDoGuia com marcação à mão", () => {
       within(vendas).queryByRole("button", { name: /Treinamento do time/ }),
     ).not.toBeInTheDocument();
     expect(within(vendas).getByRole("button", { name: /Definir quem atende/ })).toBeInTheDocument();
+  });
+});
+
+describe("VisaoDoGuia com as tarefas da trilha", () => {
+  it("o botão de gerar tarefas só aparece com a migration das tarefas", () => {
+    const { unmount } = render(
+      <VisaoDoGuia passosFeitos={new Set()} perfil={perfil} trilha={trilhaVazia} />,
+    );
+    expect(screen.getByRole("button", { name: "Gerar tarefas desta fase" })).toBeInTheDocument();
+    unmount();
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{ ...trilhaVazia, tarefasDisponivel: false }}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Gerar tarefas desta fase" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("o cartão avisa quando a ação já tem tarefa e quando a tarefa foi concluída", async () => {
+    const user = userEvent.setup();
+    render(
+      <VisaoDoGuia
+        passosFeitos={new Set()}
+        perfil={perfil}
+        trilha={{
+          ...trilhaVazia,
+          tarefas: {
+            "F1.ON.07": { taskId: "a", status: "pending", prazo: "2026-12-01" },
+            "F1.ON.03": { taskId: "b", status: "done", prazo: "2026-12-01" },
+          },
+        }}
+      />,
+    );
+    const onboarding = screen.getByRole("region", { name: "Onboarding" });
+    const criada = within(onboarding).getByRole("button", { name: /Analisar gargalos/ });
+    expect(within(criada).getByText("Tarefa criada")).toBeInTheDocument();
+    const feita = within(onboarding).getByRole("button", { name: /Mapear o funil atual/ });
+    expect(within(feita).getByText("Tarefa concluída")).toBeInTheDocument();
+    await user.click(feita);
+    expect(
+      within(onboarding).getByText(/marque a ação como feita se estiver pronta/),
+    ).toBeInTheDocument();
   });
 });

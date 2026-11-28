@@ -7,6 +7,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { faltaMigrationDoGuia } from "./guardado";
 import { limparResposta, liberada, perguntaPorId, type RespostasDaFase0 } from "./onboarding";
+import { prazoParaTarefa } from "./plano";
+import type { FaseDaTrilha } from "./trilha";
+import type { TarefaParaCriar } from "./trilha-tarefas";
 
 export interface TrilhaGuardada {
   disponivel: boolean;
@@ -148,4 +151,136 @@ export async function marcarItem(
         .eq("organization_id", orgId)
         .eq("item_id", itemId);
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
+}
+
+// ─── as tarefas geradas pela trilha (0709) ───────────────────────────────────────────────────
+
+export interface TarefaDaAcao {
+  taskId: string | null;
+  /** Situação da tarefa em Tarefas (`pending`, `in_progress`, `done`, `cancelled`); nula se foi apagada. */
+  status: string | null;
+  /** YYYY-MM-DD, no fuso de São Paulo. */
+  prazo: string | null;
+}
+
+export interface TarefasDaTrilha {
+  /** `false` quando falta a migration 0709 (a trilha segue funcionando, só não gera tarefa). */
+  disponivel: boolean;
+  /** Por id de ação. */
+  tarefas: Record<string, TarefaDaAcao>;
+  /** O dia em que cada fase começou, por número da fase. */
+  inicios: Record<number, string>;
+}
+
+const SEM_TAREFAS: TarefasDaTrilha = { disponivel: false, tarefas: {}, inicios: {} };
+
+export async function lerTarefasDaTrilha(
+  supabase: SupabaseClient,
+  orgId: string,
+): Promise<TarefasDaTrilha> {
+  const [links, fases] = await Promise.all([
+    supabase.from("guia_trilha_tarefas").select("acao_id,task_id").eq("organization_id", orgId),
+    supabase.from("guia_trilha_fases").select("fase,iniciada_em").eq("organization_id", orgId),
+  ]);
+  for (const e of [links.error, fases.error]) {
+    if (e) {
+      if (faltaMigrationDoGuia(e)) return SEM_TAREFAS;
+      throw new Error(`Não foi possível ler as tarefas da trilha: ${e.message}`);
+    }
+  }
+  const ligacoes = (links.data ?? []) as Array<{ acao_id: string; task_id: string | null }>;
+  const ids = ligacoes.map((l) => l.task_id).filter((x): x is string => !!x);
+  const situacao = new Map<string, { status: string; due_date: string | null }>();
+  if (ids.length > 0) {
+    const { data, error } = await supabase
+      .from("crm_tasks")
+      .select("id,status,due_date")
+      .eq("organization_id", orgId)
+      .in("id", ids);
+    if (error) throw new Error(`Não foi possível ler as tarefas da trilha: ${error.message}`);
+    for (const t of (data ?? []) as Array<{ id: string; status: string; due_date: string | null }>)
+      situacao.set(t.id, { status: t.status, due_date: t.due_date });
+  }
+  const tarefas: Record<string, TarefaDaAcao> = {};
+  for (const l of ligacoes) {
+    const t = l.task_id ? situacao.get(l.task_id) : undefined;
+    tarefas[l.acao_id] = {
+      taskId: t ? l.task_id : null,
+      status: t?.status ?? null,
+      prazo: t?.due_date ? prazoDaTarefaSP(t.due_date) : null,
+    };
+  }
+  const inicios: Record<number, string> = {};
+  for (const f of (fases.data ?? []) as Array<{ fase: number; iniciada_em: string }>)
+    inicios[f.fase] = f.iniciada_em;
+  return { disponivel: true, tarefas, inicios };
+}
+
+/** O instante da tarefa → a data (YYYY-MM-DD) no fuso de São Paulo. */
+function prazoDaTarefaSP(instante: string): string | null {
+  const t = Date.parse(instante);
+  return Number.isNaN(t) ? null : new Date(t - 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Cria as tarefas em Tarefas, liga cada uma à sua ação e guarda o início da fase. Se o vínculo
+ * falhar depois de criar, avisa com a verdade (as tarefas já existem).
+ */
+export async function criarTarefasDaTrilha(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  fase: FaseDaTrilha,
+  inicio: string,
+  itens: readonly TarefaParaCriar[],
+): Promise<Array<{ acaoId: string; taskId: string }>> {
+  if (itens.length === 0) return [];
+  const { data, error } = await supabase
+    .from("crm_tasks")
+    .insert(
+      itens.map((t) => ({
+        organization_id: orgId,
+        created_by: userId,
+        title: t.titulo,
+        description: t.descricao,
+        priority: "medium",
+        status: "pending",
+        due_date: prazoParaTarefa(t.prazo),
+        cronograma_lado: t.lado,
+      })),
+    )
+    .select("id");
+  const linhas = (data ?? []) as Array<{ id: string }>;
+  if (error || linhas.length !== itens.length)
+    throw new Error(`Não foi possível criar as tarefas: ${error?.message ?? "retorno incompleto"}`);
+
+  const criadas = itens.map((t, i) => ({ acaoId: t.acaoId, taskId: linhas[i]!.id }));
+  const agora = new Date().toISOString();
+  const [vinculo, faseRes] = await Promise.all([
+    supabase.from("guia_trilha_tarefas").upsert(
+      criadas.map((c) => ({
+        organization_id: orgId,
+        acao_id: c.acaoId,
+        task_id: c.taskId,
+        criada_em: agora,
+        criada_por: userId,
+      })),
+      { onConflict: "organization_id,acao_id" },
+    ),
+    supabase.from("guia_trilha_fases").upsert(
+      {
+        organization_id: orgId,
+        fase,
+        iniciada_em: inicio,
+        updated_by: userId,
+        updated_at: agora,
+      },
+      { onConflict: "organization_id,fase" },
+    ),
+  ]);
+  if (vinculo.error || faseRes.error)
+    throw Object.assign(new Error("tarefas_criadas_sem_vinculo"), {
+      code: vinculo.error?.code ?? faseRes.error?.code,
+    });
+  return criadas;
 }

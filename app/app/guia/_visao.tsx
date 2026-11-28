@@ -26,9 +26,10 @@ import {
   type ProgressoDaFase,
 } from "@/lib/guia/trilha-calculos";
 import type { PerfilGravado } from "@/lib/guia/tipos";
-import type { RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
+import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
 import { CaretRight } from "@/lib/ui/icons";
+import { GavetaDeTarefas, dataBR } from "./_gaveta-de-tarefas";
 import { cn } from "@/lib/utils";
 
 const ESTADO: Record<EstadoDaAcao, { rotulo: string; classe: string }> = {
@@ -74,6 +75,7 @@ function CartaoDaAcao({
   passosFeitos,
   feitas,
   onMarcar,
+  tarefa,
   fase,
   configuracoes,
 }: {
@@ -82,6 +84,7 @@ function CartaoDaAcao({
   passosFeitos: ReadonlySet<string>;
   feitas: ReadonlySet<string>;
   onMarcar?: (itemId: string, feito: boolean) => void;
+  tarefa?: TarefaDaAcao;
   fase: FaseDaTrilha;
   configuracoes: ReturnType<typeof configuracoesQueValem>;
 }) {
@@ -106,6 +109,11 @@ function CartaoDaAcao({
             </span>
           ) : null}
           {acao.opcional ? <span className={ETIQUETA}>Opcional</span> : null}
+          {tarefa?.taskId ? (
+            <span className={ETIQUETA}>
+              {tarefa.status === "done" ? "Tarefa concluída" : "Tarefa criada"}
+            </span>
+          ) : null}
         </span>
       </button>
       {aberto ? (
@@ -119,6 +127,14 @@ function CartaoDaAcao({
             <span className="font-medium text-foreground">No app:</span> {acao.onde}
           </p>
           <p className="text-xs text-muted-foreground">{SUPORTE[acao.suporte]}</p>
+          {tarefa?.taskId ? (
+            <p className="text-xs text-muted-foreground">
+              Tarefa em Tarefas{tarefa.prazo ? `, prazo ${dataBR(tarefa.prazo)}` : ""}.
+              {tarefa.status === "done" && estado !== "concluida"
+                ? " A tarefa foi concluída: marque a ação como feita se estiver pronta."
+                : ""}
+            </p>
+          ) : null}
           {configuracoes.length === 0 && onMarcar ? (
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
@@ -207,6 +223,7 @@ export function VisaoDoGuia({
   const marcar = trilha?.disponivel ? onMarcar : undefined;
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
+  const [gavetaAberta, setGavetaAberta] = useState(false);
   const fase = escolhida ?? atual;
 
   const progresso: Record<FaseDaTrilha, ProgressoDaFase> = {
@@ -321,6 +338,7 @@ export function VisaoDoGuia({
                       passosFeitos={passosFeitos}
                       feitas={nenhuma}
                       onMarcar={marcar}
+                      tarefa={trilha?.tarefas?.[x.id]}
                       configuracoes={configuracoesQueValem(x, ctx)}
                     />
                   ))}
@@ -333,7 +351,33 @@ export function VisaoDoGuia({
           <CaretRight size={12} aria-hidden /> Toque num cartão para ver quem faz, o prazo, a tela
           do app e as configurações.
         </p>
+
+        {trilha?.disponivel && trilha.tarefasDisponivel ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setGavetaAberta(true)}
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm"
+            >
+              Gerar tarefas desta fase
+            </button>
+            <span className="text-xs text-muted-foreground">
+              As tarefas nascem em Tarefas, com quem faz e o prazo. Você vê a prévia antes.
+            </span>
+          </div>
+        ) : null}
       </section>
+      {gavetaAberta && trilha ? (
+        <GavetaDeTarefas
+          fase={fase}
+          ctx={ctx}
+          feitas={nenhuma}
+          passosFeitos={passosFeitos}
+          tarefas={trilha.tarefas ?? {}}
+          inicioDaFase={trilha.inicios?.[fase]}
+          onFechar={() => setGavetaAberta(false)}
+        />
+      ) : null}
     </div>
   );
 }

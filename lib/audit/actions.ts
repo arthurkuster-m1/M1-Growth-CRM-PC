@@ -683,6 +683,8 @@ export const AUDIT_ACTIONS = [
   "guia.trilha_marcada",
   // Ligar ou desligar a trava do app até as perguntas iniciais serem respondidas (0708).
   "guia.trava_alterada",
+  // Gerar as tarefas de uma fase da trilha em Tarefas (0709): cria várias de uma vez.
+  "guia.trilha_tarefas_geradas",
   "financas.lancamento_criado",
   "financas.lancamento_alterado",
   "financas.lancamento_removido",

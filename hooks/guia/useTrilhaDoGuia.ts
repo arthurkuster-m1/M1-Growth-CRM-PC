@@ -18,6 +18,20 @@ export interface RespostaDaTrilha {
   /** Ids das perguntas obrigatórias que ainda faltam. */
   faltando: string[];
   alvo: AlvoDoPeriodo;
+  /** `false` quando falta a migration 0709 (a trilha funciona, só não gera tarefa). */
+  tarefasDisponivel: boolean;
+  /** As tarefas já geradas, por id de ação. */
+  tarefas: Record<string, TarefaDaAcao>;
+  /** O dia em que cada fase começou, por número da fase. */
+  inicios: Record<number, string>;
+}
+
+export interface TarefaDaAcao {
+  taskId: string | null;
+  /** `pending`, `in_progress`, `done` ou `cancelled`; nula se a tarefa foi apagada. */
+  status: string | null;
+  /** YYYY-MM-DD */
+  prazo: string | null;
 }
 
 export type EntradaDeResposta = { valor?: unknown; naoSei?: boolean; por?: string } | null;
@@ -108,6 +122,28 @@ export function useAlterarTravaDaFase0() {
     onError: (_e, _v, ctx) => {
       if (ctx?.antes) qc.setQueryData(CHAVE_DA_TRILHA, ctx.antes);
     },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+  });
+}
+
+export interface PedidoDeTarefasDaFase {
+  fase: 1 | 2 | 3;
+  inicio: string;
+  contexto: { tipo: string; motores: string[]; fechamento: string[]; temTime: boolean };
+  acoes: string[];
+}
+
+/** Gera em Tarefas as tarefas de uma fase da trilha (a prévia da tela decide quais). */
+export function useGerarTarefasDaFase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (pedido: PedidoDeTarefasDaFase) =>
+      (
+        await apiClient.post<{ data: { criadas: Array<{ acaoId: string; taskId: string }> } }>(
+          "/api/v1/guia/trilha/tarefas",
+          pedido,
+        )
+      ).data,
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
   });
 }
