@@ -82,6 +82,21 @@ Vêm da revisão das áreas Produto e Oferta, Marketing, Vendas e Financeiro e M
 | Regras de ideia para no-show e qualidade do lead | Vendas | Revisão manual na reunião de qualidade |
 | Gravação e análise de ligações | Vendas | A conferir no VoIP |
 
+## Lacunas achadas na revisão da Fase 3 (28/11/2026)
+| Lacuna | Onde apareceu | Workaround hoje |
+|---|---|---|
+| Metas e comissão por vendedor | Vendas | Cronograma com meta manual |
+| Previsão ponderada de vendas do pipeline | Vendas | Valor em aberto por etapa |
+| Treinamento do time e playbook estruturado | Vendas | Tarefas, Anotações e respostas rápidas |
+| Alerta de risco de cancelamento de clientes | Customer Service | Radar (só oportunidades) e revisão manual |
+| Clube ou comunidade de clientes | Customer Service | Grupo de WhatsApp |
+| Orçamento anual por área | Financeiro e Metas | Planilha |
+| Previsão de receita | Financeiro e Metas | Meta contra realizado |
+| Metas por área e por pessoa | Gestão e Time | Cronograma |
+| Receita por motor no painel | Motores | Origem do lead e soma manual |
+| Regra automática de escala de verba | Motores | Ritmo de gasto e alerta |
+| Calendário comercial do ano | Motores | Cronograma e Campanhas |
+
 ## Páginas de captação: criação e gestão (decisão do Arthur, 28/11/2026)
 **Como é hoje:** o Arthur constrói as páginas com o Claude, sobe para o GitHub, publica no **Cloudflare Pages**, recebe os leads pelo **n8n** e manda para o **Google Sheets**. Ele gosta do Cloudflare.
 

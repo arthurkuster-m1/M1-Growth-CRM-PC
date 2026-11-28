@@ -1,6 +1,6 @@
 # Trilha do Guia: Fase 2, Aquisição (fonte da verdade)
 
-Consolidado em 28/11/2026, **aprovado pelo Arthur** na revisão área por área. Continua `docs/PLANO-TRILHA-FASE-0-E-1-M1.md` (Fase 0, Fase 1, princípios e notação). Lacunas do app: `docs/PLANO-LACUNAS-DO-APP-M1.md`.
+Consolidado em 28/11/2026, **aprovado pelo Arthur** na revisão área por área. Continua `docs/PLANO-TRILHA-FASE-0-E-1-M1.md` (Fase 0, Fase 1, princípios e notação). Lacunas do app: `docs/PLANO-LACUNAS-DO-APP-M1.md`. Continua em `docs/PLANO-TRILHA-FASE-3-M1.md`.
 
 Notação: **Quem · Prazo · tipo (C ciência, A arte)** · App: Completo, Parcial ou Lacuna.
 
