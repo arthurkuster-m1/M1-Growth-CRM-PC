@@ -45,5 +45,28 @@ Busquei no código (`lib`, `app`, `components`) e **não encontrei**:
 - Se existe lista de depoimentos ou cases reutilizável (banco de provas).
 - Se há ferramenta de monitoramento de anúncios de concorrentes (hoje só link manual da Biblioteca de Anúncios).
 
+## Decisão sobre os motores (Arthur, 28/11/2026)
+- **Começar com o motor genérico** para ver na prática. Nenhum motor novo ganha módulo próprio agora.
+- **Ficam anotados como módulos futuros:** influenciadores, afiliados, e-mail marketing, blog e SEO, eventos e webinars, marketplaces, comunidade e grupos, reativação da base. Cada um vira plano próprio **quando o motor genérico mostrar, na prática, que vale**.
+- **Lista de motores:** a atual está completa por enquanto (4 clássicos, busca e local, parcerias, conteúdo ampliado, eventos, comunidade, marketplaces, reativação).
+- **Ciclo do motor** (decidir, preparar, lançar, medir, decidir de novo) e **janela padrão de 30 dias**: a testar na prática.
+
+## Lacunas achadas na revisão da Fase 1 (28/11/2026)
+Vêm da revisão das áreas Produto e Oferta, Marketing, Vendas e Financeiro e Metas. Selo "Lacuna" ou "Parcial":
+
+| Lacuna | Onde apareceu | Workaround hoje |
+|---|---|---|
+| Banco de provas (depoimentos, cases, números, antes e depois) reutilizável | Produto e Oferta | Página da Estratégia ou Anotações |
+| Registro da validação da oferta (conversas e objeções) | Produto e Oferta | Anotações e CRM |
+| Quiz e diagnóstico interativo como isca | Produto e Oferta | Ferramenta externa e link na oferta |
+| Monitor de anúncios de concorrentes | Produto e Oferta | Link manual da Biblioteca de Anúncios |
+| Calculadora LTV contra CAC por oferta | Financeiro e Metas | Planilha ou conta manual |
+| Divisão da verba de marketing por motor | Financeiro e Metas | Campanha com orçamento individual |
+| Ponto de equilíbrio e margem por produto na tela | Financeiro e Metas | Cálculo manual |
+| Playbook de vendas estruturado (roteiro, objeções, scripts por etapa) | Vendas | Respostas rápidas e Anotações |
+| Treinamento do time e análise de calls | Vendas | Tarefas e reuniões |
+| Integração direta com plataformas de checkout | Vendas | Link de pagamento externo e venda lançada à mão no CRM |
+| Construtor de página de captura e de formulário qualificador | Marketing | Cloudflare Pages, n8n ou Respondi, com webhook para o CRM |
+
 ## Prioridade
 A definir com o Arthur, por frequência de uso nos clientes da agência. Cada lacuna vira um plano próprio antes de ser construída.
