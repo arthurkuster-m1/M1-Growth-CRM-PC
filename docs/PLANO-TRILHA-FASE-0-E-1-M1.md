@@ -1,6 +1,6 @@
 # Trilha do Guia: Fase 0 e Fase 1 (fonte da verdade)
 
-Consolidado em 28/11/2026, **aprovado pelo Arthur** nas conversas de revisão (uma fase por vez). Substitui as tabelas de Fase 1 do `docs/PLANO-GUIA-MAQUINA-M1.md`. O visual aprovado está no artefato "Guia · M1 Growth CRM". As lacunas do app estão em `docs/PLANO-LACUNAS-DO-APP-M1.md`.
+Continua em `docs/PLANO-TRILHA-FASE-2-M1.md` (Fase 2). Consolidado em 28/11/2026, **aprovado pelo Arthur** nas conversas de revisão (uma fase por vez). Substitui as tabelas de Fase 1 do `docs/PLANO-GUIA-MAQUINA-M1.md`. O visual aprovado está no artefato "Guia · M1 Growth CRM". As lacunas do app estão em `docs/PLANO-LACUNAS-DO-APP-M1.md`.
 
 ## 1. Princípios
 - **Ciência e arte.** Ciência = o que precisa existir e dá para verificar (checklist). Arte = decisão que depende da empresa e se prova por resultado (etiqueta "Decisão"). A trilha tem sempre as duas.

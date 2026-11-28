@@ -68,6 +68,20 @@ Vêm da revisão das áreas Produto e Oferta, Marketing, Vendas e Financeiro e M
 | Integração direta com plataformas de checkout | Vendas | Link de pagamento externo e venda lançada à mão no CRM |
 | Construtor de página de captura e de formulário qualificador | Marketing | Cloudflare Pages, n8n ou Respondi, com webhook para o CRM |
 
+## Lacunas achadas na revisão da Fase 2 (28/11/2026)
+| Lacuna | Onde apareceu | Workaround hoje |
+|---|---|---|
+| Registro de teste A/B (hipótese, variantes, métrica, janela, decisão) | Produto e Oferta | Campanhas e criativos hospedam as variantes; decisão em Aprendizados |
+| Formulário do Plano de Customer Success por produto | Customer Service | Página da Estratégia |
+| NPS, CSAT e TTV (tempo até o primeiro valor) | Customer Service | Pergunta por WhatsApp registrada à mão |
+| Tela de pós-venda e reclamações | Customer Service | Tags, Inbox e motivos |
+| Programa de indicação com link e recompensa | Customer Service e motores | Motor genérico "indicação" |
+| Prazo para recuperar o CAC (payback) | Financeiro e Metas | Cálculo manual |
+| Projeção de fluxo de caixa por cliente | Financeiro e Metas | Parcelas a receber |
+| Regra de corte automática por teto de gasto sem venda | Financeiro e Metas | Alerta de ideia (verba sem venda) |
+| Regras de ideia para no-show e qualidade do lead | Vendas | Revisão manual na reunião de qualidade |
+| Gravação e análise de ligações | Vendas | A conferir no VoIP |
+
 ## Páginas de captação: criação e gestão (decisão do Arthur, 28/11/2026)
 **Como é hoje:** o Arthur constrói as páginas com o Claude, sobe para o GitHub, publica no **Cloudflare Pages**, recebe os leads pelo **n8n** e manda para o **Google Sheets**. Ele gosta do Cloudflare.
 
