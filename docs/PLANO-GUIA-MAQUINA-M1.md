@@ -1,607 +1,290 @@
-# Plano — Máquina de Receita (o Guia como jogo visual)
+# Plano — Máquina de Receita v2 (o Guia como trilha de 3 fases)
 
-Rascunho de 28/11/2026, **aguardando aprovação do Arthur**. Nada disto está no código ainda. O protótipo visual está no artefato "Máquina de Receita" desta sessão.
+Rascunho de 28/11/2026, **aguardando aprovação do Arthur**. Nada disto está no código ainda. O protótipo está no artefato "Máquina de Receita" desta sessão (https://claude.ai/artifact/Szn2GM76DZvh6Q9Mhk13Vu).
 
-## 1. Em uma frase
-Transformar a aba **Guia** num **foguete técnico com 12 pontos clicáveis**: cada ponto é uma área da empresa, o nível de faturamento decide o que se espera de cada uma, e dentro dela o app separa o que é **ciência** (checklist verificável) do que é **arte** (decisão que depende do negócio e se prova por resultado).
+> **Versão 1 (descartada na vista):** foguete com 12 pontos e 4 níveis por faturamento. Ficou confuso. Está no histórico do git (commit `docs(guia): plano da Máquina de Receita`). O que aproveitamos dela está na seção 7.
 
-## 2. O que já existe e o que falta
-O Guia de hoje (G1 a G6, no ar) já tem: catálogo de 45 passos por fase, diagnóstico por regras, perfil do cliente, plano com tarefas e Cronograma, Dossiê para IA, ideias a partir de resultados e aprendizados.
+## 1. A ideia em uma frase
+Uma **trilha em ordem, 1-2-3**, com a sua estrutura de sempre: **Fase → Área da empresa → Ações**. O app acrescenta o que só ele sabe: **onde cada ação se faz**, **as configurações que ela exige** e **as tarefas criadas sozinhas**, com responsável e prazo.
 
-É um **motor de checklist**. Para o que você descreveu, faltam quatro coisas:
+> Você escreveu "4 etapas", mas listou 3 (Estruturação, Aquisição, Escala). Montei **3**. Se existir uma quarta (por exemplo uma fase 0 de diagnóstico, ou uma de "Domínio"), é só acrescentar um bloco de dados.
 
-| Falta | Hoje | Proposta |
-|---|---|---|
-| Visão de conjunto bonita | Lista de passos por fase | Foguete com pontos numerados e cores de status |
-| Níveis por faturamento | Só "essencial/recomendado" por nicho | 4 níveis, e o nível decide o que é esperado em cada área |
-| Escolha de caminho | Passos de canal soltos (P55, P56, P57) | Árvore de habilidades: escolher o motor e ver só o que ele exige |
-| Arte separada da ciência | Tudo é "passo feito ou não" | Arte tem 4 estados e só fica "validada" com dado |
+## 2. O que muda em relação ao protótipo anterior
+| Antes | Agora |
+|---|---|
+| Mapa com 12 pontos espalhados | Trilha de 3 passos no topo, uma fase por vez |
+| 4 níveis por faturamento como eixo principal | Fases com duração, como você já vende |
+| Ciência e Arte em dois blocos por ponto | Etiqueta única **Decisão** nas ações que dependem do negócio |
+| Muita informação visível | Só a fase atual; áreas fechadas (sanfona); 3 próximas ações em destaque |
+| Foguete como mapa | Foguete como **marcador de progresso** na trilha (sobe de fase em fase) |
 
-**A camada nova não substitui o motor.** Ela organiza os 45 passos em 12 áreas e acrescenta o que falta. Das 103 tarefas de ciência desta proposta, **53 já existem** como passo do Guia e **50 são novas**.
+## 3. Como a tela se lê
+1. **Trilha no topo:** três círculos (1 Estruturação, 2 Aquisição, 3 Escala) ligados por uma linha que enche com o progresso. O foguete fica na fase atual.
+2. **Fase escolhida:** duração, % pronto e o **Objetivo final** (os mesmos textos da sua tabela).
+3. **Próximas ações:** as 3 mais importantes agora. Nunca a lista inteira.
+4. **Áreas da empresa** em sanfona, cada uma com contador (3/6) e barra. A primeira com pendência já vem aberta.
+5. **Cada ação:** caixinha, texto, quem faz (Agência, Cliente ou os dois), prazo, "Decisão" quando é o caso, e **"No app:"** com a tela onde se faz.
+6. **Configurações no app:** dentro da ação, uma lista curta (ex.: "Implementar o CRM" mostra importar leads, conferir origem, convidar o time). Marcar tudo fecha a ação.
+7. **Gerar tarefas desta fase:** botão que mostra a prévia do que o app criaria.
 
-## 3. A metáfora: foguete modular
-**Recomendação: foguete.** Razões:
-- Tem **motores a escolher** (canais), que é exatamente a árvore de decisão que você quer.
-- Tem **altitude**, que mapeia faturamento sem forçar.
-- Tem **contagem e lançamento**, bons para comemorar passagem de nível.
-- Tem **partes com função clara** para os 12 pontos: casco, tanque, medidor, motores, entrada de ar, aletas, cabine, telemetria, reentrada, piloto, torre, nariz.
-- A planta técnica com pontos numerados é o mesmo formato da imagem da oficina.
+## 4. Tarefas automáticas
+**Quando nascem:** ao iniciar a fase (botão, e depois automático quando a fase anterior fecha). O Arthur escolhe a data de início; o resto é calculado.
 
-**Alternativas e por que não:**
-- *Prédio em construção:* ótimo para "não pule a fundação", mas não tem escolha de caminho e um prédio não "decola". Serviria bem como metáfora só do Nível 1.
-- *Carro de F1 em telemetria:* é o que mais se parece com a imagem enviada, mas o carro não cresce em estágios.
+**O que cada ação gera:**
+- uma **tarefa** com título, responsável (Agência, Cliente ou os dois), prazo e a área;
+- o **prazo** sai do que está na sua tabela: Fase 1 em dias corridos (Onboarding dia 1, Produto e Oferta dias 2 a 7, Marketing dias 6 a 13, Vendas dias 8 a 15); Fase 2 em dias da fase; Fase 3 em ciclos;
+- ações **recorrentes** (acompanhar campanhas, sessões de quebra de objeções) viram tarefa repetida (toda semana, a cada 2 semanas, todo mês), que o motor de Tarefas já suporta;
+- as **configurações do app** viram uma checklist dentro da tarefa. **O motor de Tarefas não tem subtarefas hoje**, então a proposta é a checklist na descrição; subtarefas de verdade ficam como decisão (seção 11);
+- aparece no **Cronograma** pelo vínculo que já existe (`crm_tasks.cronograma_item_id`).
 
-**Um limite honesto da metáfora:** foguetes reais *descartam* estágios, e na empresa você não descarta a fundação. Por isso usamos **zonas de altitude** (Rampa, Atmosfera, Órbita, Espaço) e não "estágios que se separam".
+**Só do que foi escolhido:** na Fase 2 você marca os canais (tráfego pago, orgânico, prospecção fria, prospecção quente). **Só as ações dos canais marcados geram tarefa.** A Fase 3 herda a escolha.
 
-## 4. Ciência e Arte
-| | 🔬 Ciência | 🎨 Arte |
-|---|---|---|
-| O que é | O que precisa existir | O que você decide |
-| Teste | Duas empresas boas fariam igual? | A resposta muda com público, ticket e orçamento? |
-| Exemplo | Ter pixel, CRM, conta de anúncios | Qual posicionamento, qual gancho, qual canal |
-| No app | Checklist. O sistema detecta quando pode; senão se marca à mão | Decisão registrada, com protocolo e IA como copiloto de rascunho |
-| Fica "pronto" quando | Está feito | Uma pessoa decidiu e, depois, o resultado confirmou |
+**O laço fecha sozinho:** quando existe passo do Guia ligado à ação (por exemplo `P40` funil criado, `P32` Pixel e CAPI), o app **detecta** e sugere concluir a tarefa; concluir a tarefa também marca a ação. Ação sem detector é manual. Nada é concluído sem uma pessoa confirmar.
 
-**Como a arte vira método.** Arte não se confere por existir; se prova por resultado. Cada decisão passa por 4 estados:
+**Avanço de fase:** a fase fecha com todas as ações feitas ou dispensadas (com motivo). O app oferece iniciar a seguinte e gerar as tarefas dela.
 
-1. **Pendente** — ninguém decidiu.
-2. **Rascunho** — a IA ou a equipe propôs, ninguém aprovou.
-3. **Decidida** — uma pessoa aprovou e registrou. É o que deixa o ponto verde.
-4. **Validada** — o dado confirmou (por exemplo CPL dentro da meta por 14 dias). É o anel roxo.
+## 5. A etiqueta "Decisão" (a arte, sem pesar na tela)
+Ação **sem etiqueta** tem resposta certa e dá para verificar (conectar o Meta, criar o funil). Ação com **Decisão** depende do negócio e dos dados (qual posicionamento, qual oferta, qual gancho). Para essas, o app guarda **o que foi decidido** e, mais tarde, se **o resultado confirmou** (CPL na meta, fechamento acima do esperado), ligando às Ideias e Aprendizados que o Guia já tem. Isso só aparece **dentro da ação**, não na visão geral.
 
-Cada decisão de arte traz **"valida quando"**: a métrica e o prazo que a confirmam. Isso se liga às **Ideias e Aprendizados** (G6): hipótese, medição depois de N dias, veredito. É o método científico aplicado à parte criativa, que é o que você quer "metodificar".
+## 6. Como o faturamento entra
+O faturamento deixa de ser o eixo da tela e vira **calibragem**:
+- no perfil do cliente guardamos o faturamento mensal atual e a meta;
+- ele sugere **por onde começar**: quem já tem oferta validada e fatura bem pode abrir direto na Fase 2; quem não vende ainda fica na Fase 1;
+- a **Fase 3** pede metas SMART (como na sua tabela), usando o painel de Metas e o Cronograma que já existem.
 
-**Cores dos pontos do foguete:**
-- 🔴 **Vazamento:** esperado neste nível, e ciência e arte quase não começaram.
-- 🟡 **Em construção:** ciência pronta sem arte decidida, ou arte decidida sem a base técnica. É o estado mais comum e mais útil.
-- 🟢 **Operacional:** ciência completa e arte decidida.
-- 🟣 anel roxo: arte **validada** por resultado.
-- ⚪ tracejado: área de um nível acima (aparece, mas não cobra).
+## 7. O que aproveitamos da versão 1
+- **Os 5 caminhos de aquisição** viram os **4 blocos de canal** da sua estrutura (pago, orgânico, fria, quente). "Busca e local" fica como possível quinto canal (decisão 4).
+- **O questionário de 6 perguntas** ("Qual canal ligar primeiro?") pode **pré-marcar os canais** da Fase 2. É sugestão, nunca trava.
+- **Regra de ouro:** um canal principal até dar lucro; o segundo só depois. A tela avisa se você marcar os quatro de uma vez.
+- Os **níveis por faturamento** ficam como lente interna, não na vista.
 
-## 5. Níveis por faturamento
-Inspirado na lógica do roadmap do Hormozi (oferta primeiro, depois um canal até dar lucro, depois conversão e LTV, depois escala), **sem citar os números exatos dele**, que não estão neste repositório. Os limites abaixo são os do seu rascunho, em R$ por mês, **a calibrar por nicho**.
+## 8. A trilha completa
+Legenda: 🎨 = Decisão. **Guia** = passo que já existe no Guia hoje (a ação é detectada ou pode ser marcada por ele). **novo** = ainda não existe passo; nasce manual. Subtarefas são as "configurações no app".
 
-| Nível | Zona | Faturamento | Degrau | Foco |
+### Fase 1 — Estruturação (7 a 15 dias)
+**Objetivo final:** Vamos estruturar sua empresa do zero para criar uma base sólida.
+
+**Onboarding** — 1 dia
+
+| Ação | Quem | Prazo | Passo | No app |
 |---|---|---|---|---|
-| 1 | Rampa | R$ 0 a 30 mil | Essencial | Provar que alguém paga pela oferta. Nada de escala. |
-| 2 | Atmosfera | R$ 30 a 150 mil | Básico | Escolher UM canal e fazer funcionar com rastreio até a venda. |
-| 3 | Órbita | R$ 150 a 500 mil | Intermediário | Fechar o balde furado: conversão comercial, dados e retenção. |
-| 4 | Espaço | R$ 500 mil+ | Avançado | Escalar com sistemas, time e IA sem depender do dono. |
+| Diagnóstico da sua empresa — *Precisamos conhecer sua empresa tão bem quanto você.* | Agência e cliente | dia 1 | Guia `P00.1` | Guia › Perfil do negócio |
+| &nbsp;&nbsp;↳ Preencher o perfil do negócio (nicho, como vende, ticket, meta de leads) | | | Guia `P00.1` | |
+| &nbsp;&nbsp;↳ Dados da empresa: nome, fuso, moeda | | | Guia `P00.2` | |
+| &nbsp;&nbsp;↳ Logo e cor da marca no sistema | | | Guia `P00.3` | |
+| &nbsp;&nbsp;↳ Equipe e papéis: quem é agência, quem é cliente | | | Guia `P00.4` | |
+| &nbsp;&nbsp;↳ Reunião de kick-off | | | manual | |
+| Mapear funil atual | Agência | dia 1 | Guia `P10` | Estratégia › Mapeamento do funil |
+| Mapear posicionamento atual | Agência | dia 1 | Guia `P11` | Estratégia › Posicionamento |
+| &nbsp;&nbsp;↳ Listar canais online (site, Instagram, Google e outros) | | | Guia `P00.6` | |
+| Mapear estratégia de vendas | Agência | dia 1 | Guia `P10` | Estratégia › Mapeamento do funil |
+| Mapear identidades da marca | Agência | dia 1 | Guia `P12` | Estratégia › Identidade da marca |
+
+**Produto e Oferta** — dias 2 a 7
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| Planejamento empresarial | Agência e cliente | dias 2 a 3 | Guia `P23` | Estratégia › Planejamento empresarial |
+| Pesquisa de mercado | Agência | dias 2 a 4 | Guia `P20` | Estratégia › Persona ou Concorrência |
+| 🎨 Pesquisa de público-alvo e persona | Agência | dias 3 a 5 | Guia `P21` | Estratégia › Estudo de persona |
+| Análise de concorrência | Agência | dias 3 a 5 | Guia `P22` | Estratégia › Análise de concorrência |
+| 🎨 Desenvolver oferta magnética | Agência e cliente | dias 5 a 7 | Guia `P24` | Estratégia › Produtos e ofertas |
+| 🎨 Desenvolver iscas magnéticas | Agência | dias 6 a 7 | Guia `P26` | Estratégia › Produtos e ofertas |
+
+**Marketing** — dias 6 a 13. *Planejamento tático de marketing*
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Desenvolver o funil de vendas | Agência | dias 6 a 8 | Guia `P50` | Estratégia › Estratégias; CRM › Funis |
+| &nbsp;&nbsp;↳ Escrever a estratégia de marketing | | | Guia `P50` | |
+| &nbsp;&nbsp;↳ Criar o funil no CRM com etapas de ganho e perda | | | Guia `P40` | |
+| &nbsp;&nbsp;↳ Definir o próximo passo padrão de cada etapa | | | Guia `P41` | |
+| Set up de posicionamento digital (site, link na bio, GMN, Instagram, YouTube, Facebook, LinkedIn) | Agência e cliente | dias 6 a 10 | Guia `P31` | Fora do sistema; Guia marca como feito |
+| &nbsp;&nbsp;↳ Site institucional no ar | | | Guia `P31` | |
+| &nbsp;&nbsp;↳ Google Meu Negócio completo | | | Guia `P35` | |
+| &nbsp;&nbsp;↳ Instagram, YouTube, Facebook e LinkedIn com bio e link | | | manual | |
+| &nbsp;&nbsp;↳ Link da bio apontando para a oferta | | | manual | |
+| Configurar as plataformas de tráfego, conteúdo e prospecção | Agência | dias 8 a 11 | Guia `P00.5` | Conexões |
+| &nbsp;&nbsp;↳ Business Manager, conta de anúncio, Página e dataset da Meta | | | Guia `P00.5` | |
+| &nbsp;&nbsp;↳ Meta Ads conectado com Pixel e CAPI por etapa | | | Guia `P32` | |
+| &nbsp;&nbsp;↳ WhatsApp conectado | | | Guia `P34` | |
+| &nbsp;&nbsp;↳ Formulário ou webhook enviando lead ao CRM | | | Guia `P33` | |
+| &nbsp;&nbsp;↳ Prospecção: chave de busca de empresas e canal de envio | | | manual | |
+| 🎨 Desenvolver os criativos | Agência | dias 9 a 12 | Guia `P51` | Campanhas › Criativos |
+| &nbsp;&nbsp;↳ 3 a 5 criativos com ganchos diferentes cadastrados | | | Guia `P51` | |
+| &nbsp;&nbsp;↳ Abordagem do lead (primeira mensagem) | | | Guia `P54` | |
+| Desenvolver relatórios ao vivo | Agência | dias 11 a 13 | Guia `P62` | Marketing › Dashboards; link público |
+| &nbsp;&nbsp;↳ Painéis de tráfego e vendas conferidos | | | Guia `P62` | |
+| &nbsp;&nbsp;↳ Metas do período preenchidas | | | Guia `P63` | |
+| &nbsp;&nbsp;↳ Link público do cronograma e resultados enviado ao cliente | | | manual | |
+
+**Vendas** — dias 8 a 15
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Desenhar processo de vendas e follow-up | Agência e cliente | dias 8 a 11 | Guia `P44` | CRM › Funis; Automações |
+| &nbsp;&nbsp;↳ Tipos de agendamento e horários da equipe | | | Guia `P42` | |
+| &nbsp;&nbsp;↳ Google Agenda conectado | | | Guia `P43` | |
+| &nbsp;&nbsp;↳ Anti no-show: confirmações e lembretes | | | Guia `P44` | |
+| &nbsp;&nbsp;↳ Follow-up de quem não respondeu | | | manual | |
+| &nbsp;&nbsp;↳ Resposta rápida ao lead (primeira resposta em minutos) | | | Guia `P46` | |
+| Desenvolver sistema de acompanhamento de métricas de vendas | Agência | dias 10 a 12 | Guia `P47` | CRM › Vendas; Dashboards |
+| &nbsp;&nbsp;↳ Registro de vendas e parcelas no CRM | | | Guia `P47` | |
+| &nbsp;&nbsp;↳ Meta de vendas e faturamento do mês | | | Guia `P63` | |
+| 🎨 Definir scripts de vendas (método CLOSER) | Agência e cliente | dias 10 a 13 | Guia `P45` | Respostas rápidas; Anotações |
+| &nbsp;&nbsp;↳ Roteiro de qualificação e de reunião | | | manual | |
+| &nbsp;&nbsp;↳ Respostas rápidas das objeções mais comuns | | | Guia `P45` | |
+| Implementar o CRM com clientes e leads atuais | Agência | dias 11 a 14 | Guia `P40` | CRM › Importar leads |
+| &nbsp;&nbsp;↳ Importar a base atual de leads e clientes | | | manual | |
+| &nbsp;&nbsp;↳ Conferir origem e funil de cada lead importado | | | manual | |
+| &nbsp;&nbsp;↳ Convidar o time comercial | | | Guia `P00.4` | |
+| Treinamento do time de vendas | Agência e cliente | dias 13 a 15 | **novo** | Tarefas; Cronograma |
+
+### Fase 2 — Aquisição (15 a 90 dias)
+**Objetivo final:** Vamos encontrar um funil lucrativo para atrair leads qualificados e fazer a sua empresa vender.
+
+**Produto e Oferta** — dias 15 a 60
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Teste A/B de ofertas e iscas — *Ofertas e iscas diferentes, lado a lado, comparadas por CPL e fechamento.* | Agência | dias 1 a 45 da fase | Guia `P24` | Estratégia › Produtos e ofertas; Campanhas |
+
+**Advertising** — dias 15 a 90. *Escolha os canais que vai usar. Só as ações deles viram tarefas.*
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Teste de iscas e ofertas para atração dos leads | Agência | dias 1 a 30 da fase | Guia `P54` | Campanhas › Abordagens |
+| 🎨 Adicionar qualificações e fricção para o volume extra se auto selecionar | Agência | dias 20 a 45 da fase | **novo** | Formulário e página de captura |
+| **Tráfego pago** | | | | |
+| 🎨 Desenvolver landing pages e formulários | Agência | dias 1 a 10 da fase | Guia `P30` | Campanhas › Cadastro (LP) |
+| 🎨 Direcionar a gravação dos criativos | Agência | dias 3 a 8 da fase | Guia `P51` | Campanhas › Criativos |
+| Design dos criativos estáticos | Agência | dias 5 a 12 da fase | Guia `P51` | Campanhas › Criativos |
+| Edição dos criativos em vídeo | Agência | dias 8 a 15 da fase | Guia `P51` | Campanhas › Criativos |
+| 🎨 Copywriting dos roteiros, legendas e landing pages | Agência | dias 3 a 12 da fase | Guia `P51` | Campanhas › Criativos |
+| Configurar as campanhas de tráfego nas plataformas | Agência | dias 12 a 16 da fase | Guia `P52` | Campanhas › Cadastro |
+| &nbsp;&nbsp;↳ Campanha cadastrada com orçamento, período, meta de leads e LP | | | Guia `P52` | |
+| &nbsp;&nbsp;↳ Dados da Meta chegando | | | Guia `P53` | |
+| 🎨 Acompanhar e otimizar as campanhas (novos criativos, ajustes dentro e fora do gerenciador) | Agência | toda semana | Guia `P51` | Campanhas; Guia › Ideias |
+| 🎨 Pesquisar ganchos e referências de criativos | Agência | a cada 2 semanas | **novo** | Campanhas › Criativos |
+| **Tráfego orgânico** | | | | |
+| 🎨 Criar as LPs | Agência | dias 1 a 10 da fase | Guia `P30` | Campanhas › Cadastro (LP) |
+| 🎨 Criar a estratégia de conteúdo | Agência | dias 1 a 7 da fase | Guia `P57` | Estratégia › Estratégias |
+| 🎨 Direcionar as gravações | Agência | toda semana | **novo** | Tarefas |
+| Edição de vídeo | Agência | toda semana | **novo** | Tarefas |
+| Design dos posts estáticos | Agência | toda semana | **novo** | Tarefas |
+| 🎨 Copy dos conteúdos | Agência | toda semana | **novo** | Tarefas |
+| Metrificar e acompanhar os conteúdos por plataforma | Agência | toda semana | **novo** | Dashboards (manual por enquanto) |
+| **Prospecção fria** | | | | |
+| Desenvolver a estrutura de prospecção | Agência | dias 1 a 7 da fase | Guia `P55` | CRM › Prospecção |
+| 🎨 Copywriting do script de prospecção ativa | Agência | dias 3 a 8 da fase | **novo** | Respostas rápidas; Prospecção |
+| 🎨 Desenvolver o bot de IA para prospecção | Agência | dias 7 a 20 da fase | **novo** | Agentes de IA (hoje pausada) |
+| Extrair as listas de leads | Agência | a cada 2 semanas | **novo** | CRM › Prospecção |
+| Configurar a API oficial do WhatsApp | Agência | dias 3 a 10 da fase | Guia `P34` | Conexões › WhatsApp |
+| Ativar e manter a IA | Agência | toda semana | **novo** | Agentes de IA |
+| Metrificar e acompanhar os resultados | Agência | toda semana | **novo** | Dashboards › Prospecção |
+| **Prospecção quente (indicações)** | | | | |
+| 🎨 Desenvolver o script de indicações | Agência e cliente | dias 1 a 7 da fase | Guia `P56` | Respostas rápidas; Estratégia |
+| 🎨 Copywriting do script de abordagens quentes | Agência | dias 3 a 10 da fase | **novo** | Respostas rápidas |
+
+**Vendas** — contínuo
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| Acompanhar o time comercial | Agência | toda semana | **novo** | Dashboards › Atendimento |
+| 🎨 Sessões de quebra de objeções com o time | Agência e cliente | a cada 2 semanas | **novo** | Agenda; Anotações |
+| Analisar métricas de vendas | Agência | toda semana | Guia `P62` | Dashboards › Business |
+| 🎨 Otimizar taxas de conversão (comparecimento, vendas e follow-ups) | Agência | a cada 2 semanas | Guia `P44` | Guia › Ideias; Automações |
+
+**Customer Service** — dias 30 a 90. *O melhor cliente é o que já comprou de você: ativar os 4 R's (indicações, retenção, depoimentos, revenda).*
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Aplicar o método G.R.O.W.T.H | Agência e cliente | dias 30 a 45 da fase | **novo** | Automações; Anotações |
+| 🎨 Desenvolver o script para pedir depoimentos de clientes satisfeitos | Agência | dias 30 a 40 da fase | **novo** | Respostas rápidas |
+| Treinar o método H.E.A.R para lidar com clientes insatisfeitos | Agência e cliente | dias 40 a 55 da fase | **novo** | Tarefas; Cronograma |
+
+### Fase 3 — Escala (a partir do funil validado)
+**Objetivo final:** Com um funil validado, vamos criar e bater metas SMART e construir uma empresa que funcione sem você.
+
+**Produto e Oferta** — ciclos
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Novas ofertas e expansão do LTV | Agência e cliente | todo mês | Guia `P24` | Estratégia › Produtos e ofertas |
+
+**Advertising** — ciclos. *Mesmos canais que você escolheu na Fase 2.*
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| **Tráfego pago** | | | | |
+| 🎨 Acompanhar e otimizar as campanhas | Agência | toda semana | Guia `P53` | Campanhas |
+| 🎨 Pesquisar novas oportunidades | Agência | todo mês | **novo** | Guia › Ideias |
+| 🎨 Criar novas campanhas e escalar a verba (picos de vendas, novas ofertas, novas iscas) | Agência | todo mês | Guia `P52` | Campanhas › Cadastro |
+| **Tráfego orgânico** | | | | |
+| 🎨 Acompanhar e otimizar a criação de conteúdo e o social selling com IA ou SDR | Agência | toda semana | **novo** | Tarefas |
+| 🎨 Nova iniciativa (nova plataforma ou novo formato) | Agência e cliente | todo mês | **novo** | Estratégia › Estratégias |
+| **Prospecção fria** | | | | |
+| 🎨 Acompanhar e otimizar o funil com IA ou SDR | Agência | toda semana | **novo** | CRM › Prospecção |
+| 🎨 Testar novas abordagens e escalar o time de vendas | Agência e cliente | todo mês | **novo** | Campanhas › Abordagens |
+| **Prospecção quente (indicações)** | | | | |
+| 🎨 Acompanhar e otimizar o funil com IA ou SDR | Agência | toda semana | **novo** | CRM |
+| 🎨 Testar novas abordagens | Agência | todo mês | **novo** | Respostas rápidas |
+
+**Vendas** — contínuo
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| Acompanhar o time comercial | Agência | toda semana | **novo** | Dashboards › Atendimento |
+| 🎨 Sessões de quebra de objeções com o time | Agência e cliente | a cada 2 semanas | **novo** | Agenda; Anotações |
+| Analisar métricas de vendas | Agência | toda semana | Guia `P62` | Dashboards › Business |
+| 🎨 Escalar o time comercial (apoio na contratação e no treinamento de novos vendedores) | Agência e cliente | todo mês | **novo** | Equipe; Tarefas |
+
+**Customer Service** — contínuo
+
+| Ação | Quem | Prazo | Passo | No app |
+|---|---|---|---|---|
+| 🎨 Otimizar a jornada de sucesso dos clientes (pedido de depoimentos e indicações) | Agência e cliente | todo mês | **novo** | Automações |
+| Analisar métricas de retenção e revenda | Agência | todo mês | Guia `P62` | Dashboards › Business |
+| 🎨 Implementar IA humanizada para suporte aos clientes no WhatsApp | Agência e cliente | dias 1 a 45 da fase | **novo** | Agentes de IA (hoje pausada) |
+| 🎨 Ações de reselling com CRM | Agência | todo mês | Guia `P75` | CRM; Automações |
 
-**Duas decisões de desenho que proponho (diferentes do seu rascunho):**
-
-1. **Trava suave, não dura.** Nenhuma área fica escondida: as de níveis acima aparecem tracejadas e não cobram. O modo foco mostra só o nível atual. Motivo: a agência trabalha com cliente que não cabe numa caixa (fatura R$ 200 mil mas não tem CRM) e trava dura frustra. O gestor pode sempre abrir tudo.
-2. **O nível vem do faturamento, mas a prioridade vem do gargalo.** O faturamento diz o que se *espera*; a distância entre o esperado e o feito diz o que fazer *primeiro*. Quem fatura 80 mil e não registra vendas tem um vazamento de Nível 2 que passa na frente de qualquer coisa do Nível 3.
-
-**Mais um ajuste ao rascunho:** o **CRM mínimo** (registrar lead, conversa e venda) entra já no Nível 1, porque sem ele não existe prova de que a oferta vende. O CRM *completo* (SLA, follow-up, playbook) fica no Nível 3.
-
-## 6. As 12 áreas, degrau por degrau
-Cada área é um ponto no foguete. "No Guia hoje" mostra a que passo existente a tarefa corresponde; **novo** é o que o catálogo ainda não tem.
-
-### 1. Marca e Posicionamento — *Casco* (nasce no nível 1)
-Quem você é, para quem e por que escolher você.
-
-**Essencial (nível 1)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Nome e domínio definidos | **novo** | — |
-| 🔬 Ciência | Identidade mínima: logo, 2 cores, 1 fonte | `P12` | — |
-| 🔬 Ciência | Dados da empresa e marca cadastrados no sistema | `P00.2` | — |
-| 🔬 Ciência | Perfil público mínimo (Instagram, Google Meu Negócio, WhatsApp Business) com foto e bio | `P00.6` | — |
-| 🎨 Arte | Posicionamento inicial: para quem, qual problema, por que você | `P11` | 5 pessoas do público repetem sua frase com as palavras delas |
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Mapeamento do funil atual (kick-off) e SWOT | `P10` | — |
-| 🔬 Ciência | Canais online listados, com prints do estado atual | `P11` | — |
-| 🔬 Ciência | Manual de marca: cores, tipografia, tom de voz | `P12` | — |
-| 🎨 Arte | Inimigo comum, promessa central e mecanismo único (premissa persuasiva) | `P25` | CTR e taxa de resposta acima da média do nicho |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Banco de provas organizado: depoimentos, cases e números | **novo** | — |
-| 🔬 Ciência | Biblioteca de ativos e templates de marca | **novo** | — |
-| 🎨 Arte | Narrativa consistente em todos os pontos de contato | **novo** | Pergunta 'como nos conheceu e o que achou' vira padrão no pós-venda |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Guia de marca para terceiros (agências, freelancers, parceiros) | **novo** | — |
-| 🔬 Ciência | Registro da marca (INPI) | **novo** | — |
-| 🎨 Arte | Território de autoridade: a ideia que só a sua marca ocupa | **novo** | Buscas pelo nome da marca crescendo mês a mês |
-
-### 2. Oferta e Preço — *Tanque* (nasce no nível 1)
-O que você vende, por quanto e por que é difícil dizer não.
-
-**Essencial (nível 1)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Produto ou serviço principal com entrega e prazo definidos | `P24` | — |
-| 🔬 Ciência | Estudo de persona básico (quem compra, dores, desejos) | `P21` | — |
-| 🔬 Ciência | Preço, margem e ponto de equilíbrio calculados | **novo** | — |
-| 🎨 Arte | Oferta com promessa clara pela equação de valor (resultado sonhado, probabilidade, tempo, esforço) | `P24` | 3 vendas nesse preço sem desconto |
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Análise de concorrência (3 ou mais) | `P22` | — |
-| 🔬 Ciência | Pesquisa de mercado: tamanho, tendências, sazonalidade | `P20` | — |
-| 🔬 Ciência | Planejamento empresarial: metas e capacidade de entrega | `P23` | — |
-| 🔬 Ciência | Garantia e bônus definidos | `P24` | — |
-| 🎨 Arte | Diferenciação frente à concorrência e nome da oferta | `P22` | Taxa de fechamento por conversa ou reunião |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Esteira: porta de entrada, produto principal e premium | **novo** | — |
-| 🔬 Ciência | Lead magnet (isca) alinhado à oferta | `P26` | — |
-| 🔬 Ciência | Preço testado por segmento ou pacote | **novo** | — |
-| 🎨 Arte | Âncora e pacotes (bom, melhor, ótimo) | **novo** | Ticket médio e fechamento por pacote |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Revisão da oferta a cada 6 meses (o passo P24 do Guia vence) | `P24` | — |
-| 🔬 Ciência | Novos produtos validados com a base de clientes | **novo** | — |
-| 🎨 Arte | Expansão para novo segmento ou mercado | **novo** | Receita de novos produtos sobre o total |
-
-### 3. Finanças e Unit Economics — *Medidor de combustível* (nasce no nível 1)
-Quanto custa conseguir um cliente e quanto ele devolve.
-
-**Essencial (nível 1)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Conta PJ separada e controle de entradas e saídas | **novo** | — |
-| 🔬 Ciência | Meta de faturamento do mês definida | `P23` | — |
-| 🔬 Ciência | Margem e ponto de equilíbrio conhecidos | **novo** | — |
-| 🎨 Arte | Quanto reinvestir em crescimento e quanto guardar | **novo** | Caixa cobre 1 mês de custos fixos |
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Orçamento mensal de marketing definido | `P52` | — |
-| 🔬 Ciência | Todas as vendas registradas no CRM | `P47` | — |
-| 🔬 Ciência | CPL e CAC estimados por canal | **novo** | — |
-| 🎨 Arte | CAC máximo aceitável para este negócio | **novo** | CAC realizado abaixo do máximo por 60 dias |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | CAC, LTV e payback por canal no painel | `P62` | — |
-| 🔬 Ciência | Fluxo de caixa projetado e DRE simples | **novo** | — |
-| 🔬 Ciência | Reserva de caixa de 3 meses | **novo** | — |
-| 🎨 Arte | Como dividir a verba entre canais | **novo** | LTV:CAC saudável (referência de mercado: 3 para 1, a calibrar) |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Orçamento anual por área | **novo** | — |
-| 🔬 Ciência | Margem líquida por linha de produto | **novo** | — |
-| 🎨 Arte | Quando contratar e quando automatizar | **novo** | Margem líquida estável crescendo a receita |
-
-### 4. Canais de Aquisição — *Motores* (nasce no nível 2)
-Por onde os clientes chegam. Aqui você escolhe o caminho (árvore de habilidades).
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Canal principal escolhido e registrado (ver Caminhos) | **novo** | — |
-| 🔬 Ciência | Pré-requisitos do canal escolhido cumpridos | **novo** | — |
-| 🔬 Ciência | Estratégia de marketing escrita para o canal | `P50` | — |
-| 🎨 Arte | Escolha do canal pelo público, ticket e orçamento | **novo** | Primeiro lead qualificado em até 30 dias |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Canal principal otimizado: metas de CPL e CAC batidas por 60 dias | `P63` | — |
-| 🔬 Ciência | Segundo canal ligado em escala de teste | **novo** | — |
-| 🎨 Arte | Qual será o segundo canal | **novo** | Segundo canal com 10 a 15% dos leads sem subir o CAC |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Três ou mais canais ativos, com remarketing | **novo** | — |
-| 🔬 Ciência | Programa de parcerias ou afiliados | `P56` | — |
-| 🎨 Arte | Papel de cada canal no funil | **novo** | Nenhum canal passa de 50% da receita |
-
-### 5. Captação — *Entrada de ar* (nasce no nível 2)
-O lugar onde o interessado vira lead e chega no CRM com origem.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Landing page ou fluxo de WhatsApp da oferta | `P30` | — |
-| 🔬 Ciência | Meta Ads conectado com Pixel e CAPI | `P32` | — |
-| 🔬 Ciência | Lead chegando no CRM com campanha e anúncio de origem | `P33` | — |
-| 🔬 Ciência | WhatsApp conectado | `P34` | — |
-| 🎨 Arte | Estrutura da página a partir da persona: promessa, provas, objeções, chamada para ação | `P21` | Taxa de conversão da página e connect rate |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Teste A/B de título e página | **novo** | — |
-| 🔬 Ciência | Página de obrigado com evento rastreado | **novo** | — |
-| 🔬 Ciência | Site institucional | `P31` | — |
-| 🎨 Arte | Quanto filtrar o lead: volume contra qualidade | **novo** | Percentual de MQL e CPL do qualificado |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Páginas por segmento ou campanha | **novo** | — |
-| 🔬 Ciência | Conteúdo âncora para busca (SEO) | **novo** | — |
-| 🎨 Arte | Personalização da mensagem por segmento | **novo** | Conversão por segmento acima da página geral |
-
-### 6. Mensagem e Criativos — *Aletas* (nasce no nível 2)
-O que você diz, com que gancho e em que formato.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | 3 a 5 criativos iniciais com ganchos diferentes | `P51` | — |
-| 🔬 Ciência | Abordagem do lead (primeira mensagem) escrita | `P54` | — |
-| 🎨 Arte | Ganchos a partir das dores e do nível de consciência da persona | `P21` | CTR de 0,8% ou mais e taxa de resposta da abordagem |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Renovação de criativos a cada 30 dias (o passo P51 do Guia vence) | `P51` | — |
-| 🔬 Ciência | Banco de testes: hipótese, resultado, aprendizado | `P74` | — |
-| 🔬 Ciência | Calendário de conteúdo (se o canal for conteúdo) | `P57` | — |
-| 🎨 Arte | Ângulos e formatos por etapa do funil | **novo** | Criativo vencedor se repete em 2 ciclos |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Linha de produção de criativos com templates e variações por IA | **novo** | — |
-| 🎨 Arte | Voz da marca preservada em escala | **novo** | Custo por criativo vencedor caindo |
-
-### 7. Atendimento e Vendas — *Cabine comercial* (nasce no nível 1)
-O que acontece entre o lead chegar e o dinheiro entrar.
-
-**Essencial (nível 1)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | WhatsApp respondido em até 1 hora no horário comercial | `P34` | — |
-| 🔬 Ciência | Registro mínimo: lead, conversa, venda | `P47` | — |
-| 🔬 Ciência | Link de pagamento ou Pix para fechar | `P48` | — |
-| 🎨 Arte | Script de abordagem 1 a 1 para descobrir as objeções reais | **novo** | Lista das 10 objeções mais comuns |
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Funil do CRM com etapas de ganho e perda | `P40` | — |
-| 🔬 Ciência | Próximo passo padrão por etapa | `P41` | — |
-| 🔬 Ciência | Respostas rápidas | `P45` | — |
-| 🔬 Ciência | Agenda com tipos e horários (se vende por agendamento) | `P42` | — |
-| 🎨 Arte | Roteiro de qualificação | **novo** | Taxa de lead para conversa e para agendamento |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Primeira resposta medida em minutos | `P46` | — |
-| 🔬 Ciência | Anti no-show com confirmação e lembretes | `P44` | — |
-| 🔬 Ciência | Follow-up automático de quem sumiu | `P75` | — |
-| 🔬 Ciência | Playbook comercial documentado (SDR e closer) | **novo** | — |
-| 🔬 Ciência | Distribuição de leads entre atendentes | **novo** | — |
-| 🎨 Arte | Tom, rapport e quebra de objeções | **novo** | Lead para venda e no-show abaixo de 30% |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Metas e comissão por pessoa | **novo** | — |
-| 🔬 Ciência | Análise de calls e treinamento contínuo | **novo** | — |
-| 🎨 Arte | Pitch por segmento | **novo** | Conversão por vendedor dentro da faixa esperada |
-
-### 8. Dados e Rastreamento — *Telemetria* (nasce no nível 2)
-Saber de onde veio cada real e onde o funil vaza.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Pixel e CAPI funcionando | `P32` | — |
-| 🔬 Ciência | UTM padronizado nas campanhas | **novo** | — |
-| 🔬 Ciência | Origem gravada em cada lead | `P33` | — |
-| 🎨 Arte | Quais números olhar toda semana | **novo** | 90% dos leads com origem identificada |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Painéis de CAC, ROAS e LTV | `P62` | — |
-| 🔬 Ciência | Meta contra realizado do mês | `P63` | — |
-| 🔬 Ciência | Reunião mensal de resultados com aprendizados registrados | `P74` | — |
-| 🎨 Arte | Diagnóstico do gargalo: em que etapa do funil o dinheiro vaza | **novo** | Ideias do Guia aceitas e medidas depois |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | BI consolidado de todos os canais | **novo** | — |
-| 🔬 Ciência | Previsão de receita | **novo** | — |
-| 🎨 Arte | Métrica guia da empresa (north star) | **novo** | Previsão dentro de 10% do realizado |
-
-### 9. Retenção e Esteira — *Reentrada e reaproveitamento* (nasce no nível 2)
-Fazer o cliente comprar de novo e trazer outros.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Contato pós-venda manual com pedido de depoimento e indicação | **novo** | — |
-| 🎨 Arte | Momento certo de pedir indicação | **novo** | Primeiros clientes vindos por indicação |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Onboarding do cliente estruturado | **novo** | — |
-| 🔬 Ciência | Reativação de base antiga | `P75` | — |
-| 🔬 Ciência | Oferta de recompra ou upsell na esteira | **novo** | — |
-| 🎨 Arte | Jornada de transformação do cliente | **novo** | Taxa de recompra e NPS |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Programa de indicação com regra e recompensa | `P56` | — |
-| 🔬 Ciência | Plano recorrente ou clube | **novo** | — |
-| 🎨 Arte | Gatilho que faz o cliente indicar | **novo** | Percentual de novos clientes por indicação |
-
-### 10. IA e Automação — *Piloto automático* (nasce no nível 2)
-A IA como copiloto da arte primeiro; como operadora só depois.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Dossiê do projeto gerado para usar IA na sua conta | **novo** | — |
-| 🎨 Arte | Revisar e adaptar rascunhos da IA (persona, concorrência, copy) antes de publicar | **novo** | Nada publicado sem revisão humana |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Automações de follow-up e anti no-show sem IA | `P44` | — |
-| 🔬 Ciência | IA em modo Assistido: sugere resposta, pessoa aprova | **novo** | — |
-| 🔬 Ciência | Transcrição e resumo de conversas | **novo** | — |
-| 🎨 Arte | Voz da marca dentro do prompt | **novo** | Taxa de sugestões aprovadas sem edição |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Agente de IA no WhatsApp qualificando 24 horas | **novo** | — |
-| 🔬 Ciência | Agendamento automático na agenda do time | **novo** | — |
-| 🔬 Ciência | Reativação de base feita por IA | **novo** | — |
-| 🔬 Ciência | Avaliação do agente e lições aplicadas | **novo** | — |
-| 🎨 Arte | Quando a IA passa para uma pessoa e como soa humana | **novo** | Qualificação correta e satisfação do lead |
-
-### 11. Time e Processos — *Torre de lançamento* (nasce no nível 2)
-Fazer a empresa funcionar sem depender só do dono.
-
-**Básico (nível 2)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Equipe e papéis definidos no sistema | `P00.4` | — |
-| 🔬 Ciência | Cronograma semanal com responsáveis | `P60` | — |
-| 🎨 Arte | O que o dono faz e o que passa a outra pessoa | **novo** | Semana fecha com as tarefas do cronograma concluídas |
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Processos escritos das 5 rotinas críticas | **novo** | — |
-| 🔬 Ciência | Primeira contratação: atendimento, SDR ou social | **novo** | — |
-| 🎨 Arte | Cultura e critérios de contratação | **novo** | Rotina rodando 2 semanas sem o dono |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Gestor comercial e de marketing | **novo** | — |
-| 🔬 Ciência | Metas por área e rotina de reuniões | **novo** | — |
-| 🎨 Arte | O que delegar e o que manter | **novo** | Faturamento cresce sem o dono na operação |
-
-### 12. Autoridade e Omnichannel — *Nariz* (nasce no nível 3)
-Ser a marca que o mercado procura, em todos os canais.
-
-**Intermediário (nível 3)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Google Meu Negócio e avaliações em dia | `P35` | — |
-| 🔬 Ciência | Conteúdo de autoridade com frequência definida | `P57` | — |
-| 🎨 Arte | Assunto em que a marca quer ser referência | **novo** | Leads orgânicos crescendo |
-
-**Avançado (nível 4)**
-
-| | Item | No Guia hoje | Valida quando |
-|---|---|---|---|
-| 🔬 Ciência | Presença em imprensa, eventos ou parcerias de peso | **novo** | — |
-| 🔬 Ciência | Comunidade própria | **novo** | — |
-| 🔬 Ciência | Remarketing em todos os canais | **novo** | — |
-| 🎨 Arte | Marca difícil de copiar | **novo** | Buscas pela marca e indicação espontânea |
-
-
-## 7. Caminhos: a árvore de habilidades (área 4)
-Aqui entra a parte mais "arte" da sua descrição. A regra da casa: **um canal principal até ele dar lucro; o segundo só no Nível 3.** São 5 caminhos (os 4 clássicos de gerar demanda mais busca/local, que pesa em clínica, advogado e serviço local).
-
-### Rede e indicação (Warm outreach)
-Vender para quem já confia em você ou em quem confia em você.
-
-- **Serve quando:** Ticket médio ou alto; Pouco ou nenhum orçamento de mídia; Mercado onde a confiança decide; Oferta ainda sendo validada.
-- **Não serve quando:** Você precisa de volume previsível acima da sua rede.
-- **Entrada:** Lista de contatos e script de abordagem. Custo de mídia zero.
-- **Prazo:** Primeiras vendas em 1 a 3 semanas.
-- **Mede:** Conversas por semana, Taxa de conversa para venda, Indicações por cliente.
-- 🔬 **Ciência:** Lista de 100 pessoas ou empresas que conhecem você; Script de mensagem curta e pessoal; CRM com próximo passo por contato; Meta diária de conversas.
-- 🎨 **Arte:** Qual pedido fazer a cada pessoa (compra, indicação, apresentação); Como oferecer sem soar pressão; Prova social usada em cada conversa.
-- **No app hoje:** CRM, tarefas, respostas rápidas. Pronto.
-
-### Prospecção ativa (Cold outreach)
-Procurar quem tem o problema e abordar primeiro, por WhatsApp, e-mail, ligação ou LinkedIn.
-
-- **Serve quando:** Mercado pequeno e identificável; Ticket alto e ciclo longo; Venda para empresas; Pouco orçamento de mídia.
-- **Não serve quando:** Ticket baixo que não paga o tempo da abordagem; Público que não aceita contato frio.
-- **Entrada:** Lista segmentada, ferramenta de contato e cadência. Custo baixo, tempo alto.
-- **Prazo:** Primeiras respostas em 1 a 2 semanas; ritmo estável em 6 a 8.
-- **Mede:** Contatos por dia, Taxa de resposta, Reuniões marcadas, Custo por reunião.
-- 🔬 **Ciência:** Lista segmentada com dados de contato; Cadência de 4 a 6 toques em canais diferentes; CRM de prospecção com resultado por tentativa; Regras de contato e opt-out (LGPD).
-- 🎨 **Arte:** Primeira linha que quebra o padrão; Personalização por segmento; Como contornar o 'não tenho interesse'.
-- **No app hoje:** Prospecção, cadência e Modo prospecção. Código pronto, aguardando teste real.
-
-### Conteúdo orgânico (Content)
-Atrair atenção com conteúdo útil e converter quem chega.
-
-- **Serve quando:** Alguém com rosto e tempo para produzir; Ciclo de decisão longo; Marca pessoal ou de autoridade; Orçamento baixo, paciência alta.
-- **Não serve quando:** Você precisa de caixa em menos de 60 dias; Ninguém quer aparecer ou produzir toda semana.
-- **Entrada:** Equipamento básico e 5 a 10 horas por semana. Resultado leva meses.
-- **Prazo:** Sinal em 60 a 90 dias; tração em 6 meses.
-- **Mede:** Alcance e retenção, Seguidores qualificados, Leads orgânicos, Custo de produção por lead.
-- 🔬 **Ciência:** Calendário editorial com frequência fixa; Plataforma escolhida pelo público; Chamada para ação em cada peça; Captura de lead (link, isca, WhatsApp).
-- 🎨 **Arte:** Qual assunto e qual ângulo só você pode contar; Gancho dos primeiros 3 segundos; Equilíbrio entre educar e vender.
-- **No app hoje:** Estratégia e cronograma ajudam a planejar. Métricas de redes e publicação ainda são só plano; acompanhar à mão.
-
-### Tráfego pago (Paid ads)
-Comprar atenção qualificada e medir cada real até a venda.
-
-- **Serve quando:** Oferta já validada (3 vendas ou mais); Orçamento mensal de mídia; Ticket que paga o CAC; Mercado grande.
-- **Não serve quando:** A oferta ainda não vende sozinha na conversa; Não há ninguém para atender rápido; Sem rastreio até a venda.
-- **Entrada:** Mídia de R$ 1,5 a 3 mil por mês no mínimo, página, criativos e atendimento rápido.
-- **Prazo:** Dados em 2 a 6 semanas; otimização em 60 a 90 dias.
-- **Mede:** CPL e CPL qualificado, CAC, ROAS, Taxa da página, Lead para venda.
-- 🔬 **Ciência:** Business Manager, conta de anúncio, Página e dataset; Pixel e CAPI com evento por etapa; Landing page ou fluxo de WhatsApp; Campanha com meta de leads, CPL e orçamento; Venda registrada no CRM para fechar o laço.
-- 🎨 **Arte:** Ganchos dos criativos a partir da persona; Estrutura e promessa da página; Quanto filtrar o lead; Quando escalar verba e quando trocar criativo.
-- **No app hoje:** Campanhas, Meta Ads, CAPI, criativos, painéis e Guia. Pronto e no ar.
-
-### Busca e local (Intenção de compra)
-Aparecer quando a pessoa já está procurando: Google Meu Negócio, busca e anúncio de busca.
-
-- **Serve quando:** Negócio local ou de serviço; Cliente que pesquisa antes de comprar; Urgência (clínica, advogado, oficina).
-- **Não serve quando:** Produto que ninguém procura ainda (precisa criar demanda).
-- **Entrada:** Ficha do Google completa e avaliações. Anúncio de busca opcional.
-- **Prazo:** Ficha em dias; resultado orgânico em 2 a 3 meses.
-- **Mede:** Ligações e rotas no Google, Avaliações novas, Leads por busca, CPL do anúncio de busca.
-- 🔬 **Ciência:** Google Meu Negócio completo; Pedido de avaliação após cada venda; Página local com endereço, serviços e WhatsApp; Rastreio de ligações e cliques.
-- 🎨 **Arte:** Quais serviços destacar; Como responder avaliações; Termos de busca que o cliente usa.
-- **No app hoje:** Passo de Google Meu Negócio fica manual. Google Ads (painel) ainda pendente.
-
-
-### Como o app ajuda a escolher
-Seis perguntas somam pontos por caminho. É **heurística para começar a conversa, não verdade**: os pesos precisam ser calibrados com casos reais. Duas regras valem mais que a soma: **oferta não validada tira o tráfego pago da frente** (volte à área 2), e **sem orçamento de mídia o pago some da lista**.
-
-**Você já fez pelo menos 3 vendas dessa oferta?**
-- Sim
-- Ainda não → pago -4, warm +3, cold +1 ⚠ Antes de ligar qualquer motor de mídia, valide a oferta (hotspot 2) com conversas diretas.
-
-**Como o seu cliente costuma decidir comprar?**
-- Procura no Google quando precisa → busca +3, pago +1, warm +1
-- Descobre nas redes, por anúncio ou conteúdo → pago +2, conteudo +2
-- É decisor de empresa e precisa ser abordado → cold +3, warm +2, conteudo +1
-- Compra por indicação de quem confia → warm +3, busca +1
-
-**Qual o ticket médio da venda?**
-- Até R$ 300 → pago +2, conteudo +2, cold -2, warm -1
-- R$ 300 a R$ 3 mil → pago +2, busca +1, warm +1, conteudo +1
-- R$ 3 mil a R$ 20 mil → cold +2, warm +2, pago +1, conteudo +1
-- Acima de R$ 20 mil → cold +3, warm +3, pago -1
-
-**Quanto dá para investir em mídia por mês?**
-- Nada por enquanto → pago -3, warm +2, cold +2, conteudo +2, busca +1
-- Até R$ 3 mil → pago +1, busca +1
-- R$ 3 mil a R$ 15 mil → pago +3, busca +1
-- Mais de R$ 15 mil → pago +3, busca +2
-
-**Alguém consegue produzir conteúdo toda semana?**
-- Sim, e a pessoa aceita aparecer → conteudo +3
-- Tenho equipe ou agência para isso → conteudo +2
-- Não tenho tempo nem quero aparecer → conteudo -2
-
-**Quantos compradores em potencial dá para listar pelo nome?**
-- Poucos (menos de mil) → cold +3, warm +2
-- Milhares → cold +1, pago +1
-- Muitos e dispersos → pago +2, conteudo +1, busca +1
-
-
-Depois da escolha, os pré-requisitos do caminho viram **tarefas do plano** (G4), cada uma ligada ao passo do Guia ou marcada como nova.
-
-## 8. A mecânica do jogo
-- **Altitude (%):** média ponderada dos itens esperados no nível. Ciência conta 1 ao marcar; arte conta 0, 1/3, 2/3, 1 pelos 4 estados.
-- **Missões:** as 3 a 5 mais importantes, da base para cima (menor degrau primeiro, depois menor número de área). Mantém a regra do Guia de nunca mostrar a lista inteira.
-- **Conquistas** (marcos medidos pelo sistema, sem pontos artificiais): primeira venda · oferta validada (3 vendas) · primeiro lead rastreado até a venda · primeiro CAC calculado · primeira campanha com ROAS positivo · primeira venda por indicação · primeira resposta ao lead abaixo de 5 minutos · rotina rodando 2 semanas sem o dono · previsão de receita dentro de 10%.
-- **Lançamento de nível:** ao fechar todas as áreas esperadas, uma tela comemorativa mostra o que foi feito e apresenta o foco do próximo nível.
-- **Visão do cliente:** o cliente (viewer) vê só o foguete e o que é dele, sem as decisões internas da agência.
 
 ## 9. Como encaixa no que existe
-- **Catálogo:** os passos P00 a P75 continuam. A Máquina é uma **visão por cima**: cada tarefa de ciência aponta para um passo (`P24`) ou nasce como passo novo. Passos do catálogo que a proposta não usou: P00.1, P00.3, P00.5, P43, P53, P55, P61 (continuam existindo como detalhe interno); P25 aparece como arte.
-- **Diagnóstico e detectores:** reaproveitados. Os 50 passos novos nascem **manuais** (🔴 no mapa de confiança) e ganham detector quando houver sinal confiável.
-- **Plano e tarefas (G4), Dossiê e "minha conta" (G5), Ideias e Aprendizados (G6):** viram a engrenagem da arte (rascunho, decisão, validação).
-- **Protocolos da Estratégia** (persona, mercado, concorrência, oferta): são a *entrada* das decisões de arte. Publicar a página do protocolo conta como "decidida" quando houver vínculo.
-- **Telas existentes ficam intactas.** O foguete é uma aba nova dentro do Guia.
+- **73 ações** no total, **42 já ligadas a um passo do Guia** e **31 novas** (nascem manuais e ganham detector quando houver sinal confiável). **37 configurações** viram checklist.
+- **Passos P00 a P75 continuam.** A trilha é uma visão por cima, organizada do seu jeito.
+- **Plano e tarefas (G4):** a geração automática estende o que já cria tarefa e liga ao Cronograma.
+- **Dossiê e IA (G5), Ideias e Aprendizados (G6):** viram a engrenagem da etiqueta Decisão.
+- **Protocolos da Estratégia** (persona, concorrência, oferta): são a entrada das ações de Produto e Oferta.
+- **Telas existentes ficam intactas.** A trilha é a nova tela principal do Guia; as abas atuais (Plano, Ideias, Dossiê) continuam.
+- **IA:** as ações de bot de IA e atendimento por IA aparecem na trilha, mas a IA segue **pausada** por decisão sua; a ação nasce como tarefa manual.
 
 ## 10. O que muda no código (resumo)
-Segue o padrão do Guia: catálogo e regras em **código testável**, só as exceções no banco.
-- `lib/guia/maquina.ts`: as 12 áreas, os degraus, os itens e as ligações com `P..`; funções puras `medirArea`, `altitude`, `missoes`, `recomendarCaminho` (testadas).
-- `guia_perfil`: acrescentar `faturamento_mensal_cents` e `caminho_principal` / `caminho_secundario`.
-- Nova tabela `guia_decisoes` (organização, área, degrau, índice, estado 0 a 3, texto da decisão, quem e quando, vínculo com página de estratégia ou ideia). RLS por organização, gravação por gerente, `audit()` com ações novas. Migration `0706` (ou o próximo livre) em `supabase/migrations/` **e** no `baseline.sql`.
-- Tela: aba "Mapa" no `/app/guia` com o SVG do protótipo (componente próprio, sem biblioteca), abas "Caminhos" e "Ciência e Arte".
-- Sem HTTP em trigger; texto da tela só em português; porta no `lib/navigation/catalogo.ts` não muda (a aba fica dentro do Guia).
+- `lib/guia/trilha.ts`: as 3 fases, áreas, ações, configurações e canais, com **id estável por ação** (por exemplo `F1.OB.01`). Funções puras `progressoDaFase`, `proximasAcoes`, `tarefasDaFase(inicio, canais)`, testadas.
+- Perfil do Guia: canais escolhidos, faturamento mensal, data de início de cada fase.
+- Exceções no banco, como no Guia atual: ação feita à mão, dispensada, vínculo com a tarefa criada. Reaproveita `guia_passos`; acrescenta apenas o que faltar. Migration `0706` (ou a próxima livre) em `supabase/migrations/` **e** no `baseline.sql`.
+- Tela: componente da trilha (SVG simples do foguete e da linha, sem biblioteca), sanfona de áreas, prévia e botão de gerar.
+- Rota de geração: `requireRole` + `requireSupportWrite(` + Zod + `ok()/fail()` + `audit()`; a organização vem da sessão, nunca do corpo.
+- Texto da tela só em português.
 
-## 11. Fases (uma de cada vez, cada uma testável)
-| Fase | Entrega | IA |
-|---|---|---|
-| **M0** | Aprovar este plano e o protótipo; calibrar os limites de faturamento | Não |
-| **M1** | Catálogo da Máquina em código + funções puras + testes (sem tela) | Não |
-| **M2** | Faturamento no perfil, nível calculado, passos novos como manuais | Não |
-| **M3** | Aba **Mapa** (foguete interativo) e missões, com `guia_decisoes` | Não |
-| **M4** | Aba **Caminhos**: perguntas, escolha de motor e pré-requisitos viram plano | Não |
-| **M5** | Arte com IA: rascunho por decisão a partir do Dossiê e validação ligada às Ideias | Sim, na conta do Arthur primeiro |
-| **M6** | Conquistas, lançamento de nível, cartão no Início e visão do cliente | Não |
+## 11. Fases de construção
+| Fase | Entrega |
+|---|---|
+| **T0** | Aprovar o plano e o protótipo; revisar o texto das ações |
+| **T1** | Catálogo da trilha em código + funções puras + testes (sem tela) |
+| **T2** | Tela da trilha como nova visão do Guia (sem gerar tarefa ainda) |
+| **T3** | Geração automática de tarefas da Fase 1 com prazos, vínculo ao Cronograma e prévia |
+| **T4** | Fase 2: escolha de canais e geração só do que foi escolhido; recorrentes |
+| **T5** | Fase 3, detectores novos, avanço automático de fase, cartão no Início e visão do cliente |
+| **T6** | Decisões registradas e validadas por resultado, com IA como copiloto de rascunho |
 
-M3 já entrega o visual que você quer. A IA fica por último, como no Guia (IA é o último andar, não o alicerce).
+T2 já entrega o visual. T3 entrega o que mais pesa: a definição automática das tarefas.
 
-## 12. Riscos
-- **Virar enfeite:** o foguete precisa levar à ação. Todo ponto abre as missões daquela área e cada missão abre a tela onde se faz.
-- **Detector errar:** os 50 itens novos nascem manuais. "Como sei" sempre visível e marcação à mão sempre permitida.
-- **Limites de faturamento errados por nicho:** são parâmetro por empresa, não constante. Um dentista a R$ 80 mil tem problemas diferentes de uma loja.
-- **Arte virar burocracia:** só o estado "Decidida" é obrigatório para ficar verde. "Validada" é bônus.
-- **Pesos da árvore de caminhos:** heurística. Tratar como sugestão e ajustar com casos reais.
-
-## 13. Decisões para o Arthur
-1. **A metáfora do foguete serve?** (recomendado) Ou prefere prédio ou carro?
-2. **Limites de faturamento:** os 4 níveis do rascunho (30 mil, 150 mil, 500 mil) estão bons para os seus clientes? Quer limites por nicho?
-3. **Trava suave** (recomendado) ou trava dura entre níveis?
-4. **12 áreas:** falta alguma ou sobra alguma? Em especial Finanças (3) e Time e Processos (11), que não existem no Guia hoje.
-5. **Os 5 caminhos:** concorda com a lista? (acrescentei "Busca e local".) Deve existir um caminho de **parcerias e afiliados** separado?
-6. **Conquistas:** a lista da seção 8 é boa ou quer outras?
-7. **Quem usa:** só a agência ao montar o plano do cliente, ou o dono da empresa também vê e mexe?
-8. **Prioridade:** começar pela M1 e M3 (visual) logo, ou ajustar o conteúdo das 12 áreas primeiro?
+## 12. Decisões para o Arthur
+1. **3 fases** (Estruturação, Aquisição, Escala) estão certas, ou existe a quarta que você citou?
+2. **O texto das ações** está fiel à sua metodologia? Mantive seus termos (CLOSER, G.R.O.W.T.H, H.E.A.R, 4 R's) sem explicar a sigla; corrigi só a grafia. Quer que eu inclua uma explicação curta de cada método?
+3. **Quem faz cada ação** (Agência, Cliente ou os dois) e os **prazos** da Fase 2 e 3 são palpite meu em boa parte. Revise principalmente esses.
+4. **Canais:** os 4 da sua estrutura bastam, ou entra "Busca e local" (Google Meu Negócio, anúncio de busca)?
+5. **Subtarefas:** checklist na descrição da tarefa (simples, já) ou construir subtarefas no motor de Tarefas (melhor, mais trabalho)?
+6. **Faturamento:** servir só de calibragem (como proposto), ou ainda quer níveis visíveis?
+7. **Quem usa:** só a agência monta e acompanha, ou o dono da empresa também marca as ações dele?
+8. **Começo:** gerar tarefas só da Fase 1 primeiro (T3), para testar com um cliente real antes de liberar as outras?
