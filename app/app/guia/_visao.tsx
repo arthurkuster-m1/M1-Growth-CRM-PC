@@ -1,0 +1,293 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+import {
+  DURACAO_DA_FASE,
+  FASES_DA_TRILHA,
+  NOME_DA_AREA,
+  NOME_DA_FASE,
+  OBJETIVO_DA_FASE,
+  type AcaoDaTrilha,
+  type FaseDaTrilha,
+  type PrazoDaAcao,
+  type QuemFaz,
+  type SuporteDoApp,
+} from "@/lib/guia/trilha";
+import {
+  acoesQueValem,
+  areasComAcoes,
+  configuracoesQueValem,
+  contextoDoPerfil,
+  estadoDaAcao,
+  faseAtual,
+  progressoDaFase,
+  type EstadoDaAcao,
+  type ProgressoDaFase,
+} from "@/lib/guia/trilha-calculos";
+import type { PerfilGravado } from "@/lib/guia/tipos";
+import { CaretRight } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
+
+const ESTADO: Record<EstadoDaAcao, { rotulo: string; classe: string }> = {
+  concluida: { rotulo: "Concluída", classe: "bg-success-bg text-success-fg" },
+  em_andamento: { rotulo: "Em andamento", classe: "bg-info-bg text-info-fg" },
+  nao_iniciada: { rotulo: "Não iniciada", classe: "bg-secondary text-muted-foreground" },
+};
+
+const QUEM: Record<QuemFaz, string> = {
+  agencia: "Agência",
+  cliente: "Cliente",
+  ambos: "Agência e cliente",
+};
+
+const SUPORTE: Record<SuporteDoApp, string> = {
+  completo: "O app faz",
+  parcial: "O app ajuda, parte é manual",
+  lacuna: "O app ainda não tem (plano de lacunas)",
+};
+
+const RITMO = {
+  semanal: "Toda semana",
+  quinzenal: "A cada 2 semanas",
+  mensal: "Todo mês",
+  trimestral: "Todo trimestre",
+  semestral: "A cada 6 meses",
+} as const;
+
+export function rotuloDoPrazo(fase: FaseDaTrilha, prazo: PrazoDaAcao): string {
+  if ("recorrencia" in prazo) return RITMO[prazo.recorrencia];
+  if ("sobDemanda" in prazo) return "Quando houver demanda";
+  const [ini, fim] = prazo.dias;
+  const sufixo = fase === 1 ? "" : " da fase";
+  return ini === fim ? `Dia ${ini}${sufixo}` : `Dias ${ini} a ${fim}${sufixo}`;
+}
+
+const ETIQUETA =
+  "rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground";
+
+function CartaoDaAcao({
+  acao,
+  estado,
+  passosFeitos,
+  fase,
+  configuracoes,
+}: {
+  acao: AcaoDaTrilha;
+  estado: EstadoDaAcao;
+  passosFeitos: ReadonlySet<string>;
+  fase: FaseDaTrilha;
+  configuracoes: ReturnType<typeof configuracoesQueValem>;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const e = ESTADO[estado];
+  return (
+    <li className="rounded-xl border bg-card shadow-sm">
+      <button
+        type="button"
+        aria-expanded={aberto}
+        onClick={() => setAberto((v) => !v)}
+        className="grid w-full gap-2 p-3 text-left"
+      >
+        <span className="text-sm font-medium">{acao.titulo}</span>
+        <span className="flex flex-wrap gap-1.5">
+          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", e.classe)}>
+            {e.rotulo}
+          </span>
+          {acao.tipo === "arte" ? (
+            <span className="rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-semibold text-violet-600 dark:text-violet-400">
+              Decisão
+            </span>
+          ) : null}
+          {acao.opcional ? <span className={ETIQUETA}>Opcional</span> : null}
+        </span>
+      </button>
+      {aberto ? (
+        <div className="grid gap-2 border-t px-3 py-3 text-sm">
+          <div className="flex flex-wrap gap-1.5">
+            <span className={ETIQUETA}>{QUEM[acao.quem]}</span>
+            <span className={ETIQUETA}>{rotuloDoPrazo(fase, acao.prazo)}</span>
+          </div>
+          {acao.dica ? <p className="text-muted-foreground">{acao.dica}</p> : null}
+          <p className="text-muted-foreground">
+            <span className="font-medium text-foreground">No app:</span> {acao.onde}
+          </p>
+          <p className="text-xs text-muted-foreground">{SUPORTE[acao.suporte]}</p>
+          {configuracoes.length > 0 ? (
+            <ul className="grid gap-1.5" aria-label="Configurações no app">
+              {configuracoes.map((c) => {
+                const pronta = c.passo !== undefined && passosFeitos.has(c.passo);
+                return (
+                  <li
+                    key={c.id}
+                    className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-xs"
+                  >
+                    <span
+                      aria-hidden
+                      className={pronta ? "text-success-fg" : "text-muted-foreground"}
+                    >
+                      {pronta ? "✓" : "○"}
+                    </span>
+                    <span>
+                      {c.texto}
+                      {c.passo ? (
+                        <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+                          Guia {c.passo}
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * A VISÃO GERAL do Guia (docs/PLANO-TRILHA-FASE-0-E-1-M1.md): o caminho de 3 fases em cima e, embaixo,
+ * um quadro com uma coluna por área da empresa e um cartão por ação, com o status de cada uma.
+ *
+ * O status vem dos passos que o diagnóstico já detecta. Ainda não há marcação à mão das ações nem
+ * as perguntas iniciais (Fase 0): o contexto sai do perfil do Guia e a tela avisa.
+ */
+export function VisaoDoGuia({
+  passosFeitos,
+  perfil,
+}: {
+  passosFeitos: ReadonlySet<string>;
+  perfil: PerfilGravado | null;
+}) {
+  const ctx = useMemo(() => contextoDoPerfil(perfil), [perfil]);
+  const nenhuma = useMemo<ReadonlySet<string>>(() => new Set(), []);
+  const atual = faseAtual(ctx, nenhuma, passosFeitos);
+  const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
+  const fase = escolhida ?? atual;
+
+  const progresso: Record<FaseDaTrilha, ProgressoDaFase> = {
+    1: progressoDaFase(1, ctx, nenhuma, passosFeitos),
+    2: progressoDaFase(2, ctx, nenhuma, passosFeitos),
+    3: progressoDaFase(3, ctx, nenhuma, passosFeitos),
+  };
+  const validas = acoesQueValem(fase, ctx);
+  const resumo = progresso[fase];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section
+        aria-label="Sua trilha"
+        className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold">Sua trilha</h2>
+          <span className="text-sm text-muted-foreground">
+            Fase atual: <b className="text-foreground">{NOME_DA_FASE[atual]}</b>
+          </span>
+        </div>
+        <div role="group" aria-label="Fases" className="grid gap-3 sm:grid-cols-3">
+          {FASES_DA_TRILHA.map((f) => {
+            const p = progresso[f];
+            const ativa = f === fase;
+            return (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={ativa}
+                onClick={() => setEscolhida(f)}
+                className={cn(
+                  "grid gap-2 rounded-2xl border p-3 text-left transition-colors",
+                  ativa ? "border-primary bg-accent-soft" : "bg-card hover:border-accent-200",
+                )}
+              >
+                <span className="text-xs text-muted-foreground">Fase {f}</span>
+                <span className="text-sm font-semibold">{NOME_DA_FASE[f]}</span>
+                <span className="flex justify-between text-xs text-muted-foreground">
+                  <span>{DURACAO_DA_FASE[f]}</span>
+                  <span>{p.pct}%</span>
+                </span>
+                <span className="h-2 overflow-hidden rounded-full bg-secondary">
+                  <span
+                    className="block h-full rounded-full bg-primary"
+                    style={{ width: `${p.pct}%` }}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
+          Esta visão usa o perfil do Guia e os passos que o sistema já detecta. As perguntas
+          iniciais, a escolha dos motores de aquisição e a marcação à mão de cada ação chegam nas
+          próximas etapas.
+        </p>
+      </section>
+
+      <section
+        aria-label={`Quadro da Fase ${fase}`}
+        className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm"
+      >
+        <div className="grid gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">
+              Fase {fase} · {NOME_DA_FASE[fase]}
+            </h2>
+            <div className="flex flex-wrap gap-1.5 text-xs font-medium">
+              <span className="rounded-full bg-success-bg px-2.5 py-1 text-success-fg">
+                {resumo.concluidas} concluídas
+              </span>
+              <span className="rounded-full bg-info-bg px-2.5 py-1 text-info-fg">
+                {resumo.emAndamento} em andamento
+              </span>
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-muted-foreground">
+                {resumo.naoIniciadas} não iniciadas
+              </span>
+            </div>
+          </div>
+          <p className="rounded-xl bg-secondary px-4 py-3 text-sm">
+            <span className="block text-[11px] font-semibold tracking-wider text-primary uppercase">
+              Objetivo final
+            </span>
+            {OBJETIVO_DA_FASE[fase]}
+          </p>
+        </div>
+
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {areasComAcoes(fase, ctx).map((area) => {
+            const lista = validas.filter((x) => x.area === area);
+            return (
+              <section
+                key={area}
+                aria-label={NOME_DA_AREA[area]}
+                className="grid w-72 shrink-0 content-start gap-2 rounded-2xl bg-secondary p-2.5"
+              >
+                <h3 className="flex items-center justify-between px-1.5 py-1 text-sm font-semibold">
+                  <span>{NOME_DA_AREA[area]}</span>
+                  <span className="text-xs font-normal text-muted-foreground">{lista.length}</span>
+                </h3>
+                <ul className="grid gap-2">
+                  {lista.map((x) => (
+                    <CartaoDaAcao
+                      key={x.id}
+                      acao={x}
+                      fase={fase}
+                      estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
+                      passosFeitos={passosFeitos}
+                      configuracoes={configuracoesQueValem(x, ctx)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <CaretRight size={12} aria-hidden /> Toque num cartão para ver quem faz, o prazo, a tela
+          do app e as configurações.
+        </p>
+      </section>
+    </div>
+  );
+}

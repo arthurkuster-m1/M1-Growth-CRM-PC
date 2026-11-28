@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
@@ -15,6 +15,7 @@ import { PlanoDoGuia } from "./_plano";
 import { FormularioDoPerfil } from "./_perfil";
 import { PassoDoGuia } from "./_passo";
 import { rotuloDaFase } from "./_rotulos";
+import { VisaoDoGuia } from "./_visao";
 
 /**
  * A tela do Guia: pede o perfil na primeira vez, mostra a prontidão, os próximos passos e o mapa
@@ -28,6 +29,13 @@ export function GuiaTela() {
   // Quem volta de uma tela de configuração (`?aba=plano`) cai na aba de onde saiu.
   const parametros = useSearchParams();
   const [aba, setAba] = useState(() => abaDoGuia(parametros.get("aba")));
+  const passosFeitos = useMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        (q.data?.diagnostico.passos ?? []).filter((p) => p.estado === "feito").map((p) => p.id),
+      ),
+    [q.data],
+  );
 
   if (q.isLoading)
     return <div className="h-40 animate-pulse rounded-3xl bg-secondary" aria-busy="true" />;
@@ -58,6 +66,7 @@ export function GuiaTela() {
         {(
           [
             ["guia", t("Guia")],
+            ["visao", t("Visão geral")],
             ["plano", t("Plano")],
             ["ideias", t("Ideias")],
             ["dossie", t("Dossiê e IA")],
@@ -75,6 +84,7 @@ export function GuiaTela() {
           </button>
         ))}
       </div>
+      {aba === "visao" ? <VisaoDoGuia passosFeitos={passosFeitos} perfil={perfil} /> : null}
       {aba === "dossie" ? <DossieEIa /> : null}
       {aba === "plano" ? <PlanoDoGuia resposta={q.data} /> : null}
       {aba === "ideias" ? <IdeiasDoGuia temPerfil={!!perfil} /> : null}

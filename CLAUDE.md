@@ -39,4 +39,4 @@ Testes: mova `.env.local` para fora antes (ele altera o limitador de taxa). Ante
 - Atualize a branch com a `main` antes de começar (`git fetch origin && git merge origin/main`); nunca `reset --hard`.
 
 ## Mapa de docs
-`docs/PLANO-M1.md` (plano-mãe) · `docs/PLANO-CRM-M1.md` · `docs/PLANO-CAMPANHAS-M1.md` · `docs/PLANO-MARKETING-M1.md` · `docs/HANDOFF-VPS-M1.md` · histórico completo: `docs/historico/CONTEXTO-M1-completo.md`.
+`docs/PLANO-M1.md` (plano-mãe) · `docs/PLANO-CRM-M1.md` · `docs/PLANO-CAMPANHAS-M1.md` · `docs/PLANO-MARKETING-M1.md` · `docs/PLANO-TRILHA-FASE-0-E-1-M1.md` (+ `-FASE-2-`, `-FASE-3-`; a trilha do Guia) · `docs/PLANO-LACUNAS-DO-APP-M1.md` · `docs/HANDOFF-VPS-M1.md` · histórico completo: `docs/historico/CONTEXTO-M1-completo.md`.

@@ -12,7 +12,7 @@ describe("comRetornoAoGuia", () => {
 
   it("o destino do Voltar é um caminho seguro do próprio app", async () => {
     const { caminhoSeguro } = await import("@/lib/navigation/voltar");
-    for (const aba of ["guia", "plano", "ideias", "dossie"] as const) {
+    for (const aba of ["guia", "visao", "plano", "ideias", "dossie"] as const) {
       const url = new URL(comRetornoAoGuia("/app/x", aba), "http://x");
       expect(caminhoSeguro(url.searchParams.get("voltar"))).toBe(true);
     }
@@ -23,6 +23,7 @@ describe("abaDoGuia", () => {
   it("lê a aba do endereço e cai na primeira se for desconhecida", () => {
     expect(abaDoGuia("plano")).toBe("plano");
     expect(abaDoGuia("dossie")).toBe("dossie");
+    expect(abaDoGuia("visao")).toBe("visao");
     expect(abaDoGuia("hack")).toBe("guia");
     expect(abaDoGuia(null)).toBe("guia");
     expect(abaDoGuia(undefined)).toBe("guia");
