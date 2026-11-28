@@ -681,6 +681,8 @@ export const AUDIT_ACTIONS = [
   // configuração da trilha. Mudam o que o app mostra para a empresa, então deixam rastro.
   "guia.onboarding_salvo",
   "guia.trilha_marcada",
+  // Ligar ou desligar a trava do app até as perguntas iniciais serem respondidas (0708).
+  "guia.trava_alterada",
   "financas.lancamento_criado",
   "financas.lancamento_alterado",
   "financas.lancamento_removido",

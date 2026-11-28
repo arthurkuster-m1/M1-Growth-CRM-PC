@@ -9,7 +9,8 @@ import { useMarcarItemDaTrilha, useTrilhaDoGuia } from "@/hooks/guia/useTrilhaDo
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/types";
-import { abaDoGuia } from "@/lib/guia/retorno";
+import { abaDoGuia, type AbaDoGuia } from "@/lib/guia/retorno";
+import { travaAtiva } from "@/lib/guia/trava";
 import { FASES } from "@/lib/guia/tipos";
 
 import { DossieEIa } from "./_dossie";
@@ -34,7 +35,13 @@ export function GuiaTela() {
   const [editandoPerfil, setEditandoPerfil] = useState(false);
   // Quem volta de uma tela de configuração (`?aba=plano`) cai na aba de onde saiu.
   const parametros = useSearchParams();
-  const [aba, setAba] = useState(() => abaDoGuia(parametros.get("aba")));
+  // A aba é a que a pessoa clicou; antes disso, a do endereço (`?aba=plano`); sem nenhuma, o Guia, ou as
+  // perguntas iniciais quando a trava da Fase 0 está ligada.
+  const [escolhida, setAba] = useState<AbaDoGuia | null>(null);
+  const abaPedida = parametros.get("aba");
+  const travada = travaAtiva(trilha.data);
+  const aba: AbaDoGuia =
+    escolhida ?? (abaPedida ? abaDoGuia(abaPedida) : travada ? "fase0" : "guia");
   const passosFeitos = useMemo<ReadonlySet<string>>(
     () =>
       new Set(

@@ -136,6 +136,20 @@ describe("Fase 0 do Guia", () => {
     expect(await screen.findByText(/Tudo o que molda o app foi respondido/)).toBeInTheDocument();
   });
 
+  it("o botão de exigir as perguntas liga a trava", async () => {
+    get.mockResolvedValue({ data: vazia });
+    const user = userEvent.setup();
+    montar();
+    const caixa = await screen.findByRole("checkbox", {
+      name: /Exigir estas perguntas antes de liberar o app/,
+    });
+    expect(caixa).not.toBeChecked();
+    await user.click(caixa);
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/v1/guia/trilha/exigida", { exigida: true }),
+    );
+  });
+
   it("mostra o alvo do período com o CAC calculado", async () => {
     get.mockResolvedValue({
       data: {

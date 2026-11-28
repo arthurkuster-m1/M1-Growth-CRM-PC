@@ -1,5 +1,6 @@
 import type { Viewport } from "next";
 import { InterfaceRefresh } from "@/hooks/auth/InterfaceRefresh";
+import { TravaDaFase0 } from "@/components/guia/TravaDaFase0";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { EmbutidoDaAgencia } from "@/components/agencia/EmbutidoDaAgencia";
@@ -308,6 +309,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       */}
         <ProvedorDeCoresDasEtiquetas>
           <InterfaceRefresh userId={user.id} org={activeOrg} support={!!user.support} />
+          <TravaDaFase0 />
           {/*
         O MARCADOR da marca da organização — o elemento cuja existência define o
         escopo `body:has([data-marca-org])` (lib/branding/css.ts).

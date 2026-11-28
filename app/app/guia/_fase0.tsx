@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import {
   CHAVE_DA_TRILHA,
+  useAlterarTravaDaFase0,
   useSalvarRespostas,
   useTrilhaDoGuia,
   type EntradaDeResposta,
@@ -210,6 +211,7 @@ function Campo({
 export function Fase0DoGuia() {
   const q = useTrilhaDoGuia();
   const salvarMut = useSalvarRespostas();
+  const travaMut = useAlterarTravaDaFase0();
   const qc = useQueryClient();
   const [por, setPor] = useState<"cliente" | "agencia">("agencia");
   const [aberto, setAberto] = useState<string | null>("antes");
@@ -325,6 +327,25 @@ export function Fase0DoGuia() {
             ))}
           </dl>
         ) : null}
+        <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-primary"
+            checked={t.exigida}
+            onChange={(e) =>
+              travaMut.mutate(e.target.checked, {
+                onError: () => toast.error("Não foi possível alterar a trava."),
+              })
+            }
+          />
+          <span>
+            <span className="font-medium">Exigir estas perguntas antes de liberar o app</span>
+            <span className="block text-xs text-muted-foreground">
+              Enquanto as obrigatórias não forem respondidas, quem administra só vê o Guia. A equipe
+              de atendimento continua usando o app normalmente.
+            </span>
+          </span>
+        </label>
         <p className="text-xs text-muted-foreground">
           Cada resposta salva sozinha. Ctrl+Z desfaz a última.{" "}
           <button

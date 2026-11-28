@@ -23,8 +23,9 @@ export interface RespostaDaTrilha {
 export type EntradaDeResposta = { valor?: unknown; naoSei?: boolean; por?: string } | null;
 
 /** A Fase 0 e as marcas da trilha da empresa ativa. */
-export function useTrilhaDoGuia() {
+export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
   return useQuery({
+    enabled: opts.ativo ?? true,
     queryKey: CHAVE_DA_TRILHA,
     queryFn: async () =>
       (await apiClient.get<{ data: RespostaDaTrilha }>("/api/v1/guia/trilha")).data,
@@ -83,6 +84,25 @@ export function useMarcarItemDaTrilha() {
           : antes.feitas.filter((x) => x !== itemId);
         qc.setQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA, { ...antes, feitas });
       }
+      return { antes };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.antes) qc.setQueryData(CHAVE_DA_TRILHA, ctx.antes);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+  });
+}
+
+/** Liga ou desliga a trava do app até as perguntas iniciais serem respondidas. */
+export function useAlterarTravaDaFase0() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (exigida: boolean) =>
+      (await apiClient.put("/api/v1/guia/trilha/exigida", { exigida })) as unknown,
+    onMutate: async (exigida) => {
+      await qc.cancelQueries({ queryKey: CHAVE_DA_TRILHA });
+      const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA);
+      if (antes) qc.setQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA, { ...antes, exigida });
       return { antes };
     },
     onError: (_e, _v, ctx) => {
