@@ -6,8 +6,20 @@ import { FormularioDaMarcaDaOrganizacao } from "@/app/app/settings/marca/_form";
 import { AttendantsClient } from "@/app/app/team/_components/AttendantsClient";
 import { TeamInvitesClient } from "@/app/app/team/_components/TeamInvitesClient";
 import { TeamMembersClient } from "@/app/app/team/_components/TeamMembersClient";
+import { ConteudoDaConfiguracaoDaAgenda } from "@/app/app/settings/tenant/agenda/_conteudo";
 import { TemplatesClient } from "@/app/app/templates/_components/TemplatesClient";
+import { ConexoesShell } from "@/components/connections/ConexoesShell";
 import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
+import {
+  canalGraphParceiroLigado,
+  GRAPH_PARTNER_LABEL,
+} from "@/lib/channels/graph-parceiro/credentials";
+import { lerEstadoDaConexao } from "@/lib/conversoes/estado-da-conexao";
+import { lerEtapasAbertas } from "@/lib/conversoes/etapas-abertas";
+import { listarRegrasMeta } from "@/lib/conversoes/regras-meta";
+import { identidadeDaMeta } from "@/lib/plataformas-de-anuncio/meta/identidade";
+import { existeConexaoDeLeitura } from "@/lib/plataformas-de-anuncio/credenciais-de-leitura";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { marcaDaInstalacao } from "@/lib/branding/instalacao";
 import { marcaDaOrganizacaoDeSettings } from "@/lib/branding/organizacao";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
@@ -127,6 +139,49 @@ export default async function ConfigurarNoGuiaPage({
         />
       );
     }
+  } else if (config.chave === "agenda") {
+    conteudo = (
+      <div className="flex flex-col gap-4">
+        <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={org} />
+        <a
+          href="/app/agenda"
+          className="inline-flex min-h-11 w-fit items-center rounded-xl border bg-card px-4 py-2 text-base font-medium"
+        >
+          Conectar o Google Agenda (na tela da Agenda)
+        </a>
+      </div>
+    );
+  } else if (config.chave === "conexoes") {
+    const wahaKey = process.env.WAHA_API_KEY;
+    const wahaConfigured = Boolean(
+      process.env.WAHA_API_BASE_URL && wahaKey && wahaKey !== "dev_plaintext_change_me",
+    );
+    const admin = createAdminClient();
+    const metaAds = await existeConexaoDeLeitura(admin, org.orgId, "meta_ads");
+    const [estadoCapi, etapasCapi, regrasCapi, organizacao] = await Promise.all([
+      lerEstadoDaConexao(admin, org.orgId),
+      lerEtapasAbertas(admin, org.orgId).catch(() => null),
+      listarRegrasMeta(admin, org.orgId).catch(() => null),
+      admin.from("organizations").select("settings").eq("id", org.orgId).maybeSingle(),
+    ]);
+    const identidade = identidadeDaMeta(
+      (organizacao.data as { settings?: unknown } | null)?.settings,
+    );
+    conteudo = (
+      <ConexoesShell
+        wahaConfigured={wahaConfigured}
+        metaAds={{ conectada: metaAds.conectada, contaPadrao: metaAds.contaPadrao }}
+        capi={{
+          estado: estadoCapi,
+          etapas: etapasCapi,
+          regras: regrasCapi,
+          pageId: identidade.pageId,
+          whatsappBusinessAccountId: identidade.whatsappBusinessAccountId,
+        }}
+        idioma={user.idioma}
+        graphParceiro={canalGraphParceiroLigado() ? { label: GRAPH_PARTNER_LABEL } : null}
+      />
+    );
   } else if (config.chave === "equipe") {
     conteudo = (
       <div className="flex flex-col gap-8">

@@ -5,7 +5,7 @@
  * endereço. O Voltar do app traz a pessoa de volta ao Guia (`comRetornoAoGuia`).
  */
 import { passoPorId } from "./catalogo";
-import { configuracaoDoPasso, hrefDaConfiguracao } from "./configurar";
+import { configuracoesDoPasso, hrefDaConfiguracao } from "./configurar";
 import type { AcaoDaTrilha, ConfiguracaoDaAcao } from "./trilha";
 
 export interface Destino {
@@ -36,7 +36,7 @@ const ROTULOS: Record<string, string | null> = {
   "campanhas › criativos": "/app/guia/ir/criativos",
   "campanhas › cadastro": "/app/guia/ir/cadastro",
   "campanhas › cadastro (lp)": "/app/guia/ir/cadastro",
-  "campanhas › abordagens": "/app/marketing/geracao-de-demanda",
+  "campanhas › abordagens": "/app/guia/ir/abordagem",
   "formulário e página de captura": "/app/marketing/geracao-de-demanda",
   cronograma: "/app/marketing/cronograma",
   "marketing › cronograma": "/app/marketing/cronograma",
@@ -118,6 +118,13 @@ const POR_CONFIGURACAO: Record<string, Destino[]> = {
   "F1.VE.04.c3": [{ rotulo: "Equipe e papéis", href: "/app/guia/configurar/equipe" }],
 };
 
+const ABA_DA_CAMPANHA_POR_PASSO: Record<string, Destino> = {
+  P51: { rotulo: "Campanhas › Criativos", href: "/app/guia/ir/criativos" },
+  P52: { rotulo: "Campanhas › Cadastro", href: "/app/guia/ir/cadastro" },
+  P53: { rotulo: "Campanhas › Cadastro", href: "/app/guia/ir/cadastro" },
+  P54: { rotulo: "Campanhas › Abordagem", href: "/app/guia/ir/abordagem" },
+};
+
 /**
  * Para onde a configuração leva: o destino próprio dela; senão o do passo do Guia que a detecta (é a
  * tela que o app olha para dizer "feito"); senão os destinos da ação.
@@ -129,8 +136,13 @@ export function destinosDaConfiguracao(
   const proprio = POR_CONFIGURACAO[c.id];
   if (proprio) return proprio;
   // Há uma página de configuração DENTRO do Guia para este passo: ela vem primeiro.
-  const noGuia = configuracaoDoPasso(c.passo);
-  if (noGuia) return [{ rotulo: noGuia.titulo, href: hrefDaConfiguracao(noGuia.chave) }];
+  const noGuia = configuracoesDoPasso(c.passo);
+  if (noGuia.length > 0) {
+    return noGuia.map((g) => ({ rotulo: g.titulo, href: hrefDaConfiguracao(g.chave) }));
+  }
+  // Criativos, campanha, dados da Meta e abordagem: abas da campanha mais recente.
+  const daCampanha = c.passo ? ABA_DA_CAMPANHA_POR_PASSO[c.passo] : undefined;
+  if (daCampanha) return [daCampanha];
   // Funil e próximo passo por etapa: editam-se no funil da campanha, não numa tela solta do CRM.
   if (c.passo === "P40" || c.passo === "P41") {
     return [{ rotulo: ROTULO_DO_FUNIL, href: FUNIL_DA_CAMPANHA }];

@@ -12,10 +12,11 @@ const ABA_DA_CAMPANHA: Record<string, string> = {
   funil: "funil",
   criativos: "criativos",
   cadastro: "cadastro",
+  abordagem: "abordagem",
 };
 
 /**
- * "IR PARA" — destinos do Guia que dependem dos dados da empresa. Hoje: `funil`, `criativos` e `cadastro`. O funil de
+ * "IR PARA" — destinos do Guia que dependem dos dados da empresa. Hoje: `funil`, `criativos`, `cadastro` e `abordagem`. O funil de
  * conversão mora DENTRO de cada campanha (aba "Funil de conversão"); então o botão leva à campanha
  * mais recente, já na aba pedida, e, se a empresa ainda não tem campanha, à lista de campanhas
  * (onde se cria uma). O `Voltar` para o Guia (`voltar`, `vnome`) acompanha a pessoa.

@@ -69,13 +69,16 @@ describe("VisaoDoGuia", () => {
     await user.click(
       within(vendas).getByRole("button", { name: new RegExp(acaoPorId("F1.VE.01")!.titulo) }),
     );
-    const agenda = within(vendas)
+    const links = within(vendas)
       .getAllByRole("link")
-      .find((a) => a.getAttribute("href")?.startsWith("/app/agenda"));
-    expect(agenda).toBeTruthy();
-    // quem sai do Guia volta para ele pelo "Voltar" do app
-    expect(agenda!.getAttribute("href")).toContain("voltar=%2Fapp%2Fguia");
-    expect(agenda!.textContent).toMatch(/Configurar/);
+      .map((l) => l.getAttribute("href") ?? "");
+    // a agenda e os horários abrem páginas de configuração dentro do Guia
+    expect(links).toContain("/app/guia/configurar/agenda");
+    expect(links).toContain("/app/guia/configurar/horarios");
+    // o funil abre a campanha, e quem sai do Guia volta para ele pelo "Voltar" do app
+    const funil = links.find((h) => h.startsWith("/app/guia/ir/funil"));
+    expect(funil).toBeTruthy();
+    expect(funil).toContain("voltar=%2Fapp%2Fguia");
   });
 
   it("configuração já feita no app não pede para configurar de novo", async () => {

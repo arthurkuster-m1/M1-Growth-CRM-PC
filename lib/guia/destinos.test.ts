@@ -11,7 +11,7 @@ const paginaExiste = (href: string): boolean => {
   const pasta = path.join(process.cwd(), "app", rota);
   if (existsSync(path.join(pasta, "page.tsx"))) return true;
   // Estratégia › módulo: a rota é dinâmica (`[modulo]`)
-  if (/^app\/guia\/ir\/(funil|criativos|cadastro)$/.test(rota)) {
+  if (/^app\/guia\/ir\/(funil|criativos|cadastro|abordagem)$/.test(rota)) {
     return existsSync(
       path.join(process.cwd(), "app", "app", "guia", "ir", "[destino]", "page.tsx"),
     );
@@ -107,5 +107,30 @@ describe("destinos das tarefas do Guia", () => {
   it("criativos e cadastro de campanha abrem a aba certa da campanha", () => {
     expect(destinosDoTexto("Campanhas › Criativos")[0]?.href).toBe("/app/guia/ir/criativos");
     expect(destinosDoTexto("Campanhas › Cadastro")[0]?.href).toBe("/app/guia/ir/cadastro");
+  });
+
+  it("agenda, conexões e abas da campanha: cada passo leva à página certa", () => {
+    const v = acaoPorId("F1.VE.01")!;
+    const porPasso = (passo: string, acao = v) =>
+      destinosDaConfiguracao(
+        acao.configuracoes!.find((c) => c.passo === passo)!,
+        acao,
+      ).map((d) => d.href);
+    expect(porPasso("P43")).toEqual(["/app/guia/configurar/agenda"]);
+    // tipos de reunião e horários: as duas páginas, horários primeiro
+    expect(porPasso("P42")).toEqual([
+      "/app/guia/configurar/horarios",
+      "/app/guia/configurar/agenda",
+    ]);
+    expect(porPasso("P34")).toEqual(["/app/guia/configurar/conexoes"]);
+    const mk04 = acaoPorId("F1.MK.04")!;
+    expect(porPasso("P32", mk04)).toEqual(["/app/guia/configurar/conexoes"]);
+    expect(porPasso("P33", mk04)).toEqual(["/app/guia/configurar/conexoes"]);
+    const mk07 = acaoPorId("F1.MK.07")!;
+    expect(porPasso("P51", mk07)).toEqual(["/app/guia/ir/criativos"]);
+    expect(porPasso("P54", mk07)).toEqual(["/app/guia/ir/abordagem"]);
+    const mo = acaoPorId("F2.MO.15")!;
+    expect(porPasso("P52", mo)).toEqual(["/app/guia/ir/cadastro"]);
+    expect(porPasso("P53", mo)).toEqual(["/app/guia/ir/cadastro"]);
   });
 });
