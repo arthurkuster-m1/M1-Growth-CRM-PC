@@ -20,5 +20,7 @@ export default async function DashboardsPage({
   const user = await requireAuth();
   const org = await resolveActiveOrg(user);
   if (!org) redirect("/app");
-  return <DashboardsClient empresa={org.name} painelInicial={painel} />;
+  // A logo da empresa ativa (a mesma do seletor do topo).
+  const logoUrl = user.organizations.find((o) => o.organization_id === org.orgId)?.logo_url ?? null;
+  return <DashboardsClient empresa={org.name} logoUrl={logoUrl} painelInicial={painel} />;
 }
