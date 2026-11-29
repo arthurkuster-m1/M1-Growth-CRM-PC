@@ -137,46 +137,68 @@ Junta **as lacunas do app** (acima) com **as pendências do plano original** (`P
 | Subtarefas **nativas** em Tarefas (decisão 5) | **Não**: hoje é checklist na descrição |
 | Páginas de captação, Estágio 1 (cadastro, planilha de links, prompts) | **Falta** |
 | Rascunho de campanhas | **Descartado** pelo Arthur |
+| **Finanças** (`PLANO-FINANCAS-M1.md`) | **Construído até a F9**; falta o uso real (saldos, conta das vendas, teto), ligar o cartão da Meta (pausado: precisa da "sonda") e decidir o que fazer com as tabelas antigas (F11b, nada apagado) |
+| **Agentes de IA** (`PLANO-AGENTES-M1.md`) | **A revisão com o Arthur ainda não foi feita**: papel de cada agente, chave Gemini e teto de R$ 100/mês, começar em modo Assistido, o que é "bem treinado". A IA do atendimento está **pausada**. Existem 2 sistemas de chave: a da empresa (agentes) e a da agência (Guia) |
+| **Automações** (`PLANO-AUTOMACOES-M1.md`) | Feitas: inventário, Central única, modelos prontos. **Faltam:** proteções (pausar tudo, limite por lead e dia, modo de teste), modelos de follow-up M1, editor visual, catálogo novo, **motor único (em andamento)** e a IA nas automações |
+| **Modo agência** (`PLANO-MODO-AGENCIA.md`) | **Existe** (campanhas, cronograma, dashboards, tarefas, equipe, delegação). **Redesenho pedido pelo Arthur:** falta definir o que muda |
+| **Páginas com design antigo** | Varredura do código (estimativa, sem olhar tela a tela): de 156 páginas, **51 têm o cabeçalho antigo** (título solto no fundo cinza), só 8 usam a capa nova; 97 não deu para classificar (Finanças tem visual próprio; admin tem 30) |
 
 ## B. Ranking (maior ROI primeiro)
-### Onda 1: fechar o circuito do Guia (pendências do plano original; pequenas, valor em todo cliente)
+Inclui os 5 itens que o Arthur acrescentou em 29/11/2026 (Finanças, Agentes de IA, revisão dos Agentes, Automações, Modo agência e páginas com design antigo).
+
+### Onda 1: fechar o circuito e o dia a dia
 | # | Entrega | Origem | Por quê agora | Tam. | Migration |
 |---|---|---|---|---|---|
-| 1 | **Testar com 1 cliente real e calibrar** (pesos dos motores, prazos, textos, o que sobra ou falta) | T3 / decisão 8 | Não custa código e mostra o que realmente importa | P | não |
-| 2 | **"Não sei" vira tarefa "Levantar X"** | Fase 0 | A pergunta pendente hoje some; é o que mais gera esquecimento | P | provável |
-| 3 | **Ações recorrentes voltam depois de feitas** | T4 | Metade da Fase 2 e da Fase 3 é rotina; sem isto o Guia esquece o contínuo | M | provável |
-| 4 | **Avanço automático de fase + cartão do Guia no Início** | T5 | Mostra o próximo passo sem abrir o Guia | P a M | não |
-| 5 | **Páginas de captação, Estágio 1** (cadastro das páginas ativas, planilha de links, prompts de página, destino dos leads no CRM) | Lacunas | Toda empresa tem página; hoje vive no Cloudflare e no Sheets | M | sim |
-| 6 | **LTV × CAC, payback e ponto de equilíbrio por oferta** | Lacunas Fase 1 e 2 | É a régua do plano em todas as fases e hoje é conta manual | P a M | não ou 1 |
-| 7 | **As respostas moldam o app** (D8 esconde a IA, C2 carrega funil e scripts do nicho, D4/D6, L compliance) | Fase 0, seção 3 | É a promessa da Fase 0; hoje só molda a trilha | M a G | não |
+| 1 | **Testar com 1 cliente real e calibrar** (pesos dos motores, prazos, textos) | T3 / decisão 8 | Sem código; mostra o que realmente importa e reordena o resto | P | não |
+| 2 | **Auditoria de design:** inventário tela a tela das páginas antigas e piloto no padrão novo (capa colorida, nada solto no cinza, celular primeiro) nas 10 mais usadas | Pedido do Arthur | Visual é a reclamação mais repetida; a auditoria define o tamanho do item 12 | P | não |
+| 3 | **"Não sei" vira tarefa "Levantar X"** | Fase 0 | A pergunta pendente hoje some | P | provável |
+| 4 | **Proteções das automações:** botão "Pausar todas", limite por lead e por dia, **modo de teste** (mostra o que faria sem enviar) | Automações, fase 4 | Segurança antes de criar mais automação ou ligar IA; evita mensagem errada no WhatsApp do cliente | M | provável |
+| 5 | **Ações recorrentes voltam depois de feitas** | T4 | Metade da Fase 2 e 3 é rotina | M | provável |
+| 6 | **Avanço automático de fase + cartão do Guia no Início** | T5 | Mostra o próximo passo sem abrir o Guia | P a M | não |
+| 7 | **Finanças: fechar e ajustar** (uso real com dados do Arthur, conferir se as vendas entram, decidir a F11b, ligar o cartão da Meta quando ele quiser) | Finanças §9 | Já está quase pronto; fechar custa pouco | P a M | não |
+| 8 | **Páginas de captação, Estágio 1** (cadastro das páginas ativas, planilha de links, prompts de página, destino dos leads no CRM) | Lacunas | Toda empresa tem página | M | sim |
+| 9 | **LTV × CAC, payback e ponto de equilíbrio por oferta** | Lacunas Fases 1 e 2 | É a régua do plano e hoje é conta manual | P a M | não ou 1 |
 
-### Onda 2: ferramentas que quase todo cliente usa
+### Onda 2: o app inteiro no mesmo padrão, agentes e automações
 | # | Entrega | Origem | Tam. | Migration |
 |---|---|---|---|---|
-| 8 | **Banco de provas** (depoimentos, cases, números, antes e depois) | Lacunas Fase 1 | M | sim |
-| 9 | **Playbook de vendas** (roteiro, objeções e scripts por etapa) | Lacunas Fases 1 e 3 | M | sim |
-| 10 | **Detectores novos** para as ações manuais mais frequentes (cronograma da semana feito, autoavaliação, painéis conferidos…) | T5 | M | não |
-| 11 | **Registro de teste A/B** e **decisão validada por resultado** (liga Ideias → resultado) | T6 + Lacunas Fase 2 | M a G | sim |
-| 12 | **Visão do cliente** (a trilha só para ler, com o que cabe mostrar) | T5 | M | não |
+| 10 | **Redesenhar o Modo agência:** primeiro uma conversa curta (o que incomoda hoje, o que a agência usa todo dia), depois um desenho aprovado antes de construir | Pedido do Arthur + `PLANO-MODO-AGENCIA.md` | G | provável |
+| 11 | **Revisão dos Agentes de IA com o Arthur:** papel de cada agente, chave e teto (Gemini, R$ 100/mês), começar em Assistido, critério de "bem treinado", uso das 30 funções de IA que já existem | `PLANO-AGENTES-M1.md` | M (quase só conversa) | não |
+| 12 | **Converter as páginas antigas para o design novo, em lotes por uso** (a lista sai da auditoria do item 2) | Pedido do Arthur | G (em lotes M) | não |
+| 13 | **Finalizar e ajustar os Agentes de IA:** aplicar o que a revisão decidir, unificar a chave da empresa com a da agência, painel de treino e liberação do modo automático | Pedido do Arthur | M a G | provável |
+| 14 | **Finalizar e ajustar as Automações, parte 1:** modelos M1 (Anti-no-show com botão "Aplicar o modelo", lead que não respondeu, compareceu e não comprou, nicho agência) | Automações 3b | M | não |
+| 15 | **As respostas moldam o app** (D8 esconde a IA, C2 carrega funil e scripts do nicho, D4/D6, L compliance) | Fase 0, seção 3 | M a G | não |
+| 16 | **Banco de provas** (depoimentos, cases, números) | Lacunas Fase 1 | M | sim |
+| 17 | **Playbook de vendas** (roteiro, objeções, scripts por etapa) | Lacunas Fases 1 e 3 | M | sim |
+| 18 | **Detectores novos** para as ações manuais mais frequentes | T5 | M | não |
+| 19 | **Registro de teste A/B** e **decisão validada por resultado** (liga Ideias → resultado) | T6 + Lacunas Fase 2 | M a G | sim |
+| 20 | **Visão do cliente** (a trilha só para ler) | T5 | M | não |
 
-### Onda 3: Customer Success, vendas e gestão (Fases 2 e 3)
+### Onda 3: automações avançadas, sucesso do cliente, vendas e gestão
 | # | Entrega | Origem | Tam. | Migration |
 |---|---|---|---|---|
-| 13 | **NPS, CSAT, tempo até o primeiro valor** e tela de pós-venda e reclamações | Lacunas Fase 2 | M a G | sim |
-| 14 | **Metas e comissão por vendedor** e **previsão ponderada do pipeline** | Lacunas Fase 3 | M | sim |
-| 15 | **Verba por motor, receita por motor, regra de corte e de escala de verba** | Lacunas Fases 1 a 3 | M | provável |
-| 16 | **Estudos que faltam viram página** (mercado e cronograma) | Estudos com IA | P | não |
-| 17 | **Subtarefas nativas em Tarefas** | Lacunas / decisão 5 | G (mexe no motor de Tarefas) | sim |
+| 21 | **Automações, parte 2:** editor visual da regra, catálogo novo de ações e gatilhos (um por vez) e fechar o **motor único** (já em andamento, `PLANO-MOTOR-UNICO-M1.md`) | Automações 4, 5 e 6 | G | provável |
+| 22 | **IA dentro das automações** (Assistido primeiro): só depois dos itens 13 e 21 | Automações 7 | M a G | não |
+| 23 | **NPS, CSAT, tempo até o primeiro valor** e tela de pós-venda e reclamações | Lacunas Fase 2 | M a G | sim |
+| 24 | **Metas e comissão por vendedor** e **previsão ponderada do pipeline** | Lacunas Fase 3 | M | sim |
+| 25 | **Verba por motor, receita por motor, regra de corte e de escala** | Lacunas Fases 1 a 3 | M | provável |
+| 26 | **Estudos "mercado" e "cronograma" viram página da Estratégia** | Estudos com IA | P | não |
+| 27 | **Subtarefas nativas em Tarefas** | Lacunas / decisão 5 | G (mexe no motor de Tarefas) | sim |
 
 ### Onda 4: módulos novos (só quando o motor genérico mostrar, na prática, que vale)
 Decisão do Arthur (28/11): nenhum motor novo ganha módulo agora.
 | # | Entrega | Tam. |
 |---|---|---|
-| 18 | Programa de indicação, afiliados, influenciadores (um plano por módulo) | G cada |
-| 19 | E-mail marketing, blog e SEO, webinars e eventos | G cada |
-| 20 | Construtor de página de captação, de formulário e quiz (Estágio 2) | G |
-| 21 | Checkout próprio, redes sociais, Google Ads, Hotmart, Lead Ads nativo (já têm plano próprio) | G cada |
-| 22 | Calendário comercial, orçamento anual, previsão de receita, alerta de risco de cancelamento, clube de clientes, gravação de ligações, monitor de anúncios de concorrentes, marketplaces | P a M cada, uso baixo |
+| 28 | Programa de indicação, afiliados, influenciadores (um plano por módulo) | G cada |
+| 29 | E-mail marketing, blog e SEO, webinars e eventos | G cada |
+| 30 | Construtor de página de captação, de formulário e quiz (Estágio 2) | G |
+| 31 | Checkout próprio, redes sociais, Google Ads, Hotmart, Lead Ads nativo (já têm plano próprio) | G cada |
+| 32 | Calendário comercial, orçamento anual, previsão de receita, alerta de risco de cancelamento, clube de clientes, gravação de ligações, monitor de anúncios de concorrentes, marketplaces | P a M cada, uso baixo |
+
+### Dependências que mandam na ordem
+- **12** depende da auditoria do **2**; **13** depende da revisão do **11**; **22** depende de **13** e **21**.
+- **4** (proteções) vem antes de qualquer automação nova que envie mensagem.
+- O cartão da Meta (item 7) depende de passos do próprio Arthur (conectar a Meta e abrir a "sonda").
 
 ## C. Arrumação (junto, sem ordem própria)
 - Apagar código solto: o assistente de horários antigo (`app/app/guia/_horarios.tsx`) não é usado desde a reorganização do Guia.
