@@ -12,7 +12,8 @@ import { gerarEstudoComIa } from "@/lib/guia/estudos-guardado";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import { raioXDasRespostas } from "@/lib/guia/raio-x";
 import { SEM_ESTUDOS, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
-import { lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
+import { baseDoCronogramaInicial, hojeEmSaoPaulo } from "@/lib/guia/cronograma";
+import { lerMotoresLigados, lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
@@ -32,15 +33,21 @@ export async function POST(req: Request): Promise<Response> {
   if (!corpo.ok) return corpo.response;
 
   try {
-    const [trilha, editado] = await Promise.all([
+    const [trilha, editado, motores] = await Promise.all([
       lerTrilhaGuardada(supabase, orgId),
       lerRaioXEditado(supabase, orgId),
+      lerMotoresLigados(supabase, orgId),
     ]);
     const r = await gerarEstudoComIa(supabase, {
       orgId,
       userId,
       estudo: corpo.dados.estudo,
       comPesquisa: corpo.dados.comPesquisa,
+      base: baseDoCronogramaInicial(
+        trilha.respostas,
+        motores.motores.map((m) => m.motorId),
+        hojeEmSaoPaulo(),
+      ),
       raioX: raioXDasRespostas(trilha.respostas, editado.editados),
     });
     if (!r.ok) {

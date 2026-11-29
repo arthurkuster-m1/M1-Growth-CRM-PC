@@ -61,6 +61,8 @@ export function promptDoEstudo(
   campos: readonly CampoDoRaioX[],
   /** "colar": para a pessoa colar numa IA com internet; "ferramenta": a IA do app tem a busca; "nao": sem pesquisa. */
   pesquisa: "colar" | "ferramenta" | "nao" = "nao",
+  /** Só no cronograma: a base calculada pelas regras do Guia (a IA só ajusta a prioridade). */
+  base?: string,
 ): string {
   const e = ESTUDOS.find((x) => x.id === id)!;
   const links = linksDoTexto(campos.find((c) => c.chave === "concorrentes")?.valor ?? "");
@@ -87,6 +89,15 @@ export function promptDoEstudo(
     raioXParaPrompt(campos),
     "",
     ...secaoDePesquisa,
+    ...(id === "cronograma" && base?.trim()
+      ? [
+          "## Cronograma base (calculado pelas regras do Guia)",
+          base.trim(),
+          "",
+          "Use este cronograma como base. Você pode AJUSTAR a prioridade e a ordem das ações e explicar por quê, mas não remova nem invente ações.",
+          "",
+        ]
+      : []),
     "Regras: use SÓ os dados acima; não invente números nem fatos; o que for suposição, rotule como 'hipótese'.",
   ].join("\n");
 }

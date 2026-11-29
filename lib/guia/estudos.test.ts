@@ -46,4 +46,12 @@ describe("estudos", () => {
       "Rascunho gerado por IA em 29/11/2026",
     );
   });
+
+  it("cronograma: leva a base das regras e pede só ajuste de prioridade", () => {
+    const p = promptDoEstudo("cronograma", campos, "nao", "### Semana 1\n- X");
+    expect(p).toMatch(/Cronograma base/);
+    expect(p).toMatch(/### Semana 1/);
+    expect(p).toMatch(/não remova nem invente/);
+    expect(promptDoEstudo("funil", campos, "nao", "### Semana 1")).not.toMatch(/Cronograma base/);
+  });
 });

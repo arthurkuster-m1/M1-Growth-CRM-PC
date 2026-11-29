@@ -12,7 +12,8 @@ import { lerEstudos, salvarEstudo } from "@/lib/guia/estudos-guardado";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import { raioXDasRespostas } from "@/lib/guia/raio-x";
 import { SEM_ESTUDOS, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
-import { lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
+import { baseDoCronogramaInicial, hojeEmSaoPaulo } from "@/lib/guia/cronograma";
+import { lerMotoresLigados, lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
@@ -30,14 +31,20 @@ export async function GET(): Promise<Response> {
   if (!a.ok) return a.response;
   const { supabase, orgId, requestId } = a;
   try {
-    const [estudos, trilha, editado] = await Promise.all([
+    const [estudos, trilha, editado, motores] = await Promise.all([
       lerEstudos(supabase, orgId),
       lerTrilhaGuardada(supabase, orgId),
       lerRaioXEditado(supabase, orgId),
+      lerMotoresLigados(supabase, orgId),
     ]);
+    const base = baseDoCronogramaInicial(
+      trilha.respostas,
+      motores.motores.map((m) => m.motorId),
+      hojeEmSaoPaulo(),
+    );
     const raioX = raioXDasRespostas(trilha.respostas, editado.editados);
     const prompts = Object.fromEntries(
-      ESTUDOS.map((e) => [e.id, promptDoEstudo(e.id, raioX, "colar")]),
+      ESTUDOS.map((e) => [e.id, promptDoEstudo(e.id, raioX, "colar", base)]),
     );
     return ok({ ...estudos, prompts }, { requestId });
   } catch {

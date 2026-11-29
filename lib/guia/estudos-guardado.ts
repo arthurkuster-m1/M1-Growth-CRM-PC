@@ -176,6 +176,8 @@ export async function gerarEstudoComIa(
     estudo: EstudoId;
     raioX: readonly CampoDoRaioX[];
     comPesquisa?: boolean;
+    /** Base do cronograma, calculada pelas regras (só o estudo "cronograma" usa). */
+    base?: string;
   },
 ): Promise<ResultadoDaGeracao> {
   const admin = createAdminClient();
@@ -213,7 +215,7 @@ export async function gerarEstudoComIa(
   try {
     const r = await generateText({
       model: modeloDe(chave.provider, chave.apiKey, modelo),
-      prompt: promptDoEstudo(p.estudo, p.raioX, pesquisar ? "ferramenta" : "nao"),
+      prompt: promptDoEstudo(p.estudo, p.raioX, pesquisar ? "ferramenta" : "nao", p.base),
       ...(pesquisar
         ? { tools: ferramentaDePesquisa(chave.provider, chave.apiKey), stopWhen: stepCountIs(6) }
         : {}),

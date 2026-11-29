@@ -13,6 +13,7 @@ import { abaDoGuia, type AbaDoGuia } from "@/lib/guia/retorno";
 import { travaAtiva } from "@/lib/guia/trava";
 import { FASES } from "@/lib/guia/tipos";
 
+import { CronogramaDoGuia } from "./_cronograma";
 import { DossieEIa } from "./_dossie";
 import { EstudosDoGuia } from "./_estudos";
 import { IdeiasDoGuia } from "./_ideias";
@@ -82,6 +83,7 @@ export function GuiaTela() {
             ["fase0", t("Perguntas iniciais")],
             ["guia", t("Guia")],
             ["visao", t("Visão geral")],
+            ["cronograma", t("Cronograma")],
             ["plano", t("Plano")],
             ["ideias", t("Ideias")],
             ["estudos", t("Estudos")],
@@ -122,6 +124,13 @@ export function GuiaTela() {
               },
             )
           }
+        />
+      ) : null}
+      {aba === "cronograma" ? (
+        <CronogramaDoGuia
+          passosFeitos={passosFeitos}
+          perfil={perfil}
+          trilha={trilha.data ?? null}
         />
       ) : null}
       {aba === "estudos" ? <EstudosDoGuia /> : null}
