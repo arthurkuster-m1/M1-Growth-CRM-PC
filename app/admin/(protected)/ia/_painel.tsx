@@ -40,6 +40,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [teto, setTeto] = useState("");
+  const [modelo, setModelo] = useState("");
 
   async function recarregar() {
     const r = await fetch("/api/v1/admin/ia-chaves");
@@ -77,6 +78,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
       setApiKey("");
       setLabel("");
       setTeto("");
+      setModelo("");
     }
   }
 
@@ -117,8 +119,9 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{c.label}</p>
                   <p className="text-xs text-text-muted">
-                    {rotuloDoProvedor(c.provider)} · termina em {c.ultimos4} · {c.clientes}{" "}
-                    {c.clientes === 1 ? "cliente" : "clientes"}
+                    {rotuloDoProvedor(c.provider)}
+                    {c.modelo ? ` · modelo ${c.modelo}` : " · modelo padrão"} · termina em{" "}
+                    {c.ultimos4} · {c.clientes} {c.clientes === 1 ? "cliente" : "clientes"}
                     {c.tetoMensalCents !== null
                       ? ` · teto R$ ${(c.tetoMensalCents / 100).toFixed(2).replace(".", ",")}/mês`
                       : ""}
@@ -197,6 +200,15 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
               autoComplete="off"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
+            />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span>Modelo (opcional; vazio usa o padrão do provedor)</span>
+            <input
+              className={campo}
+              value={modelo}
+              maxLength={100}
+              onChange={(e) => setModelo(e.target.value)}
             />
           </label>
           <label className="space-y-1 text-sm">

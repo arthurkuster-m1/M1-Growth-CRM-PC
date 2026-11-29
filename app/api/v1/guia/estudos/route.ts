@@ -36,7 +36,9 @@ export async function GET(): Promise<Response> {
       lerRaioXEditado(supabase, orgId),
     ]);
     const raioX = raioXDasRespostas(trilha.respostas, editado.editados);
-    const prompts = Object.fromEntries(ESTUDOS.map((e) => [e.id, promptDoEstudo(e.id, raioX)]));
+    const prompts = Object.fromEntries(
+      ESTUDOS.map((e) => [e.id, promptDoEstudo(e.id, raioX, "colar")]),
+    );
     return ok({ ...estudos, prompts }, { requestId });
   } catch {
     return fail("internal_error", "Não foi possível ler os estudos.", 500, { requestId });

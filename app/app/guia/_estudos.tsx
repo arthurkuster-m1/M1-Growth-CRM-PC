@@ -8,7 +8,13 @@ import {
   useGerarEstudoComIa,
   useSalvarEstudo,
 } from "@/hooks/guia/useEstudosDoGuia";
-import { ESTUDOS, etiquetaDaIa, type EstudoId, type ModoDoEstudo } from "@/lib/guia/estudos";
+import {
+  ESTUDOS,
+  estudoPesquisa,
+  etiquetaDaIa,
+  type EstudoId,
+  type ModoDoEstudo,
+} from "@/lib/guia/estudos";
 import type { EstudoGuardado } from "@/lib/guia/estudos-guardado";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 import { cn } from "@/lib/utils";
@@ -25,6 +31,7 @@ function Estudo({
   guardado,
   prompt,
   temChave,
+  pesquisaNaWeb,
   disponivel,
 }: {
   id: EstudoId;
@@ -32,6 +39,7 @@ function Estudo({
   guardado: EstudoGuardado | undefined;
   prompt: string;
   temChave: boolean;
+  pesquisaNaWeb: boolean;
   disponivel: boolean;
 }) {
   const salvar = useSalvarEstudo();
@@ -39,6 +47,8 @@ function Estudo({
   const [modo, setModo] = useState<ModoDoEstudo>(guardado?.modo ?? "manual");
   const [texto, setTexto] = useState(guardado?.texto ?? "");
   const [sujo, setSujo] = useState(false);
+  const [pesquisar, setPesquisar] = useState(false);
+  const podePesquisar = estudoPesquisa(id);
   const ocupado = salvar.isPending || gerar.isPending;
 
   async function guardar() {
@@ -63,7 +73,10 @@ function Estudo({
 
   async function preencherComIa() {
     try {
-      await gerar.mutateAsync({ estudo: id });
+      await gerar.mutateAsync({
+        estudo: id,
+        comPesquisa: pesquisar && podePesquisar && pesquisaNaWeb,
+      });
       setSujo(false);
       toast.success("Rascunho gerado. Revise antes de usar.");
     } catch (e) {
@@ -102,7 +115,7 @@ function Estudo({
 
       {guardado?.geradoPorIa && guardado.geradoEm && !sujo ? (
         <p className="rounded-lg bg-violet-500/12 px-2.5 py-1 text-xs font-medium text-violet-600 dark:text-violet-400">
-          {etiquetaDaIa(guardado.geradoEm)} — revise antes de usar.
+          {etiquetaDaIa(guardado.geradoEm, id)} — revise antes de usar.
         </p>
       ) : null}
 
@@ -110,6 +123,9 @@ function Estudo({
         <div className="grid gap-2">
           <p className="text-sm text-muted-foreground">
             Copie o prompt, cole na sua IA e traga a resposta para o campo abaixo.
+            {podePesquisar
+              ? " Este prompt já leva os links dos concorrentes para a IA pesquisar. Para uma pesquisa mais funda, use a skill m1-estudo-de-mercado no Claude Code."
+              : ""}
           </p>
           <textarea
             readOnly
@@ -141,6 +157,18 @@ function Estudo({
           >
             {gerar.isPending ? "Gerando…" : "Preencher com IA"}
           </button>
+          {podePesquisar && temChave ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={pesquisar && pesquisaNaWeb}
+                disabled={!pesquisaNaWeb}
+                onChange={(e) => setPesquisar(e.target.checked)}
+              />
+              Pesquisar na web (mais lento e mais caro)
+              {!pesquisaNaWeb ? " — o provedor desta chave não tem busca" : ""}
+            </label>
+          ) : null}
           {!temChave ? (
             <p className="text-xs text-muted-foreground">
               A agência ainda não liberou uma chave de IA para esta empresa.
@@ -184,7 +212,7 @@ export function EstudosDoGuia() {
   if (q.isError || !q.data) {
     return <p className="text-sm text-destructive">Não foi possível carregar os estudos.</p>;
   }
-  const { estudos, prompts, temChave, disponivel, custoDoMesCents } = q.data;
+  const { estudos, prompts, temChave, pesquisaNaWeb, disponivel, custoDoMesCents } = q.data;
   return (
     <section className="grid gap-4" aria-label="Estudos da estratégia">
       {!disponivel ? (
@@ -206,6 +234,7 @@ export function EstudosDoGuia() {
             guardado={estudos.find((x) => x.estudo === e.id)}
             prompt={prompts[e.id]}
             temChave={temChave}
+            pesquisaNaWeb={pesquisaNaWeb}
             disponivel={disponivel}
           />
         ))}

@@ -12,7 +12,12 @@ import type { ChaveDaAgencia, ClienteComChave, ProvedorDaAgencia } from "./tipos
 type Admin = ReturnType<typeof createAdminClient>;
 
 const COLUNAS =
-  "id, provider, label, api_key_last4, is_active, validated_at, teto_mensal_cents, created_at";
+  "id, provider, label, api_key_last4, is_active, validated_at, teto_mensal_cents, modelo, created_at";
+
+const inicioDoMes = () => {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+};
 
 interface LinhaDaChave {
   id: string;
@@ -22,6 +27,7 @@ interface LinhaDaChave {
   is_active: boolean;
   validated_at: string | null;
   teto_mensal_cents: number | null;
+  modelo: string | null;
   created_at: string;
 }
 
@@ -43,6 +49,7 @@ export async function listarChaves(admin: Admin = createAdminClient()): Promise<
     ativa: c.is_active,
     validadaEm: c.validated_at,
     tetoMensalCents: c.teto_mensal_cents,
+    modelo: c.modelo,
     criadaEm: c.created_at,
     clientes: contagem.get(c.id) ?? 0,
   }));
@@ -52,10 +59,18 @@ export async function listarChaves(admin: Admin = createAdminClient()): Promise<
 export async function listarClientes(
   admin: Admin = createAdminClient(),
 ): Promise<ClienteComChave[]> {
-  const [orgs, vinculos] = await Promise.all([
+  const [orgs, vinculos, uso] = await Promise.all([
     admin.from("organizations").select("id, name").order("name"),
     admin.from("plataforma_ia_chaves_clientes").select("organization_id, chave_id"),
+    admin
+      .from("guia_estudos_ia_uso")
+      .select("organization_id, custo_cents")
+      .gte("created_at", inicioDoMes()),
   ]);
+  const gasto = new Map<string, number>();
+  for (const u of (uso.data ?? []) as { organization_id: string; custo_cents: number | string }[]) {
+    gasto.set(u.organization_id, (gasto.get(u.organization_id) ?? 0) + Number(u.custo_cents));
+  }
   if (orgs.error) throw new Error(orgs.error.message);
   const mapa = new Map(
     ((vinculos.data ?? []) as { organization_id: string; chave_id: string }[]).map((v) => [
@@ -67,6 +82,7 @@ export async function listarClientes(
     organizationId: o.id,
     nome: o.name,
     chaveId: mapa.get(o.id) ?? null,
+    custoMesCents: gasto.get(o.id) ?? 0,
   }));
 }
 
@@ -85,6 +101,7 @@ export async function criarChave(
     label: string;
     apiKey: string;
     tetoMensalCents?: number | null;
+    modelo?: string | null;
     userId: string;
   },
   admin: Admin = createAdminClient(),
@@ -108,6 +125,7 @@ export async function criarChave(
       api_key_last4: cifrada.last4,
       validated_at: new Date().toISOString(),
       teto_mensal_cents: pedido.tetoMensalCents ?? null,
+      modelo: pedido.modelo ?? null,
       created_by: pedido.userId,
     })
     .select("id")
@@ -126,7 +144,12 @@ export async function criarChave(
 export async function chaveDoCliente(
   organizationId: string,
   admin: Admin = createAdminClient(),
-): Promise<{ chaveId: string; provider: ProvedorDaAgencia; apiKey: string } | null> {
+): Promise<{
+  chaveId: string;
+  provider: ProvedorDaAgencia;
+  apiKey: string;
+  modelo: string | null;
+} | null> {
   const { data: v } = await admin
     .from("plataforma_ia_chaves_clientes")
     .select("chave_id")
@@ -136,7 +159,7 @@ export async function chaveDoCliente(
   if (!chaveId) return null;
   const { data: c } = await admin
     .from("plataforma_ia_chaves")
-    .select("id, provider, api_key_encrypted, api_key_iv, api_key_tag, is_active")
+    .select("id, provider, api_key_encrypted, api_key_iv, api_key_tag, is_active, modelo")
     .eq("id", chaveId)
     .maybeSingle();
   const l = c as {
@@ -146,6 +169,7 @@ export async function chaveDoCliente(
     api_key_iv: unknown;
     api_key_tag: unknown;
     is_active: boolean;
+    modelo: string | null;
   } | null;
   if (!l || !l.is_active) return null;
   const apiKey = decryptKey({
@@ -153,5 +177,5 @@ export async function chaveDoCliente(
     iv: byteaToBuffer(l.api_key_iv),
     tag: byteaToBuffer(l.api_key_tag),
   });
-  return { chaveId: l.id, provider: l.provider, apiKey };
+  return { chaveId: l.id, provider: l.provider, apiKey, modelo: l.modelo };
 }

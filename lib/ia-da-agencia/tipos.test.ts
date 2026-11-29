@@ -4,6 +4,7 @@ import {
   alterarChaveSchema,
   atribuicaoSchema,
   novaChaveSchema,
+  provedorTemPesquisa,
   resumoDosClientes,
   rotuloDoProvedor,
   situacaoDoCliente,
@@ -109,10 +110,10 @@ describe("situação do cliente", () => {
   });
   it("o resumo conta cada situação", () => {
     const clientes = [
-      { organizationId: "1", nome: "A", chaveId: "a" },
-      { organizationId: "2", nome: "B", chaveId: "b" },
-      { organizationId: "3", nome: "C", chaveId: null },
-      { organizationId: "4", nome: "D", chaveId: "a" },
+      { organizationId: "1", nome: "A", chaveId: "a", custoMesCents: 0 },
+      { organizationId: "2", nome: "B", chaveId: "b", custoMesCents: 0 },
+      { organizationId: "3", nome: "C", chaveId: null, custoMesCents: 0 },
+      { organizationId: "4", nome: "D", chaveId: "a", custoMesCents: 0 },
     ];
     expect(resumoDosClientes(clientes, chaves)).toEqual({ ok: 2, sem_chave: 1, chave_inativa: 1 });
   });
@@ -122,5 +123,25 @@ describe("rótulos", () => {
   it("nome do provedor para a tela", () => {
     expect(rotuloDoProvedor("anthropic")).toBe("Anthropic (Claude)");
     expect(rotuloDoProvedor("outro")).toBe("outro");
+  });
+});
+
+describe("pesquisa na web e modelo", () => {
+  it("só a OpenRouter fica sem busca própria", () => {
+    expect(provedorTemPesquisa("anthropic")).toBe(true);
+    expect(provedorTemPesquisa("google")).toBe(true);
+    expect(provedorTemPesquisa("openrouter")).toBe(false);
+  });
+  it("a chave aceita um modelo opcional, e o modelo pode ser trocado depois", () => {
+    expect(
+      novaChaveSchema.safeParse({
+        provider: "openai",
+        label: "x",
+        apiKey: chave,
+        modelo: "gpt-4.1",
+      }).success,
+    ).toBe(true);
+    expect(alterarChaveSchema.safeParse({ modelo: null }).success).toBe(true);
+    expect(alterarChaveSchema.safeParse({ modelo: "" }).success).toBe(false);
   });
 });

@@ -11,8 +11,15 @@ vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
     data: {
       disponivel: true,
       temChave: dados.temChave,
+      pesquisaNaWeb: true,
       custoDoMesCents: 250,
-      prompts: { funil: "PROMPT-FUNIL", persona: "p", concorrencia: "c", cronograma: "k" },
+      prompts: {
+        funil: "PROMPT-FUNIL",
+        persona: "p",
+        concorrencia: "c",
+        cronograma: "k",
+        mercado: "m",
+      },
       estudos: [
         {
           estudo: "persona",
@@ -61,7 +68,7 @@ describe("EstudosDoGuia", () => {
     const caixa = screen.getByTestId("estudo-funil");
     fireEvent.click(caixa.querySelectorAll("button")[2]!);
     fireEvent.click(screen.getAllByText("Preencher com IA")[0]!);
-    expect(gerar).toHaveBeenCalledWith({ estudo: "funil" });
+    expect(gerar).toHaveBeenCalledWith({ estudo: "funil", comPesquisa: false });
   });
 
   it("sem chave da agência, avisa e não deixa gerar", () => {

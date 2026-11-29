@@ -18,6 +18,9 @@ const IDS = PROVEDORES_DA_AGENCIA.map((p) => p.id) as [ProvedorDaAgencia, ...Pro
 export const rotuloDoProvedor = (id: string): string =>
   PROVEDORES_DA_AGENCIA.find((p) => p.id === id)?.rotulo ?? id;
 
+/** O provedor tem busca na web própria (a OpenRouter, não)? */
+export const provedorTemPesquisa = (id: string): boolean => id !== "openrouter";
+
 /** Uma chave nova: o texto nunca tem espaço dentro e cabe no que os provedores emitem. */
 export const novaChaveSchema = z
   .object({
@@ -30,6 +33,7 @@ export const novaChaveSchema = z
       .max(400)
       .regex(/^\S+$/, { message: "A chave não pode ter espaço." }),
     tetoMensalCents: z.number().int().min(0).max(100_000_000_000).nullable().optional(),
+    modelo: z.string().trim().min(1).max(100).nullable().optional(),
   })
   .strict();
 
@@ -39,6 +43,7 @@ export const alterarChaveSchema = z
     ativa: z.boolean().optional(),
     label: z.string().trim().min(1).max(60).optional(),
     tetoMensalCents: z.number().int().min(0).max(100_000_000_000).nullable().optional(),
+    modelo: z.string().trim().min(1).max(100).nullable().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "Nada para alterar." });
@@ -56,6 +61,8 @@ export interface ChaveDaAgencia {
   ativa: boolean;
   validadaEm: string | null;
   tetoMensalCents: number | null;
+  /** O modelo desta chave; nulo = o padrão do provedor. */
+  modelo: string | null;
   criadaEm: string;
   /** Quantos clientes usam esta chave. */
   clientes: number;
@@ -65,6 +72,8 @@ export interface ClienteComChave {
   organizationId: string;
   nome: string;
   chaveId: string | null;
+  /** Gasto de IA da empresa neste mês, em centavos. */
+  custoMesCents: number;
 }
 
 export type SituacaoDoCliente = "sem_chave" | "chave_inativa" | "ok";

@@ -18,7 +18,9 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 export const dynamic = "force-dynamic";
 export const maxDuration = 130;
 
-const corpoSchema = z.object({ estudo: z.enum(IDS_DOS_ESTUDOS) }).strict();
+const corpoSchema = z
+  .object({ estudo: z.enum(IDS_DOS_ESTUDOS), comPesquisa: z.boolean().default(false) })
+  .strict();
 
 export async function POST(req: Request): Promise<Response> {
   const negado = await requireSupportWrite();
@@ -38,6 +40,7 @@ export async function POST(req: Request): Promise<Response> {
       orgId,
       userId,
       estudo: corpo.dados.estudo,
+      comPesquisa: corpo.dados.comPesquisa,
       raioX: raioXDasRespostas(trilha.respostas, editado.editados),
     });
     if (!r.ok) {
@@ -46,8 +49,14 @@ export async function POST(req: Request): Promise<Response> {
         teto_do_mes: "O teto de gasto do mês desta chave de IA foi atingido.",
         ia_falhou: "A IA não respondeu. Tente de novo em instantes.",
         banco: "Não foi possível guardar o rascunho.",
+        sem_pesquisa: "O provedor desta chave não tem pesquisa na web. Use o modo com prompt.",
       }[r.motivo];
-      const status = r.motivo === "sem_chave" || r.motivo === "teto_do_mes" ? 409 : 502;
+      const status =
+        r.motivo === "sem_chave" || r.motivo === "teto_do_mes"
+          ? 409
+          : r.motivo === "sem_pesquisa"
+            ? 422
+            : 502;
       return fail(r.motivo, msg, status, { requestId });
     }
     await audit({

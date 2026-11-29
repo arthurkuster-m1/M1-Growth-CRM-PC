@@ -70,6 +70,8 @@ export interface DadosDoDossie {
   aprendizados: Leitura<AprendizadoParaDossie[]>;
   /** O Raio-X do cliente (respostas da Fase 0, com o que foi corrigido à mão), se houver. */
   raioX?: readonly CampoDoRaioX[];
+  /** O complemento de mercado e nicho (estudo "mercado"), com a etiqueta de quem o escreveu. */
+  complementoDeMercado?: { texto: string; etiqueta: string };
   geradoEm: Date;
 }
 
@@ -306,9 +308,16 @@ export function montarDossie(
     "## 1. Instruções para a IA",
     instrucoes(),
     "## 2. Perfil do negócio",
-    d.raioX && raioXTemDados(d.raioX)
-      ? `${perfil(d.perfil)}\n\n### Raio-X do cliente (respondido nas perguntas iniciais)\n${raioXEmMarkdown(d.raioX)}`
-      : perfil(d.perfil),
+    [
+      d.raioX && raioXTemDados(d.raioX)
+        ? `${perfil(d.perfil)}\n\n### Raio-X do cliente (respondido nas perguntas iniciais)\n${raioXEmMarkdown(d.raioX)}`
+        : perfil(d.perfil),
+      d.complementoDeMercado?.texto.trim()
+        ? `### Complemento de mercado e nicho (${d.complementoDeMercado.etiqueta}; confira antes de usar)\n${d.complementoDeMercado.texto.trim()}`
+        : null,
+    ]
+      .filter((x): x is string => x !== null)
+      .join("\n\n"),
     "## 3. Estado do Guia (o que já está pronto e o que falta)",
     estadoDoGuia(d.diagnostico),
     "## 4. Estratégia (páginas publicadas)",

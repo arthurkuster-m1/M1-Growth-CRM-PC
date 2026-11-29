@@ -39,6 +39,7 @@ export async function PATCH(req: Request, { params }: Ctx): Promise<Response> {
   if (c.ativa !== undefined) mudanca.is_active = c.ativa;
   if (c.label !== undefined) mudanca.label = c.label;
   if (c.tetoMensalCents !== undefined) mudanca.teto_mensal_cents = c.tetoMensalCents;
+  if (c.modelo !== undefined) mudanca.modelo = c.modelo;
   const { data, error } = await createAdminClient()
     .from("plataforma_ia_chaves")
     .update(mudanca)

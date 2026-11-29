@@ -18,6 +18,8 @@ import {
   lerPaginasDoDossie,
   nomeDaEmpresa,
 } from "@/lib/guia/dados-do-dossie";
+import { etiquetaDaIa } from "@/lib/guia/estudos";
+import { lerEstudos } from "@/lib/guia/estudos-guardado";
 import { diagnosticar } from "@/lib/guia/diagnostico";
 import { MAXIMO_DA_PERGUNTA, montarDossie } from "@/lib/guia/dossie";
 import { GuiaSemMigration, lerGuardado } from "@/lib/guia/guardado";
@@ -64,6 +66,17 @@ export async function GET(req: Request): Promise<Response> {
     ])
       .then(([trilha, editado]) => raioXDasRespostas(trilha.respostas, editado.editados))
       .catch(() => undefined);
+    const complementoDeMercado = await lerEstudos(supabase, orgId)
+      .then((e) => {
+        const m = e.estudos.find((x) => x.estudo === "mercado");
+        if (!m || !m.texto.trim()) return undefined;
+        return {
+          texto: m.texto,
+          etiqueta:
+            m.geradoPorIa && m.geradoEm ? etiquetaDaIa(m.geradoEm, "mercado") : "escrito à mão",
+        };
+      })
+      .catch(() => undefined);
     const agora = new Date();
     const diagnostico = diagnosticar({
       perfil: guardado.perfil ? perfilParaDiagnostico(guardado.perfil) : null,
@@ -82,6 +95,7 @@ export async function GET(req: Request): Promise<Response> {
         criativos,
         aprendizados,
         raioX,
+        complementoDeMercado,
         geradoEm: agora,
       },
       consulta.data,

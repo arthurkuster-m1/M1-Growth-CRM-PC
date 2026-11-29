@@ -6,17 +6,23 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, type LanguageModel } from "ai";
+import { generateText, stepCountIs, type LanguageModel, type ToolSet } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { computeCost } from "@/lib/ai/cost";
 import { OPENROUTER_BASE_URL } from "@/lib/ai/gateway";
 import { chaveDoCliente } from "@/lib/ia-da-agencia/servidor";
-import type { ProvedorDaAgencia } from "@/lib/ia-da-agencia/tipos";
+import { provedorTemPesquisa, type ProvedorDaAgencia } from "@/lib/ia-da-agencia/tipos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { faltaMigrationDoGuia } from "./guardado";
-import { MODELO_PADRAO, promptDoEstudo, type EstudoId, type ModoDoEstudo } from "./estudos";
+import {
+  MODELO_PADRAO,
+  estudoPesquisa,
+  promptDoEstudo,
+  type EstudoId,
+  type ModoDoEstudo,
+} from "./estudos";
 import type { CampoDoRaioX } from "./raio-x";
 
 export interface EstudoGuardado {
@@ -35,6 +41,8 @@ export interface EstudosDaEmpresa {
   estudos: EstudoGuardado[];
   /** A agência atribuiu uma chave ativa a esta empresa? (A chave em si nunca sai do servidor.) */
   temChave: boolean;
+  /** O provedor da chave tem busca na web (nível 1 da pesquisa)? */
+  pesquisaNaWeb: boolean;
   /** Custo de IA dos estudos deste mês, em centavos. */
   custoDoMesCents: number;
 }
@@ -54,7 +62,13 @@ export async function lerEstudos(
     .eq("organization_id", orgId);
   if (error) {
     if (faltaMigrationDoGuia(error)) {
-      return { disponivel: false, estudos: [], temChave: false, custoDoMesCents: 0 };
+      return {
+        disponivel: false,
+        estudos: [],
+        temChave: false,
+        pesquisaNaWeb: false,
+        custoDoMesCents: 0,
+      };
     }
     throw new Error(`Não foi possível ler os estudos: ${error.message}`);
   }
@@ -68,14 +82,18 @@ export async function lerEstudos(
     0,
   );
   let temChave = false;
+  let pesquisaNaWeb = false;
   try {
-    temChave = (await chaveDoCliente(orgId)) !== null;
+    const chave = await chaveDoCliente(orgId);
+    temChave = chave !== null;
+    pesquisaNaWeb = chave !== null && provedorTemPesquisa(chave.provider);
   } catch {
     temChave = false;
   }
   return {
     disponivel: true,
     temChave,
+    pesquisaNaWeb,
     custoDoMesCents: custo,
     estudos: (
       (data ?? []) as Array<{
@@ -131,17 +149,42 @@ function modeloDe(provider: ProvedorDaAgencia, apiKey: string, id: string): Lang
   return createOpenAI({ apiKey })(id);
 }
 
+/** A busca na web do próprio provedor (nível 1 da pesquisa). */
+function ferramentaDePesquisa(provider: ProvedorDaAgencia, apiKey: string): ToolSet {
+  return ferramentasBrutas(provider, apiKey) as unknown as ToolSet;
+}
+
+function ferramentasBrutas(provider: ProvedorDaAgencia, apiKey: string) {
+  if (provider === "anthropic") {
+    return { web_search: createAnthropic({ apiKey }).tools.webSearch_20250305({ maxUses: 5 }) };
+  }
+  if (provider === "google") {
+    return { google_search: createGoogleGenerativeAI({ apiKey }).tools.googleSearch({}) };
+  }
+  return { web_search: createOpenAI({ apiKey }).tools.webSearch({}) };
+}
+
 export type ResultadoDaGeracao =
   | { ok: true; geradoEm: string; custoCents: number }
-  | { ok: false; motivo: "sem_chave" | "teto_do_mes" | "ia_falhou" | "banco" };
+  | { ok: false; motivo: "sem_chave" | "teto_do_mes" | "ia_falhou" | "banco" | "sem_pesquisa" };
 
 export async function gerarEstudoComIa(
   supabase: SupabaseClient,
-  p: { orgId: string; userId: string; estudo: EstudoId; raioX: readonly CampoDoRaioX[] },
+  p: {
+    orgId: string;
+    userId: string;
+    estudo: EstudoId;
+    raioX: readonly CampoDoRaioX[];
+    comPesquisa?: boolean;
+  },
 ): Promise<ResultadoDaGeracao> {
   const admin = createAdminClient();
   const chave = await chaveDoCliente(p.orgId, admin);
   if (!chave) return { ok: false, motivo: "sem_chave" };
+
+  const pesquisar = !!p.comPesquisa && estudoPesquisa(p.estudo);
+  if (pesquisar && !provedorTemPesquisa(chave.provider))
+    return { ok: false, motivo: "sem_pesquisa" };
 
   // Teto mensal: soma do mês de TODAS as empresas que usam esta chave.
   const { data: chaveRow } = await admin
@@ -163,14 +206,17 @@ export async function gerarEstudoComIa(
     if (total >= teto) return { ok: false, motivo: "teto_do_mes" };
   }
 
-  const modelo = MODELO_PADRAO[chave.provider] ?? "";
+  const modelo = chave.modelo ?? MODELO_PADRAO[chave.provider] ?? "";
   let texto: string;
   let tokensEntrada = 0;
   let tokensSaida = 0;
   try {
     const r = await generateText({
       model: modeloDe(chave.provider, chave.apiKey, modelo),
-      prompt: promptDoEstudo(p.estudo, p.raioX),
+      prompt: promptDoEstudo(p.estudo, p.raioX, pesquisar ? "ferramenta" : "nao"),
+      ...(pesquisar
+        ? { tools: ferramentaDePesquisa(chave.provider, chave.apiKey), stopWhen: stepCountIs(6) }
+        : {}),
       maxOutputTokens: 4000,
       abortSignal: AbortSignal.timeout(120_000),
     });
@@ -214,6 +260,7 @@ export async function gerarEstudoComIa(
     tokens_entrada: tokensEntrada,
     tokens_saida: tokensSaida,
     custo_cents: custoCents,
+    com_pesquisa: pesquisar,
     criado_por: p.userId,
   });
   return { ok: true, geradoEm: agora, custoCents };

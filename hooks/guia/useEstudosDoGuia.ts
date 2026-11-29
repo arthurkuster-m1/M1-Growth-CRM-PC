@@ -34,7 +34,7 @@ export function useSalvarEstudo() {
 export function useGerarEstudoComIa() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (p: { estudo: EstudoId }) =>
+    mutationFn: async (p: { estudo: EstudoId; comPesquisa?: boolean }) =>
       (await apiClient.post("/api/v1/guia/estudos/gerar", p)) as unknown,
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DOS_ESTUDOS }),
   });
