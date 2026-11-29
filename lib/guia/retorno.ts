@@ -6,7 +6,15 @@
  */
 import { comVoltar } from "@/lib/navigation/voltar";
 
-export const ABAS_DO_GUIA = ["guia", "fase0", "visao", "plano", "ideias", "dossie"] as const;
+export const ABAS_DO_GUIA = [
+  "guia",
+  "fase0",
+  "visao",
+  "plano",
+  "ideias",
+  "estudos",
+  "dossie",
+] as const;
 export type AbaDoGuia = (typeof ABAS_DO_GUIA)[number];
 
 /** A aba pedida no endereço (`?aba=plano`); qualquer outra coisa abre a primeira. */
@@ -19,6 +27,7 @@ const ROTULO_DA_ABA: Record<AbaDoGuia, string> = {
   visao: "Visão geral do Guia",
   plano: "Plano do Guia",
   ideias: "Ideias do Guia",
+  estudos: "Estudos do Guia",
   dossie: "Dossiê do Guia",
 };
 

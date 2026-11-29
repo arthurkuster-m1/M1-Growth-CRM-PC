@@ -14,6 +14,7 @@ import { travaAtiva } from "@/lib/guia/trava";
 import { FASES } from "@/lib/guia/tipos";
 
 import { DossieEIa } from "./_dossie";
+import { EstudosDoGuia } from "./_estudos";
 import { IdeiasDoGuia } from "./_ideias";
 import { PlanoDoGuia } from "./_plano";
 import { FormularioDoPerfil } from "./_perfil";
@@ -83,6 +84,7 @@ export function GuiaTela() {
             ["visao", t("Visão geral")],
             ["plano", t("Plano")],
             ["ideias", t("Ideias")],
+            ["estudos", t("Estudos")],
             ["dossie", t("Dossiê e IA")],
           ] as const
         ).map(([id, rotulo]) => (
@@ -122,6 +124,7 @@ export function GuiaTela() {
           }
         />
       ) : null}
+      {aba === "estudos" ? <EstudosDoGuia /> : null}
       {aba === "dossie" ? <DossieEIa /> : null}
       {aba === "plano" ? <PlanoDoGuia resposta={q.data} /> : null}
       {aba === "ideias" ? <IdeiasDoGuia temPerfil={!!perfil} /> : null}

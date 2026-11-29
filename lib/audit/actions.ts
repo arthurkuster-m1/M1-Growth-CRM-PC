@@ -687,6 +687,8 @@ export const AUDIT_ACTIONS = [
   "guia.trilha_tarefas_geradas",
   // Ligar, ajustar ou desligar um motor de aquisição da empresa (0710).
   "guia.motor_alterado",
+  "guia.estudo_salvo",
+  "guia.estudo_gerado_ia",
   "ia_agencia.chave_criada",
   "ia_agencia.chave_alterada",
   "ia_agencia.chave_removida",
