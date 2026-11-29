@@ -8,7 +8,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { IDS_DOS_ESTUDOS } from "@/lib/guia/estudos";
-import { gerarEstudoComIa } from "@/lib/guia/estudos-guardado";
+import { enviarEstudoParaPagina, gerarEstudoComIa } from "@/lib/guia/estudos-guardado";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import { raioXDasRespostas } from "@/lib/guia/raio-x";
 import { SEM_ESTUDOS, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
@@ -75,7 +75,22 @@ export async function POST(req: Request): Promise<Response> {
       requestId,
       metadata: { estudo: corpo.dados.estudo, custoCents: r.custoCents },
     });
-    return ok({ estudo: corpo.dados.estudo, geradoEm: r.geradoEm }, { requestId });
+    // A IA também preenche o RASCUNHO da página da Estratégia, se ela estiver vazia (nunca publica).
+    const envio = await enviarEstudoParaPagina(supabase, {
+      orgId,
+      userId,
+      estudo: corpo.dados.estudo,
+      substituir: false,
+    }).catch(() => null);
+    return ok(
+      {
+        estudo: corpo.dados.estudo,
+        geradoEm: r.geradoEm,
+        pagina: envio?.ok ? envio.pagina : null,
+        paginaMotivo: envio && !envio.ok ? envio.motivo : null,
+      },
+      { requestId },
+    );
   } catch (e) {
     if (faltaMigrationDoGuia(e as { code?: string; message?: string }))
       return fail("guia_sem_migration", SEM_ESTUDOS, 503, { requestId });

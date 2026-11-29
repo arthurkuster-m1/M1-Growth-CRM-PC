@@ -109,7 +109,7 @@ export function GavetaDeTarefas({
         </SheetHeader>
 
         <div className="grid gap-1.5">
-          <label htmlFor="inicio-da-fase" className="text-sm font-medium">
+          <label htmlFor="inicio-da-fase" className="text-base font-medium sm:text-sm">
             Início da fase
           </label>
           <input
@@ -117,16 +117,16 @@ export function GavetaDeTarefas({
             type="date"
             value={inicio}
             onChange={(e) => setInicio(e.target.value)}
-            className="w-fit rounded-xl border bg-background px-3 py-2 text-sm"
+            className="min-h-12 w-fit rounded-xl border bg-background px-4 py-3 text-base sm:text-sm"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground sm:text-xs">
             Os prazos contam a partir desta data. Dia 1 é o próprio dia de início.
           </p>
         </div>
 
         {previsao ? (
           <>
-            <p className="rounded-xl bg-secondary px-4 py-3 text-sm" role="status">
+            <p className="rounded-xl bg-secondary px-4 py-3 text-base sm:text-sm" role="status">
               <b>{total}</b> {total === 1 ? "tarefa será criada" : "tarefas serão criadas"}.
               {previsao.jaTemTarefa > 0
                 ? ` ${previsao.jaTemTarefa} ${previsao.jaTemTarefa === 1 ? "ação já tem" : "ações já têm"} tarefa e não ${previsao.jaTemTarefa === 1 ? "repete" : "repetem"}.`
@@ -139,12 +139,15 @@ export function GavetaDeTarefas({
               {previsao.criar.map((t) => {
                 const acao = acaoPorId(t.acaoId);
                 return (
-                  <li key={t.acaoId} className="grid gap-0.5 rounded-xl border p-3 text-sm">
+                  <li
+                    key={t.acaoId}
+                    className="grid gap-0.5 rounded-xl border p-3 text-base sm:text-sm"
+                  >
                     <span className="font-medium">{t.titulo}</span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground sm:text-xs">
                       {acao ? `${NOME_DA_AREA[acao.area]} · ${QUEM[acao.quem]}` : ""}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground sm:text-xs">
                       {t.ritmo
                         ? `Repete ${ROTULO_DO_RITMO[t.ritmo]} · a primeira vez até ${dataBR(t.prazo)}`
                         : `Até ${dataBR(t.prazo)}`}
@@ -155,7 +158,10 @@ export function GavetaDeTarefas({
             </ul>
           </>
         ) : (
-          <p role="alert" className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning-fg">
+          <p
+            role="alert"
+            className="rounded-xl bg-warning-bg px-4 py-3 text-base text-warning-fg sm:text-sm"
+          >
             Escolha uma data de início válida.
           </p>
         )}
@@ -164,7 +170,7 @@ export function GavetaDeTarefas({
           <button
             type="button"
             onClick={onFechar}
-            className="rounded-xl border px-4 py-2 text-sm font-medium"
+            className="rounded-xl border px-4 py-2 text-base font-medium sm:text-sm"
           >
             Cancelar
           </button>
@@ -172,7 +178,7 @@ export function GavetaDeTarefas({
             type="button"
             onClick={criar}
             disabled={total === 0 || gerar.isPending}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm disabled:opacity-50"
+            className="rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground shadow-sm disabled:opacity-50 sm:text-sm"
           >
             {gerar.isPending ? "Criando…" : `Criar ${total} ${total === 1 ? "tarefa" : "tarefas"}`}
           </button>

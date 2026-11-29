@@ -7,6 +7,7 @@ import type { z } from "zod";
 
 import { fail, type ApiError } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { garantirCatalogo } from "./catalogo-guardado";
 import { createClient } from "@/lib/supabase/server";
 
 export type AutorizacaoDoGuia =
@@ -25,6 +26,8 @@ export async function autorizarGuia(escrita: boolean): Promise<AutorizacaoDoGuia
     allowPlatformAdmin: escrita ? true : "leitura",
   });
   if (!authz.ok) return { ok: false, response: authz.response };
+  // A trilha em vigor é a da instalação: o catálogo em código com as edições da agência.
+  await garantirCatalogo();
   return {
     ok: true,
     supabase: await createClient(),
@@ -69,3 +72,6 @@ export const SEM_RAIO_X =
 
 export const SEM_ESTUDOS =
   "O banco ainda não recebeu a atualização dos estudos com IA (migrations 0712 e 0713). Peça para aplicá-las na VPS.";
+
+export const SEM_RASCUNHO_DO_CRONOGRAMA =
+  "O banco ainda não recebeu a atualização do rascunho do cronograma (migration 0715). Peça para aplicá-la na VPS.";

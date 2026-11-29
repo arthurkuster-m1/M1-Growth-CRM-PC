@@ -21,6 +21,7 @@ Next.js 16 (App Router) + React 19 + TypeScript estrito + Tailwind 4 (CSS-first,
 - **Migration:** arquivo em `supabase/migrations/<timestamp>_<NNNN>_<slug>.sql` (com `-- manifest:`) **e** apêndice idempotente no fim de `supabase/baseline.sql`. NNNN = próximo sequencial (hoje as do M1 passam de 0595). Função nova em `public`: `revoke execute ... from public, anon`.
 - **Texto da tela:** só português (o espanhol foi removido do produto em 11/10/2026); escreva direto, `t("...")` é opcional.
 - **Tela nova** precisa de porta em `lib/navigation/catalogo.ts`.
+- **Visual (regra do Arthur): NUNCA texto solto no fundo cinza da página.** Todo título, descrição, aviso, mensagem de carregando/vazio/erro e dica fica DENTRO de um bloco (cartão `rounded-2xl border bg-card p-4`, ou a capa colorida de `PaginaDeMarketing`, como em Estratégia). Título de página = capa colorida. Celular primeiro: letra mínima de 16px nos campos e 14px nos textos, alvos de toque de 44px, campos de largura total.
 - Sem `console.log`; env nova vai em `.env.example` + `lib/env.ts`.
 - Padrões do motor (edição otimista, Ctrl+Z, posição `numeric`): ver `CONTEXTO-M1.md`.
 

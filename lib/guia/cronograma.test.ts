@@ -40,10 +40,15 @@ describe("cronograma por semana", () => {
   });
 
   it("ação pronta aparece marcada", () => {
-    const feitas = new Set(["F1.ON.03"]);
-    const c2 = cronogramaDaFase(1, ctx, "2026-12-01", feitas);
+    // F1.ON.03 é lida do app (página publicada): só o passo P10 detectado a marca
+    const c2 = cronogramaDaFase(1, ctx, "2026-12-01", new Set(), new Set(["P10"]));
     const item = c2.semanas.flatMap((s) => s.itens).find((i) => i.acaoId === "F1.ON.03")!;
     expect(item.feita).toBe(true);
+    // marcar à mão uma ação lida do app não vale
+    const c3 = cronogramaDaFase(1, ctx, "2026-12-01", new Set(["F1.ON.03"]));
+    expect(c3.semanas.flatMap((s) => s.itens).find((i) => i.acaoId === "F1.ON.03")!.feita).toBe(
+      false,
+    );
   });
 
   it("o Markdown traz as semanas, as datas e o quem", () => {

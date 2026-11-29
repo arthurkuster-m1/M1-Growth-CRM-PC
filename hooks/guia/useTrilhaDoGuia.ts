@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
+import { aplicarCatalogo, restaurarCatalogoBase, type AcaoDaTrilha } from "@/lib/guia/trilha";
 import type { AlvoDoPeriodo, RespostasDaFase0 } from "@/lib/guia/onboarding";
 
 export const CHAVE_DA_TRILHA = ["guia", "trilha"] as const;
 
 export interface RespostaDaTrilha {
+  /** O catálogo editado pela agência (`null` = o de código, sem edições). */
+  catalogo?: AcaoDaTrilha[] | null;
   /** `false` quando falta a migration 0708 (o resto do Guia segue funcionando). */
   disponivel: boolean;
   respostas: RespostasDaFase0;
@@ -53,8 +56,13 @@ export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
   return useQuery({
     enabled: opts.ativo ?? true,
     queryKey: CHAVE_DA_TRILHA,
-    queryFn: async () =>
-      (await apiClient.get<{ data: RespostaDaTrilha }>("/api/v1/guia/trilha")).data,
+    queryFn: async () => {
+      const dados = (await apiClient.get<{ data: RespostaDaTrilha }>("/api/v1/guia/trilha")).data;
+      // O catálogo em vigor é o da instalação: o de código com as edições da agência.
+      if (dados.catalogo) aplicarCatalogo(dados.catalogo);
+      else restaurarCatalogoBase();
+      return dados;
+    },
     staleTime: 15_000,
   });
 }

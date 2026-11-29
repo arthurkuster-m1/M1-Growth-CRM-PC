@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
@@ -22,15 +23,32 @@ import {
   contextoDoPerfil,
   estadoDaAcao,
   faseAtual,
+  passoDoApp,
   progressoDaFase,
   type EstadoDaAcao,
   type ProgressoDaFase,
 } from "@/lib/guia/trilha-calculos";
 import type { PerfilGravado } from "@/lib/guia/tipos";
 import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
+import { type Destino, destinosDaAcao, destinosDaConfiguracao } from "@/lib/guia/destinos";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
+import { comRetornoAoGuia } from "@/lib/guia/retorno";
 import { MOTORES, type MotorId } from "@/lib/guia/trilha";
-import { CaretRight } from "@/lib/ui/icons";
+import {
+  Briefcase,
+  CaretDown,
+  CaretRight,
+  CheckCircle,
+  Circle,
+  ClipboardText,
+  Gear,
+  Handshake,
+  Megaphone,
+  Target,
+  UsersThree,
+  Wallet,
+} from "@/lib/ui/icons";
+import type { AreaDaTrilha } from "@/lib/guia/trilha";
 import { GavetaDeTarefas, dataBR } from "./_gaveta-de-tarefas";
 import { MotoresDoGuia } from "./_motores";
 import { cn } from "@/lib/utils";
@@ -70,7 +88,86 @@ export function rotuloDoPrazo(fase: FaseDaTrilha, prazo: PrazoDaAcao): string {
 }
 
 const ETIQUETA =
-  "rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground";
+  "rounded-full bg-secondary px-2.5 py-0.5 text-sm sm:text-xs font-medium text-muted-foreground";
+
+/** O ícone e o tom de cada área da empresa (a lista de áreas do celular). */
+const VISUAL_DA_AREA: Record<AreaDaTrilha, { icone: typeof Target; tom: string }> = {
+  onboarding: { icone: ClipboardText, tom: "bg-success-bg text-success-fg" },
+  produto: { icone: Target, tom: "bg-success-bg text-success-fg" },
+  marketing: { icone: Megaphone, tom: "bg-info-bg text-info-fg" },
+  vendas: { icone: UsersThree, tom: "bg-warning-bg text-warning-fg" },
+  financeiro: { icone: Wallet, tom: "bg-info-bg text-info-fg" },
+  motores: { icone: Gear, tom: "bg-info-bg text-info-fg" },
+  cs: { icone: Handshake, tom: "bg-success-bg text-success-fg" },
+  gestao: { icone: Briefcase, tom: "bg-secondary text-muted-foreground" },
+};
+
+/** Concluída, em andamento ou falta fazer: o selo da área, pelo que as ações dela já têm. */
+function seloDaArea(concluidas: number, emAndamento: number, total: number) {
+  if (total > 0 && concluidas === total) {
+    return { rotulo: "Completo", classe: "bg-success-bg text-success-fg", icone: CheckCircle };
+  }
+  if (concluidas > 0 || emAndamento > 0) {
+    return { rotulo: "Em andamento", classe: "bg-info-bg text-info-fg", icone: Circle };
+  }
+  return { rotulo: "Falta fazer", classe: "bg-warning-bg text-warning-fg", icone: Circle };
+}
+
+/** "dias 2 a 7": a janela que as ações datadas da área ocupam; sem datas (Fase 3), nada. */
+function janelaDaArea(lista: readonly AcaoDaTrilha[]): string | null {
+  const dias = lista.flatMap((x) => ("dias" in x.prazo ? [x.prazo.dias] : []));
+  if (dias.length === 0) return null;
+  const ini = Math.min(...dias.map((d) => d[0]));
+  const fim = Math.max(...dias.map((d) => d[1]));
+  if (ini === fim) return ini === 1 ? "1 dia" : `dia ${ini}`;
+  return `dias ${ini} a ${fim}`;
+}
+
+/**
+ * Os botões que levam direto à tela do app onde se preenche. Quem sai chega lá com o "Voltar" para o
+ * Guia (`comRetornoAoGuia`); o que não é tela do app aparece como texto.
+ */
+function LinksDeDestino({ destinos, titulo }: { destinos: Destino[]; titulo: string }) {
+  if (destinos.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label={titulo}>
+      {destinos.map((d) =>
+        d.href && d.href.startsWith("https://") ? (
+          <a
+            key={`${d.rotulo}-${d.href}`}
+            href={d.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground sm:text-sm"
+          >
+            {titulo}: {d.rotulo}
+            <CaretRight size={16} aria-hidden />
+          </a>
+        ) : d.href ? (
+          <Link
+            key={`${d.rotulo}-${d.href}`}
+            href={
+              d.href.startsWith("/app/guia") && !d.href.startsWith("/app/guia/ir/")
+                ? d.href
+                : comRetornoAoGuia(d.href, "guia")
+            }
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground sm:text-sm"
+          >
+            {titulo}: {d.rotulo}
+            <CaretRight size={16} aria-hidden />
+          </Link>
+        ) : (
+          <span
+            key={d.rotulo}
+            className="inline-flex min-h-11 items-center rounded-xl border px-4 py-2 text-base text-muted-foreground sm:text-sm"
+          >
+            {d.rotulo}
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
 
 function CartaoDaAcao({
   acao,
@@ -93,6 +190,7 @@ function CartaoDaAcao({
 }) {
   const [aberto, setAberto] = useState(false);
   const e = ESTADO[estado];
+  const doApp = passoDoApp(acao.passo);
   return (
     <li className="rounded-xl border bg-card shadow-sm">
       <button
@@ -101,13 +199,15 @@ function CartaoDaAcao({
         onClick={() => setAberto((v) => !v)}
         className="grid w-full gap-2 p-3 text-left"
       >
-        <span className="text-sm font-medium">{acao.titulo}</span>
+        <span className="text-base font-medium sm:text-sm">{acao.titulo}</span>
         <span className="flex flex-wrap gap-1.5">
-          <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", e.classe)}>
+          <span
+            className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium sm:text-xs", e.classe)}
+          >
             {e.rotulo}
           </span>
           {acao.tipo === "arte" ? (
-            <span className="rounded-full bg-violet-500/12 px-2.5 py-0.5 text-xs font-semibold text-violet-600 dark:text-violet-400">
+            <span className="rounded-full bg-violet-500/12 px-2.5 py-0.5 text-sm font-semibold text-violet-600 sm:text-xs dark:text-violet-400">
               Decisão
             </span>
           ) : null}
@@ -120,31 +220,41 @@ function CartaoDaAcao({
         </span>
       </button>
       {aberto ? (
-        <div className="grid gap-2 border-t px-3 py-3 text-sm">
+        <div className="grid gap-2 border-t px-3 py-3 text-base sm:text-sm">
           <div className="flex flex-wrap gap-1.5">
             <span className={ETIQUETA}>{QUEM[acao.quem]}</span>
             <span className={ETIQUETA}>{rotuloDoPrazo(fase, acao.prazo)}</span>
           </div>
           {acao.dica ? <p className="text-muted-foreground">{acao.dica}</p> : null}
-          <p className="text-muted-foreground">
-            <span className="font-medium text-foreground">No app:</span> {acao.onde}
-          </p>
-          <p className="text-xs text-muted-foreground">{SUPORTE[acao.suporte]}</p>
+          <LinksDeDestino destinos={destinosDaAcao(acao)} titulo="Onde fazer" />
+          <p className="text-sm text-muted-foreground sm:text-xs">{SUPORTE[acao.suporte]}</p>
           {tarefa?.taskId ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground sm:text-xs">
               Tarefa em Tarefas{tarefa.prazo ? `, prazo ${dataBR(tarefa.prazo)}` : ""}.
               {tarefa.status === "done" && estado !== "concluida"
                 ? " A tarefa foi concluída: marque a ação como feita se estiver pronta."
                 : ""}
             </p>
           ) : null}
-          {configuracoes.length === 0 && onMarcar ? (
-            <label className="flex items-center gap-2 text-sm font-medium">
+          {configuracoes.length === 0 && doApp ? (
+            <p
+              className={`rounded-xl px-4 py-3 text-base sm:text-sm ${
+                passosFeitos.has(acao.passo!)
+                  ? "bg-success-bg text-success-fg"
+                  : "bg-secondary text-muted-foreground"
+              }`}
+            >
+              {passosFeitos.has(acao.passo!)
+                ? "Feita no app (já publicada ou configurada). Se você desfizer lá, volta a ficar pendente aqui."
+                : "O app marca como feita sozinho quando você publicar ou configurar. Faça lá em cima, em “No app”."}
+            </p>
+          ) : null}
+          {configuracoes.length === 0 && !doApp && onMarcar ? (
+            <label className="flex items-center gap-2 text-base font-medium sm:text-sm">
               <input
                 type="checkbox"
                 className="accent-primary"
-                checked={feitas.has(acao.id) || (!!acao.passo && passosFeitos.has(acao.passo))}
-                disabled={!!acao.passo && passosFeitos.has(acao.passo) && !feitas.has(acao.id)}
+                checked={feitas.has(acao.id)}
                 onChange={(e) => onMarcar(acao.id, e.target.checked)}
               />
               Marcar como feita
@@ -156,14 +266,14 @@ function CartaoDaAcao({
                 const detectada = c.passo !== undefined && passosFeitos.has(c.passo);
                 const marcada = feitas.has(c.id);
                 return (
-                  <li key={c.id}>
-                    <label className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-xs">
+                  <li key={c.id} className="grid gap-2 rounded-xl bg-secondary p-3">
+                    <label className="flex items-start gap-3 text-base sm:text-sm">
                       {onMarcar ? (
                         <input
                           type="checkbox"
-                          className="mt-0.5 accent-primary"
-                          checked={detectada || marcada}
-                          disabled={detectada && !marcada}
+                          className="mt-1 size-5 shrink-0 accent-primary"
+                          checked={detectada || (!passoDoApp(c.passo) && marcada)}
+                          disabled={passoDoApp(c.passo)}
                           onChange={(e) => onMarcar(c.id, e.target.checked)}
                         />
                       ) : (
@@ -176,13 +286,19 @@ function CartaoDaAcao({
                       )}
                       <span>
                         {c.texto}
-                        {c.passo ? (
-                          <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                            Guia {c.passo}
+                        {detectada ? (
+                          <span className="ml-2 text-sm font-medium text-success-fg sm:text-xs">
+                            Feito no app
                           </span>
                         ) : null}
                       </span>
                     </label>
+                    {detectada ? null : (
+                      <LinksDeDestino
+                        destinos={destinosDaConfiguracao(c, acao)}
+                        titulo="Configurar"
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -231,6 +347,8 @@ export function VisaoDoGuia({
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [vista, setVista] = useState<"lista" | "geral" | null>(null);
+  const [areaAberta, setAreaAberta] = useState<AreaDaTrilha | null>(null);
   const fase = escolhida ?? atual;
 
   const progresso: Record<FaseDaTrilha, ProgressoDaFase> = {
@@ -249,7 +367,7 @@ export function VisaoDoGuia({
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-semibold">Sua trilha</h2>
-          <span className="text-sm text-muted-foreground">
+          <span className="text-base text-muted-foreground sm:text-sm">
             Fase atual: <b className="text-foreground">{NOME_DA_FASE[atual]}</b>
           </span>
         </div>
@@ -268,9 +386,9 @@ export function VisaoDoGuia({
                   ativa ? "border-primary bg-accent-soft" : "bg-card hover:border-accent-200",
                 )}
               >
-                <span className="text-xs text-muted-foreground">Fase {f}</span>
-                <span className="text-sm font-semibold">{NOME_DA_FASE[f]}</span>
-                <span className="flex justify-between text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground sm:text-xs">Fase {f}</span>
+                <span className="text-base font-semibold sm:text-sm">{NOME_DA_FASE[f]}</span>
+                <span className="flex justify-between text-sm text-muted-foreground sm:text-xs">
                   <span>{DURACAO_DA_FASE[f]}</span>
                   <span>{p.pct}%</span>
                 </span>
@@ -284,7 +402,7 @@ export function VisaoDoGuia({
             );
           })}
         </div>
-        <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
           {comRespostas
             ? "Esta visão usa as respostas das perguntas iniciais, os passos que o sistema já detecta e o que foi marcado à mão."
             : trilha?.disponivel
@@ -306,19 +424,19 @@ export function VisaoDoGuia({
             <h2 className="text-base font-semibold">
               Fase {fase} · {NOME_DA_FASE[fase]}
             </h2>
-            <div className="flex flex-wrap gap-1.5 text-xs font-medium">
-              <span className="rounded-full bg-success-bg px-2.5 py-1 text-success-fg">
+            <div className="flex flex-wrap gap-1.5 text-sm font-medium sm:text-xs">
+              <span className="min-h-10 rounded-full bg-success-bg px-3 py-1.5 text-success-fg">
                 {resumo.concluidas} concluídas
               </span>
-              <span className="rounded-full bg-info-bg px-2.5 py-1 text-info-fg">
+              <span className="min-h-10 rounded-full bg-info-bg px-3 py-1.5 text-info-fg">
                 {resumo.emAndamento} em andamento
               </span>
-              <span className="rounded-full bg-secondary px-2.5 py-1 text-muted-foreground">
+              <span className="min-h-10 rounded-full bg-secondary px-3 py-1.5 text-muted-foreground">
                 {resumo.naoIniciadas} não iniciadas
               </span>
             </div>
           </div>
-          <p className="rounded-xl bg-secondary px-4 py-3 text-sm">
+          <p className="rounded-xl bg-secondary px-4 py-3 text-base sm:text-sm">
             <span className="block text-[11px] font-semibold tracking-wider text-primary uppercase">
               Objetivo final
             </span>
@@ -326,7 +444,148 @@ export function VisaoDoGuia({
           </p>
         </div>
 
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div
+          role="group"
+          aria-label="Como ver as áreas"
+          className="flex w-fit gap-1 rounded-xl bg-secondary p-1 text-base sm:text-sm"
+        >
+          {(
+            [
+              ["lista", "Áreas"],
+              ["geral", "Visão geral"],
+            ] as const
+          ).map(([id, rotulo]) => {
+            // Sem escolha, o celular mostra a lista e o computador mostra a visão geral.
+            const ligado = vista === id || (vista === null && id === "lista");
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={vista === id}
+                onClick={() => setVista(id)}
+                className={cn(
+                  "min-h-11 rounded-lg px-4 py-2 font-medium",
+                  ligado ? "bg-card shadow-sm" : "text-muted-foreground",
+                  vista === null &&
+                    id === "lista" &&
+                    "lg:bg-transparent lg:text-muted-foreground lg:shadow-none",
+                  vista === null && id === "geral" && "lg:bg-card lg:text-foreground lg:shadow-sm",
+                )}
+              >
+                {rotulo}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className={cn("grid gap-3", vista === null && "lg:hidden", vista === "geral" && "hidden")}
+          data-testid="areas-em-lista"
+        >
+          {areasComAcoes(fase, ctx).map((area) => {
+            const lista = validas.filter((x) => x.area === area);
+            const estados = lista.map((x) => estadoDaAcao(x, ctx, nenhuma, passosFeitos));
+            const concluidas = estados.filter((e) => e === "concluida").length;
+            const emAndamento = estados.filter((e) => e === "em_andamento").length;
+            const selo = seloDaArea(concluidas, emAndamento, lista.length);
+            const visual = VISUAL_DA_AREA[area];
+            const Icone = visual.icone;
+            const SeloIcone = selo.icone;
+            const aberta = areaAberta === area;
+            const janela = janelaDaArea(lista);
+            const pct = lista.length === 0 ? 0 : Math.round((100 * concluidas) / lista.length);
+            return (
+              <section
+                key={area}
+                aria-label={`Área ${NOME_DA_AREA[area]}`}
+                className="rounded-2xl border bg-card shadow-sm"
+              >
+                <button
+                  type="button"
+                  aria-expanded={aberta}
+                  onClick={() => setAreaAberta(aberta ? null : area)}
+                  className="grid w-full gap-3 p-4 text-left"
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      className={cn(
+                        "flex size-12 shrink-0 items-center justify-center rounded-xl",
+                        visual.tom,
+                      )}
+                    >
+                      <Icone size={24} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg leading-snug font-semibold">
+                        {NOME_DA_AREA[area]}
+                      </span>
+                      <span className="block text-base text-muted-foreground">
+                        {janela ? `${janela} · ` : ""}
+                        {concluidas}/{lista.length} ações
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium min-[420px]:flex",
+                        selo.classe,
+                      )}
+                    >
+                      <SeloIcone size={16} aria-hidden />
+                      {selo.rotulo}
+                    </span>
+                    <CaretDown
+                      size={20}
+                      aria-hidden
+                      className={cn("shrink-0 transition-transform", aberta && "rotate-180")}
+                    />
+                  </span>
+                  <span
+                    className={cn(
+                      "flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium min-[420px]:hidden",
+                      selo.classe,
+                    )}
+                  >
+                    <SeloIcone size={16} aria-hidden />
+                    {selo.rotulo}
+                  </span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
+                    <span
+                      className="block h-full rounded-full bg-primary"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </span>
+                </button>
+                {aberta ? (
+                  <ul className="grid gap-2 border-t p-3">
+                    {lista.map((x) => (
+                      <CartaoDaAcao
+                        key={x.id}
+                        acao={x}
+                        fase={fase}
+                        estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
+                        passosFeitos={passosFeitos}
+                        feitas={nenhuma}
+                        onMarcar={marcar}
+                        tarefa={trilha?.tarefas?.[x.id]}
+                        configuracoes={configuracoesQueValem(x, ctx)}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+
+        <div
+          className={cn(
+            "gap-3 overflow-x-auto pb-2",
+            vista === "geral" && "flex",
+            vista === null && "hidden lg:flex",
+            vista === "lista" && "hidden",
+          )}
+          data-testid="visao-geral-das-areas"
+        >
           {areasComAcoes(fase, ctx).map((area) => {
             const lista = validas.filter((x) => x.area === area);
             return (
@@ -335,9 +594,11 @@ export function VisaoDoGuia({
                 aria-label={NOME_DA_AREA[area]}
                 className="grid w-72 shrink-0 content-start gap-2 rounded-2xl bg-secondary p-2.5"
               >
-                <h3 className="flex items-center justify-between px-1.5 py-1 text-sm font-semibold">
+                <h3 className="flex items-center justify-between px-1.5 py-1 text-base font-semibold sm:text-sm">
                   <span>{NOME_DA_AREA[area]}</span>
-                  <span className="text-xs font-normal text-muted-foreground">{lista.length}</span>
+                  <span className="text-sm font-normal text-muted-foreground sm:text-xs">
+                    {lista.length}
+                  </span>
                 </h3>
                 <ul className="grid gap-2">
                   {lista.map((x) => (
@@ -358,9 +619,9 @@ export function VisaoDoGuia({
             );
           })}
         </div>
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <CaretRight size={12} aria-hidden /> Toque num cartão para ver quem faz, o prazo, a tela
-          do app e as configurações.
+        <p className="flex items-center gap-1 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
+          <CaretRight size={12} aria-hidden /> Toque numa área para ver as tarefas e, numa tarefa,
+          quem faz, o prazo, a tela do app e as configurações.
         </p>
 
         {trilha?.disponivel && trilha.tarefasDisponivel ? (
@@ -368,11 +629,11 @@ export function VisaoDoGuia({
             <button
               type="button"
               onClick={() => setGavetaAberta(true)}
-              className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm"
+              className="rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground shadow-sm sm:text-sm"
             >
               Gerar tarefas desta fase
             </button>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-sm text-muted-foreground sm:text-xs">
               As tarefas nascem em Tarefas, com quem faz e o prazo. Você vê a prévia antes.
             </span>
           </div>

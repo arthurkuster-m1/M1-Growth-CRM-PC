@@ -26,7 +26,7 @@ interface RespostaDasIdeias {
 
 const CHAVE = ["guia", "ideias"] as const;
 const BOTAO =
-  "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-secondary disabled:opacity-60";
+  "rounded-lg border min-h-10 px-3 py-1.5 text-sm sm:text-xs font-medium transition-colors hover:bg-secondary disabled:opacity-60";
 
 const rotuloDoVeredito = (t: Traduzir, v: VereditoHumano) =>
   v === "funcionou"
@@ -46,7 +46,7 @@ function Prioridade({ p }: { p: 1 | 2 | 3 }) {
         ? [t("Média"), "bg-secondary text-foreground"]
         : [t("Baixa"), "bg-secondary text-muted-foreground"];
   return (
-    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", cor)}>
+    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-sm font-medium sm:text-xs", cor)}>
       {rotulo}
     </span>
   );
@@ -103,40 +103,40 @@ function CartaoDaIdeia({ i }: { i: IdeiaDoGuia }) {
   return (
     <li className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium">{i.titulo}</p>
+        <p className="text-base font-medium sm:text-sm">{i.titulo}</p>
         <Prioridade p={i.prioridade} />
       </div>
-      <ul className="grid gap-0.5 text-xs text-muted-foreground">
+      <ul className="grid gap-0.5 text-sm text-muted-foreground sm:text-xs">
         {i.evidencia.map((e, k) => (
           <li key={k}>• {e}</li>
         ))}
       </ul>
       {passo ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-xs">
           {t("Passo do mapa")}: {passo.id} {passo.titulo}
         </p>
       ) : null}
 
       {i.status === "aceita" ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-xs">
           {i.medirEm
             ? `${t("Vamos medir de novo em")} ${dataCurta(i.medirEm)}.`
             : t("Marque como feita quando terminar.")}
         </p>
       ) : null}
       {i.status === "dispensada" && i.motivo ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-xs">
           {t("Dispensada:")} {i.motivo}
         </p>
       ) : null}
       {i.veredito ? (
-        <p className="text-xs font-medium">
+        <p className="text-sm font-medium sm:text-xs">
           {t("Veredito:")} {rotuloDoVeredito(t, i.veredito)}
         </p>
       ) : null}
 
       {i.resultado ? (
-        <div className="grid gap-0.5 rounded-lg bg-secondary px-3 py-2 text-xs">
+        <div className="grid gap-0.5 rounded-lg bg-secondary px-3 py-2 text-sm sm:text-xs">
           <p className="font-medium">{t("Antes → depois")}</p>
           {i.resultado.linhas.map((l, k) => (
             <p key={k}>{l}</p>
@@ -155,7 +155,7 @@ function CartaoDaIdeia({ i }: { i: IdeiaDoGuia }) {
             onChange={(e) => setResultado(e.target.value)}
             maxLength={2000}
             placeholder={t("O que aconteceu? (opcional)")}
-            className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+            className="h-8 rounded-lg border bg-background px-2.5 text-sm sm:text-xs"
           />
           <div className="flex flex-wrap gap-2">
             {(["funcionou", "nao_funcionou", "inconclusivo"] as const).map((v) => (
@@ -186,7 +186,7 @@ function CartaoDaIdeia({ i }: { i: IdeiaDoGuia }) {
             onChange={(e) => setMotivo(e.target.value)}
             maxLength={500}
             placeholder={t("Por quê? (opcional)")}
-            className="h-8 min-w-48 flex-1 rounded-lg border bg-background px-2.5 text-xs"
+            className="h-8 min-w-48 flex-1 rounded-lg border bg-background px-2.5 text-sm sm:text-xs"
             autoFocus
           />
           <button
@@ -295,7 +295,10 @@ function GrupoDeIdeias({ titulo, lista }: { titulo: string; lista: IdeiaDoGuia[]
   return (
     <section aria-label={titulo} className="grid gap-2">
       <h2 className="text-base font-semibold">
-        {titulo} <span className="text-sm font-normal text-muted-foreground">({lista.length})</span>
+        {titulo}{" "}
+        <span className="text-base font-normal text-muted-foreground sm:text-sm">
+          ({lista.length})
+        </span>
       </h2>
       <ul className="grid gap-2">
         {lista.map((i) => (
@@ -337,10 +340,10 @@ function RegistrarAprendizado() {
     }
   }
 
-  const campo = "h-9 rounded-lg border bg-background px-2.5 text-sm";
+  const campo = "block w-full min-h-12 rounded-xl border bg-background px-4 text-base sm:text-sm";
   return (
     <div className="grid gap-2 rounded-xl border border-dashed p-3">
-      <p className="text-sm font-medium">{t("Registrar um aprendizado")}</p>
+      <p className="text-base font-medium sm:text-sm">{t("Registrar um aprendizado")}</p>
       <input
         value={titulo}
         onChange={(e) => setTitulo(e.target.value)}
@@ -422,7 +425,7 @@ export function IdeiasDoGuia({ temPerfil }: { temPerfil: boolean }) {
     return (
       <p
         role="alert"
-        className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+        className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-base text-warning-fg sm:text-sm"
       >
         {sem
           ? t(
@@ -447,7 +450,7 @@ export function IdeiasDoGuia({ temPerfil }: { temPerfil: boolean }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">{t("Ideias a partir dos resultados")}</h2>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground sm:text-xs">
               {t(
                 "O sistema olha as campanhas todo dia e sugere o que fazer. Só sugere: quem decide é você.",
               )}
@@ -463,12 +466,12 @@ export function IdeiasDoGuia({ temPerfil }: { temPerfil: boolean }) {
           </button>
         </div>
         {!temPerfil ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground sm:text-xs">
             {t("Preencha o perfil do negócio para gerar ideias.")}
           </p>
         ) : null}
         {temPerfil && ideias.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground sm:text-sm">
             {t("Nenhuma ideia ainda. Elas aparecem quando há campanha com números para olhar.")}
           </p>
         ) : null}
@@ -481,13 +484,13 @@ export function IdeiasDoGuia({ temPerfil }: { temPerfil: boolean }) {
       <section aria-label={t("Aprendizados")} className="grid gap-2 rounded-2xl border bg-card p-4">
         <h2 className="text-base font-semibold">{t("Aprendizados")}</h2>
         {aprendizados.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-base text-muted-foreground sm:text-sm">
             {t(
               "Nada registrado ainda. O que funcionou e o que não funcionou entra no dossiê para a IA não repetir erro.",
             )}
           </p>
         ) : (
-          <ul className="grid gap-1.5 text-sm">
+          <ul className="grid gap-1.5 text-base sm:text-sm">
             {aprendizados.map((a) => (
               <li key={a.id} className="flex flex-wrap gap-x-2">
                 <span className="font-medium">{rotuloDoVeredito(t, a.veredito)}</span>
@@ -519,7 +522,7 @@ export function IdeiasDoGuia({ temPerfil }: { temPerfil: boolean }) {
         <summary className="cursor-pointer text-base font-semibold">
           {t("Regras e limiares")}
         </summary>
-        <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
+        <div className="mt-3 grid gap-2 text-sm text-muted-foreground sm:text-xs">
           <ul className="grid gap-0.5">
             {regras.map((r) => (
               <li key={r.id}>

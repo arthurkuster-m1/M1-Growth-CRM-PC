@@ -113,6 +113,8 @@ export interface ConfiguracaoDaAcao {
   passo?: string;
   /** Só vale se o cliente fecha por algum destes modelos. */
   soFechamento?: readonly ModeloDeFechamento[];
+  /** Para onde o botão "Configurar" leva (endereço do app ou https). Vem da configuração do Guia. */
+  href?: string;
 }
 
 export interface AcaoDaTrilha {
@@ -129,6 +131,10 @@ export interface AcaoDaTrilha {
   passo?: string;
   /** A tela onde se faz, em português. */
   onde: string;
+  /** Para onde o botão "Onde fazer" leva (endereço do app ou https). Vem da configuração do Guia. */
+  href?: string;
+  /** Tarefa criada pela agência na configuração do Guia (não vem do catálogo em código). */
+  propria?: boolean;
   /** Só vale se este motor estiver ligado. */
   motor?: MotorId;
   /** Nasce desligada; a agência liga quando quiser. */
@@ -224,9 +230,8 @@ const LOJA = ["loja"] as const;
 const FASE_1: readonly AcaoDaTrilha[] = [
   // Onboarding (dia 1)
   a("F1.ON.01", "Revisar o Raio-X do cliente (Dossiê)", "C", "ag", d(1, 1), "P", "Guia › Dossiê", {
-    passo: "P00.1",
     cfg: [
-      ["Perfil do negócio preenchido", "P00.1"],
+      ["Raio-X conferido (Guia › Perguntas iniciais)"],
       ["Dados da empresa: nome, fuso e moeda", "P00.2"],
       ["Equipe e papéis: quem é agência, quem é cliente", "P00.4"],
     ],
@@ -1395,16 +1400,29 @@ const FASE_3: readonly AcaoDaTrilha[] = [
   ),
 ];
 
-/** Todas as ações, na ordem: fase, área e posição. A ordem do arquivo é a ordem da tela. */
-export const ACOES: readonly AcaoDaTrilha[] = [...FASE_1, ...FASE_2, ...FASE_3];
+/**
+ * Todas as ações, na ordem: fase, área e posição. A lista é MUTÁVEL de propósito: a agência edita o
+ * catálogo em "Configuração do Guia" e `aplicarCatalogo` troca o conteúdo no lugar, de modo que
+ * quem importa `ACOES` sempre vê a versão em vigor. `ACOES_BASE` é o catálogo em código, intocado.
+ */
+export const ACOES_BASE: readonly AcaoDaTrilha[] = [...FASE_1, ...FASE_2, ...FASE_3];
+export const ACOES: AcaoDaTrilha[] = [...ACOES_BASE];
 
-const POR_ID = new Map(ACOES.map((x) => [x.id, x]));
-export const acaoPorId = (id: string): AcaoDaTrilha | undefined => POR_ID.get(id);
+/** Põe em vigor um catálogo (o catálogo em código com as edições da agência). */
+export function aplicarCatalogo(acoes: readonly AcaoDaTrilha[]): void {
+  ACOES.splice(0, ACOES.length, ...acoes);
+}
+
+/** Volta ao catálogo em código (sem edições). */
+export function restaurarCatalogoBase(): void {
+  aplicarCatalogo(ACOES_BASE);
+}
+
+export const acaoPorId = (id: string): AcaoDaTrilha | undefined => ACOES.find((x) => x.id === id);
 
 export const acoesDaFase = (fase: FaseDaTrilha): readonly AcaoDaTrilha[] =>
   ACOES.filter((x) => x.fase === fase);
 
-const IDS_DE_CONFIGURACAO = new Set(ACOES.flatMap((x) => (x.configuracoes ?? []).map((c) => c.id)));
-/** O id é de uma ação ou de uma configuração que existe no catálogo? */
+/** O id é de uma ação ou de uma configuração que existe no catálogo em vigor? */
 export const itemDaTrilhaExiste = (id: string): boolean =>
-  POR_ID.has(id) || IDS_DE_CONFIGURACAO.has(id);
+  ACOES.some((x) => x.id === id || (x.configuracoes ?? []).some((c) => c.id === id));

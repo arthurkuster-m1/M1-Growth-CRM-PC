@@ -12,6 +12,7 @@ import {
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { apiClient } from "@/lib/api/client";
 import { recomendarMotores } from "@/lib/guia/motores";
+import { chaveDaPaginaDoMotor } from "@/lib/guia/pagina-do-motor";
 import { MOTORES } from "@/lib/guia/trilha";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 import { formatCentsBRL, parseReaisToCents } from "@/lib/money";
@@ -23,7 +24,7 @@ interface Membro {
 }
 
 const CAMPO =
-  "w-full rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "w-full rounded-xl border bg-background min-h-12 px-4 py-3 text-base sm:text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const nomeDoMotor = (id: string) => MOTORES.find((m) => m.id === id)?.nome ?? id;
 
@@ -76,7 +77,7 @@ function Formulario({
   return (
     <div className="grid gap-3 border-t p-3">
       <div className="grid gap-1.5">
-        <label htmlFor={`${id}-resp`} className="text-sm font-medium">
+        <label htmlFor={`${id}-resp`} className="text-base font-medium sm:text-sm">
           Responsável
         </label>
         <select
@@ -94,7 +95,7 @@ function Formulario({
         </select>
       </div>
       <div className="grid gap-1.5">
-        <label htmlFor={`${id}-meta`} className="text-sm font-medium">
+        <label htmlFor={`${id}-meta`} className="text-base font-medium sm:text-sm">
           Meta
         </label>
         <input
@@ -108,7 +109,7 @@ function Formulario({
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <label htmlFor={`${id}-verba`} className="text-sm font-medium">
+          <label htmlFor={`${id}-verba`} className="text-base font-medium sm:text-sm">
             Verba de teste (opcional)
           </label>
           <input
@@ -119,12 +120,12 @@ function Formulario({
             value={verba}
             onChange={(e) => setVerba(e.target.value)}
           />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-sm text-muted-foreground sm:text-xs">
             O teto que o motor pode gastar antes de provar o custo por cliente.
           </span>
         </div>
         <div className="grid gap-1.5">
-          <label htmlFor={`${id}-janela`} className="text-sm font-medium">
+          <label htmlFor={`${id}-janela`} className="text-base font-medium sm:text-sm">
             Janela de medição (dias)
           </label>
           <input
@@ -134,13 +135,13 @@ function Formulario({
             value={janela}
             onChange={(e) => setJanela(e.target.value)}
           />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-sm text-muted-foreground sm:text-xs">
             Quanto tempo roda antes de ser julgado. Padrão: 30.
           </span>
         </div>
       </div>
       {!valido ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-xs">
           Para ligar, escolha o responsável e escreva a meta.
         </p>
       ) : null}
@@ -158,14 +159,14 @@ function Formulario({
               janelaDias,
             })
           }
-          className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm disabled:opacity-50"
+          className="rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground shadow-sm disabled:opacity-50 sm:text-sm"
         >
           {atual ? "Salvar" : "Ligar motor"}
         </button>
         <button
           type="button"
           onClick={onCancelar}
-          className="rounded-xl border px-4 py-2 text-sm font-medium"
+          className="rounded-xl border px-4 py-2 text-base font-medium sm:text-sm"
         >
           Cancelar
         </button>
@@ -223,14 +224,17 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
     >
       <div className="grid gap-1">
         <h2 className="text-base font-semibold">Motores de aquisição</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground sm:text-sm">
           Por onde os clientes chegam. Comece por um e dê um tempo para ele provar o custo por
           cliente; pode ligar quantos quiser.
         </p>
       </div>
 
       {rec.principal ? (
-        <div className="grid gap-2 rounded-xl bg-accent-soft px-4 py-3 text-sm" role="status">
+        <div
+          className="grid gap-2 rounded-xl bg-accent-soft px-4 py-3 text-base sm:text-sm"
+          role="status"
+        >
           <p>
             Recomendado para começar: <b>{nomeDoMotor(rec.principal)}</b>
             {rec.segundo ? (
@@ -241,7 +245,7 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
             ) : null}
             .
           </p>
-          <ul className="list-disc pl-5 text-xs text-muted-foreground">
+          <ul className="list-disc pl-5 text-sm text-muted-foreground sm:text-xs">
             {(rec.ranking[0]?.motivos ?? [])
               .filter((m) => m.startsWith("+"))
               .slice(0, 3)
@@ -249,13 +253,13 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                 <li key={m}>{m.replace(/^\+\d+\s/, "")}</li>
               ))}
           </ul>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground sm:text-xs">
             É uma sugestão a partir das respostas da Fase 0 ({rec.respostasUsadas} usadas). A
             decisão é sua.
           </p>
         </div>
       ) : (
-        <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
           Responda as perguntas iniciais (ticket, verba, região, conteúdo) para receber uma
           recomendação.
         </p>
@@ -264,13 +268,16 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
         <p
           key={a}
           role="note"
-          className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+          className="rounded-xl bg-warning-bg px-4 py-3 text-base text-warning-fg sm:text-sm"
         >
           {a}
         </p>
       ))}
       {ligados.size > 1 ? (
-        <p role="note" className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
+        <p
+          role="note"
+          className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs"
+        >
           {ligados.size} motores ligados ao mesmo tempo. Cada um divide a atenção e a verba: confira
           se há responsável e meta para todos.
         </p>
@@ -285,15 +292,15 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
             <li key={m.id} className="rounded-xl border bg-background">
               <div className="flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="grid gap-0.5">
-                  <span className="text-sm font-medium">
+                  <span className="text-base font-medium sm:text-sm">
                     {m.nome}
                     {rec.principal === m.id ? (
-                      <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-primary">
+                      <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-sm font-semibold text-primary sm:text-xs">
                         Recomendado
                       </span>
                     ) : null}
                   </span>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-sm text-muted-foreground sm:text-xs">
                     {m.classico ? "Motor com módulo próprio" : "Roda no motor genérico"}
                     {ponto && rec.principal !== m.id ? " · combina com as respostas" : ""}
                   </span>
@@ -303,7 +310,7 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                     <button
                       type="button"
                       onClick={() => setEditando(aberto ? null : m.id)}
-                      className="rounded-xl border px-3 py-1.5 text-sm font-medium"
+                      className="min-h-11 rounded-xl border px-4 py-2 text-base font-medium sm:text-sm"
                     >
                       Editar
                     </button>
@@ -311,7 +318,7 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                       type="button"
                       disabled={alterar.isPending}
                       onClick={() => void gravar({ motorId: m.id, ligado: false }, ligado)}
-                      className="rounded-xl border px-3 py-1.5 text-sm font-medium"
+                      className="min-h-11 rounded-xl border px-4 py-2 text-base font-medium sm:text-sm"
                     >
                       Desligar
                     </button>
@@ -321,7 +328,7 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                     type="button"
                     onClick={() => setEditando(aberto ? null : m.id)}
                     className={cn(
-                      "rounded-xl border px-3 py-1.5 text-sm font-medium",
+                      "min-h-11 rounded-xl border px-4 py-2 text-base font-medium sm:text-sm",
                       aberto && "border-primary bg-accent-soft text-primary",
                     )}
                   >
@@ -330,7 +337,7 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                 )}
               </div>
               {ligado && !aberto ? (
-                <dl className="grid gap-1 border-t px-3 py-2 text-xs text-muted-foreground sm:grid-cols-4">
+                <dl className="grid gap-1 border-t px-3 py-2 text-sm text-muted-foreground sm:grid-cols-4 sm:text-xs">
                   <div>
                     <dt className="font-medium text-foreground">Responsável</dt>
                     <dd>{nomeDe(ligado.responsavelId)}</dd>
@@ -347,6 +354,14 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                         ? ` · ${formatCentsBRL(ligado.verbaTesteCents)}`
                         : ""}
                     </dd>
+                  </div>
+                  <div className="sm:col-span-4">
+                    <a
+                      href={`/app/marketing/estrategia/estrategia-de-marketing/${chaveDaPaginaDoMotor(m.id)}`}
+                      className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-base font-medium text-foreground sm:text-sm"
+                    >
+                      Abrir a página da estratégia (Geração de demanda)
+                    </a>
                   </div>
                 </dl>
               ) : null}

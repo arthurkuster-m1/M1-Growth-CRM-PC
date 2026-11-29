@@ -1,8 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const gerar = vi.fn().mockResolvedValue({});
-const dados = vi.hoisted(() => ({ temChave: true }));
+const gerar = vi.fn().mockResolvedValue({ pagina: null, paginaMotivo: null });
+const enviar = vi.fn().mockResolvedValue({ pagina: "estudo-de-persona" });
+const dados = vi.hoisted(() => ({
+  temChave: true,
+  paginas: {} as Record<string, { publicadaEm: string | null }>,
+}));
 
 vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
   useEstudosDoGuia: () => ({
@@ -10,6 +14,7 @@ vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
     isError: false,
     data: {
       disponivel: true,
+      paginas: dados.paginas,
       temChave: dados.temChave,
       pesquisaNaWeb: true,
       custoDoMesCents: 250,
@@ -36,6 +41,7 @@ vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
   }),
   useSalvarEstudo: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGerarEstudoComIa: () => ({ mutateAsync: gerar, isPending: false }),
+  useEnviarEstudoParaPagina: () => ({ mutateAsync: enviar, isPending: false }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -44,7 +50,9 @@ import { EstudosDoGuia } from "./_estudos";
 describe("EstudosDoGuia", () => {
   beforeEach(() => {
     dados.temChave = true;
+    dados.paginas = {};
     gerar.mockClear();
+    enviar.mockClear();
   });
 
   it("mostra o custo do mês e a etiqueta de rascunho de IA", () => {
@@ -77,5 +85,31 @@ describe("EstudosDoGuia", () => {
     fireEvent.click(screen.getByTestId("estudo-funil").querySelectorAll("button")[2]!);
     expect((screen.getAllByText("Preencher com IA")[0] as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText(/ainda não liberou uma chave/).length).toBeGreaterThan(0);
+  });
+
+  it("envia o estudo como rascunho para a página da Estratégia (só os que têm página)", () => {
+    render(<EstudosDoGuia />);
+    const botoes = screen.getAllByText("Enviar para a Estratégia");
+    // funil, persona e concorrência têm página; mercado e cronograma não
+    expect(botoes).toHaveLength(3);
+    const daPersona = within(screen.getByTestId("estudo-persona")).getByText(
+      "Enviar para a Estratégia",
+    );
+    expect((daPersona as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(daPersona);
+    expect(enviar).toHaveBeenCalledWith({ estudo: "persona", substituir: false });
+  });
+
+  it("estudo com página publicada na Estratégia conta como feito e não pede para preencher", () => {
+    dados.paginas = { funil: { publicadaEm: "2026-11-20T12:00:00Z" } };
+    render(<EstudosDoGuia />);
+    const funil = within(screen.getByTestId("estudo-funil"));
+    expect(funil.getByText("Feito na Estratégia")).toBeTruthy();
+    expect(funil.queryByText("Preencher com IA")).toBeNull();
+    expect(funil.getByText("Abrir a página")).toBeTruthy();
+    // despublicada (só rascunho): volta a ser pendência normal
+    dados.paginas = { funil: { publicadaEm: null } };
+    render(<EstudosDoGuia />);
+    expect(screen.getAllByText("Feito na Estratégia")).toHaveLength(1);
   });
 });

@@ -36,10 +36,10 @@ function Linha({
   return (
     <li className="grid gap-1.5 rounded-xl border bg-background p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={editando ? id : undefined} className="text-sm font-medium">
+        <label htmlFor={editando ? id : undefined} className="text-base font-medium sm:text-sm">
           {c.rotulo}
         </label>
-        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", o.classe)}>
+        <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium sm:text-xs", o.classe)}>
           {o.rotulo}
         </span>
       </div>
@@ -48,7 +48,7 @@ function Linha({
           <textarea
             id={id}
             rows={4}
-            className="w-full rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-12 w-full rounded-xl border bg-background px-4 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             value={texto}
             maxLength={4000}
             onChange={(e) => setTexto(e.target.value)}
@@ -61,7 +61,7 @@ function Linha({
                 await onSalvar(texto.trim());
                 setEditando(false);
               }}
-              className="rounded-xl bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+              className="min-h-11 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground disabled:opacity-50 sm:text-sm"
             >
               Salvar
             </button>
@@ -71,7 +71,7 @@ function Linha({
                 setTexto(c.valor ?? "");
                 setEditando(false);
               }}
-              className="rounded-xl border px-3 py-1.5 text-sm font-medium"
+              className="min-h-11 rounded-xl border px-4 py-2 text-base font-medium sm:text-sm"
             >
               Cancelar
             </button>
@@ -79,7 +79,12 @@ function Linha({
         </>
       ) : (
         <>
-          <p className={cn("text-sm whitespace-pre-line", !c.valor && "text-muted-foreground")}>
+          <p
+            className={cn(
+              "text-base whitespace-pre-line sm:text-sm",
+              !c.valor && "text-muted-foreground",
+            )}
+          >
             {c.valor ?? "Não informado. Responda nas perguntas iniciais ou escreva aqui."}
           </p>
           {editavel ? (
@@ -90,7 +95,7 @@ function Linha({
                   setTexto(c.valor ?? "");
                   setEditando(true);
                 }}
-                className="text-xs font-medium text-primary hover:underline"
+                className="text-sm font-medium text-primary hover:underline sm:text-xs"
               >
                 Editar
               </button>
@@ -99,7 +104,7 @@ function Linha({
                   type="button"
                   disabled={ocupado}
                   onClick={() => void onSalvar(null)}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="text-sm font-medium text-primary hover:underline sm:text-xs"
                 >
                   Voltar ao automático
                 </button>
@@ -126,7 +131,7 @@ export function RaioXDoCliente() {
     return (
       <p
         role="alert"
-        className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning-fg"
+        className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-base text-warning-fg sm:text-sm"
       >
         Não foi possível carregar o Raio-X do cliente.
       </p>
@@ -157,18 +162,18 @@ export function RaioXDoCliente() {
     >
       <div className="grid gap-1">
         <h2 className="text-base font-semibold">Raio-X do cliente</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground sm:text-sm">
           Os dados brutos que a IA lê para escrever os estudos. Saem das perguntas iniciais; corrija
           à mão o que precisar, e o que você escrever não é sobrescrito.
         </p>
       </div>
       {!raioXTemDados(campos) ? (
-        <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
+        <p className="rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
           Ainda sem respostas. Preencha as perguntas iniciais ou escreva direto nos campos.
         </p>
       ) : null}
       {!disponivel ? (
-        <p className="rounded-xl bg-warning-bg px-4 py-3 text-xs text-warning-fg">
+        <p className="rounded-xl bg-warning-bg px-4 py-3 text-sm text-warning-fg sm:text-xs">
           Para editar à mão, o banco precisa da migration 0711. O Raio-X automático já funciona.
         </p>
       ) : null}

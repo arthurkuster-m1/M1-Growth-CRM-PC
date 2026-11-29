@@ -78,6 +78,20 @@ function subpaginasDe(modulo: string, tipo: string, minimo: number, rotulo: [str
     });
 }
 
+/**
+ * Vale o que estiver mais adiantado entre duas leituras: a página do próprio módulo publicada, ou as
+ * subpáginas que o método pede. Quem publicou só a página do módulo (sem subpáginas) já fez o estudo.
+ */
+function ouPublicada(a: (s: Sinais) => Deteccao, b: (s: Sinais) => Deteccao) {
+  const ordem = { feito: 3, em_andamento: 2, falta: 1, nao_verificado: 0 } as const;
+  return (s: Sinais, perfil: Perfil | null): Deteccao => {
+    void perfil;
+    const x = a(s);
+    const y = b(s);
+    return ordem[x.estado] >= ordem[y.estado] ? x : y;
+  };
+}
+
 const estrategia = (modulo: string, rotulo: string) => ({
   href: `/app/marketing/estrategia/${modulo}`,
   rotulo,
@@ -255,7 +269,10 @@ export const PASSOS: readonly PassoDoMapa[] = [
     classes: m("EEEEE"),
     depende: ["P10"],
     confianca: "automatica",
-    detectar: subpaginasDe("estudo-de-persona", "persona", 1, ["persona", "personas"]),
+    detectar: ouPublicada(
+      paginaDa("estudo-de-persona"),
+      subpaginasDe("estudo-de-persona", "persona", 1, ["persona", "personas"]),
+    ),
     onde: estrategia("estudo-de-persona", "Estratégia › Estudo de persona"),
     venceDias: 365,
   },
@@ -267,10 +284,10 @@ export const PASSOS: readonly PassoDoMapa[] = [
     classes: m("EEEEE"),
     depende: ["P10"],
     confianca: "automatica",
-    detectar: subpaginasDe("analise-de-concorrencia", "concorrente", 3, [
-      "concorrente",
-      "concorrentes",
-    ]),
+    detectar: ouPublicada(
+      paginaDa("analise-de-concorrencia"),
+      subpaginasDe("analise-de-concorrencia", "concorrente", 3, ["concorrente", "concorrentes"]),
+    ),
     onde: estrategia("analise-de-concorrencia", "Estratégia › Análise de concorrência"),
     venceDias: 183,
   },
@@ -294,7 +311,10 @@ export const PASSOS: readonly PassoDoMapa[] = [
     classes: m("EEEEE"),
     depende: ["P21", "P22"],
     confianca: "automatica",
-    detectar: subpaginasDe("produtos-e-ofertas", "oferta", 1, ["oferta", "ofertas"]),
+    detectar: ouPublicada(
+      paginaDa("produtos-e-ofertas"),
+      subpaginasDe("produtos-e-ofertas", "oferta", 1, ["oferta", "ofertas"]),
+    ),
     onde: estrategia("produtos-e-ofertas", "Estratégia › Produtos e ofertas"),
     venceDias: 183,
   },

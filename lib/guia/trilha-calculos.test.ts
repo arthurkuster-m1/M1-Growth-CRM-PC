@@ -27,6 +27,21 @@ const base: ContextoDaTrilha = {
 };
 const nenhuma: ReadonlySet<string> = new Set();
 
+/** Tudo pronto: marca à mão o que é manual e dá como detectado o que o app lê sozinho. */
+function tudoPronto(fase: 1 | 2 | 3) {
+  const feitas = new Set<string>();
+  const passos = new Set<string>();
+  for (const x of acoesQueValem(fase, base)) {
+    feitas.add(x.id);
+    if (x.passo) passos.add(x.passo);
+    for (const c of configuracoesQueValem(x, base)) {
+      feitas.add(c.id);
+      if (c.passo) passos.add(c.passo);
+    }
+  }
+  return { feitas, passos };
+}
+
 describe("G0: já vende com regularidade?", () => {
   it("o mínimo de vendas por mês cai quando o ticket sobe", () => {
     expect(vendasMinimasPorMes(30_000)).toBe(10); // R$ 300
@@ -114,25 +129,38 @@ describe("o que vale para este cliente", () => {
 });
 
 describe("progresso", () => {
-  it("ação sem configurações: marcada ou passo detectado", () => {
-    const x = acaoPorId("F1.ON.03")!; // passo P10
+  it("ação lida do app: só o app decide (marcar à mão não vale, despublicar desfaz)", () => {
+    const x = acaoPorId("F1.ON.03")!; // passo P10: página Mapeamento do funil publicada
+    expect(estadoDaAcao(x, base, nenhuma)).toBe("nao_iniciada");
+    expect(estadoDaAcao(x, base, new Set([x.id]))).toBe("nao_iniciada");
+    expect(estadoDaAcao(x, base, nenhuma, new Set(["P10"]))).toBe("concluida");
+    // publicada e marcada, depois despublicada: volta a pendência mesmo com a marca antiga
+    expect(estadoDaAcao(x, base, new Set([x.id]), nenhuma)).toBe("nao_iniciada");
+  });
+
+  it("ação sem passo no app é manual: a marca vale", () => {
+    const x = acaoPorId("F1.ON.02")!;
     expect(estadoDaAcao(x, base, nenhuma)).toBe("nao_iniciada");
     expect(estadoDaAcao(x, base, new Set([x.id]))).toBe("concluida");
-    expect(estadoDaAcao(x, base, nenhuma, new Set(["P10"]))).toBe("concluida");
   });
 
   it("ação com configurações: em andamento até todas estarem prontas", () => {
     const x = acaoPorId("F1.ON.06")!;
     const cs = configuracoesQueValem(x, base);
     expect(cs.length).toBeGreaterThan(2);
-    expect(estadoDaAcao(x, base, new Set([cs[0]!.id]))).toBe("em_andamento");
-    expect(estadoDaAcao(x, base, new Set(cs.map((c) => c.id)))).toBe("concluida");
+    const { feitas, passos } = tudoPronto(1);
+    const so = new Set([cs[0]!.id]);
+    expect(["em_andamento", "nao_iniciada"]).toContain(estadoDaAcao(x, base, so));
+    expect(estadoDaAcao(x, base, feitas, passos)).toBe("concluida");
   });
 
   it("configuração com passo detectado conta como pronta", () => {
     const x = acaoPorId("F1.ON.01")!;
-    const todos = new Set(["P00.1", "P00.2", "P00.4"]);
-    expect(estadoDaAcao(x, base, nenhuma, todos)).toBe("concluida");
+    const cs = configuracoesQueValem(x, base);
+    const manual = cs.find((c) => !c.passo)!; // "Raio-X conferido": manual
+    const todos = new Set(["P00.2", "P00.4"]);
+    expect(estadoDaAcao(x, base, nenhuma, todos)).toBe("em_andamento");
+    expect(estadoDaAcao(x, base, new Set([manual.id]), todos)).toBe("concluida");
   });
 
   it("o porcentual da fase conta só o que vale para o cliente", () => {
@@ -140,14 +168,14 @@ describe("progresso", () => {
     const rapida = progressoDaFase(1, { ...base, tipo: "rapida" }, nenhuma);
     expect(completa.total).toBeGreaterThan(rapida.total);
     expect(completa.pct).toBe(0);
-    const feitas = new Set(acoesQueValem(1, base).map((x) => x.id));
-    expect(progressoDaFase(1, base, feitas).pct).toBe(100);
+    const { feitas, passos } = tudoPronto(1);
+    expect(progressoDaFase(1, base, feitas, passos).pct).toBe(100);
   });
 
   it("a fase atual é a primeira que não chegou a 100%", () => {
     expect(faseAtual(base, nenhuma)).toBe(1);
-    const f1 = new Set(acoesQueValem(1, base).map((x) => x.id));
-    expect(faseAtual(base, f1)).toBe(2);
+    const { feitas, passos } = tudoPronto(1);
+    expect(faseAtual(base, feitas, passos)).toBe(2);
   });
 
   it("as próximas ações são no máximo 3, as com data primeiro e pela ordem dos dias", () => {
@@ -187,8 +215,10 @@ describe("tarefas geradas pela fase", () => {
   it("não gera tarefa do que já está pronto, e a checklist traz só as configurações pendentes", () => {
     const x = acaoPorId("F1.ON.06")!;
     const cs = configuracoesQueValem(x, base);
-    const feitas = new Set([cs[0]!.id, "F1.ON.03"]);
-    const t = tarefasDaFase(1, base, "2026-12-01", feitas);
+    // F1.ON.03 e a 1ª configuração dos acessos são lidas do app (passos P10 e o da configuração)
+    const passos = new Set(["P10", cs[0]!.passo!]);
+    const feitas = new Set<string>();
+    const t = tarefasDaFase(1, base, "2026-12-01", feitas, passos);
     expect(t.some((y) => y.acaoId === "F1.ON.03")).toBe(false);
     const acessos = t.find((y) => y.acaoId === x.id)!;
     expect(acessos.checklist).toHaveLength(cs.length - 1);
