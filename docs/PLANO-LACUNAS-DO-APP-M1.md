@@ -107,5 +107,84 @@ Vêm da revisão das áreas Produto e Oferta, Marketing, Vendas e Financeiro e M
    - Ligar o destino dos leads ao CRM (ramo paralelo do n8n, ou webhook direto), em vez de só o Google Sheets.
 2. **Estágio 2 (futuro, se valer a pena).** Construir e publicar páginas dentro do app, apontando para o domínio do cliente.
 
-## Prioridade
-A definir com o Arthur, por frequência de uso nos clientes da agência. Cada lacuna vira um plano próprio antes de ser construída.
+---
+
+# Plano de execução, do maior ROI ao menor (29/11/2026)
+
+Junta **as lacunas do app** (acima) com **as pendências do plano original** (`PLANO-GUIA-MAQUINA-M1.md`, fases T0 a T6, e `PLANO-TRILHA-FASE-0-E-1-M1.md`). A ordem é uma proposta: **ROI = quanto a agência usa em todo cliente ÷ tamanho do trabalho.** O Arthur reordena. Tamanho: **P** (uma sessão), **M** (algumas), **G** (várias). Cada item ainda vira um plano curto antes de ser construído.
+
+## A. O plano original contra o que está pronto
+| Pedido do plano original | Situação |
+|---|---|
+| T1 catálogo da trilha em código + contas puras + testes | **Feito** (131 ações, 15 motores) |
+| T2 trilha como a tela do Guia (3 fases, áreas, tarefas, lista no celular) | **Feito** (o Guia antigo saiu; Ideias ficou) |
+| T3 gerar tarefas da fase com prazo, checklist e prévia | **Feito** (qualquer fase) |
+| T4 Fase 2: escolha de motores e só o que foi escolhido | **Feito** (motores ligados, página de cada motor em Geração de demanda) |
+| T4 **ações recorrentes** | **Falta**: gera só a primeira vez |
+| T5 Fase 3 | **Feito** (catálogo e tela) |
+| T5 **detectores novos** (as ~31 ações que nascem manuais) | **Falta** |
+| T5 **avanço automático de fase** | **Falta** (a fase atual é calculada, mas a data de início é manual) |
+| T5 **cartão do Guia no Início** | **Falta** |
+| T5 **visão do cliente** (só leitura) | **Falta** |
+| T6 **decisões registradas e validadas por resultado** (IA copiloto) | **Parcial**: Ideias e Aprendizados existem; falta ligar decisão → resultado |
+| Fase 0: 101 perguntas, obrigatórias, trava, G0 trilha rápida | **Feito** |
+| Fase 0: **"Não sei" vira a tarefa "Levantar X"** | **Falta** (a resposta é salva, a tarefa não nasce) |
+| Fase 0: **respostas formam o app** (seção 3: D1, D2, D4, D6, D8, C2, L, BANT) | **Parcial**: moldam a trilha e os motores; **não** escondem módulos nem carregam funil e scripts do nicho |
+| Raio-X, Dossiê, estudos com IA, chaves de IA da agência, busca na web | **Feito** |
+| Cronograma por semana e rascunho do cronograma | **Feito** |
+| O Guia lê o que já foi feito no app (página publicada = feito) | **Feito** |
+| Configurar dentro do Guia (9 páginas) e editar a trilha (padrão e por empresa, ordem) | **Feito** |
+| Subtarefas **nativas** em Tarefas (decisão 5) | **Não**: hoje é checklist na descrição |
+| Páginas de captação, Estágio 1 (cadastro, planilha de links, prompts) | **Falta** |
+| Rascunho de campanhas | **Descartado** pelo Arthur |
+
+## B. Ranking (maior ROI primeiro)
+### Onda 1: fechar o circuito do Guia (pendências do plano original; pequenas, valor em todo cliente)
+| # | Entrega | Origem | Por quê agora | Tam. | Migration |
+|---|---|---|---|---|---|
+| 1 | **Testar com 1 cliente real e calibrar** (pesos dos motores, prazos, textos, o que sobra ou falta) | T3 / decisão 8 | Não custa código e mostra o que realmente importa | P | não |
+| 2 | **"Não sei" vira tarefa "Levantar X"** | Fase 0 | A pergunta pendente hoje some; é o que mais gera esquecimento | P | provável |
+| 3 | **Ações recorrentes voltam depois de feitas** | T4 | Metade da Fase 2 e da Fase 3 é rotina; sem isto o Guia esquece o contínuo | M | provável |
+| 4 | **Avanço automático de fase + cartão do Guia no Início** | T5 | Mostra o próximo passo sem abrir o Guia | P a M | não |
+| 5 | **Páginas de captação, Estágio 1** (cadastro das páginas ativas, planilha de links, prompts de página, destino dos leads no CRM) | Lacunas | Toda empresa tem página; hoje vive no Cloudflare e no Sheets | M | sim |
+| 6 | **LTV × CAC, payback e ponto de equilíbrio por oferta** | Lacunas Fase 1 e 2 | É a régua do plano em todas as fases e hoje é conta manual | P a M | não ou 1 |
+| 7 | **As respostas moldam o app** (D8 esconde a IA, C2 carrega funil e scripts do nicho, D4/D6, L compliance) | Fase 0, seção 3 | É a promessa da Fase 0; hoje só molda a trilha | M a G | não |
+
+### Onda 2: ferramentas que quase todo cliente usa
+| # | Entrega | Origem | Tam. | Migration |
+|---|---|---|---|---|
+| 8 | **Banco de provas** (depoimentos, cases, números, antes e depois) | Lacunas Fase 1 | M | sim |
+| 9 | **Playbook de vendas** (roteiro, objeções e scripts por etapa) | Lacunas Fases 1 e 3 | M | sim |
+| 10 | **Detectores novos** para as ações manuais mais frequentes (cronograma da semana feito, autoavaliação, painéis conferidos…) | T5 | M | não |
+| 11 | **Registro de teste A/B** e **decisão validada por resultado** (liga Ideias → resultado) | T6 + Lacunas Fase 2 | M a G | sim |
+| 12 | **Visão do cliente** (a trilha só para ler, com o que cabe mostrar) | T5 | M | não |
+
+### Onda 3: Customer Success, vendas e gestão (Fases 2 e 3)
+| # | Entrega | Origem | Tam. | Migration |
+|---|---|---|---|---|
+| 13 | **NPS, CSAT, tempo até o primeiro valor** e tela de pós-venda e reclamações | Lacunas Fase 2 | M a G | sim |
+| 14 | **Metas e comissão por vendedor** e **previsão ponderada do pipeline** | Lacunas Fase 3 | M | sim |
+| 15 | **Verba por motor, receita por motor, regra de corte e de escala de verba** | Lacunas Fases 1 a 3 | M | provável |
+| 16 | **Estudos que faltam viram página** (mercado e cronograma) | Estudos com IA | P | não |
+| 17 | **Subtarefas nativas em Tarefas** | Lacunas / decisão 5 | G (mexe no motor de Tarefas) | sim |
+
+### Onda 4: módulos novos (só quando o motor genérico mostrar, na prática, que vale)
+Decisão do Arthur (28/11): nenhum motor novo ganha módulo agora.
+| # | Entrega | Tam. |
+|---|---|---|
+| 18 | Programa de indicação, afiliados, influenciadores (um plano por módulo) | G cada |
+| 19 | E-mail marketing, blog e SEO, webinars e eventos | G cada |
+| 20 | Construtor de página de captação, de formulário e quiz (Estágio 2) | G |
+| 21 | Checkout próprio, redes sociais, Google Ads, Hotmart, Lead Ads nativo (já têm plano próprio) | G cada |
+| 22 | Calendário comercial, orçamento anual, previsão de receita, alerta de risco de cancelamento, clube de clientes, gravação de ligações, monitor de anúncios de concorrentes, marketplaces | P a M cada, uso baixo |
+
+## C. Arrumação (junto, sem ordem própria)
+- Apagar código solto: o assistente de horários antigo (`app/app/guia/_horarios.tsx`) não é usado desde a reorganização do Guia.
+- Atualizar o protótipo visual (artefato) para o que o app tem hoje.
+- Duas verificações de segurança dos testes (`admin-escrita-exige-scope-full`, `audit-resource-id-e-uuid`) falham por código que já estava na Main antes do Guia: tratar à parte.
+- Conferir no banco real: plataformas de loja (Nuvemshop?), se já existe lista de depoimentos reutilizável, e se o VoIP grava ligações.
+
+## D. Como decidir a ordem
+1. O item 1 (cliente real) vem primeiro e costuma reordenar o resto.
+2. Dentro de cada onda a ordem é só uma sugestão: o que o cliente da vez pedir sobe.
+3. Cada item, antes de construir, ganha um plano curto: o que entra, o que não entra, se precisa de migration e como testar.

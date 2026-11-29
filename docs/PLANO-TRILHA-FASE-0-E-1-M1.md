@@ -143,4 +143,4 @@ Essencial: nenhum gasto sem CAC máximo; LTV conservador; impostos no investimen
 - Prazos de dias.
 - Como a chave de IA da agência é usada nas empresas dos clientes (conferir na construção).
 - Quais plataformas de loja online o app integra hoje.
-- Ordem de construção do app (fases T1 a T6 do `PLANO-GUIA-MAQUINA-M1.md`), a definir depois de fechar as Fases 2 e 3.
+- Ordem de construção do app: o que já foi feito e o que falta, do maior ROI ao menor, está em `docs/PLANO-LACUNAS-DO-APP-M1.md` (seção "Plano de execução", 29/11/2026).

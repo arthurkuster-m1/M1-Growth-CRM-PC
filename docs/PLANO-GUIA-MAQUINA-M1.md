@@ -269,6 +269,8 @@ Legenda: 🎨 = Decisão. **Guia** = passo que já existe no Guia hoje (a ação
 - Texto da tela só em português.
 
 ## 11. Fases de construção
+> **Situação em 29/11/2026:** T0 a T3 feitas; T4 feita menos as recorrentes; T5 só a Fase 3 (faltam detectores novos, avanço automático de fase, cartão no Início e visão do cliente); T6 parcial. O plano de execução, do maior ROI ao menor, está em `docs/PLANO-LACUNAS-DO-APP-M1.md` (seção "Plano de execução").
+
 | Fase | Entrega |
 |---|---|
 | **T0** | Aprovar o plano e o protótipo; revisar o texto das ações |
