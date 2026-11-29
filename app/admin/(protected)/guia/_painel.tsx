@@ -408,6 +408,57 @@ function Formulario({
   );
 }
 
+interface Verificacao {
+  migrations: Array<{ migration: string; titulo: string; aplicada: boolean; faltando: string[] }>;
+}
+
+/** Quais migrations do Guia já estão no banco desta instalação (consulta o banco de verdade). */
+function VerificacaoDasMigrations() {
+  const v = useQuery({
+    queryKey: ["admin", "guia", "verificar"],
+    queryFn: async () => (await apiClient.get<{ data: Verificacao }>(`${BASE}/verificar`)).data,
+    staleTime: 0,
+  });
+  const lista = v.data?.migrations ?? [];
+  const faltam = lista.filter((m) => !m.aplicada);
+  return (
+    <section aria-label="Migrations do Guia" className="grid gap-3 rounded-3xl border bg-card p-4">
+      <h2 className="text-lg font-semibold">Migrations do Guia no banco</h2>
+      {v.isLoading ? (
+        <p className="text-base">Verificando…</p>
+      ) : v.isError ? (
+        <p role="alert" className="text-base">
+          Não foi possível verificar agora.
+        </p>
+      ) : faltam.length === 0 ? (
+        <p className="rounded-xl bg-success-bg px-4 py-3 text-base text-success-fg">
+          Todas as {lista.length} migrations do Guia (0708 a 0718) estão aplicadas.
+        </p>
+      ) : (
+        <p role="alert" className="rounded-xl bg-warning-bg px-4 py-3 text-base text-warning-fg">
+          Faltam {faltam.length} de {lista.length}: {faltam.map((m) => m.migration).join(", ")}.
+          Aplique na ordem, da menor para a maior.
+        </p>
+      )}
+      <ul className="grid gap-1.5">
+        {lista.map((m) => (
+          <li
+            key={m.migration}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-base"
+          >
+            <span>
+              <b>{m.migration}</b> · {m.titulo}
+            </span>
+            <span className={m.aplicada ? "text-success-fg" : "text-warning-fg"}>
+              {m.aplicada ? "✓ aplicada" : `✗ falta: ${m.faltando.join(", ")}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function PainelDaConfiguracaoDoGuia() {
   const qc = useQueryClient();
   // `null` = o padrão da agência (todas as empresas); senão, os ajustes só daquela empresa.
@@ -519,6 +570,8 @@ export function PainelDaConfiguracaoDoGuia() {
             : "Você está editando o padrão: vale para todas as empresas, exceto onde você ajustou só uma."}
         </p>
       </div>
+
+      <VerificacaoDasMigrations />
 
       {q.isLoading ? (
         <p className="rounded-2xl border bg-card p-4 text-base">Carregando…</p>

@@ -53,7 +53,15 @@ describe("Configuração do Guia (agência)", () => {
     del.mockClear();
     post.mockClear();
     patch.mockClear();
-    get.mockResolvedValue(resposta());
+    get.mockImplementation(async (url: string) =>
+      url.endsWith("/verificar")
+        ? {
+            data: {
+              migrations: [{ migration: "0708", titulo: "x", aplicada: true, faltando: [] }],
+            },
+          }
+        : resposta(),
+    );
   });
 
   it("lista as tarefas da fase 1 por área, com botões de editar e excluir", async () => {
@@ -199,5 +207,30 @@ describe("Configuração do Guia (agência)", () => {
       "Todas as empresas (padrão da agência)",
     );
     await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/admin/guia/acoes"));
+  });
+
+  it("mostra quais migrations estão no banco e quais faltam", async () => {
+    get.mockImplementation(async (url: string) =>
+      url.endsWith("/verificar")
+        ? {
+            data: {
+              migrations: [
+                { migration: "0708", titulo: "Perguntas", aplicada: true, faltando: [] },
+                {
+                  migration: "0718",
+                  titulo: "Por empresa",
+                  aplicada: false,
+                  faltando: ["guia_acoes_da_empresa"],
+                },
+              ],
+            },
+          }
+        : resposta(),
+    );
+    montar();
+    const caixa = await screen.findByRole("region", { name: "Migrations do Guia" });
+    expect(await within(caixa).findByText(/Faltam 1 de 2: 0718/)).toBeInTheDocument();
+    expect(within(caixa).getByText(/falta: guia_acoes_da_empresa/)).toBeInTheDocument();
+    expect(within(caixa).getByText(/✓ aplicada/)).toBeInTheDocument();
   });
 });
