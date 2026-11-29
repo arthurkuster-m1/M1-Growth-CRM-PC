@@ -689,6 +689,7 @@ export const AUDIT_ACTIONS = [
   "guia.motor_alterado",
   "guia.estudo_salvo",
   "guia.estudo_gerado_ia",
+  "guia.estudo_enviado_pagina",
   "ia_agencia.chave_criada",
   "ia_agencia.chave_alterada",
   "ia_agencia.chave_removida",

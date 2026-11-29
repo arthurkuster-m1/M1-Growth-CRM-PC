@@ -15,10 +15,12 @@ import { chaveDoCliente } from "@/lib/ia-da-agencia/servidor";
 import { provedorTemPesquisa, type ProvedorDaAgencia } from "@/lib/ia-da-agencia/tipos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { PAGINA_DO_ESTUDO, estudoEmBlocos, rascunhoTemConteudo } from "./estudo-em-blocos";
 import { faltaMigrationDoGuia } from "./guardado";
 import {
   MODELO_PADRAO,
   estudoPesquisa,
+  etiquetaDaIa,
   promptDoEstudo,
   type EstudoId,
   type ModoDoEstudo,
@@ -266,4 +268,71 @@ export async function gerarEstudoComIa(
     criado_por: p.userId,
   });
   return { ok: true, geradoEm: agora, custoCents };
+}
+
+export type ResultadoDoEnvio =
+  | { ok: true; pagina: string }
+  | { ok: false; motivo: "sem_pagina" | "sem_texto" | "rascunho_existente" | "erro" };
+
+/**
+ * Coloca o texto do estudo como RASCUNHO da página da Estratégia (nunca publica). Se a página já tem
+ * rascunho com conteúdo, só substitui com `substituir: true` (o cliente confirma antes).
+ */
+export async function enviarEstudoParaPagina(
+  supabase: SupabaseClient,
+  p: { orgId: string; userId: string; estudo: EstudoId; substituir: boolean },
+): Promise<ResultadoDoEnvio> {
+  const modulo = PAGINA_DO_ESTUDO[p.estudo];
+  if (!modulo) return { ok: false, motivo: "sem_pagina" };
+  const { data: estudo } = await supabase
+    .from("guia_estudos")
+    .select("texto,gerado_por_ia,gerado_em")
+    .eq("organization_id", p.orgId)
+    .eq("estudo", p.estudo)
+    .maybeSingle();
+  const e = estudo as { texto: string; gerado_por_ia: boolean; gerado_em: string | null } | null;
+  if (!e || !e.texto.trim()) return { ok: false, motivo: "sem_texto" };
+
+  const { data: pagina } = await supabase
+    .from("marketing_pages")
+    .select("id")
+    .eq("organization_id", p.orgId)
+    .eq("module_key", modulo)
+    .maybeSingle();
+  const paginaId = (pagina as { id: string } | null)?.id;
+  if (paginaId && !p.substituir) {
+    const { data: rascunho } = await supabase
+      .from("marketing_page_drafts")
+      .select("blocks")
+      .eq("page_id", paginaId)
+      .maybeSingle();
+    if (rascunhoTemConteudo((rascunho as { blocks: unknown } | null)?.blocks)) {
+      return { ok: false, motivo: "rascunho_existente" };
+    }
+  }
+
+  const aviso =
+    e.gerado_por_ia && e.gerado_em
+      ? `${etiquetaDaIa(e.gerado_em)} (estudo do Guia). Revise antes de publicar.`
+      : "Texto vindo do estudo do Guia. Revise antes de publicar.";
+  const { data: criada, error } = await supabase
+    .from("marketing_pages")
+    .upsert(
+      { organization_id: p.orgId, module_key: modulo },
+      { onConflict: "organization_id,module_key" },
+    )
+    .select("id")
+    .single();
+  if (error || !criada) return { ok: false, motivo: "erro" };
+  const { error: erroRascunho } = await supabase.from("marketing_page_drafts").upsert(
+    {
+      page_id: (criada as { id: string }).id,
+      organization_id: p.orgId,
+      blocks: estudoEmBlocos(e.texto, aviso),
+      updated_by: p.userId,
+    },
+    { onConflict: "page_id" },
+  );
+  if (erroRascunho) return { ok: false, motivo: "erro" };
+  return { ok: true, pagina: modulo };
 }

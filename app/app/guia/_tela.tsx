@@ -13,14 +13,9 @@ import { abaDoGuia, type AbaDoGuia } from "@/lib/guia/retorno";
 import { travaAtiva } from "@/lib/guia/trava";
 import { FASES } from "@/lib/guia/tipos";
 
-import { CronogramaDoGuia } from "./_cronograma";
 import { DossieEIa } from "./_dossie";
 import { EstudosDoGuia } from "./_estudos";
 import { IdeiasDoGuia } from "./_ideias";
-import { PlanoDoGuia } from "./_plano";
-import { FormularioDoPerfil } from "./_perfil";
-import { PassoDoGuia } from "./_passo";
-import { rotuloDaFase } from "./_rotulos";
 import { VisaoDoGuia } from "./_visao";
 import { Fase0DoGuia } from "./_fase0";
 
@@ -80,13 +75,10 @@ export function GuiaTela() {
       >
         {(
           [
-            ["fase0", t("Perguntas iniciais")],
             ["guia", t("Guia")],
-            ["visao", t("Visão geral")],
-            ["cronograma", t("Cronograma")],
-            ["plano", t("Plano")],
-            ["ideias", t("Ideias")],
+            ["fase0", t("Perguntas iniciais")],
             ["estudos", t("Estudos")],
+            ["ideias", t("Ideias")],
             ["dossie", t("Dossiê e IA")],
           ] as const
         ).map(([id, rotulo]) => (
@@ -103,7 +95,7 @@ export function GuiaTela() {
         ))}
       </div>
       {aba === "fase0" ? <Fase0DoGuia /> : null}
-      {aba === "visao" ? (
+      {aba === "guia" ? (
         <VisaoDoGuia
           passosFeitos={passosFeitos}
           perfil={perfil}
@@ -126,148 +118,9 @@ export function GuiaTela() {
           }
         />
       ) : null}
-      {aba === "cronograma" ? (
-        <CronogramaDoGuia
-          passosFeitos={passosFeitos}
-          perfil={perfil}
-          trilha={trilha.data ?? null}
-        />
-      ) : null}
       {aba === "estudos" ? <EstudosDoGuia /> : null}
       {aba === "dossie" ? <DossieEIa /> : null}
-      {aba === "plano" ? <PlanoDoGuia resposta={q.data} /> : null}
       {aba === "ideias" ? <IdeiasDoGuia temPerfil={!!perfil} /> : null}
-      {aba === "guia" ? (
-        <>
-          <section
-            aria-label={t("Perfil do cliente")}
-            className="grid gap-3 rounded-2xl border bg-card p-4"
-            data-testid="guia-perfil"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold">{t("Perfil do negócio")}</h2>
-              {perfil ? (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline"
-                  onClick={() => setEditandoPerfil((v) => !v)}
-                >
-                  {editandoPerfil ? t("Fechar") : t("Editar")}
-                </button>
-              ) : null}
-            </div>
-            {!perfil ? (
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  "Conte como é o negócio: com isso o Guia sabe o que é essencial para este cliente.",
-                )}
-              </p>
-            ) : null}
-            {!perfil || editandoPerfil ? <FormularioDoPerfil perfil={perfil} /> : null}
-          </section>
-
-          {perfil ? (
-            <section
-              aria-label={t("Prontidão")}
-              className="grid gap-3 rounded-2xl border bg-card p-4"
-            >
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-base font-semibold">{t("Prontidão do marketing")}</h2>
-                <span className="text-2xl font-semibold">
-                  {d.prontidao.geral === null ? "—" : `${d.prontidao.geral}%`}
-                </span>
-              </div>
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {FASES.filter((f) => d.prontidao.porFase[f].pct !== null).map((f) => {
-                  const fase = d.prontidao.porFase[f];
-                  return (
-                    <li key={f} className="grid gap-1">
-                      <div className="flex justify-between text-xs">
-                        <span>{rotuloDaFase(t, f)}</span>
-                        <span className="text-muted-foreground">
-                          {fase.feitos}/{fase.total} · {fase.pct}%
-                        </span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${fase.pct}%` }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-
-          {d.naoVerificados.length > 0 ? (
-            <p className="rounded-xl bg-secondary px-4 py-3 text-xs text-muted-foreground">
-              {t("Não consegui verificar")} {d.naoVerificados.length}{" "}
-              {d.naoVerificados.length === 1 ? t("passo") : t("passos")}:{" "}
-              {d.naoVerificados.join(", ")}.
-            </p>
-          ) : null}
-
-          <section aria-label={t("Próximos passos")} className="grid gap-3">
-            <h2 className="text-base font-semibold">{t("Próximos passos")}</h2>
-            {d.proximos.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("Nada pendente agora.")}</p>
-            ) : (
-              <ul className="grid gap-2">
-                {d.proximos.map((p) => (
-                  <PassoDoGuia
-                    key={p.id}
-                    p={p}
-                    destaque
-                    noPlano={idsNoPlano.has(p.id)}
-                    planoDisponivel={planoDisponivel}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-label={t("Mapa completo")} className="grid gap-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold">{t("Mapa completo")}</h2>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={verTodos}
-                  onChange={(e) => setVerTodos(e.target.checked)}
-                />
-                {t("Mostrar também o que não se aplica e o opcional")}
-              </label>
-            </div>
-            {FASES.map((f) => {
-              const passos = d.passos.filter(
-                (p) =>
-                  p.fase === f &&
-                  (verTodos || (p.estado !== "nao_se_aplica" && p.classificacao !== "O")),
-              );
-              if (passos.length === 0) return null;
-              return (
-                <div key={f} className="grid gap-2">
-                  <h3 className="text-sm font-medium text-muted-foreground">
-                    {rotuloDaFase(t, f)}
-                  </h3>
-                  <ul className="grid gap-2">
-                    {passos.map((p) => (
-                      <PassoDoGuia
-                        key={p.id}
-                        p={p}
-                        noPlano={idsNoPlano.has(p.id)}
-                        planoDisponivel={planoDisponivel}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-          </section>
-        </>
-      ) : null}
     </div>
   );
 }

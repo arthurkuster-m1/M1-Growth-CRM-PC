@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import type { RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
+import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
+import { useTrilhaDoGuia } from "@/hooks/guia/useTrilhaDoGuia";
 import { cronogramaDaFase, cronogramaEmMarkdown, hojeEmSaoPaulo } from "@/lib/guia/cronograma";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
-import type { PerfilGravado } from "@/lib/guia/tipos";
 import {
   FASES_DA_TRILHA,
   MOTORES,
@@ -22,18 +22,23 @@ const QUEM = { agencia: "Agência", cliente: "Cliente", ambos: "Agência e clien
 const dia = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /**
- * A aba "Cronograma": as ações da fase, semana por semana, a partir do dia de início. Feito por
- * regras (o que vale para o cliente), sem IA. Para criar as tarefas, use a Visão geral.
+ * A trilha do Guia, SEMANA POR SEMANA, dentro do Cronograma de marketing: as ações que valem para
+ * o cliente a partir do dia de início de cada fase. Feito por regras (sem IA); só a agência vê.
  */
-export function CronogramaDoGuia({
-  passosFeitos,
-  perfil,
-  trilha,
-}: {
-  passosFeitos: ReadonlySet<string>;
-  perfil: PerfilGravado | null;
-  trilha?: RespostaDaTrilha | null;
-}) {
+export function CronogramaDaTrilha() {
+  const diagnostico = useDiagnosticoDoGuia();
+  const trilhaQ = useTrilhaDoGuia();
+  const trilha = trilhaQ.data ?? null;
+  const perfil = diagnostico.data?.perfil ?? null;
+  const passosFeitos = useMemo<ReadonlySet<string>>(
+    () =>
+      new Set(
+        (diagnostico.data?.diagnostico.passos ?? [])
+          .filter((p) => p.estado === "feito")
+          .map((p) => p.id),
+      ),
+    [diagnostico.data],
+  );
   const [fase, setFase] = useState<FaseDaTrilha>(1);
   const [inicioEscolhido, setInicio] = useState<string | null>(null);
   const inicio = inicioEscolhido ?? trilha?.inicios?.[fase] ?? hojeEmSaoPaulo();
@@ -55,12 +60,13 @@ export function CronogramaDoGuia({
   );
 
   return (
-    <section aria-label="Cronograma por semana" className="grid gap-4">
+    <section aria-label="Trilha do Guia por semana" className="grid gap-4">
+      <h2 className="text-xl font-semibold">Trilha do Guia, semana por semana</h2>
       <div className="flex flex-wrap items-end gap-3">
         <div
           role="group"
           aria-label="Fase do cronograma"
-          className="flex gap-1 rounded-lg bg-secondary p-1 text-sm"
+          className="flex gap-1 rounded-lg bg-secondary p-1 text-base sm:text-sm"
         >
           {FASES_DA_TRILHA.map((f) => (
             <button
@@ -72,7 +78,7 @@ export function CronogramaDoGuia({
                 setInicio(null);
               }}
               className={cn(
-                "rounded-md px-3 py-1 font-medium",
+                "min-h-11 rounded-md px-4 py-2 font-medium",
                 fase === f ? "bg-card shadow-sm" : "text-muted-foreground",
               )}
             >
@@ -80,7 +86,7 @@ export function CronogramaDoGuia({
             </button>
           ))}
         </div>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1 text-base sm:text-sm">
           <span className="text-muted-foreground">Começa em</span>
           <input
             type="date"
@@ -91,7 +97,7 @@ export function CronogramaDoGuia({
         </label>
         <button
           type="button"
-          className="rounded-lg border px-3 py-1.5 text-sm"
+          className="min-h-11 rounded-lg border px-4 py-2 text-base sm:text-sm"
           onClick={() => {
             void navigator.clipboard?.writeText(cronogramaEmMarkdown(c));
             toast.success("Cronograma copiado.");
@@ -102,7 +108,7 @@ export function CronogramaDoGuia({
       </div>
 
       {c.semanas.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground sm:text-sm">
           Esta fase não tem ações com data para este cliente.
         </p>
       ) : (
@@ -115,7 +121,7 @@ export function CronogramaDoGuia({
             >
               <h3 className="text-base font-semibold">
                 Semana {s.numero}{" "}
-                <span className="text-sm font-normal text-muted-foreground">
+                <span className="text-base font-normal text-muted-foreground sm:text-sm">
                   ({dia(s.de)} a {dia(s.ate)})
                 </span>
               </h3>
@@ -123,13 +129,13 @@ export function CronogramaDoGuia({
                 {s.itens.map((i) => (
                   <li
                     key={i.acaoId}
-                    className="flex flex-wrap items-baseline justify-between gap-2 text-sm"
+                    className="flex flex-wrap items-baseline justify-between gap-2 text-base sm:text-sm"
                   >
                     <span className={cn(i.feita && "text-muted-foreground line-through")}>
                       {i.titulo}
                       {i.feita ? " (pronta)" : ""}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-sm text-muted-foreground sm:text-xs">
                       {QUEM[i.quem]} · até {dia(i.prazo)}
                     </span>
                   </li>
@@ -143,11 +149,11 @@ export function CronogramaDoGuia({
       {c.recorrentes.length > 0 ? (
         <section aria-label="Rotinas" className="grid gap-1.5 rounded-2xl border bg-card p-4">
           <h3 className="text-base font-semibold">Rotinas</h3>
-          <ul className="grid gap-1 text-sm">
+          <ul className="grid gap-1 text-base sm:text-sm">
             {c.recorrentes.map((r) => (
               <li key={r.acaoId} className="flex flex-wrap justify-between gap-2">
                 <span>{r.titulo}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-sm text-muted-foreground sm:text-xs">
                   {QUEM[r.quem]} · {ROTULO_DO_RITMO[r.ritmo]}
                 </span>
               </li>
@@ -162,7 +168,7 @@ export function CronogramaDoGuia({
           className="grid gap-1.5 rounded-2xl border bg-card p-4"
         >
           <h3 className="text-base font-semibold">Quando houver demanda</h3>
-          <ul className="grid gap-1 text-sm">
+          <ul className="grid gap-1 text-base sm:text-sm">
             {c.sobDemanda.map((r) => (
               <li key={r.acaoId}>{r.titulo}</li>
             ))}

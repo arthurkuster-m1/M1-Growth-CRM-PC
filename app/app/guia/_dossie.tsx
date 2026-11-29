@@ -19,7 +19,7 @@ import {
 } from "./_copiar";
 
 const BOTAO =
-  "h-9 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-60";
+  "h-9 rounded-xl border px-3 text-base sm:text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-60";
 
 /**
  * "Dossiê e IA": gera o documento que uma IA lê para conhecer o projeto, e o prompt pronto para
@@ -62,7 +62,7 @@ export function DossieEIa() {
 
   return (
     <div className="flex flex-col gap-5" data-testid="guia-dossie">
-      <p className="rounded-xl border border-dashed px-4 py-3 text-xs text-muted-foreground">
+      <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground sm:text-xs">
         {t(
           "O dossiê reúne o perfil, a estratégia, as ofertas, as campanhas e o estado do Guia, tudo calculado pelo sistema. Nenhum dado pessoal de lead entra. Cole numa IA da sua conta para pedir análises e rascunhos.",
         )}
@@ -75,7 +75,7 @@ export function DossieEIa() {
         className="grid gap-3 rounded-2xl border bg-card p-4"
       >
         <h2 className="text-base font-semibold">{t("Dossiê do projeto")}</h2>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center gap-4 text-base sm:text-sm">
           <label className="flex items-center gap-1.5">
             <input
               type="radio"
@@ -93,7 +93,7 @@ export function DossieEIa() {
             {t("Resumido (cabe em qualquer IA)")}
           </label>
         </div>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1 text-base sm:text-sm">
           <span className="font-medium">{t("Pergunta atual (opcional)")}</span>
           <textarea
             value={pergunta}
@@ -101,7 +101,7 @@ export function DossieEIa() {
             maxLength={MAXIMO_DA_PERGUNTA}
             rows={2}
             placeholder={t("O que você quer decidir agora?")}
-            className="rounded-xl border bg-background px-3 py-2 text-sm"
+            className="min-h-12 rounded-xl border bg-background px-4 py-3 text-base sm:text-sm"
           />
         </label>
         <div className="flex flex-wrap gap-2">
@@ -134,13 +134,13 @@ export function DossieEIa() {
         </div>
         {dossie ? (
           <>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground sm:text-xs">
               {dossie.caracteres.toLocaleString("pt-BR")} {t("caracteres")} · ≈{" "}
               {dossie.tokensAproximados.toLocaleString("pt-BR")} {t("tokens")} · {t("gerado em")}{" "}
               {dossie.geradoEm.slice(0, 10)}
             </p>
             <pre
-              className="max-h-96 overflow-auto rounded-xl bg-secondary p-3 text-xs whitespace-pre-wrap"
+              className="max-h-96 overflow-auto rounded-xl bg-secondary p-3 text-sm whitespace-pre-wrap sm:text-xs"
               tabIndex={0}
             >
               {dossie.markdown}
@@ -154,12 +154,12 @@ export function DossieEIa() {
         className="grid gap-3 rounded-2xl border bg-card p-4"
       >
         <h2 className="text-base font-semibold">{t("Prompt pronto para a sua IA")}</h2>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-1 text-base sm:text-sm">
           <span className="font-medium">{t("O que você quer pedir")}</span>
           <select
             value={promptId}
             onChange={(e) => setPromptId(e.target.value)}
-            className="h-10 rounded-xl border bg-background px-3 text-sm"
+            className="min-h-12 rounded-xl border bg-background px-4 text-base sm:text-sm"
           >
             {PROMPTS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -183,7 +183,7 @@ export function DossieEIa() {
             </Link>
           ) : null}
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:text-xs">
           {prompt.viraPagina
             ? t(
                 "Cole o prompt na sua IA, copie a resposta e, na página da Estratégia, use Importar de texto. Nada é publicado sozinho: entra como rascunho para você revisar.",

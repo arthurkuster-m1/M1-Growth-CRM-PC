@@ -34,8 +34,23 @@ export function useSalvarEstudo() {
 export function useGerarEstudoComIa() {
   const qc = useQueryClient();
   return useMutation({
+    // A IA leva de 20s a 2min: o prazo padrão (10s) cortaria a chamada.
     mutationFn: async (p: { estudo: EstudoId; comPesquisa?: boolean }) =>
-      (await apiClient.post("/api/v1/guia/estudos/gerar", p)) as unknown,
+      (
+        await apiClient.post<{ data: { pagina: string | null; paginaMotivo: string | null } }>(
+          "/api/v1/guia/estudos/gerar",
+          p,
+          { timeoutMs: 150_000 },
+        )
+      ).data,
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DOS_ESTUDOS }),
+  });
+}
+
+/** Coloca o estudo como RASCUNHO da página da Estratégia. `substituir` só depois de a pessoa confirmar. */
+export function useEnviarEstudoParaPagina() {
+  return useMutation({
+    mutationFn: async (p: { estudo: EstudoId; substituir?: boolean }) =>
+      (await apiClient.post<{ data: { pagina: string } }>("/api/v1/guia/estudos/enviar", p)).data,
   });
 }

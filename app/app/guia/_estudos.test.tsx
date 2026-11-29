@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const gerar = vi.fn().mockResolvedValue({});
+const gerar = vi.fn().mockResolvedValue({ pagina: null, paginaMotivo: null });
+const enviar = vi.fn().mockResolvedValue({ pagina: "estudo-de-persona" });
 const dados = vi.hoisted(() => ({ temChave: true }));
 
 vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
@@ -36,6 +37,7 @@ vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
   }),
   useSalvarEstudo: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useGerarEstudoComIa: () => ({ mutateAsync: gerar, isPending: false }),
+  useEnviarEstudoParaPagina: () => ({ mutateAsync: enviar, isPending: false }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -45,6 +47,7 @@ describe("EstudosDoGuia", () => {
   beforeEach(() => {
     dados.temChave = true;
     gerar.mockClear();
+    enviar.mockClear();
   });
 
   it("mostra o custo do mês e a etiqueta de rascunho de IA", () => {
@@ -77,5 +80,18 @@ describe("EstudosDoGuia", () => {
     fireEvent.click(screen.getByTestId("estudo-funil").querySelectorAll("button")[2]!);
     expect((screen.getAllByText("Preencher com IA")[0] as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getAllByText(/ainda não liberou uma chave/).length).toBeGreaterThan(0);
+  });
+
+  it("envia o estudo como rascunho para a página da Estratégia (só os que têm página)", () => {
+    render(<EstudosDoGuia />);
+    const botoes = screen.getAllByText("Enviar para a Estratégia");
+    // funil, persona e concorrência têm página; mercado e cronograma não
+    expect(botoes).toHaveLength(3);
+    const daPersona = within(screen.getByTestId("estudo-persona")).getByText(
+      "Enviar para a Estratégia",
+    );
+    expect((daPersona as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(daPersona);
+    expect(enviar).toHaveBeenCalledWith({ estudo: "persona", substituir: false });
   });
 });
