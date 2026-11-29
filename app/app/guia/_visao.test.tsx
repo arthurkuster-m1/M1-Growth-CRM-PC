@@ -43,6 +43,34 @@ describe("VisaoDoGuia", () => {
     }
   });
 
+  it("lista de áreas (celular): cada área tem selo e andamento, e abre para mostrar as tarefas", async () => {
+    const user = userEvent.setup();
+    render(<VisaoDoGuia passosFeitos={new Set(["P10"])} perfil={perfil} />);
+    const lista = within(screen.getByTestId("areas-em-lista"));
+    const onboarding = lista.getByRole("region", { name: "Área Onboarding" });
+    expect(within(onboarding).getByText(/dias? .*[0-9]\/[0-9] ações/)).toBeInTheDocument();
+    expect(
+      within(onboarding).getAllByText(/Em andamento|Falta fazer|Completo/).length,
+    ).toBeGreaterThan(0);
+    // fechada: não mostra as tarefas; aberta: mostra
+    expect(within(onboarding).queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
+    await user.click(within(onboarding).getByRole("button", { expanded: false }));
+    expect(within(onboarding).getByText(/Mapear o funil atual/)).toBeInTheDocument();
+    await user.click(within(onboarding).getAllByRole("button", { expanded: true })[0]!);
+    expect(within(onboarding).queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
+  });
+
+  it("o botão Visão geral troca a lista pelo quadro", async () => {
+    const user = userEvent.setup();
+    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
+    const modos = within(screen.getByRole("group", { name: "Como ver as áreas" }));
+    await user.click(modos.getByRole("button", { name: "Visão geral" }));
+    expect(screen.queryByTestId("areas-em-lista")).toHaveClass("hidden");
+    expect(screen.getByTestId("visao-geral-das-areas")).toHaveClass("flex");
+    await user.click(modos.getByRole("button", { name: "Áreas" }));
+    expect(screen.getByTestId("visao-geral-das-areas")).toHaveClass("hidden");
+  });
+
   it("trocar de fase troca o quadro (a Fase 2 tem os motores de aquisição)", async () => {
     const user = userEvent.setup();
     render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);

@@ -31,7 +31,21 @@ import type { PerfilGravado } from "@/lib/guia/tipos";
 import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
 import { MOTORES, type MotorId } from "@/lib/guia/trilha";
-import { CaretRight } from "@/lib/ui/icons";
+import {
+  Briefcase,
+  CaretDown,
+  CaretRight,
+  CheckCircle,
+  Circle,
+  ClipboardText,
+  Gear,
+  Handshake,
+  Megaphone,
+  Target,
+  UsersThree,
+  Wallet,
+} from "@/lib/ui/icons";
+import type { AreaDaTrilha } from "@/lib/guia/trilha";
 import { GavetaDeTarefas, dataBR } from "./_gaveta-de-tarefas";
 import { MotoresDoGuia } from "./_motores";
 import { cn } from "@/lib/utils";
@@ -72,6 +86,39 @@ export function rotuloDoPrazo(fase: FaseDaTrilha, prazo: PrazoDaAcao): string {
 
 const ETIQUETA =
   "rounded-full bg-secondary px-2.5 py-0.5 text-sm sm:text-xs font-medium text-muted-foreground";
+
+/** O ícone e o tom de cada área da empresa (a lista de áreas do celular). */
+const VISUAL_DA_AREA: Record<AreaDaTrilha, { icone: typeof Target; tom: string }> = {
+  onboarding: { icone: ClipboardText, tom: "bg-success-bg text-success-fg" },
+  produto: { icone: Target, tom: "bg-success-bg text-success-fg" },
+  marketing: { icone: Megaphone, tom: "bg-info-bg text-info-fg" },
+  vendas: { icone: UsersThree, tom: "bg-warning-bg text-warning-fg" },
+  financeiro: { icone: Wallet, tom: "bg-info-bg text-info-fg" },
+  motores: { icone: Gear, tom: "bg-info-bg text-info-fg" },
+  cs: { icone: Handshake, tom: "bg-success-bg text-success-fg" },
+  gestao: { icone: Briefcase, tom: "bg-secondary text-muted-foreground" },
+};
+
+/** Concluída, em andamento ou falta fazer: o selo da área, pelo que as ações dela já têm. */
+function seloDaArea(concluidas: number, emAndamento: number, total: number) {
+  if (total > 0 && concluidas === total) {
+    return { rotulo: "Completo", classe: "bg-success-bg text-success-fg", icone: CheckCircle };
+  }
+  if (concluidas > 0 || emAndamento > 0) {
+    return { rotulo: "Em andamento", classe: "bg-info-bg text-info-fg", icone: Circle };
+  }
+  return { rotulo: "Falta fazer", classe: "bg-warning-bg text-warning-fg", icone: Circle };
+}
+
+/** "dias 2 a 7": a janela que as ações datadas da área ocupam; sem datas (Fase 3), nada. */
+function janelaDaArea(lista: readonly AcaoDaTrilha[]): string | null {
+  const dias = lista.flatMap((x) => ("dias" in x.prazo ? [x.prazo.dias] : []));
+  if (dias.length === 0) return null;
+  const ini = Math.min(...dias.map((d) => d[0]));
+  const fim = Math.max(...dias.map((d) => d[1]));
+  if (ini === fim) return ini === 1 ? "1 dia" : `dia ${ini}`;
+  return `dias ${ini} a ${fim}`;
+}
 
 function CartaoDaAcao({
   acao,
@@ -247,6 +294,8 @@ export function VisaoDoGuia({
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [vista, setVista] = useState<"lista" | "geral" | null>(null);
+  const [areaAberta, setAreaAberta] = useState<AreaDaTrilha | null>(null);
   const fase = escolhida ?? atual;
 
   const progresso: Record<FaseDaTrilha, ProgressoDaFase> = {
@@ -342,7 +391,148 @@ export function VisaoDoGuia({
           </p>
         </div>
 
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div
+          role="group"
+          aria-label="Como ver as áreas"
+          className="flex w-fit gap-1 rounded-xl bg-secondary p-1 text-base sm:text-sm"
+        >
+          {(
+            [
+              ["lista", "Áreas"],
+              ["geral", "Visão geral"],
+            ] as const
+          ).map(([id, rotulo]) => {
+            // Sem escolha, o celular mostra a lista e o computador mostra a visão geral.
+            const ligado = vista === id || (vista === null && id === "lista");
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={vista === id}
+                onClick={() => setVista(id)}
+                className={cn(
+                  "min-h-11 rounded-lg px-4 py-2 font-medium",
+                  ligado ? "bg-card shadow-sm" : "text-muted-foreground",
+                  vista === null &&
+                    id === "lista" &&
+                    "lg:bg-transparent lg:text-muted-foreground lg:shadow-none",
+                  vista === null && id === "geral" && "lg:bg-card lg:text-foreground lg:shadow-sm",
+                )}
+              >
+                {rotulo}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className={cn("grid gap-3", vista === null && "lg:hidden", vista === "geral" && "hidden")}
+          data-testid="areas-em-lista"
+        >
+          {areasComAcoes(fase, ctx).map((area) => {
+            const lista = validas.filter((x) => x.area === area);
+            const estados = lista.map((x) => estadoDaAcao(x, ctx, nenhuma, passosFeitos));
+            const concluidas = estados.filter((e) => e === "concluida").length;
+            const emAndamento = estados.filter((e) => e === "em_andamento").length;
+            const selo = seloDaArea(concluidas, emAndamento, lista.length);
+            const visual = VISUAL_DA_AREA[area];
+            const Icone = visual.icone;
+            const SeloIcone = selo.icone;
+            const aberta = areaAberta === area;
+            const janela = janelaDaArea(lista);
+            const pct = lista.length === 0 ? 0 : Math.round((100 * concluidas) / lista.length);
+            return (
+              <section
+                key={area}
+                aria-label={`Área ${NOME_DA_AREA[area]}`}
+                className="rounded-2xl border bg-card shadow-sm"
+              >
+                <button
+                  type="button"
+                  aria-expanded={aberta}
+                  onClick={() => setAreaAberta(aberta ? null : area)}
+                  className="grid w-full gap-3 p-4 text-left"
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      className={cn(
+                        "flex size-12 shrink-0 items-center justify-center rounded-xl",
+                        visual.tom,
+                      )}
+                    >
+                      <Icone size={24} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg leading-snug font-semibold">
+                        {NOME_DA_AREA[area]}
+                      </span>
+                      <span className="block text-base text-muted-foreground">
+                        {janela ? `${janela} · ` : ""}
+                        {concluidas}/{lista.length} ações
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium min-[420px]:flex",
+                        selo.classe,
+                      )}
+                    >
+                      <SeloIcone size={16} aria-hidden />
+                      {selo.rotulo}
+                    </span>
+                    <CaretDown
+                      size={20}
+                      aria-hidden
+                      className={cn("shrink-0 transition-transform", aberta && "rotate-180")}
+                    />
+                  </span>
+                  <span
+                    className={cn(
+                      "flex w-fit items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium min-[420px]:hidden",
+                      selo.classe,
+                    )}
+                  >
+                    <SeloIcone size={16} aria-hidden />
+                    {selo.rotulo}
+                  </span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-secondary">
+                    <span
+                      className="block h-full rounded-full bg-primary"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </span>
+                </button>
+                {aberta ? (
+                  <ul className="grid gap-2 border-t p-3">
+                    {lista.map((x) => (
+                      <CartaoDaAcao
+                        key={x.id}
+                        acao={x}
+                        fase={fase}
+                        estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
+                        passosFeitos={passosFeitos}
+                        feitas={nenhuma}
+                        onMarcar={marcar}
+                        tarefa={trilha?.tarefas?.[x.id]}
+                        configuracoes={configuracoesQueValem(x, ctx)}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+
+        <div
+          className={cn(
+            "gap-3 overflow-x-auto pb-2",
+            vista === "geral" && "flex",
+            vista === null && "hidden lg:flex",
+            vista === "lista" && "hidden",
+          )}
+          data-testid="visao-geral-das-areas"
+        >
           {areasComAcoes(fase, ctx).map((area) => {
             const lista = validas.filter((x) => x.area === area);
             return (
@@ -377,8 +567,8 @@ export function VisaoDoGuia({
           })}
         </div>
         <p className="flex items-center gap-1 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
-          <CaretRight size={12} aria-hidden /> Toque num cartão para ver quem faz, o prazo, a tela
-          do app e as configurações.
+          <CaretRight size={12} aria-hidden /> Toque numa área para ver as tarefas e, numa tarefa,
+          quem faz, o prazo, a tela do app e as configurações.
         </p>
 
         {trilha?.disponivel && trilha.tarefasDisponivel ? (
