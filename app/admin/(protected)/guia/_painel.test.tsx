@@ -29,6 +29,10 @@ const resposta = (extra: Record<string, unknown> = {}) => ({
     acoes: ACOES_BASE.map((x) => ({ ...x, editada: false })),
     ocultas: [],
     passos: [{ id: "P10", titulo: "Mapeamento do funil" }],
+    empresas: [
+      { id: "11111111-1111-4111-8111-111111111111", nome: "Clínica Sorriso" },
+      { id: "22222222-2222-4222-8222-222222222222", nome: "Loja Azul" },
+    ],
     ...extra,
   },
 });
@@ -159,5 +163,41 @@ describe("Configuração do Guia (agência)", () => {
     const doGrupo = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding");
     expect(within(onboarding).getByLabelText(`Subir: ${doGrupo[0]!.titulo}`)).toBeDisabled();
     expect(within(onboarding).getByLabelText(`Descer: ${doGrupo.at(-1)!.titulo}`)).toBeDisabled();
+  });
+
+  it("escolher uma empresa busca o Guia dela e manda `empresaId` em tudo que salva", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    montar();
+    await screen.findByRole("region", { name: "Onboarding" });
+    expect(screen.getByText(/Você está editando o padrão/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Editar o Guia de"), "Clínica Sorriso");
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        "/api/v1/admin/guia/acoes?empresa=11111111-1111-4111-8111-111111111111",
+      ),
+    );
+    expect(await screen.findByText(/SÓ esta empresa/)).toBeInTheDocument();
+    const onboarding = await screen.findByRole("region", { name: "Onboarding" });
+    // excluir e reordenar vão para a empresa escolhida
+    await user.click(within(onboarding).getAllByText("Excluir")[0]!);
+    await waitFor(() =>
+      expect(del).toHaveBeenCalledWith("/api/v1/admin/guia/acoes", {
+        id: "F1.ON.01",
+        empresaId: "11111111-1111-4111-8111-111111111111",
+      }),
+    );
+    const doGrupo = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding");
+    await user.click(within(onboarding).getByLabelText(`Descer: ${doGrupo[0]!.titulo}`));
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(patch.mock.calls[0]![1]).toMatchObject({
+      empresaId: "11111111-1111-4111-8111-111111111111",
+    });
+    // voltar ao padrão: sem empresaId
+    await user.selectOptions(
+      screen.getByLabelText("Editar o Guia de"),
+      "Todas as empresas (padrão da agência)",
+    );
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith("/api/v1/admin/guia/acoes"));
   });
 });

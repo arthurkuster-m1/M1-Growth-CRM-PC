@@ -25,9 +25,11 @@ interface Resposta {
   acoes: AcaoEditavel[];
   ocultas: Array<{ id: string; titulo: string; fase: FaseDaTrilha; area: AreaDaTrilha }>;
   passos: Array<{ id: string; titulo: string }>;
+  empresas: Array<{ id: string; nome: string }>;
 }
 
-const CHAVE = ["admin", "guia", "acoes"] as const;
+const chaveDe = (empresaId: string | null) =>
+  ["admin", "guia", "acoes", empresaId ?? "padrao"] as const;
 const BASE = "/api/v1/admin/guia/acoes";
 const CAMPO =
   "block w-full min-h-12 rounded-xl border bg-background px-4 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -408,10 +410,16 @@ function Formulario({
 
 export function PainelDaConfiguracaoDoGuia() {
   const qc = useQueryClient();
+  // `null` = o padrão da agência (todas as empresas); senão, os ajustes só daquela empresa.
+  const [empresaId, setEmpresaId] = useState<string | null>(null);
+  const CHAVE = chaveDe(empresaId);
   const q = useQuery({
     queryKey: CHAVE,
-    queryFn: async () => (await apiClient.get<{ data: Resposta }>(BASE)).data,
+    queryFn: async () =>
+      (await apiClient.get<{ data: Resposta }>(empresaId ? `${BASE}?empresa=${empresaId}` : BASE))
+        .data,
   });
+  const dela = empresaId ? { empresaId } : {};
   const [fase, setFase] = useState<FaseDaTrilha>(1);
   // `id` = editando essa tarefa; `nova` = criando na área.
   const [editando, setEditando] = useState<{ id?: string; area?: AreaDaTrilha } | null>(null);
@@ -419,7 +427,7 @@ export function PainelDaConfiguracaoDoGuia() {
   const recarregar = () => qc.invalidateQueries({ queryKey: CHAVE });
 
   const salvar = useMutation({
-    mutationFn: async (corpo: unknown) => apiClient.put(BASE, corpo),
+    mutationFn: async (corpo: unknown) => apiClient.put(BASE, { ...(corpo as object), ...dela }),
     onSuccess: async () => {
       setEditando(null);
       setErro(null);
@@ -428,12 +436,12 @@ export function PainelDaConfiguracaoDoGuia() {
     onError: (e) => setErro((e as { message?: string }).message ?? "Não foi possível salvar."),
   });
   const excluir = useMutation({
-    mutationFn: async (id: string) => apiClient.delete(BASE, { id }),
+    mutationFn: async (id: string) => apiClient.delete(BASE, { id, ...dela }),
     onSuccess: recarregar,
   });
   const reordenar = useMutation({
     mutationFn: async (p: { fase: FaseDaTrilha; area: AreaDaTrilha; ids: string[] }) =>
-      apiClient.patch(BASE, p),
+      apiClient.patch(BASE, { ...p, ...dela }),
     onMutate: async (p) => {
       // A tela já mostra a nova ordem; se o servidor recusar, volta para a que estava.
       await qc.cancelQueries({ queryKey: CHAVE });
@@ -457,7 +465,7 @@ export function PainelDaConfiguracaoDoGuia() {
     onSettled: recarregar,
   });
   const restaurar = useMutation({
-    mutationFn: async (id: string) => apiClient.post(BASE, { id }),
+    mutationFn: async (id: string) => apiClient.post(BASE, { id, ...dela }),
     onSuccess: recarregar,
   });
 
@@ -480,11 +488,35 @@ export function PainelDaConfiguracaoDoGuia() {
 
   return (
     <div className="space-y-6 p-3 sm:p-0">
-      <div className="rounded-3xl border bg-card p-5">
+      <div className="grid gap-4 rounded-3xl border bg-card p-5">
         <h1 className="text-2xl font-semibold tracking-tight">Configuração do Guia</h1>
         <p className="mt-2 text-base text-muted-foreground">
           As tarefas da trilha, editáveis: mude título, prazo, quem faz, link e subtarefas, exclua o
-          que não serve e crie tarefas novas em qualquer fase e área. Vale para todas as empresas.
+          que não serve e crie tarefas novas em qualquer fase e área.
+        </p>
+        <label className="grid gap-1.5">
+          <span className="text-base font-medium">Editar o Guia de</span>
+          <select
+            className={CAMPO}
+            value={empresaId ?? ""}
+            onChange={(e) => {
+              setEmpresaId(e.target.value || null);
+              setEditando(null);
+              setErro(null);
+            }}
+          >
+            <option value="">Todas as empresas (padrão da agência)</option>
+            {(q.data?.empresas ?? []).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-base">
+          {empresaId
+            ? "Você está ajustando SÓ esta empresa. O que você não mexer aqui segue o padrão da agência, inclusive as melhorias que você fizer nele depois."
+            : "Você está editando o padrão: vale para todas as empresas, exceto onde você ajustou só uma."}
         </p>
       </div>
 
@@ -501,8 +533,9 @@ export function PainelDaConfiguracaoDoGuia() {
               role="alert"
               className="rounded-2xl border border-warning/40 bg-warning-bg p-4 text-base text-warning-fg"
             >
-              O banco ainda não recebeu a atualização da configuração do Guia (migration 0716). Peça
-              para aplicá-la na VPS: sem ela as edições não ficam salvas.
+              O banco ainda não recebeu a atualização da configuração do Guia (migration{" "}
+              {empresaId ? "0718" : "0716"}). Peça para aplicá-la na VPS: sem ela as edições não
+              ficam salvas.
             </p>
           ) : null}
 
@@ -595,7 +628,9 @@ export function PainelDaConfiguracaoDoGuia() {
                               </span>
                             ) : null}
                             {x.editada ? (
-                              <span className="rounded-full bg-secondary px-2.5 py-1">Editada</span>
+                              <span className="rounded-full bg-secondary px-2.5 py-1">
+                                {empresaId ? "Ajustada nesta empresa" : "Editada"}
+                              </span>
                             ) : null}
                           </span>
                         </div>

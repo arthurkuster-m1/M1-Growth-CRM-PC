@@ -1,11 +1,12 @@
 /**
- * /api/v1/admin/guia/acoes — a CONFIGURAÇÃO DO GUIA (só platform admin; vale para a instalação).
- *   GET     as tarefas em vigor (catálogo + edições), as excluídas e os passos que o app lê.
- *   PUT     cria uma tarefa nova (sem `id`) ou ajusta uma existente (com `id`): título, quem faz,
- *           prazo, onde, link, dica, passo, motor e subtarefas.
+ * /api/v1/admin/guia/acoes — a CONFIGURAÇÃO DO GUIA (só platform admin).
+ * Tudo vale para o PADRÃO da agência (todas as empresas) ou, com `empresaId`, só para UMA empresa:
+ * os ajustes dela ficam por cima do padrão, e quem não foi tocado segue o padrão.
+ *   GET     ?empresa=<uuid>  as tarefas em vigor, as excluídas, os passos que o app lê e as empresas.
+ *   PUT     cria uma tarefa nova (sem `id`) ou ajusta uma existente (com `id`).
  *   DELETE  exclui: a nova se apaga de vez; a do catálogo fica escondida (dá para restaurar).
- *   PATCH   {fase, area, ids}: reordena as tarefas daquela fase e área (a ordem é a da lista `ids`).
- *   POST    {id}: restaura a tarefa do catálogo ao padrão (desfaz edições e exclusão).
+ *   PATCH   {fase, area, ids}: reordena as tarefas daquela fase e área.
+ *   POST    {id}: volta a tarefa ao padrão (desfaz edições e exclusão; mantém a posição).
  */
 import { randomUUID } from "node:crypto";
 
@@ -25,27 +26,45 @@ import {
   proximoIdDeTarefaPropria,
 } from "@/lib/guia/catalogo-editavel";
 import {
+  catalogoDaEmpresa,
   esquecerCatalogoGuardado,
-  garantirCatalogo,
   lerAjustes,
 } from "@/lib/guia/catalogo-guardado";
-import { ACOES, ACOES_BASE, AREAS } from "@/lib/guia/trilha";
+import { ACOES_BASE, AREAS } from "@/lib/guia/trilha";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 const idSchema = z.string().regex(/^F[123]\.[A-Z]{2}\.[0-9]{2}$/);
+const empresaSchema = z.string().uuid().optional();
 
-export async function GET(): Promise<Response> {
+/** A tabela do escopo: o padrão da agência, ou os ajustes de uma empresa. */
+function escopo(empresaId?: string) {
+  const admin = createAdminClient();
+  const tabela = empresaId ? "guia_acoes_da_empresa" : "plataforma_guia_acoes";
+  // O filtro por empresa, sem tipos genéricos (o encadeamento do cliente do banco é fundo demais).
+  const daEmpresa = <Q>(q: Q): Q =>
+    empresaId
+      ? (q as unknown as { eq: (c: string, v: string) => Q }).eq("organization_id", empresaId)
+      : q;
+  return { admin, tabela, daEmpresa, empresaId };
+}
+
+export async function GET(req: Request): Promise<Response> {
   const requestId = randomUUID();
   try {
     await requirePlatformAdmin();
   } catch {
     return fail("forbidden", "Platform admin required", 403, { requestId });
   }
+  const empresa = empresaSchema.safeParse(
+    new URL(req.url).searchParams.get("empresa") ?? undefined,
+  );
+  if (!empresa.success) return fail("validation_error", "Empresa inválida.", 422, { requestId });
+  const empresaId = empresa.data;
   esquecerCatalogoGuardado();
-  await garantirCatalogo();
-  const { disponivel, ajustes } = await lerAjustes();
+  const { catalogo } = await catalogoDaEmpresa(empresaId ?? null);
+  const { disponivel, ajustes } = await lerAjustes(empresaId ?? null);
   const editadas = new Set(ajustes.filter((a) => !a.oculta).map((a) => a.id));
   const ocultas = ajustes
     .filter((a) => a.oculta && !a.custom)
@@ -53,12 +72,20 @@ export async function GET(): Promise<Response> {
       const x = ACOES_BASE.find((y) => y.id === a.id);
       return x ? [{ id: x.id, titulo: x.titulo, fase: x.fase, area: x.area }] : [];
     });
+  const { data: empresas } = await createAdminClient()
+    .from("organizations")
+    .select("id, display_name")
+    .order("display_name");
   return ok(
     {
       disponivel,
-      acoes: ACOES.map((x) => ({ ...x, editada: editadas.has(x.id) })),
+      acoes: catalogo.map((x) => ({ ...x, editada: editadas.has(x.id) })),
       ocultas,
       passos: PASSOS.map((p) => ({ id: p.id, titulo: p.titulo })),
+      empresas: ((empresas ?? []) as { id: string; display_name: string }[]).map((o) => ({
+        id: o.id,
+        nome: o.display_name,
+      })),
     },
     { requestId },
   );
@@ -77,55 +104,68 @@ const registrar = (
   userId: string,
   requestId: string,
   tarefa: string,
+  empresaId?: string,
 ) =>
   audit({
     action: acao,
     actorUserId: userId,
+    ...(empresaId ? { organizationId: empresaId } : {}),
     actingAsPlatformAdmin: true,
     bypassedRls: true,
     requestId,
-    resourceType: "plataforma_guia_acoes",
+    resourceType: empresaId ? "guia_acoes_da_empresa" : "plataforma_guia_acoes",
     resourceId: userId,
-    metadata: { tarefa },
+    metadata: { tarefa, escopo: empresaId ? "empresa" : "padrao" },
   });
+
+const comEmpresa = <S extends z.ZodRawShape>(forma: S) =>
+  z.object({ ...forma, empresaId: z.string().uuid().optional() }).strict();
 
 export async function PUT(req: Request): Promise<Response> {
   const requestId = randomUUID();
   const e = await escrita(requestId);
   if (!e.ok) return e.response;
-  const corpo = editarAcaoSchema.safeParse(await req.json().catch(() => null));
-  if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
+  const bruto = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const { empresaId: empresaBruta, ...resto } = bruto ?? {};
+  const empresa = empresaSchema.safeParse(empresaBruta ?? undefined);
+  const corpo = editarAcaoSchema.safeParse(resto);
+  if (!corpo.success || !empresa.success) {
+    return fail("validation_error", "Dados inválidos.", 422, { requestId });
+  }
   const c = corpo.data;
-  const admin = createAdminClient();
-  await garantirCatalogo();
+  const { admin, tabela, daEmpresa, empresaId } = escopo(empresa.data);
+  const { catalogo } = await catalogoDaEmpresa(empresaId ?? null);
 
   let id = c.id;
-  let linhaAtual: Record<string, unknown> | null = null;
   if (id) {
-    const { data } = await admin
-      .from("plataforma_guia_acoes")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-    linhaAtual = (data as Record<string, unknown> | null) ?? null;
-    const existe = ACOES_BASE.some((x) => x.id === id) || linhaAtual?.custom === true;
+    const { data } = await daEmpresa(
+      admin.from(tabela).select("custom").eq("id", id),
+    ).maybeSingle();
+    const existe =
+      ACOES_BASE.some((x) => x.id === id) ||
+      catalogo.some((x) => x.id === id) ||
+      (data as { custom: boolean } | null)?.custom === true;
     if (!existe) return fail("not_found", "Tarefa não encontrada.", 404, { requestId });
   } else {
-    const { ajustes } = await lerAjustes();
+    // O id novo não pode bater com o de nenhuma tarefa do padrão nem de nenhuma empresa.
+    const { data: todos } = await admin.from("plataforma_guia_acoes").select("id");
+    const { data: dasEmpresas } = await admin.from("guia_acoes_da_empresa").select("id");
     id =
       proximoIdDeTarefaPropria(c.fase!, c.area!, [
         ...ACOES_BASE.map((x) => x.id),
-        ...ajustes.map((a) => a.id),
+        ...((todos ?? []) as { id: string }[]).map((l) => l.id),
+        ...((dasEmpresas ?? []) as { id: string }[]).map((l) => l.id),
       ]) ?? undefined;
     if (!id) {
       return fail("conflict", "Esta área já tem o máximo de tarefas novas.", 409, { requestId });
     }
   }
 
-  const efetiva = ACOES.find((x) => x.id === id) ?? ACOES_BASE.find((x) => x.id === id);
+  const efetiva = catalogo.find((x) => x.id === id) ?? ACOES_BASE.find((x) => x.id === id);
   const idsDasSubtarefas = (efetiva?.configuracoes ?? []).map((k) => k.id);
   const campos: Record<string, unknown> = {
     id,
+    ...(empresaId ? { organization_id: empresaId } : {}),
     updated_by: e.ctx.user.id,
     updated_at: new Date().toISOString(),
     oculta: false,
@@ -159,12 +199,14 @@ export async function PUT(req: Request): Promise<Response> {
     campos.prazo ??= { sobDemanda: true };
   }
 
-  const { error } = await admin.from("plataforma_guia_acoes").upsert(campos, { onConflict: "id" });
+  const { error } = await admin
+    .from(tabela)
+    .upsert(campos, { onConflict: empresaId ? "organization_id,id" : "id" });
   if (error) {
     return fail("internal_error", "Não foi possível salvar a tarefa.", 500, { requestId });
   }
   esquecerCatalogoGuardado();
-  void registrar("guia_config.acao_salva", e.ctx.user.id, requestId, id!);
+  void registrar("guia_config.acao_salva", e.ctx.user.id, requestId, id!, empresaId);
   return ok({ id }, { requestId, status: c.id ? 200 : 201 });
 }
 
@@ -172,25 +214,35 @@ export async function DELETE(req: Request): Promise<Response> {
   const requestId = randomUUID();
   const e = await escrita(requestId);
   if (!e.ok) return e.response;
-  const corpo = z
-    .object({ id: idSchema })
-    .strict()
-    .safeParse(await req.json().catch(() => null));
+  const corpo = comEmpresa({ id: idSchema }).safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
   const { id } = corpo.data;
-  const admin = createAdminClient();
-  const doCatalogo = ACOES_BASE.some((x) => x.id === id);
+  const { admin, tabela, daEmpresa, empresaId } = escopo(corpo.data.empresaId);
+  const { catalogo } = await catalogoDaEmpresa(empresaId ?? null);
+  // Tarefa criada NESTE escopo se apaga de vez; a que vem do código (ou do padrão, numa empresa) só se esconde.
+  const { data: linha } = await daEmpresa(
+    admin.from(tabela).select("custom").eq("id", id),
+  ).maybeSingle();
+  if (!catalogo.some((x) => x.id === id)) {
+    return fail("not_found", "Tarefa não encontrada.", 404, { requestId });
+  }
+  const doCatalogo = (linha as { custom: boolean } | null)?.custom !== true;
+  const agora = new Date().toISOString();
   const { error } = doCatalogo
-    ? await admin
-        .from("plataforma_guia_acoes")
-        .upsert(
-          { id, oculta: true, updated_by: e.ctx.user.id, updated_at: new Date().toISOString() },
-          { onConflict: "id" },
-        )
-    : await admin.from("plataforma_guia_acoes").delete().eq("id", id).eq("custom", true);
+    ? await admin.from(tabela).upsert(
+        {
+          id,
+          ...(empresaId ? { organization_id: empresaId } : {}),
+          oculta: true,
+          updated_by: e.ctx.user.id,
+          updated_at: agora,
+        },
+        { onConflict: empresaId ? "organization_id,id" : "id" },
+      )
+    : await daEmpresa(admin.from(tabela).delete().eq("id", id).eq("custom", true));
   if (error) return fail("internal_error", "Não foi possível excluir.", 500, { requestId });
   esquecerCatalogoGuardado();
-  void registrar("guia_config.acao_removida", e.ctx.user.id, requestId, id);
+  void registrar("guia_config.acao_removida", e.ctx.user.id, requestId, id, empresaId);
   return ok({ id }, { requestId });
 }
 
@@ -198,59 +250,56 @@ export async function POST(req: Request): Promise<Response> {
   const requestId = randomUUID();
   const e = await escrita(requestId);
   if (!e.ok) return e.response;
-  const corpo = z
-    .object({ id: idSchema })
-    .strict()
-    .safeParse(await req.json().catch(() => null));
+  const corpo = comEmpresa({ id: idSchema }).safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
   const { id } = corpo.data;
-  if (!ACOES_BASE.some((x) => x.id === id)) {
+  const { admin, tabela, daEmpresa, empresaId } = escopo(corpo.data.empresaId);
+  const { catalogo } = await catalogoDaEmpresa(empresaId ?? null);
+  if (
+    !ACOES_BASE.some((x) => x.id === id) &&
+    !(empresaId && (await catalogoDaEmpresa(null)).catalogo.some((x) => x.id === id))
+  ) {
     return fail("not_found", "Só tarefas do catálogo se restauram.", 404, { requestId });
   }
   // Desfaz as edições e a exclusão, mas MANTÉM a posição que a agência deu (a tarefa não pula de lugar).
-  const admin = createAdminClient();
-  const limpa = await admin
-    .from("plataforma_guia_acoes")
-    .update({
-      oculta: false,
-      titulo: null,
-      tipo: null,
-      quem: null,
-      prazo: null,
-      onde: null,
-      href: null,
-      dica: null,
-      passo: null,
-      motor: null,
-      rapida: null,
-      configuracoes: null,
-      updated_by: e.ctx.user.id,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("custom", false);
+  const limpa = await daEmpresa(
+    admin
+      .from(tabela)
+      .update({
+        oculta: false,
+        titulo: null,
+        tipo: null,
+        quem: null,
+        prazo: null,
+        onde: null,
+        href: null,
+        dica: null,
+        passo: null,
+        motor: null,
+        rapida: null,
+        configuracoes: null,
+        updated_by: e.ctx.user.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("custom", false),
+  );
   const apaga = limpa.error
     ? limpa
-    : await admin
-        .from("plataforma_guia_acoes")
-        .delete()
-        .eq("id", id)
-        .eq("custom", false)
-        .is("posicao", null);
-  const error = apaga.error;
-  if (error) return fail("internal_error", "Não foi possível restaurar.", 500, { requestId });
+    : await daEmpresa(
+        admin.from(tabela).delete().eq("id", id).eq("custom", false).is("posicao", null),
+      );
+  if (apaga.error) return fail("internal_error", "Não foi possível restaurar.", 500, { requestId });
   esquecerCatalogoGuardado();
-  void registrar("guia_config.acao_restaurada", e.ctx.user.id, requestId, id);
+  void registrar("guia_config.acao_restaurada", e.ctx.user.id, requestId, id, empresaId);
   return ok({ id }, { requestId });
 }
 
-const ordemSchema = z
-  .object({
-    fase: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-    area: z.enum(AREAS),
-    ids: z.array(idSchema).min(1).max(100),
-  })
-  .strict();
+const ordemSchema = comEmpresa({
+  fase: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  area: z.enum(AREAS),
+  ids: z.array(idSchema).min(1).max(100),
+});
 
 export async function PATCH(req: Request): Promise<Response> {
   const requestId = randomUUID();
@@ -259,9 +308,10 @@ export async function PATCH(req: Request): Promise<Response> {
   const corpo = ordemSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
   const { fase, area, ids } = corpo.data;
-  await garantirCatalogo();
+  const { admin, tabela, empresaId } = escopo(corpo.data.empresaId);
+  const { catalogo } = await catalogoDaEmpresa(empresaId ?? null);
   // A lista tem de ser exatamente as tarefas desta fase e área, sem faltar nem sobrar.
-  const atuais = ACOES.filter((x) => x.fase === fase && x.area === area).map((x) => x.id);
+  const atuais = catalogo.filter((x) => x.fase === fase && x.area === area).map((x) => x.id);
   if (
     ids.length !== atuais.length ||
     new Set(ids).size !== ids.length ||
@@ -272,14 +322,24 @@ export async function PATCH(req: Request): Promise<Response> {
     });
   }
   const agora = new Date().toISOString();
-  const { error } = await createAdminClient()
-    .from("plataforma_guia_acoes")
-    .upsert(
-      ids.map((id, i) => ({ id, posicao: i + 1, updated_by: e.ctx.user.id, updated_at: agora })),
-      { onConflict: "id" },
-    );
+  const { error } = await admin.from(tabela).upsert(
+    ids.map((id, i) => ({
+      id,
+      ...(empresaId ? { organization_id: empresaId } : {}),
+      posicao: i + 1,
+      updated_by: e.ctx.user.id,
+      updated_at: agora,
+    })),
+    { onConflict: empresaId ? "organization_id,id" : "id" },
+  );
   if (error) return fail("internal_error", "Não foi possível reordenar.", 500, { requestId });
   esquecerCatalogoGuardado();
-  void registrar("guia_config.acao_salva", e.ctx.user.id, requestId, `ordem ${fase}.${area}`);
+  void registrar(
+    "guia_config.acao_salva",
+    e.ctx.user.id,
+    requestId,
+    `ordem ${fase}.${area}`,
+    empresaId,
+  );
   return ok({ ids }, { requestId });
 }

@@ -1401,16 +1401,39 @@ const FASE_3: readonly AcaoDaTrilha[] = [
 ];
 
 /**
- * Todas as ações, na ordem: fase, área e posição. A lista é MUTÁVEL de propósito: a agência edita o
- * catálogo em "Configuração do Guia" e `aplicarCatalogo` troca o conteúdo no lugar, de modo que
- * quem importa `ACOES` sempre vê a versão em vigor. `ACOES_BASE` é o catálogo em código, intocado.
+ * Todas as ações, na ordem: fase, área e posição, EM VIGOR para quem pergunta. A agência edita o
+ * catálogo em "Configuração do Guia" (para todas as empresas ou só para uma), então `ACOES` é uma
+ * lista que responde pelo catálogo certo:
+ *   · no servidor, o da empresa da requisição (um resolvedor registrado por `catalogo-guardado.ts`,
+ *     isolado por requisição);
+ *   · no navegador, o que a tela recebeu e pôs em vigor com `aplicarCatalogo`.
+ * Sem nenhum dos dois, é o catálogo em código. `ACOES_BASE` é o de código, intocado.
  */
 export const ACOES_BASE: readonly AcaoDaTrilha[] = [...FASE_1, ...FASE_2, ...FASE_3];
-export const ACOES: AcaoDaTrilha[] = [...ACOES_BASE];
+const DO_NAVEGADOR: AcaoDaTrilha[] = [...ACOES_BASE];
 
-/** Põe em vigor um catálogo (o catálogo em código com as edições da agência). */
+let resolvedor: (() => readonly AcaoDaTrilha[] | undefined) | null = null;
+/** Quem responde pelo catálogo da requisição em andamento (só o servidor registra). */
+export function definirResolvedorDeCatalogo(
+  fn: (() => readonly AcaoDaTrilha[] | undefined) | null,
+): void {
+  resolvedor = fn;
+}
+const emVigor = (): readonly AcaoDaTrilha[] => resolvedor?.() ?? DO_NAVEGADOR;
+
+export const ACOES: AcaoDaTrilha[] = new Proxy(DO_NAVEGADOR, {
+  get: (_alvo, prop) => Reflect.get(emVigor(), prop),
+  has: (_alvo, prop) => Reflect.has(emVigor(), prop),
+  ownKeys: () => Reflect.ownKeys(emVigor()),
+  getOwnPropertyDescriptor: (_alvo, prop) => {
+    const d = Reflect.getOwnPropertyDescriptor(emVigor(), prop);
+    return d ? { ...d, configurable: true } : undefined;
+  },
+});
+
+/** Põe em vigor, NO NAVEGADOR, o catálogo que a tela recebeu (o de código com as edições). */
 export function aplicarCatalogo(acoes: readonly AcaoDaTrilha[]): void {
-  ACOES.splice(0, ACOES.length, ...acoes);
+  DO_NAVEGADOR.splice(0, DO_NAVEGADOR.length, ...acoes);
 }
 
 /** Volta ao catálogo em código (sem edições). */

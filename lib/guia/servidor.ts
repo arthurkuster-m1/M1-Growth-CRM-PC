@@ -7,11 +7,19 @@ import type { z } from "zod";
 
 import { fail, type ApiError } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { garantirCatalogo } from "./catalogo-guardado";
+import { catalogoDaEmpresa, comCatalogoDaEmpresa } from "./catalogo-guardado";
 import { createClient } from "@/lib/supabase/server";
 
 export type AutorizacaoDoGuia =
-  | { ok: true; supabase: SupabaseClient; orgId: string; userId: string; requestId: string }
+  | {
+      ok: true;
+      supabase: SupabaseClient;
+      orgId: string;
+      userId: string;
+      requestId: string;
+      /** Quantos ajustes da agência (padrão + os desta empresa) estão em vigor na trilha. */
+      edicoesDoCatalogo: number;
+    }
   | { ok: false; response: NextResponse<ApiError> };
 
 /**
@@ -26,9 +34,9 @@ export async function autorizarGuia(escrita: boolean): Promise<AutorizacaoDoGuia
     allowPlatformAdmin: escrita ? true : "leitura",
   });
   if (!authz.ok) return { ok: false, response: authz.response };
-  // A trilha em vigor é a da instalação: o catálogo em código com as edições da agência.
-  await garantirCatalogo();
+  const { edicoes: edicoesDoCatalogo } = await catalogoDaEmpresa(authz.org.orgId);
   return {
+    edicoesDoCatalogo,
     ok: true,
     supabase: await createClient(),
     orgId: authz.org.orgId,
@@ -36,6 +44,12 @@ export async function autorizarGuia(escrita: boolean): Promise<AutorizacaoDoGuia
     requestId,
   };
 }
+
+/**
+ * Roda o miolo de uma rota com a trilha DESTA empresa em vigor: o catálogo em código, o padrão da
+ * agência e os ajustes dela. Toda rota que usa a trilha (ações, marcas, tarefas, cronograma) usa isto.
+ */
+export const comTrilhaDaEmpresa = comCatalogoDaEmpresa;
 
 export async function lerCorpo<S extends z.ZodType>(
   req: Request,

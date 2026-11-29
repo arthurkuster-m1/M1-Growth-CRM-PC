@@ -10,7 +10,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
-import { SEM_MOTORES, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
+import { SEM_MOTORES, autorizarGuia, comTrilhaDaEmpresa, lerCorpo } from "@/lib/guia/servidor";
 import { prepararPaginaDoMotor } from "@/lib/guia/pagina-do-motor-guardado";
 import { MOTORES, type MotorId } from "@/lib/guia/trilha";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -38,73 +38,75 @@ export async function PUT(req: Request): Promise<Response> {
   if (negado) return negado;
   const a = await autorizarGuia(true);
   if (!a.ok) return a.response;
-  const { supabase, orgId, userId, requestId } = a;
-  const corpo = await lerCorpo(req, corpoSchema, requestId);
-  if (!corpo.ok) return corpo.response;
-  const c = corpo.dados;
+  return comTrilhaDaEmpresa(a.orgId, async () => {
+    const { supabase, orgId, userId, requestId } = a;
+    const corpo = await lerCorpo(req, corpoSchema, requestId);
+    if (!corpo.ok) return corpo.response;
+    const c = corpo.dados;
 
-  if (c.ligado) {
-    const membro = await supabase
-      .from("user_organizations")
-      .select("user_id")
-      .eq("organization_id", orgId)
-      .eq("user_id", c.responsavelId)
-      .not("accepted_at", "is", null)
-      .is("revoked_at", null)
-      .maybeSingle();
-    if (!membro.data) {
-      return fail("validation_failed", "O responsável precisa ser alguém ativo da equipe.", 422, {
-        requestId,
-      });
-    }
-  }
-
-  const { error } = c.ligado
-    ? await supabase.from("guia_motores").upsert(
-        {
-          organization_id: orgId,
-          motor_id: c.motorId,
-          responsavel_id: c.responsavelId,
-          meta: c.meta,
-          verba_teste_cents: c.verbaTesteCents ?? null,
-          janela_dias: c.janelaDias,
-          ligado_por: userId,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "organization_id,motor_id" },
-      )
-    : await supabase
-        .from("guia_motores")
-        .delete()
+    if (c.ligado) {
+      const membro = await supabase
+        .from("user_organizations")
+        .select("user_id")
         .eq("organization_id", orgId)
-        .eq("motor_id", c.motorId);
-  if (error) {
-    if (faltaMigrationDoGuia(error))
-      return fail("guia_sem_migration", SEM_MOTORES, 503, { requestId });
-    return fail("internal_error", "Não foi possível alterar o motor.", 500, { requestId });
-  }
+        .eq("user_id", c.responsavelId)
+        .not("accepted_at", "is", null)
+        .is("revoked_at", null)
+        .maybeSingle();
+      if (!membro.data) {
+        return fail("validation_failed", "O responsável precisa ser alguém ativo da equipe.", 422, {
+          requestId,
+        });
+      }
+    }
 
-  await audit({
-    organizationId: orgId,
-    actorUserId: userId,
-    action: "guia.motor_alterado",
-    resourceType: "guia_motores",
-    resourceId: orgId,
-    requestId,
-    metadata: { motorId: c.motorId, ligado: c.ligado },
+    const { error } = c.ligado
+      ? await supabase.from("guia_motores").upsert(
+          {
+            organization_id: orgId,
+            motor_id: c.motorId,
+            responsavel_id: c.responsavelId,
+            meta: c.meta,
+            verba_teste_cents: c.verbaTesteCents ?? null,
+            janela_dias: c.janelaDias,
+            ligado_por: userId,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "organization_id,motor_id" },
+        )
+      : await supabase
+          .from("guia_motores")
+          .delete()
+          .eq("organization_id", orgId)
+          .eq("motor_id", c.motorId);
+    if (error) {
+      if (faltaMigrationDoGuia(error))
+        return fail("guia_sem_migration", SEM_MOTORES, 503, { requestId });
+      return fail("internal_error", "Não foi possível alterar o motor.", 500, { requestId });
+    }
+
+    await audit({
+      organizationId: orgId,
+      actorUserId: userId,
+      action: "guia.motor_alterado",
+      resourceType: "guia_motores",
+      resourceId: orgId,
+      requestId,
+      metadata: { motorId: c.motorId, ligado: c.ligado },
+    });
+    // Ligar o motor também cria o rascunho da página dele na Estratégia (Geração de demanda).
+    const pagina = c.ligado
+      ? await prepararPaginaDoMotor(supabase, {
+          orgId,
+          userId,
+          motor: c.motorId as MotorId,
+          dados: {
+            meta: c.meta,
+            verbaTesteCents: c.verbaTesteCents ?? null,
+            janelaDias: c.janelaDias,
+          },
+        }).catch(() => null)
+      : null;
+    return ok({ motorId: c.motorId, ligado: c.ligado, pagina }, { requestId });
   });
-  // Ligar o motor também cria o rascunho da página dele na Estratégia (Geração de demanda).
-  const pagina = c.ligado
-    ? await prepararPaginaDoMotor(supabase, {
-        orgId,
-        userId,
-        motor: c.motorId as MotorId,
-        dados: {
-          meta: c.meta,
-          verbaTesteCents: c.verbaTesteCents ?? null,
-          janelaDias: c.janelaDias,
-        },
-      }).catch(() => null)
-    : null;
-  return ok({ motorId: c.motorId, ligado: c.ligado, pagina }, { requestId });
 }

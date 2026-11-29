@@ -11,7 +11,12 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
-import { SEM_TAREFAS_DA_TRILHA, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
+import {
+  SEM_TAREFAS_DA_TRILHA,
+  autorizarGuia,
+  comTrilhaDaEmpresa,
+  lerCorpo,
+} from "@/lib/guia/servidor";
 import { MODELOS_DE_FECHAMENTO, MOTORES, type MotorId } from "@/lib/guia/trilha";
 import {
   criarTarefasDaTrilha,
@@ -48,66 +53,68 @@ export async function POST(req: Request): Promise<Response> {
   if (negado) return negado;
   const a = await autorizarGuia(true);
   if (!a.ok) return a.response;
-  const { supabase, orgId, userId, requestId } = a;
-  const corpo = await lerCorpo(req, corpoSchema, requestId);
-  if (!corpo.ok) return corpo.response;
-  const { fase, inicio, contexto, acoes } = corpo.dados;
+  return comTrilhaDaEmpresa(a.orgId, async () => {
+    const { supabase, orgId, userId, requestId } = a;
+    const corpo = await lerCorpo(req, corpoSchema, requestId);
+    if (!corpo.ok) return corpo.response;
+    const { fase, inicio, contexto, acoes } = corpo.dados;
 
-  try {
-    const existentes = await lerTarefasDaTrilha(supabase, orgId);
-    if (!existentes.disponivel)
-      return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
-    const marcas = await lerTrilhaGuardada(supabase, orgId);
+    try {
+      const existentes = await lerTarefasDaTrilha(supabase, orgId);
+      if (!existentes.disponivel)
+        return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
+      const marcas = await lerTrilhaGuardada(supabase, orgId);
 
-    const jaTem = new Set(
-      Object.entries(existentes.tarefas)
-        .filter(([, t]) => t.taskId !== null)
-        .map(([acaoId]) => acaoId),
-    );
-    const previsao = previsaoDaFase(
-      fase,
-      { ...contexto, motores: contexto.motores as MotorId[] },
-      inicio,
-      new Set(marcas.feitas),
-      new Set(),
-      jaTem,
-      acoes ? new Set(acoes) : undefined,
-    );
-    if (previsao.criar.length > 150)
-      return fail("validation_failed", "Tarefas demais de uma vez.", 422, { requestId });
-
-    const criadas = await criarTarefasDaTrilha(
-      supabase,
-      orgId,
-      userId,
-      fase,
-      inicio,
-      previsao.criar,
-    );
-
-    await audit({
-      organizationId: orgId,
-      actorUserId: userId,
-      action: "guia.trilha_tarefas_geradas",
-      resourceType: "crm_tasks",
-      resourceId: orgId,
-      requestId,
-      metadata: { fase, inicio, criadas: criadas.length, jaTemTarefa: previsao.jaTemTarefa },
-    });
-    return ok(
-      { criadas, jaTemTarefa: previsao.jaTemTarefa, semData: previsao.semData },
-      { requestId, status: 201 },
-    );
-  } catch (e) {
-    if (faltaMigrationDoGuia(e as { code?: string; message?: string }))
-      return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
-    if ((e as Error).message === "tarefas_criadas_sem_vinculo")
-      return fail(
-        "internal_error",
-        "As tarefas foram criadas, mas não foi possível ligá-las às ações. Confira em Tarefas antes de gerar de novo.",
-        500,
-        { requestId },
+      const jaTem = new Set(
+        Object.entries(existentes.tarefas)
+          .filter(([, t]) => t.taskId !== null)
+          .map(([acaoId]) => acaoId),
       );
-    return fail("internal_error", "Não foi possível gerar as tarefas.", 500, { requestId });
-  }
+      const previsao = previsaoDaFase(
+        fase,
+        { ...contexto, motores: contexto.motores as MotorId[] },
+        inicio,
+        new Set(marcas.feitas),
+        new Set(),
+        jaTem,
+        acoes ? new Set(acoes) : undefined,
+      );
+      if (previsao.criar.length > 150)
+        return fail("validation_failed", "Tarefas demais de uma vez.", 422, { requestId });
+
+      const criadas = await criarTarefasDaTrilha(
+        supabase,
+        orgId,
+        userId,
+        fase,
+        inicio,
+        previsao.criar,
+      );
+
+      await audit({
+        organizationId: orgId,
+        actorUserId: userId,
+        action: "guia.trilha_tarefas_geradas",
+        resourceType: "crm_tasks",
+        resourceId: orgId,
+        requestId,
+        metadata: { fase, inicio, criadas: criadas.length, jaTemTarefa: previsao.jaTemTarefa },
+      });
+      return ok(
+        { criadas, jaTemTarefa: previsao.jaTemTarefa, semData: previsao.semData },
+        { requestId, status: 201 },
+      );
+    } catch (e) {
+      if (faltaMigrationDoGuia(e as { code?: string; message?: string }))
+        return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
+      if ((e as Error).message === "tarefas_criadas_sem_vinculo")
+        return fail(
+          "internal_error",
+          "As tarefas foram criadas, mas não foi possível ligá-las às ações. Confira em Tarefas antes de gerar de novo.",
+          500,
+          { requestId },
+        );
+      return fail("internal_error", "Não foi possível gerar as tarefas.", 500, { requestId });
+    }
+  });
 }
