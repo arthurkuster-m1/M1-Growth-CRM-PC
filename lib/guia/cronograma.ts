@@ -131,14 +131,22 @@ export function cronogramaEmMarkdown(c: Cronograma): string {
  * A BASE do estudo "cronograma": as ações das fases 1 e 2 que valem para o cliente, por semana,
  * calculadas pelas regras. A IA recebe isto e só ajusta prioridade e ordem.
  */
+/** O contexto do cliente: as respostas da Fase 0 com os motores que a agência ligou. */
+export function contextoDoCliente(
+  respostas: RespostasDaFase0,
+  motoresLigados: readonly string[],
+): ContextoDaTrilha {
+  const ids = new Set<string>(MOTORES.map((m) => m.id));
+  const ligados = motoresLigados.filter((m): m is MotorId => ids.has(m));
+  return comMotoresLigados(contextoDasRespostas(respostas), ligados);
+}
+
 export function baseDoCronogramaInicial(
   respostas: RespostasDaFase0,
   motoresLigados: readonly string[],
   hoje: string,
 ): string {
-  const ids = new Set<string>(MOTORES.map((m) => m.id));
-  const ligados = motoresLigados.filter((m): m is MotorId => ids.has(m));
-  const ctx = comMotoresLigados(contextoDasRespostas(respostas), ligados);
+  const ctx = contextoDoCliente(respostas, motoresLigados);
   return [
     cronogramaEmMarkdown(cronogramaDaFase(1, ctx, hoje)),
     cronogramaEmMarkdown(cronogramaDaFase(2, ctx, somarDias(hoje, 15))),

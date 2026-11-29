@@ -69,3 +69,6 @@ export const SEM_RAIO_X =
 
 export const SEM_ESTUDOS =
   "O banco ainda não recebeu a atualização dos estudos com IA (migrations 0712 e 0713). Peça para aplicá-las na VPS.";
+
+export const SEM_RASCUNHO_DO_CRONOGRAMA =
+  "O banco ainda não recebeu a atualização do rascunho do cronograma (migration 0715). Peça para aplicá-la na VPS.";

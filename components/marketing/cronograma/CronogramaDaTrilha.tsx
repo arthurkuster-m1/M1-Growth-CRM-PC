@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
+import { useAcoesDoRascunho, useRascunhoDoCronograma } from "@/hooks/guia/useRascunhoDoCronograma";
 import { useTrilhaDoGuia } from "@/hooks/guia/useTrilhaDoGuia";
 import { cronogramaDaFase, cronogramaEmMarkdown, hojeEmSaoPaulo } from "@/lib/guia/cronograma";
+import type { ItemDoRascunho } from "@/lib/guia/cronograma-rascunho";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
 import {
   FASES_DA_TRILHA,
@@ -59,8 +61,127 @@ export function CronogramaDaTrilha() {
     [fase, ctx, inicio, feitas, passosFeitos],
   );
 
+  const rascunhoQ = useRascunhoDoCronograma();
+  const { gerar, aprovar, descartar } = useAcoesDoRascunho();
+  const rascunho = rascunhoQ.data;
+  const ocupado = gerar.isPending || aprovar.isPending || descartar.isPending;
+  const semanasDoRascunho = new Map<number, ItemDoRascunho[]>();
+  for (const i of rascunho?.itens ?? []) {
+    const lista = semanasDoRascunho.get(i.semanaInicio) ?? [];
+    lista.push(i);
+    semanasDoRascunho.set(i.semanaInicio, lista);
+  }
+
+  async function aprovarTudo() {
+    try {
+      const r = await aprovar.mutateAsync();
+      toast.success(
+        r.criados === 1
+          ? "1 barra foi para o cronograma. O cliente já vê."
+          : `${r.criados} barras foram para o cronograma. O cliente já vê.`,
+      );
+    } catch {
+      toast.error("Não foi possível levar o rascunho ao cronograma.");
+    }
+  }
+
   return (
     <section aria-label="Trilha do Guia por semana" className="grid gap-4">
+      <section
+        aria-label="Rascunho do cronograma"
+        className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm"
+        data-testid="rascunho-do-cronograma"
+      >
+        <h2 className="text-xl font-semibold">Rascunho do cronograma</h2>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-base sm:text-sm">
+          O Guia monta as barras das fases 1 e 2 (só o que ainda não foi feito no app). Nada vai
+          para o cronograma do cliente até você aprovar.
+        </p>
+        {rascunho && !rascunho.disponivel ? (
+          <p className="rounded-xl bg-warning-bg px-4 py-3 text-base text-warning-fg sm:text-sm">
+            O banco ainda não recebeu a atualização do rascunho (migration 0715). Peça para
+            aplicá-la na VPS.
+          </p>
+        ) : null}
+        {rascunho?.disponivel && rascunho.itens.length > 0 ? (
+          <ol className="grid gap-3">
+            {[...semanasDoRascunho.entries()]
+              .sort((a, b) => a[0] - b[0])
+              .map(([semana, itens]) => (
+                <li key={semana} className="grid gap-2 rounded-xl border p-3">
+                  <h3 className="text-base font-semibold">Semana {semana}</h3>
+                  <ul className="grid gap-1.5">
+                    {itens.map((i) => (
+                      <li
+                        key={i.acaoId}
+                        className="flex items-start justify-between gap-3 text-base sm:text-sm"
+                      >
+                        <span>
+                          {i.acao}
+                          <span className="block text-sm text-muted-foreground sm:text-xs">
+                            {i.fase} · semana {i.semanaInicio}
+                            {i.semanaFim > i.semanaInicio ? ` a ${i.semanaFim}` : ""}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          aria-label={`Tirar do rascunho: ${i.acao}`}
+                          onClick={() => descartar.mutate(i.acaoId)}
+                          className="min-h-11 shrink-0 rounded-lg border px-3 py-2 text-base sm:text-sm"
+                        >
+                          Tirar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+          </ol>
+        ) : rascunho?.disponivel ? (
+          <p className="rounded-xl bg-secondary px-4 py-3 text-base sm:text-sm">
+            Ainda não há rascunho. Gere o primeiro.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={ocupado || (rascunho ? !rascunho.disponivel : false)}
+            onClick={() =>
+              gerar.mutate(undefined, {
+                onSuccess: () => toast.success("Rascunho gerado a partir da trilha."),
+                onError: () => toast.error("Não foi possível gerar o rascunho."),
+              })
+            }
+            className="min-h-11 rounded-lg border px-4 py-2 text-base font-medium"
+          >
+            {rascunho?.itens.length ? "Gerar de novo" : "Gerar rascunho"}
+          </button>
+          {rascunho?.itens.length ? (
+            <>
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => void aprovarTudo()}
+                className="min-h-11 rounded-lg bg-primary px-4 py-2 text-base font-medium text-primary-foreground"
+              >
+                Aprovar e levar ao cronograma
+              </button>
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => {
+                  if (window.confirm("Descartar o rascunho inteiro?")) descartar.mutate(undefined);
+                }}
+                className="min-h-11 rounded-lg border px-4 py-2 text-base"
+              >
+                Descartar
+              </button>
+            </>
+          ) : null}
+        </div>
+      </section>
+
       <div className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm">
         <h2 className="text-xl font-semibold">Trilha do Guia, semana por semana</h2>
         <div className="flex flex-wrap items-end gap-3">
