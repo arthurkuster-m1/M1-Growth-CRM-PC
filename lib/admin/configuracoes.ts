@@ -5,6 +5,7 @@ import {
   EnvelopeSimple,
   Gear,
   Key,
+  Robot,
   Lock,
   Palette,
   Scales,
@@ -33,6 +34,12 @@ export interface ItemDeConfiguracao {
 }
 
 export const ITENS_DE_CONFIGURACAO: ItemDeConfiguracao[] = [
+  {
+    href: "/admin/ia",
+    label: "IA da agência",
+    descricao: "Chaves de IA da agência e qual cliente usa cada uma.",
+    icon: Robot,
+  },
   {
     href: "/admin/marca",
     label: "Marca",
