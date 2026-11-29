@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const gerar = vi.fn().mockResolvedValue({ pagina: null, paginaMotivo: null });
 const enviar = vi.fn().mockResolvedValue({ pagina: "estudo-de-persona" });
-const dados = vi.hoisted(() => ({ temChave: true }));
+const dados = vi.hoisted(() => ({
+  temChave: true,
+  paginas: {} as Record<string, { publicadaEm: string | null }>,
+}));
 
 vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
   useEstudosDoGuia: () => ({
@@ -11,6 +14,7 @@ vi.mock("@/hooks/guia/useEstudosDoGuia", () => ({
     isError: false,
     data: {
       disponivel: true,
+      paginas: dados.paginas,
       temChave: dados.temChave,
       pesquisaNaWeb: true,
       custoDoMesCents: 250,
@@ -46,6 +50,7 @@ import { EstudosDoGuia } from "./_estudos";
 describe("EstudosDoGuia", () => {
   beforeEach(() => {
     dados.temChave = true;
+    dados.paginas = {};
     gerar.mockClear();
     enviar.mockClear();
   });
@@ -93,5 +98,18 @@ describe("EstudosDoGuia", () => {
     expect((daPersona as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(daPersona);
     expect(enviar).toHaveBeenCalledWith({ estudo: "persona", substituir: false });
+  });
+
+  it("estudo com página publicada na Estratégia conta como feito e não pede para preencher", () => {
+    dados.paginas = { funil: { publicadaEm: "2026-11-20T12:00:00Z" } };
+    render(<EstudosDoGuia />);
+    const funil = within(screen.getByTestId("estudo-funil"));
+    expect(funil.getByText("Feito na Estratégia")).toBeTruthy();
+    expect(funil.queryByText("Preencher com IA")).toBeNull();
+    expect(funil.getByText("Abrir a página")).toBeTruthy();
+    // despublicada (só rascunho): volta a ser pendência normal
+    dados.paginas = { funil: { publicadaEm: null } };
+    render(<EstudosDoGuia />);
+    expect(screen.getAllByText("Feito na Estratégia")).toHaveLength(1);
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { apiClient } from "@/lib/api/client";
 import { recomendarMotores } from "@/lib/guia/motores";
+import { chaveDaPaginaDoMotor } from "@/lib/guia/pagina-do-motor";
 import { MOTORES } from "@/lib/guia/trilha";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 import { formatCentsBRL, parseReaisToCents } from "@/lib/money";
@@ -353,6 +354,14 @@ export function MotoresDoGuia({ trilha }: { trilha: RespostaDaTrilha }) {
                         ? ` · ${formatCentsBRL(ligado.verbaTesteCents)}`
                         : ""}
                     </dd>
+                  </div>
+                  <div className="sm:col-span-4">
+                    <a
+                      href={`/app/marketing/estrategia/estrategia-de-marketing/${chaveDaPaginaDoMotor(m.id)}`}
+                      className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-base font-medium text-foreground sm:text-sm"
+                    >
+                      Abrir a página da estratégia (Geração de demanda)
+                    </a>
                   </div>
                 </dl>
               ) : null}

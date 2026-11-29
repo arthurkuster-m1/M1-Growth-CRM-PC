@@ -14,6 +14,7 @@ import {
   type QuemFaz,
   type Recorrencia,
 } from "./trilha";
+import { passoPorId } from "./catalogo";
 import type { PerfilGravado } from "./tipos";
 
 export type TipoDeTrilha = "completa" | "rapida";
@@ -129,19 +130,29 @@ export type EstadoDaAcao = "concluida" | "em_andamento" | "nao_iniciada";
  * diagnóstico já detectou como prontos. Uma ação com configurações fica pronta quando todas estão;
  * sem configurações, quando foi marcada ou o passo dela foi detectado.
  */
+/**
+ * O passo é lido do próprio app (página publicada, conexão feita…)? Então SÓ o app decide: não se
+ * marca à mão, e se a página for despublicada o passo volta a ficar pendente.
+ */
+export const passoDoApp = (passo: string | undefined): boolean =>
+  !!passo && passoPorId(passo)?.confianca === "automatica";
+
 export function estadoDaAcao(
   x: AcaoDaTrilha,
   ctx: ContextoDaTrilha,
   feitas: ReadonlySet<string>,
   passosFeitos: ReadonlySet<string> = new Set(),
 ): EstadoDaAcao {
-  if (feitas.has(x.id)) return "concluida";
+  const doApp = passoDoApp(x.passo);
+  if (!doApp && feitas.has(x.id)) return "concluida";
   const configs = configuracoesQueValem(x, ctx);
   if (configs.length === 0) {
     return x.passo && passosFeitos.has(x.passo) ? "concluida" : "nao_iniciada";
   }
-  const prontas = configs.filter(
-    (c) => feitas.has(c.id) || (c.passo !== undefined && passosFeitos.has(c.passo)),
+  const prontas = configs.filter((c) =>
+    passoDoApp(c.passo)
+      ? passosFeitos.has(c.passo!)
+      : feitas.has(c.id) || (c.passo !== undefined && passosFeitos.has(c.passo)),
   ).length;
   if (prontas === configs.length) return "concluida";
   return prontas > 0 ? "em_andamento" : "nao_iniciada";
@@ -251,7 +262,11 @@ export function tarefasDaFase(
     .filter((x) => estadoDaAcao(x, ctx, feitas, passosFeitos) !== "concluida")
     .map((x): TarefaGerada => {
       const checklist = configuracoesQueValem(x, ctx)
-        .filter((c) => !feitas.has(c.id) && !(c.passo && passosFeitos.has(c.passo)))
+        .filter((c) =>
+          passoDoApp(c.passo)
+            ? !passosFeitos.has(c.passo!)
+            : !feitas.has(c.id) && !(c.passo && passosFeitos.has(c.passo)),
+        )
         .map((c) => c.texto);
       const base = { acaoId: x.id, titulo: x.titulo, quem: x.quem, area: x.area, checklist };
       if ("dias" in x.prazo) {

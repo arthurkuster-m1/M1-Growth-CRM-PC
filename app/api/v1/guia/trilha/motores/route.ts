@@ -11,7 +11,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import { SEM_MOTORES, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
-import { MOTORES } from "@/lib/guia/trilha";
+import { prepararPaginaDoMotor } from "@/lib/guia/pagina-do-motor-guardado";
+import { MOTORES, type MotorId } from "@/lib/guia/trilha";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
@@ -92,5 +93,18 @@ export async function PUT(req: Request): Promise<Response> {
     requestId,
     metadata: { motorId: c.motorId, ligado: c.ligado },
   });
-  return ok({ motorId: c.motorId, ligado: c.ligado }, { requestId });
+  // Ligar o motor também cria o rascunho da página dele na Estratégia (Geração de demanda).
+  const pagina = c.ligado
+    ? await prepararPaginaDoMotor(supabase, {
+        orgId,
+        userId,
+        motor: c.motorId as MotorId,
+        dados: {
+          meta: c.meta,
+          verbaTesteCents: c.verbaTesteCents ?? null,
+          janelaDias: c.janelaDias,
+        },
+      }).catch(() => null)
+    : null;
+  return ok({ motorId: c.motorId, ligado: c.ligado, pagina }, { requestId });
 }

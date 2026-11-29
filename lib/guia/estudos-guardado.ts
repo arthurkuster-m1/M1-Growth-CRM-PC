@@ -38,7 +38,12 @@ export interface EstudoGuardado {
   atualizadoEm: string;
 }
 
+/** A situação da página da Estratégia de cada estudo: publicada (data), só rascunho (null) ou ausente. */
+export type PaginasDosEstudos = Partial<Record<EstudoId, { publicadaEm: string | null }>>;
+
 export interface EstudosDaEmpresa {
+  /** O que a Estratégia já tem: estudo com página publicada conta como feito, sem preencher de novo. */
+  paginas: PaginasDosEstudos;
   disponivel: boolean;
   estudos: EstudoGuardado[];
   /** A agência atribuiu uma chave ativa a esta empresa? (A chave em si nunca sai do servidor.) */
@@ -66,6 +71,7 @@ export async function lerEstudos(
     if (faltaMigrationDoGuia(error)) {
       return {
         disponivel: false,
+        paginas: {},
         estudos: [],
         temChave: false,
         pesquisaNaWeb: false,
@@ -83,6 +89,22 @@ export async function lerEstudos(
     (t, l) => t + Number(l.custo_cents),
     0,
   );
+  const paginas: PaginasDosEstudos = {};
+  const modulos = Object.entries(PAGINA_DO_ESTUDO) as Array<[EstudoId, string]>;
+  const lidas = await supabase
+    .from("marketing_pages")
+    .select("module_key,published_at")
+    .eq("organization_id", orgId)
+    .in(
+      "module_key",
+      modulos.map(([, m]) => m),
+    );
+  for (const [estudo, modulo] of modulos) {
+    const l = ((lidas.data ?? []) as { module_key: string; published_at: string | null }[]).find(
+      (x) => x.module_key === modulo,
+    );
+    if (l) paginas[estudo] = { publicadaEm: l.published_at };
+  }
   let temChave = false;
   let pesquisaNaWeb = false;
   try {
@@ -94,6 +116,7 @@ export async function lerEstudos(
   }
   return {
     disponivel: true,
+    paginas,
     temChave,
     pesquisaNaWeb,
     custoDoMesCents: custo,

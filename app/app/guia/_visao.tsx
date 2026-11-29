@@ -22,6 +22,7 @@ import {
   contextoDoPerfil,
   estadoDaAcao,
   faseAtual,
+  passoDoApp,
   progressoDaFase,
   type EstadoDaAcao,
   type ProgressoDaFase,
@@ -93,6 +94,7 @@ function CartaoDaAcao({
 }) {
   const [aberto, setAberto] = useState(false);
   const e = ESTADO[estado];
+  const doApp = passoDoApp(acao.passo);
   return (
     <li className="rounded-xl border bg-card shadow-sm">
       <button
@@ -140,13 +142,25 @@ function CartaoDaAcao({
                 : ""}
             </p>
           ) : null}
-          {configuracoes.length === 0 && onMarcar ? (
+          {configuracoes.length === 0 && doApp ? (
+            <p
+              className={`rounded-xl px-4 py-3 text-base sm:text-sm ${
+                passosFeitos.has(acao.passo!)
+                  ? "bg-success-bg text-success-fg"
+                  : "bg-secondary text-muted-foreground"
+              }`}
+            >
+              {passosFeitos.has(acao.passo!)
+                ? "Feita no app (já publicada ou configurada). Se você desfizer lá, volta a ficar pendente aqui."
+                : "O app marca como feita sozinho quando você publicar ou configurar. Faça lá em cima, em “No app”."}
+            </p>
+          ) : null}
+          {configuracoes.length === 0 && !doApp && onMarcar ? (
             <label className="flex items-center gap-2 text-base font-medium sm:text-sm">
               <input
                 type="checkbox"
                 className="accent-primary"
-                checked={feitas.has(acao.id) || (!!acao.passo && passosFeitos.has(acao.passo))}
-                disabled={!!acao.passo && passosFeitos.has(acao.passo) && !feitas.has(acao.id)}
+                checked={feitas.has(acao.id)}
                 onChange={(e) => onMarcar(acao.id, e.target.checked)}
               />
               Marcar como feita
@@ -164,8 +178,8 @@ function CartaoDaAcao({
                         <input
                           type="checkbox"
                           className="mt-0.5 accent-primary"
-                          checked={detectada || marcada}
-                          disabled={detectada && !marcada}
+                          checked={detectada || (!passoDoApp(c.passo) && marcada)}
+                          disabled={passoDoApp(c.passo)}
                           onChange={(e) => onMarcar(c.id, e.target.checked)}
                         />
                       ) : (

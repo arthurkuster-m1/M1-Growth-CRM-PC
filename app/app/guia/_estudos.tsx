@@ -36,6 +36,7 @@ function Estudo({
   temChave,
   pesquisaNaWeb,
   disponivel,
+  pagina,
 }: {
   id: EstudoId;
   titulo: string;
@@ -44,11 +45,14 @@ function Estudo({
   temChave: boolean;
   pesquisaNaWeb: boolean;
   disponivel: boolean;
+  /** A página da Estratégia deste estudo (publicada ou só rascunho), se existir. */
+  pagina?: { publicadaEm: string | null };
 }) {
   const salvar = useSalvarEstudo();
   const gerar = useGerarEstudoComIa();
   const enviar = useEnviarEstudoParaPagina();
   const temPagina = !!PAGINA_DO_ESTUDO[id];
+  const [refazer, setRefazer] = useState(false);
   const [modo, setModo] = useState<ModoDoEstudo>(guardado?.modo ?? "manual");
   const [texto, setTexto] = useState(guardado?.texto ?? "");
   const [sujo, setSujo] = useState(false);
@@ -110,6 +114,42 @@ function Estudo({
 
   // Depois de gerar, o texto do servidor vem pelo cache: mostra-o enquanto a pessoa não mexeu.
   const mostrado = sujo ? texto : (guardado?.texto ?? texto);
+
+  // Já publicado na Estratégia: conta como feito, o Guia não pede de novo (despublicou, volta a pedir).
+  if (pagina?.publicadaEm && !refazer) {
+    return (
+      <li className="grid gap-3 rounded-2xl border bg-card p-4" data-testid={`estudo-${id}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold">{titulo}</h3>
+          <span className="rounded-full bg-success-bg px-3 py-1 text-sm font-medium text-success-fg">
+            Feito na Estratégia
+          </span>
+        </div>
+        <p className="rounded-xl bg-secondary px-4 py-3 text-base sm:text-sm">
+          A página está publicada na Estratégia (
+          {new Date(pagina.publicadaEm).toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
+          })}
+          ). Não precisa preencher aqui.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/app/marketing/estrategia/${PAGINA_DO_ESTUDO[id]}`}
+            className="inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-base font-medium"
+          >
+            Abrir a página
+          </a>
+          <button
+            type="button"
+            onClick={() => setRefazer(true)}
+            className="min-h-11 rounded-lg border px-4 py-2 text-base"
+          >
+            Refazer com o Guia
+          </button>
+        </div>
+      </li>
+    );
+  }
 
   return (
     <li className="grid gap-2 rounded-2xl border bg-card p-4" data-testid={`estudo-${id}`}>
@@ -255,7 +295,8 @@ export function EstudosDoGuia() {
       </p>
     );
   }
-  const { estudos, prompts, temChave, pesquisaNaWeb, disponivel, custoDoMesCents } = q.data;
+  const { estudos, prompts, temChave, pesquisaNaWeb, disponivel, custoDoMesCents, paginas } =
+    q.data;
   return (
     <section className="grid gap-4" aria-label="Estudos da estratégia">
       {!disponivel ? (
@@ -278,6 +319,7 @@ export function EstudosDoGuia() {
             prompt={prompts[e.id]}
             temChave={temChave}
             pesquisaNaWeb={pesquisaNaWeb}
+            pagina={paginas[e.id]}
             disponivel={disponivel}
           />
         ))}

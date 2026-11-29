@@ -224,9 +224,8 @@ const LOJA = ["loja"] as const;
 const FASE_1: readonly AcaoDaTrilha[] = [
   // Onboarding (dia 1)
   a("F1.ON.01", "Revisar o Raio-X do cliente (Dossiê)", "C", "ag", d(1, 1), "P", "Guia › Dossiê", {
-    passo: "P00.1",
     cfg: [
-      ["Perfil do negócio preenchido", "P00.1"],
+      ["Raio-X conferido (Guia › Perguntas iniciais)"],
       ["Dados da empresa: nome, fuso e moeda", "P00.2"],
       ["Equipe e papéis: quem é agência, quem é cliente", "P00.4"],
     ],

@@ -148,10 +148,11 @@ describe("VisaoDoGuia com marcação à mão", () => {
   });
 
   it("marcar todas as configurações conclui a ação", () => {
-    const ids = ["F1.ON.01.c1", "F1.ON.01.c2", "F1.ON.01.c3"];
+    // a 1ª configuração é manual; as outras (dados da empresa, equipe) são lidas do app
+    const ids = ["F1.ON.01.c1"];
     render(
       <VisaoDoGuia
-        passosFeitos={new Set()}
+        passosFeitos={new Set(["P00.2", "P00.4"])}
         perfil={perfil}
         trilha={{ ...trilhaVazia, feitas: ids }}
       />,
