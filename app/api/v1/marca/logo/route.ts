@@ -65,6 +65,7 @@ import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { orgAtivaDaApi } from "@/lib/auth/require-role";
 import { escreveComoPlatformAdmin, roleAtLeast } from "@/lib/auth/types";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { esquecerDoUsuario } from "@/lib/auth/cache-curto";
 import { invalidarMarcaDaInstalacao } from "@/lib/branding/instalacao";
 import {
   BUCKET_DE_LOGOS,
@@ -511,6 +512,8 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   await apagarAnterior(ctx, anterior);
   await registrarAuditoria(ctx, req, requestId, "definido", alvo);
+  // A logo da empresa também aparece no seletor do topo, lido da memória curta de `loadAuthUser`.
+  esquecerDoUsuario(ctx.userId);
 
   return ok(
     { logo_path: caminho, logo_url: urlPublicaDoLogo(caminho, baseDoStorage()) },
@@ -564,6 +567,8 @@ export async function DELETE(req: NextRequest): Promise<Response> {
 
   await apagarAnterior(ctx, anterior);
   await registrarAuditoria(ctx, req, requestId, "removido", alvo);
+  // A logo da empresa também aparece no seletor do topo, lido da memória curta de `loadAuthUser`.
+  esquecerDoUsuario(ctx.userId);
 
   return ok({ logo_path: null, logo_url: null }, { requestId });
 }
