@@ -62,7 +62,7 @@ export function DossieEIa() {
 
   return (
     <div className="flex flex-col gap-5" data-testid="guia-dossie">
-      <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground sm:text-xs">
+      <p className="rounded-2xl border bg-card px-4 py-4 text-base text-muted-foreground sm:text-sm">
         {t(
           "O dossiê reúne o perfil, a estratégia, as ofertas, as campanhas e o estado do Guia, tudo calculado pelo sistema. Nenhum dado pessoal de lead entra. Cole numa IA da sua conta para pedir análises e rascunhos.",
         )}

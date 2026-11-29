@@ -362,7 +362,7 @@ export function VisaoDoGuia({
             );
           })}
         </div>
-        <p className="flex items-center gap-1 text-sm text-muted-foreground sm:text-xs">
+        <p className="flex items-center gap-1 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
           <CaretRight size={12} aria-hidden /> Toque num cartão para ver quem faz, o prazo, a tela
           do app e as configurações.
         </p>

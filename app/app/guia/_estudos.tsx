@@ -243,10 +243,16 @@ function Estudo({
 export function EstudosDoGuia() {
   const q = useEstudosDoGuia();
   if (q.isLoading)
-    return <p className="text-base text-muted-foreground sm:text-sm">Carregando os estudos…</p>;
+    return (
+      <p className="rounded-2xl border bg-card p-4 text-base text-muted-foreground sm:text-sm">
+        Carregando os estudos…
+      </p>
+    );
   if (q.isError || !q.data) {
     return (
-      <p className="text-base text-destructive sm:text-sm">Não foi possível carregar os estudos.</p>
+      <p className="rounded-2xl border bg-card p-4 text-base text-destructive sm:text-sm">
+        Não foi possível carregar os estudos.
+      </p>
     );
   }
   const { estudos, prompts, temChave, pesquisaNaWeb, disponivel, custoDoMesCents } = q.data;
@@ -258,7 +264,7 @@ export function EstudosDoGuia() {
           aplicá-las na VPS.
         </p>
       ) : null}
-      <p className="text-base text-muted-foreground sm:text-sm">
+      <p className="rounded-2xl border bg-card p-4 text-base text-muted-foreground sm:text-sm">
         Gasto de IA nos estudos neste mês: R$ {(custoDoMesCents / 100).toFixed(2).replace(".", ",")}
         .
       </p>

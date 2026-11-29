@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { Compass } from "@/lib/ui/icons";
 
 import { GuiaTela } from "./_tela";
 
@@ -11,9 +13,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Guia" };
 
 /**
- * GUIA — o "cônsul" de cada empresa (docs/PLANO-GUIA-M1.md). G1: tela PROVISÓRIA que mostra o
- * diagnóstico do mapa de marketing (o que está pronto, o que falta, os próximos passos) para um
- * perfil escolhido na própria tela. A G2 traz o perfil gravado, o menu lateral e as ações.
+ * GUIA: a trilha de cada empresa (docs/PLANO-TRILHA-FASE-0-E-1-M1.md): perguntas iniciais, as três
+ * fases com as tarefas de cada área, estudos com IA, ideias e dossiê. O título fica num bloco
+ * colorido (a capa das páginas de Marketing): nunca texto solto no fundo cinza.
  *
  * Só gerente ou acima (agência); a rota de leitura repete o piso.
  */
@@ -26,14 +28,14 @@ export default async function GuiaPage() {
 
   const t = (texto: string) => traduzir(texto, user.idioma);
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-3 py-4 sm:px-8 sm:py-6">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-2xl">{t("Guia")}</h1>
-        <p className="text-base text-muted-foreground sm:text-sm">
-          {t("O que já está pronto no marketing da empresa, o que falta e o próximo passo.")}
-        </p>
-      </header>
+    <PaginaDeMarketing
+      tom="blue"
+      icone={<Compass weight="duotone" aria-hidden />}
+      superior={t("Marketing")}
+      titulo={t("Guia")}
+      descricao={t("O caminho da empresa, fase por fase: o que fazer agora e o que vem depois.")}
+    >
       <GuiaTela />
-    </div>
+    </PaginaDeMarketing>
   );
 }
