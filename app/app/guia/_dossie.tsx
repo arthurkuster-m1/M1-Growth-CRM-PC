@@ -9,6 +9,7 @@ import { passoPorId } from "@/lib/guia/catalogo";
 import { MAXIMO_DA_PERGUNTA, type TamanhoDoDossie } from "@/lib/guia/dossie";
 import { PROMPTS, montarPrompt, promptPorId } from "@/lib/guia/prompts";
 
+import { RaioXDoCliente } from "./_raio-x";
 import {
   baixarMarkdown,
   buscarDossie,
@@ -66,6 +67,8 @@ export function DossieEIa() {
           "O dossiê reúne o perfil, a estratégia, as ofertas, as campanhas e o estado do Guia, tudo calculado pelo sistema. Nenhum dado pessoal de lead entra. Cole numa IA da sua conta para pedir análises e rascunhos.",
         )}
       </p>
+
+      <RaioXDoCliente />
 
       <section
         aria-label={t("Dossiê do projeto")}

@@ -22,6 +22,8 @@ import { diagnosticar } from "@/lib/guia/diagnostico";
 import { MAXIMO_DA_PERGUNTA, montarDossie } from "@/lib/guia/dossie";
 import { GuiaSemMigration, lerGuardado } from "@/lib/guia/guardado";
 import { perfilParaDiagnostico } from "@/lib/guia/perfil";
+import { raioXDasRespostas } from "@/lib/guia/raio-x";
+import { lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
 import { SEM_MIGRATION, autorizarGuia } from "@/lib/guia/servidor";
 import { logger } from "@/lib/logger";
 
@@ -55,6 +57,13 @@ export async function GET(req: Request): Promise<Response> {
         lerCriativosDoDossie(supabase, orgId),
         lerAprendizadosDoDossie(supabase, orgId),
       ]);
+    // O Raio-X vem das respostas da Fase 0; se a leitura falhar, o dossiê sai sem ele em vez de cair.
+    const raioX = await Promise.all([
+      lerTrilhaGuardada(supabase, orgId),
+      lerRaioXEditado(supabase, orgId),
+    ])
+      .then(([trilha, editado]) => raioXDasRespostas(trilha.respostas, editado.editados))
+      .catch(() => undefined);
     const agora = new Date();
     const diagnostico = diagnosticar({
       perfil: guardado.perfil ? perfilParaDiagnostico(guardado.perfil) : null,
@@ -72,6 +81,7 @@ export async function GET(req: Request): Promise<Response> {
         campanhas,
         criativos,
         aprendizados,
+        raioX,
         geradoEm: agora,
       },
       consulta.data,

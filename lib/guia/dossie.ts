@@ -7,6 +7,7 @@
  * Quando um dado não pôde ser lido, a seção diz isso em vez de omitir em silêncio — e o fim do
  * documento lista o que ele não inclui, para a IA não preencher a lacuna com invenção.
  */
+import { raioXEmMarkdown, raioXTemDados, type CampoDoRaioX } from "./raio-x";
 import type { Diagnostico, Leitura, PerfilGravado } from "./tipos";
 import { FASES } from "./tipos";
 
@@ -67,6 +68,8 @@ export interface DadosDoDossie {
   campanhas: Leitura<CampanhaParaDossie[]>;
   criativos: Leitura<CriativoParaDossie[]>;
   aprendizados: Leitura<AprendizadoParaDossie[]>;
+  /** O Raio-X do cliente (respostas da Fase 0, com o que foi corrigido à mão), se houver. */
+  raioX?: readonly CampoDoRaioX[];
   geradoEm: Date;
 }
 
@@ -303,7 +306,9 @@ export function montarDossie(
     "## 1. Instruções para a IA",
     instrucoes(),
     "## 2. Perfil do negócio",
-    perfil(d.perfil),
+    d.raioX && raioXTemDados(d.raioX)
+      ? `${perfil(d.perfil)}\n\n### Raio-X do cliente (respondido nas perguntas iniciais)\n${raioXEmMarkdown(d.raioX)}`
+      : perfil(d.perfil),
     "## 3. Estado do Guia (o que já está pronto e o que falta)",
     estadoDoGuia(d.diagnostico),
     "## 4. Estratégia (páginas publicadas)",

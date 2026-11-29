@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { diagnosticar } from "./diagnostico";
+import { raioXDasRespostas } from "./raio-x";
 import { MAXIMO_DA_PERGUNTA, montarDossie, type DadosDoDossie } from "./dossie";
 import { sinaisVazios } from "./sinais-de-teste";
 import type { Leitura, PerfilGravado } from "./tipos";
@@ -198,6 +199,48 @@ describe("montarDossie", () => {
   it("é determinístico", () => {
     expect(montarDossie(dados(), { tamanho: "completo" })).toEqual(
       montarDossie(dados(), { tamanho: "completo" }),
+    );
+  });
+});
+
+describe("o Raio-X do cliente no dossiê", () => {
+  it("entra dentro do perfil do negócio, sem mudar a numeração das seções", () => {
+    const raioX = raioXDasRespostas({
+      C2: { valor: "clinica" },
+      I6: { valor: "Medo de passar vergonha" },
+    });
+    const { markdown } = montarDossie(dados({ raioX }), { tamanho: "completo" });
+    expect(markdown).toContain("### Raio-X do cliente (respondido nas perguntas iniciais)");
+    expect(markdown).toContain("- **Nicho de atuação:** Clínica ou saúde");
+    expect(markdown).toContain(
+      "- **A dor visceral (o medo das 3 da manhã):** Medo de passar vergonha",
+    );
+    expect(markdown).toContain("**Verba disponível por mês:** _(não informado)_");
+    const titulos = [...markdown.matchAll(/^## (\d+)\. /gm)].map((m) => Number(m[1]));
+    expect(titulos).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    const secao2 = markdown.indexOf("## 2. Perfil do negócio");
+    const secao3 = markdown.indexOf("## 3. ");
+    expect(markdown.indexOf("### Raio-X do cliente")).toBeGreaterThan(secao2);
+    expect(markdown.indexOf("### Raio-X do cliente")).toBeLessThan(secao3);
+  });
+
+  it("o texto editado à mão é o que vai para a IA", () => {
+    const raioX = raioXDasRespostas(
+      { C2: { valor: "clinica" } },
+      { nicho: "Odontologia estética" },
+    );
+    const { markdown } = montarDossie(dados({ raioX }), { tamanho: "resumido" });
+    expect(markdown).toContain("- **Nicho de atuação:** Odontologia estética");
+    expect(markdown).not.toContain("Clínica ou saúde");
+  });
+
+  it("sem nenhuma resposta o Raio-X não aparece (não polui o dossiê)", () => {
+    const { markdown } = montarDossie(dados({ raioX: raioXDasRespostas({}) }), {
+      tamanho: "completo",
+    });
+    expect(markdown).not.toContain("Raio-X do cliente");
+    expect(montarDossie(dados(), { tamanho: "completo" }).markdown).not.toContain(
+      "Raio-X do cliente",
     );
   });
 });

@@ -29,7 +29,7 @@ export const faltaMigrationDoGuia = (e: { code?: string; message?: string } | nu
   !!e &&
   (e.code === "42P01" ||
     e.code === "PGRST205" ||
-    /guia_perfil|guia_passos|guia_onboarding|guia_trilha_marcas|guia_trilha_tarefas|guia_trilha_fases|guia_motores|schema cache|does not exist/i.test(
+    /guia_perfil|guia_passos|guia_onboarding|guia_trilha_marcas|guia_trilha_tarefas|guia_trilha_fases|guia_motores|guia_raio_x_campos|schema cache|does not exist/i.test(
       e.message ?? "",
     ));
 

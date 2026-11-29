@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { faltaMigrationDoGuia } from "./guardado";
 import { limparResposta, liberada, perguntaPorId, type RespostasDaFase0 } from "./onboarding";
 import { prazoParaTarefa } from "./plano";
+import { CHAVES_DO_RAIO_X, type ChaveDoRaioX } from "./raio-x";
 import type { FaseDaTrilha, MotorId } from "./trilha";
 import type { TarefaParaCriar } from "./trilha-tarefas";
 
@@ -331,4 +332,32 @@ export async function lerMotoresLigados(
       janelaDias: l.janela_dias,
     })),
   };
+}
+
+// ─── o Raio-X editado à mão (0711) ───────────────────────────────────────────────────────────
+
+export interface RaioXEditado {
+  /** `false` quando falta a migration 0711 (o Raio-X segue automático, só não dá para editar). */
+  disponivel: boolean;
+  editados: Partial<Record<ChaveDoRaioX, string>>;
+}
+
+export async function lerRaioXEditado(
+  supabase: SupabaseClient,
+  orgId: string,
+): Promise<RaioXEditado> {
+  const { data, error } = await supabase
+    .from("guia_raio_x_campos")
+    .select("campo,texto")
+    .eq("organization_id", orgId);
+  if (error) {
+    if (faltaMigrationDoGuia(error)) return { disponivel: false, editados: {} };
+    throw new Error(`Não foi possível ler o Raio-X: ${error.message}`);
+  }
+  const editados: Partial<Record<ChaveDoRaioX, string>> = {};
+  for (const l of (data ?? []) as Array<{ campo: string; texto: string }>) {
+    if ((CHAVES_DO_RAIO_X as readonly string[]).includes(l.campo))
+      editados[l.campo as ChaveDoRaioX] = l.texto;
+  }
+  return { disponivel: true, editados };
 }
