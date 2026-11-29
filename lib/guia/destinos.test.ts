@@ -11,6 +11,11 @@ const paginaExiste = (href: string): boolean => {
   const pasta = path.join(process.cwd(), "app", rota);
   if (existsSync(path.join(pasta, "page.tsx"))) return true;
   // Estratégia › módulo: a rota é dinâmica (`[modulo]`)
+  if (/^app\/guia\/configurar\/[a-z-]+$/.test(rota)) {
+    return existsSync(
+      path.join(process.cwd(), "app", "app", "guia", "configurar", "[chave]", "page.tsx"),
+    );
+  }
   return (
     /^app\/marketing\/estrategia\/[a-z-]+$/.test(rota) &&
     existsSync(
@@ -65,5 +70,18 @@ describe("destinos das tarefas do Guia", () => {
         expect(destinosDaConfiguracao(c, a).length, c.id).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("as configurações com página dentro do Guia levam para ela, antes da tela oficial", () => {
+    const a = acaoPorId("F1.ON.01")!;
+    const empresa = a.configuracoes!.find((c) => c.passo === "P00.2")!;
+    expect(destinosDaConfiguracao(empresa, a)).toEqual([
+      { rotulo: "Dados da empresa", href: "/app/guia/configurar/empresa" },
+    ]);
+    const equipe = a.configuracoes!.find((c) => c.passo === "P00.4")!;
+    expect(destinosDaConfiguracao(equipe, a)[0]?.href).toBe("/app/guia/configurar/equipe");
+    const v = acaoPorId("F1.VE.01")!;
+    const horarios = v.configuracoes!.find((c) => c.passo === "P42")!;
+    expect(destinosDaConfiguracao(horarios, v)[0]?.href).toBe("/app/guia/configurar/horarios");
   });
 });

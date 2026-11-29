@@ -5,6 +5,7 @@
  * endereço. O Voltar do app traz a pessoa de volta ao Guia (`comRetornoAoGuia`).
  */
 import { passoPorId } from "./catalogo";
+import { configuracaoDoPasso, hrefDaConfiguracao } from "./configurar";
 import type { AcaoDaTrilha, ConfiguracaoDaAcao } from "./trilha";
 
 export interface Destino {
@@ -111,7 +112,7 @@ const POR_CONFIGURACAO: Record<string, Destino[]> = {
   "F1.VE.01.c13": [{ rotulo: "Conexões", href: "/app/connections" }],
   "F1.VE.04.c1": [{ rotulo: "CRM › Importar leads", href: "/app/clientes/importar" }],
   "F1.VE.04.c2": [{ rotulo: "CRM", href: "/app/clientes" }],
-  "F1.VE.04.c3": [{ rotulo: "Equipe", href: "/app/team" }],
+  "F1.VE.04.c3": [{ rotulo: "Equipe e papéis", href: "/app/guia/configurar/equipe" }],
 };
 
 /**
@@ -124,6 +125,9 @@ export function destinosDaConfiguracao(
 ): Destino[] {
   const proprio = POR_CONFIGURACAO[c.id];
   if (proprio) return proprio;
+  // Há uma página de configuração DENTRO do Guia para este passo: ela vem primeiro.
+  const noGuia = configuracaoDoPasso(c.passo);
+  if (noGuia) return [{ rotulo: noGuia.titulo, href: hrefDaConfiguracao(noGuia.chave) }];
   const doPasso = c.passo ? passoPorId(c.passo)?.onde : undefined;
   if (doPasso) return [{ rotulo: doPasso.rotulo, href: doPasso.href }];
   return destinosDaAcao(acao);
