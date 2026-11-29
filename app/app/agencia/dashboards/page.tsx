@@ -44,7 +44,7 @@ export default async function DashboardsDaAgenciaPage({
         />
       </header>
       <DashboardsDaAgencia
-        clientes={escolhidos.map((c) => ({ id: c.id, name: c.name }))}
+        clientes={escolhidos.map((c) => ({ id: c.id, name: c.name, logo_url: c.logo_url }))}
         inicial={org.orgId}
         painelInicial={painel}
       />

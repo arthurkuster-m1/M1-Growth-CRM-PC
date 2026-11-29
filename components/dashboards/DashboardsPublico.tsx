@@ -11,7 +11,15 @@ import { definirModoPublico } from "@/lib/api/client";
  * público ANTES do primeiro render faz toda leitura `/api/v1/<rota>` ir para `/p/<token>/dados/<rota>`
  * (o servidor resolve o link e responde só com os dados da empresa dele).
  */
-export function DashboardsPublico({ token, empresa }: { token: string; empresa: string }) {
+export function DashboardsPublico({
+  token,
+  empresa,
+  logoUrl = null,
+}: {
+  token: string;
+  empresa: string;
+  logoUrl?: string | null;
+}) {
   const [cliente] = useState(() => {
     definirModoPublico(token);
     return new QueryClient({
@@ -20,7 +28,7 @@ export function DashboardsPublico({ token, empresa }: { token: string; empresa: 
   });
   return (
     <QueryClientProvider client={cliente}>
-      <DashboardsClient empresa={empresa} publico />
+      <DashboardsClient empresa={empresa} logoUrl={logoUrl} publico />
     </QueryClientProvider>
   );
 }

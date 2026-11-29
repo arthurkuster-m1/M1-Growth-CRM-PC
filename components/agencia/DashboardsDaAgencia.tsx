@@ -16,7 +16,7 @@ export function DashboardsDaAgencia({
   inicial,
   painelInicial,
 }: {
-  clientes: readonly { id: string; name: string }[];
+  clientes: readonly { id: string; name: string; logo_url?: string | null }[];
   inicial: string;
   painelInicial?: string;
 }) {
@@ -49,7 +49,11 @@ export function DashboardsDaAgencia({
         ))}
       </div>
       <ClienteDaAgenciaProvider key={cliente.id} cliente={cliente}>
-        <DashboardsClient empresa={cliente.name} painelInicial={painelInicial} />
+        <DashboardsClient
+          empresa={cliente.name}
+          logoUrl={cliente.logo_url}
+          painelInicial={painelInicial}
+        />
       </ClienteDaAgenciaProvider>
     </div>
   );
