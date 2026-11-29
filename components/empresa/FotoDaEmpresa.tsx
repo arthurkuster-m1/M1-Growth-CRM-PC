@@ -19,6 +19,8 @@ const TAMANHOS = {
   /** Barra do topo e lista do seletor. */
   sm: "h-8 w-8 rounded-lg text-[11px]",
   md: "h-10 w-10 rounded-xl text-sm",
+  /** Capa das telas (Dashboards). */
+  lg: "h-12 w-12 rounded-2xl text-sm",
   /** Cabeçalho do perfil da empresa. */
   xl: "h-28 w-28 rounded-3xl text-3xl",
 } as const;
@@ -34,6 +36,7 @@ export function FotoDaEmpresa({
   cor,
   tamanho = "md",
   className,
+  classeSemLogo,
 }: {
   nome: string;
   logoUrl?: string | null;
@@ -41,6 +44,8 @@ export function FotoDaEmpresa({
   cor?: string | null;
   tamanho?: keyof typeof TAMANHOS;
   className?: string;
+  /** Visual das iniciais (quando não há logo), para telas com fundo próprio, como a capa colorida. */
+  classeSemLogo?: string;
 }) {
   // Uma logo que não carrega (arquivo apagado, rede) não deixa um quadrado quebrado: cai nas iniciais.
   const [falhou, setFalhou] = useState<string | null>(null);
@@ -54,12 +59,14 @@ export function FotoDaEmpresa({
         TAMANHOS[tamanho],
         mostraLogo
           ? "border-border bg-white"
-          : cor
-            ? "" // a cor vem do style
-            : "border-primary/30 bg-primary/15 text-primary",
+          : classeSemLogo
+            ? classeSemLogo
+            : cor
+              ? "" // a cor vem do style
+              : "border-primary/30 bg-primary/15 text-primary",
         className,
       )}
-      style={!mostraLogo && cor ? estiloDaTagDoCliente(cor) : undefined}
+      style={!mostraLogo && !classeSemLogo && cor ? estiloDaTagDoCliente(cor) : undefined}
     >
       {mostraLogo ? (
         // <img> e não next/image: a URL é do Storage de quem hospeda e o domínio não é conhecido no build

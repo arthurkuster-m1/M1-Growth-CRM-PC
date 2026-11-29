@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { ROLE_RANK, type AuthUser, type Role } from "@/lib/auth/types";
+import { urlDaLogoDaEmpresa } from "@/lib/branding/logo-da-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -18,6 +19,8 @@ export interface ClienteDaAgencia {
   name: string;
   /** A cor do cliente na agência (hex): a escolhida na ficha da empresa, ou uma da paleta. */
   cor: string;
+  /** A logo da empresa (URL pública), ou `null` enquanto ninguém subiu uma. */
+  logo_url: string | null;
   role: Role | "plataforma";
 }
 
@@ -38,6 +41,7 @@ export async function clientesDaAgencia(user: AuthUser): Promise<ClienteDaAgenci
         id: m.organization_id,
         name: m.organization_name,
         cor: corDoCliente(m.agencia_cor, m.organization_id),
+        logo_url: m.logo_url ?? null,
         role: m.role,
       });
     }
@@ -45,16 +49,24 @@ export async function clientesDaAgencia(user: AuthUser): Promise<ClienteDaAgenci
   if (ehSuperAdminPleno(user)) {
     const { data } = await createAdminClient()
       .from("organizations")
-      .select("id, name:display_name, cor:settings->>agencia_cor")
+      .select(
+        "id, name:display_name, cor:settings->>agencia_cor, logo_path:settings->branding->>logo_path",
+      )
       .eq("status", "active")
       .order("display_name", { ascending: true })
       .limit(500);
-    for (const o of (data ?? []) as Array<{ id: string; name: string; cor: string | null }>) {
+    for (const o of (data ?? []) as Array<{
+      id: string;
+      name: string;
+      cor: string | null;
+      logo_path: string | null;
+    }>) {
       if (!porId.has(o.id))
         porId.set(o.id, {
           id: o.id,
           name: o.name,
           cor: corDoCliente(o.cor, o.id),
+          logo_url: urlDaLogoDaEmpresa(o.id, o.logo_path),
           role: "plataforma",
         });
     }

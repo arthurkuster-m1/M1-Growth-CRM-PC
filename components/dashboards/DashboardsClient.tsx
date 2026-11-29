@@ -8,6 +8,7 @@ import { PerdasPanel } from "@/components/dashboards/PerdasPanel";
 import { PrevisaoPanel } from "@/components/dashboards/PrevisaoPanel";
 import { Relatorios } from "@/components/dashboards/atividades/Relatorios";
 import { useClienteDaAgencia } from "@/components/agencia/ClienteDaAgenciaProvider";
+import { FotoDaEmpresa } from "@/components/empresa/FotoDaEmpresa";
 import { useActiveOrgSeguro } from "@/hooks/auth/AuthProvider";
 import { CompartilharPagina } from "@/components/marketing/CompartilharPagina";
 import { CHAVE_DOS_DASHBOARDS } from "@/lib/dashboards/chave";
@@ -45,10 +46,13 @@ type Painel = IdDoPainel;
  */
 export function DashboardsClient({
   empresa,
+  logoUrl = null,
   painelInicial,
   publico = false,
 }: {
   empresa: string;
+  /** A logo da empresa, no quadradinho da capa; sem ela aparecem as iniciais. */
+  logoUrl?: string | null;
   painelInicial?: string;
   /** Aberto pelo link sem login: só leitura, sem as opções de quem administra. */
   publico?: boolean;
@@ -206,12 +210,12 @@ export function DashboardsClient({
           </button>
         ) : null}
         <div className="flex min-w-0 items-center gap-3 pr-10">
-          <span
-            aria-hidden
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/16 text-sm font-bold text-deep-foreground"
-          >
-            {empresa.trim().slice(0, 2).toUpperCase() || "M1"}
-          </span>
+          <FotoDaEmpresa
+            tamanho="lg"
+            nome={empresa}
+            logoUrl={logoUrl}
+            classeSemLogo="border-transparent bg-white/16 font-bold text-deep-foreground"
+          />
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">
               {t("Dashboards")}

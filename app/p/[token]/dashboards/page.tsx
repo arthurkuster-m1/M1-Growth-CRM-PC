@@ -41,7 +41,7 @@ export default async function DashboardsPublicosPage({
             somenteLeitura={t("Somente leitura")}
             inicio={`/p/${token}/dashboards`}
           />
-          <DashboardsPublico token={token} empresa={empresa.nome} />
+          <DashboardsPublico token={token} empresa={empresa.nome} logoUrl={empresa.logoUrl} />
         </div>
       </div>
     </IdiomaProvider>

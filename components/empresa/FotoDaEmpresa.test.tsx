@@ -28,4 +28,26 @@ describe("FotoDaEmpresa", () => {
     fireEvent.error(screen.getByRole("img"));
     expect(screen.getByText("DT")).toBeTruthy();
   });
+
+  it("classeSemLogo vale só sem logo: a logo continua sobre fundo branco", () => {
+    const { container, rerender } = render(
+      <FotoDaEmpresa
+        nome="Assessoria M1"
+        logoUrl="https://x.test/l.png"
+        classeSemLogo="bg-white/16 text-deep-foreground"
+      />,
+    );
+    const foto = () => container.querySelector("[data-foto-da-empresa]") as HTMLElement;
+    expect(foto().className).toContain("bg-white");
+    expect(foto().className).not.toContain("bg-white/16");
+    rerender(
+      <FotoDaEmpresa
+        nome="Assessoria M1"
+        logoUrl={null}
+        classeSemLogo="bg-white/16 text-deep-foreground"
+      />,
+    );
+    expect(foto().className).toContain("bg-white/16");
+    expect(screen.getByText("AM")).toBeTruthy();
+  });
 });
