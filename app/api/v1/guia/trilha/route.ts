@@ -6,7 +6,11 @@
 import { fail, ok } from "@/lib/api/wrappers";
 import { alvoDoPeriodo, faltandoParaLiberar } from "@/lib/guia/onboarding";
 import { autorizarGuia } from "@/lib/guia/servidor";
-import { lerTarefasDaTrilha, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
+import {
+  lerMotoresLigados,
+  lerTarefasDaTrilha,
+  lerTrilhaGuardada,
+} from "@/lib/guia/trilha-guardado";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +21,7 @@ export async function GET(): Promise<Response> {
   try {
     const t = await lerTrilhaGuardada(supabase, orgId);
     const tarefas = await lerTarefasDaTrilha(supabase, orgId);
+    const motores = await lerMotoresLigados(supabase, orgId);
     return ok(
       {
         disponivel: t.disponivel,
@@ -27,6 +32,8 @@ export async function GET(): Promise<Response> {
         tarefasDisponivel: tarefas.disponivel,
         tarefas: tarefas.tarefas,
         inicios: tarefas.inicios,
+        motoresDisponivel: motores.disponivel,
+        motores: motores.motores,
         faltando: faltandoParaLiberar(t.respostas).map((p) => p.id),
         alvo: alvoDoPeriodo(t.respostas),
       },

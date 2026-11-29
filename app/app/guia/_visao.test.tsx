@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -104,6 +105,8 @@ const trilhaVazia: RespostaDaTrilha = {
   tarefasDisponivel: true,
   tarefas: {},
   inicios: {},
+  motoresDisponivel: true,
+  motores: [],
   faltando: [],
   alvo: {
     cacCents: null,
@@ -238,5 +241,50 @@ describe("VisaoDoGuia com as tarefas da trilha", () => {
     expect(
       within(onboarding).getByText(/marque a ação como feita se estiver pronta/),
     ).toBeInTheDocument();
+  });
+});
+
+const comQuery = (ui: React.ReactElement) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {ui}
+  </QueryClientProvider>
+);
+
+describe("VisaoDoGuia com motores ligados", () => {
+  const ligado = (motorId: string) => ({
+    motorId,
+    responsavelId: "11111111-1111-4111-8111-111111111111",
+    meta: "meta",
+    verbaTesteCents: null,
+    janelaDias: 30,
+  });
+
+  it("os motores ligados definem quais ações da Fase 2 aparecem", async () => {
+    const user = userEvent.setup();
+    render(
+      comQuery(
+        <VisaoDoGuia
+          passosFeitos={new Set()}
+          perfil={perfil}
+          trilha={{ ...trilhaVazia, motores: [ligado("fria")] }}
+        />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /Fase 2/ }));
+    const motores = screen.getByRole("region", { name: "Motores de Aquisição" });
+    expect(
+      within(motores).getByRole("button", { name: /Desenvolver a estrutura de prospecção/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(motores).queryByRole("button", { name: /Desenvolver landing pages e formulários/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a lista de motores só aparece da Fase 2 em diante", async () => {
+    const user = userEvent.setup();
+    render(comQuery(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} trilha={trilhaVazia} />));
+    expect(screen.queryByRole("region", { name: "Motores de aquisição" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Fase 2/ }));
+    expect(screen.getByRole("region", { name: "Motores de aquisição" })).toBeInTheDocument();
   });
 });

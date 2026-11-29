@@ -685,6 +685,8 @@ export const AUDIT_ACTIONS = [
   "guia.trava_alterada",
   // Gerar as tarefas de uma fase da trilha em Tarefas (0709): cria várias de uma vez.
   "guia.trilha_tarefas_geradas",
+  // Ligar, ajustar ou desligar um motor de aquisição da empresa (0710).
+  "guia.motor_alterado",
   "financas.lancamento_criado",
   "financas.lancamento_alterado",
   "financas.lancamento_removido",

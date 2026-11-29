@@ -18,6 +18,7 @@ import {
   acoesQueValem,
   areasComAcoes,
   configuracoesQueValem,
+  comMotoresLigados,
   contextoDoPerfil,
   estadoDaAcao,
   faseAtual,
@@ -28,8 +29,10 @@ import {
 import type { PerfilGravado } from "@/lib/guia/tipos";
 import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
+import { MOTORES, type MotorId } from "@/lib/guia/trilha";
 import { CaretRight } from "@/lib/ui/icons";
 import { GavetaDeTarefas, dataBR } from "./_gaveta-de-tarefas";
+import { MotoresDoGuia } from "./_motores";
 import { cn } from "@/lib/utils";
 
 const ESTADO: Record<EstadoDaAcao, { rotulo: string; classe: string }> = {
@@ -211,11 +214,15 @@ export function VisaoDoGuia({
   onMarcar?: (itemId: string, feito: boolean) => void;
 }) {
   const comRespostas = !!trilha?.disponivel && Object.keys(trilha.respostas).length > 0;
-  const ctx = useMemo(
-    () =>
-      comRespostas && trilha ? contextoDasRespostas(trilha.respostas) : contextoDoPerfil(perfil),
-    [comRespostas, trilha, perfil],
-  );
+  const ctx = useMemo(() => {
+    const base =
+      comRespostas && trilha ? contextoDasRespostas(trilha.respostas) : contextoDoPerfil(perfil);
+    const ids = new Set<string>(MOTORES.map((m) => m.id));
+    const ligados = (trilha?.motores ?? [])
+      .map((m) => m.motorId)
+      .filter((id): id is MotorId => ids.has(id));
+    return comMotoresLigados(base, ligados);
+  }, [comRespostas, trilha, perfil]);
   const nenhuma = useMemo<ReadonlySet<string>>(
     () => new Set(trilha?.feitas ?? []),
     [trilha?.feitas],
@@ -285,6 +292,10 @@ export function VisaoDoGuia({
               : "Esta visão usa o perfil do Guia e os passos que o sistema já detecta. Para salvar as perguntas iniciais e marcar ações à mão, o banco precisa da migration 0708."}
         </p>
       </section>
+
+      {fase >= 2 && trilha?.disponivel && trilha.motoresDisponivel ? (
+        <MotoresDoGuia trilha={trilha} />
+      ) : null}
 
       <section
         aria-label={`Quadro da Fase ${fase}`}

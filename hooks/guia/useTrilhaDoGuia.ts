@@ -24,6 +24,18 @@ export interface RespostaDaTrilha {
   tarefas: Record<string, TarefaDaAcao>;
   /** O dia em que cada fase começou, por número da fase. */
   inicios: Record<number, string>;
+  /** `false` quando falta a migration 0710 (a trilha segue com o motor padrão). */
+  motoresDisponivel: boolean;
+  /** Os motores que a agência ligou. */
+  motores: MotorLigadoDto[];
+}
+
+export interface MotorLigadoDto {
+  motorId: string;
+  responsavelId: string | null;
+  meta: string;
+  verbaTesteCents: number | null;
+  janelaDias: number;
 }
 
 export interface TarefaDaAcao {
@@ -144,6 +156,27 @@ export function useGerarTarefasDaFase() {
           pedido,
         )
       ).data,
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+  });
+}
+
+export type PedidoDeMotor =
+  | { motorId: string; ligado: false }
+  | {
+      motorId: string;
+      ligado: true;
+      responsavelId: string;
+      meta: string;
+      verbaTesteCents: number | null;
+      janelaDias: number;
+    };
+
+/** Liga, ajusta ou desliga um motor de aquisição. */
+export function useAlterarMotor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (pedido: PedidoDeMotor) =>
+      (await apiClient.put("/api/v1/guia/trilha/motores", pedido)) as unknown,
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
   });
 }

@@ -82,6 +82,14 @@ export interface ContextoDaTrilha {
   opcionaisLigadas?: readonly string[];
 }
 
+/** O contexto com os motores que a agência LIGOU (a escolha vale mais que o interesse da Fase 0). */
+export function comMotoresLigados(
+  ctx: ContextoDaTrilha,
+  ligados: readonly MotorId[],
+): ContextoDaTrilha {
+  return ligados.length > 0 ? { ...ctx, motores: [...ligados] } : ctx;
+}
+
 export function acaoVale(x: AcaoDaTrilha, ctx: ContextoDaTrilha): boolean {
   if (x.opcional && !(ctx.opcionaisLigadas ?? []).includes(x.id)) return false;
   if (ctx.tipo === "rapida" && x.rapida === "pula") return false;

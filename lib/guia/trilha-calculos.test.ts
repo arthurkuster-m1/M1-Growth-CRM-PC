@@ -4,6 +4,7 @@ import {
   acaoVale,
   acoesQueValem,
   areasComAcoes,
+  comMotoresLigados,
   configuracoesQueValem,
   contextoDoPerfil,
   estadoDaAcao,
@@ -233,5 +234,13 @@ describe("contexto provisório vindo do perfil do Guia", () => {
     expect(c.tipo).toBe("completa");
     expect(c.fechamento).toEqual([]);
     expect(c.motores).toEqual(["pago"]);
+  });
+});
+
+describe("motores ligados", () => {
+  it("os motores ligados mandam; sem nenhum, vale o contexto como está", () => {
+    expect(comMotoresLigados(base, ["fria", "blog"]).motores).toEqual(["fria", "blog"]);
+    expect(comMotoresLigados(base, []).motores).toEqual(["pago"]);
+    expect(comMotoresLigados(base, ["fria"]).temTime).toBe(true);
   });
 });

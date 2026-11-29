@@ -23,6 +23,8 @@ const vazia: RespostaDaTrilha = {
   tarefasDisponivel: true,
   tarefas: {},
   inicios: {},
+  motoresDisponivel: true,
+  motores: [],
   faltando: OBRIGATORIAS.map((p) => p.id),
   alvo: {
     cacCents: null,

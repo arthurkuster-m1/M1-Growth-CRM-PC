@@ -8,7 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { faltaMigrationDoGuia } from "./guardado";
 import { limparResposta, liberada, perguntaPorId, type RespostasDaFase0 } from "./onboarding";
 import { prazoParaTarefa } from "./plano";
-import type { FaseDaTrilha } from "./trilha";
+import type { FaseDaTrilha, MotorId } from "./trilha";
 import type { TarefaParaCriar } from "./trilha-tarefas";
 
 export interface TrilhaGuardada {
@@ -283,4 +283,52 @@ export async function criarTarefasDaTrilha(
       code: vinculo.error?.code ?? faseRes.error?.code,
     });
   return criadas;
+}
+
+// ─── os motores de aquisição ligados (0710) ──────────────────────────────────────────────────
+
+export interface MotorLigado {
+  motorId: MotorId;
+  responsavelId: string | null;
+  meta: string;
+  verbaTesteCents: number | null;
+  janelaDias: number;
+}
+
+export interface MotoresGuardados {
+  /** `false` quando falta a migration 0710 (a trilha segue funcionando com o motor padrão). */
+  disponivel: boolean;
+  motores: MotorLigado[];
+}
+
+export async function lerMotoresLigados(
+  supabase: SupabaseClient,
+  orgId: string,
+): Promise<MotoresGuardados> {
+  const { data, error } = await supabase
+    .from("guia_motores")
+    .select("motor_id,responsavel_id,meta,verba_teste_cents,janela_dias,ligado_em")
+    .eq("organization_id", orgId)
+    .order("ligado_em", { ascending: true });
+  if (error) {
+    if (faltaMigrationDoGuia(error)) return { disponivel: false, motores: [] };
+    throw new Error(`Não foi possível ler os motores: ${error.message}`);
+  }
+  const linhas = (data ?? []) as Array<{
+    motor_id: MotorId;
+    responsavel_id: string | null;
+    meta: string;
+    verba_teste_cents: number | null;
+    janela_dias: number;
+  }>;
+  return {
+    disponivel: true,
+    motores: linhas.map((l) => ({
+      motorId: l.motor_id,
+      responsavelId: l.responsavel_id,
+      meta: l.meta,
+      verbaTesteCents: l.verba_teste_cents === null ? null : Number(l.verba_teste_cents),
+      janelaDias: l.janela_dias,
+    })),
+  };
 }
