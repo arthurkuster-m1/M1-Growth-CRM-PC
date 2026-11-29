@@ -15,11 +15,17 @@ import { useTheme } from "@/lib/theme";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useT } from "@/hooks/i18n/useT";
 import Link from "next/link";
-import { SignOut, ShieldCheck, Sun, Moon, MonitorPlay } from "@/lib/ui/icons";
+import { UserCircle, SignOut, ShieldCheck, Sun, Moon, MonitorPlay } from "@/lib/ui/icons";
 
 function initials(name: string | null, email: string): string {
   if (name && name.trim()) {
-    return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+    return name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join("")
+      .toUpperCase();
   }
   return email.slice(0, 2).toUpperCase();
 }
@@ -30,31 +36,50 @@ export function UserMenu() {
   const { signOut } = useAuth();
   const [isPending, startTransition] = useTransition();
   const { theme, setTheme } = useTheme();
-  const trocarTema = () => setTheme(theme === "light" ? "dark" : theme === "dark" ? "system" : "light");
+  const trocarTema = () =>
+    setTheme(theme === "light" ? "dark" : theme === "dark" ? "system" : "light");
   // O atalho do tema (Ctrl/⌘+Shift+L) continua valendo, mesmo sem o botão na barra.
   useHotkeys("mod+shift+l", trocarTema, { preventDefault: true }, [theme]);
   const IconeDoTema = theme === "dark" ? Moon : theme === "system" ? MonitorPlay : Sun;
-  const nomeDoTema = theme === "dark" ? t("Escuro") : theme === "system" ? t("Do sistema") : t("Claro");
+  const nomeDoTema =
+    theme === "dark" ? t("Escuro") : theme === "system" ? t("Do sistema") : t("Claro");
 
   return (
     <div className="flex items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="rounded-full" aria-label={t("Menu do usuário")}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={t("Menu do usuário")}
+          >
             <Avatar className="h-8 w-8">
               {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
               <AvatarFallback>{initials(user.full_name, user.email)}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[220px]">
+        <DropdownMenuContent align="end" className="min-w-[250px]">
           <DropdownMenuLabel>
-            <div className="flex flex-col">
-              <span className="text-sm font-medium">{user.full_name ?? user.email}</span>
-              <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+            <div className="flex items-center gap-3">
+              <Avatar className="h-10 w-10">
+                {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
+                <AvatarFallback>{initials(user.full_name, user.email)}</AvatarFallback>
+              </Avatar>
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-sm font-medium">{user.full_name ?? user.email}</span>
+                <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+              </div>
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link href="/app/settings/profile" data-testid="menu-meu-perfil">
+              <UserCircle size={16} className="mr-2" aria-hidden />
+              {t("Meu perfil")}
+            </Link>
+          </DropdownMenuItem>
           {/*
             A PORTA DO MODO ADMINISTRADOR.
 
@@ -101,7 +126,14 @@ export function UserMenu() {
             <IconeDoTema size={16} className="mr-2" aria-hidden suppressHydrationWarning />
             {t("Tema")}: {nomeDoTema}
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={isPending} onClick={() => startTransition(async () => { await signOut(); })}>
+          <DropdownMenuItem
+            disabled={isPending}
+            onClick={() =>
+              startTransition(async () => {
+                await signOut();
+              })
+            }
+          >
             <SignOut size={16} className="mr-2" aria-hidden />
             {t("Sair")}
           </DropdownMenuItem>

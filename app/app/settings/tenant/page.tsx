@@ -5,6 +5,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { marcaDaInstalacao } from "@/lib/branding/instalacao";
+import { urlDaLogoDaEmpresa } from "@/lib/branding/logo-da-empresa";
 import { marcaDaOrganizacaoDeSettings } from "@/lib/branding/organizacao";
 import { env } from "@/lib/env";
 import { moedaServidaOu } from "@/lib/money";
@@ -57,13 +58,43 @@ export default async function TenantSettingsPage() {
   const linha = await marcaDaInstalacao();
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Sua empresa e marca", idioma)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {traduzir("Perfil da empresa", idioma)}
+        </h1>
         <p className="text-sm text-muted-foreground">
-          {traduzir("Dados da empresa, nome e cor da marca, retenção de mídia e DPO. Só administradores.", idioma)}
+          {traduzir(
+            "A logo, o nome e a cor da empresa, os dados cadastrais, a retenção de mídia e o DPO. Só administradores.",
+            idioma,
+          )}
         </p>
       </header>
+      {row && (
+        <FormularioDaMarcaDaOrganizacao
+          gravada={{
+            app_name: gravada?.app_name ?? null,
+            accent_hex: gravada?.accent_hex ?? null,
+            logo_path: gravada?.logo_path ?? null,
+          }}
+          instalacao={{
+            app_name: linha?.app_name ?? null,
+            logo_url: linha?.logo_url ?? null,
+            logo_path: linha?.logo_path ?? null,
+            accent_hex: linha?.accent_hex ?? null,
+          }}
+          ambiente={{
+            APP_NAME: env.APP_NAME,
+            APP_LOGO_URL: env.APP_LOGO_URL,
+            APP_ACCENT_HEX: env.APP_ACCENT_HEX,
+          }}
+          perfil={{
+            logoUrl: urlDaLogoDaEmpresa(activeOrg.orgId, gravada?.logo_path ?? null),
+            razaoSocial: row.legal_name,
+            cnpj: row.cnpj,
+          }}
+        />
+      )}
       {row && (
         <TenantForm
           initial={{
@@ -88,45 +119,7 @@ export default async function TenantSettingsPage() {
           }}
         />
       )}
-      {row && (
-        <section aria-labelledby="marca-da-empresa" className="flex flex-col gap-3">
-          <div>
-            <h2 id="marca-da-empresa" className="text-lg font-semibold tracking-tight">
-              {traduzir("Marca", idioma)}
-            </h2>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              {traduzir(
-                "O nome e a cor que a sua empresa mostra para quem trabalha aqui dentro.",
-                idioma,
-              )}
-            </p>
-          </div>
-          <FormularioDaMarcaDaOrganizacao
-            gravada={{
-              app_name: gravada?.app_name ?? null,
-              accent_hex: gravada?.accent_hex ?? null,
-              logo_path: gravada?.logo_path ?? null,
-            }}
-            instalacao={{
-              app_name: linha?.app_name ?? null,
-              logo_url: linha?.logo_url ?? null,
-              logo_path: linha?.logo_path ?? null,
-              accent_hex: linha?.accent_hex ?? null,
-            }}
-            ambiente={{
-              APP_NAME: env.APP_NAME,
-              APP_LOGO_URL: env.APP_LOGO_URL,
-              APP_ACCENT_HEX: env.APP_ACCENT_HEX,
-            }}
-          />
-        </section>
-      )}
-      {row && (
-        <InterfaceDaEmpresaForm
-          initial={row.interface_settings}
-          role={activeOrg.role}
-        />
-      )}
+      {row && <InterfaceDaEmpresaForm initial={row.interface_settings} role={activeOrg.role} />}
       {row && <ZonaDePerigoDaOrganizacao displayName={row.display_name} />}
     </div>
   );

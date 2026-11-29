@@ -24,6 +24,7 @@ import {
   type ExigenciaDeMfa,
   type PapelMinimoDeMfa,
 } from "@/lib/auth/politica-mfa";
+import { urlDaLogoDaEmpresa } from "@/lib/branding/logo-da-empresa";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { STATUS_OPERANTE, ehOperante } from "@/lib/organizacao/operante";
 import type { AuthUser, Role, UserOrgMembership, ActiveOrg } from "./types";
@@ -47,6 +48,8 @@ interface RawMembershipRow {
   interface_da_empresa: OrgJoinEmpresa | OrgJoinEmpresa[] | null;
   /** A cor da agência para esta organização (`settings->>agencia_cor`). */
   cor_da_agencia?: { agencia_cor: string | null } | Array<{ agencia_cor: string | null }> | null;
+  /** O caminho da logo da empresa (`settings->branding->>logo_path`), para o seletor de empresas. */
+  logo_da_org?: { logo_path: string | null } | Array<{ logo_path: string | null }> | null;
 }
 
 interface OrgJoin {
@@ -208,7 +211,7 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
           // issue #1341 acabou de engordar), e o alias traz só as portas da EMPRESA.
           // `timezone` veio do main (fuso da organização nas listas, #1290) e convive
           // com o alias: um embed por relação, sem renomear o que já existia.
-          "organization_id, role, interface_settings, accepted_at, organizations(display_name, locale, timezone, currency, country, status, suspended_kind), interface_da_empresa:organizations(interface_settings), cor_da_agencia:organizations(agencia_cor:settings->>agencia_cor)",
+          "organization_id, role, interface_settings, accepted_at, organizations(display_name, locale, timezone, currency, country, status, suspended_kind), interface_da_empresa:organizations(interface_settings), cor_da_agencia:organizations(agencia_cor:settings->>agencia_cor), logo_da_org:organizations(logo_path:settings->branding->>logo_path)",
         )
         .eq("user_id", user.id)
         .is("revoked_at", null)
@@ -261,6 +264,10 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
       organization_name: org?.display_name ?? "—",
       agencia_cor:
         (Array.isArray(row.cor_da_agencia) ? row.cor_da_agencia[0] : row.cor_da_agencia)?.agencia_cor ?? null,
+      logo_url: urlDaLogoDaEmpresa(
+        row.organization_id,
+        (Array.isArray(row.logo_da_org) ? row.logo_da_org[0] : row.logo_da_org)?.logo_path ?? null,
+      ),
       role: row.role as Role,
       // EMPRESA ∩ VÍNCULO (migration 0367): a empresa escolhe o universo de
       // portas da instalação, o vínculo escolhe menos dentro dele. Até aqui o
@@ -298,6 +305,8 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
     email: user.email ?? "",
     full_name: fullName,
     avatar_url: avatarUrl,
+    phone: (user.user_metadata?.phone as string | undefined) ?? null,
+    birth_date: (user.user_metadata?.birth_date as string | undefined) ?? null,
     is_platform_admin: !!paRow,
     platform_admin_scope: paRow?.scope ?? null,
     locale,

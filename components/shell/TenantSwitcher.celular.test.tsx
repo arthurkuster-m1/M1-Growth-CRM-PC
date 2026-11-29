@@ -42,10 +42,12 @@ describe("seletor de organização no celular", () => {
     render(<TenantSwitcher />);
     const botao = screen.getByTestId("tenant-switcher");
 
-    const nome = botao.querySelector("span");
-    expect(nome?.textContent).toBe("Studio Mariana Castro");
-    expect(nome?.className).toContain("hidden");
-    expect(nome?.className).toContain("md:inline");
+    const nome = screen.getByTestId("tenant-switcher-nome");
+    expect(nome.textContent).toBe("Studio Mariana Castro");
+    expect(nome.className).toContain("hidden");
+    expect(nome.className).toContain("md:inline");
+    // A foto da empresa (logo ou iniciais) é o que sobra no celular.
+    expect(botao.querySelector("[data-foto-da-empresa]")).not.toBeNull();
   });
 
   it("o nome NÃO se perde para quem usa leitor de tela", () => {
@@ -60,10 +62,10 @@ describe("seletor de organização no celular", () => {
 
   it("no desktop nada muda: o nome continua escrito", () => {
     render(<TenantSwitcher />);
-    const nome = screen.getByTestId("tenant-switcher").querySelector("span");
+    const nome = screen.getByTestId("tenant-switcher-nome");
     // `md:inline` é o que devolve o nome acima de 768px — se sumir, o desktop
     // regrediu junto com o conserto do celular.
-    expect(nome?.className).toMatch(/md:inline/);
-    expect(nome?.className).toContain("truncate");
+    expect(nome.className).toMatch(/md:inline/);
+    expect(nome.className).toContain("truncate");
   });
 });

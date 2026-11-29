@@ -643,8 +643,9 @@ export const NAV_CATALOG = [
   // ---- Organização — conta, empresa, acesso ----
   {
     href: "/app/settings/tenant",
-    label: "Sua empresa e marca",
-    description: "Dados da empresa, nome e cor da marca, retenção de dados e encarregado de LGPD.",
+    label: "Perfil da empresa",
+    description:
+      "Logo, nome e cor da empresa, dados cadastrais, retenção de dados e encarregado de LGPD.",
     icon: "Buildings",
     group: "organizacao",
     section: "Sua empresa",
@@ -652,8 +653,8 @@ export const NAV_CATALOG = [
   },
   {
     href: "/app/settings/profile",
-    label: "Perfil",
-    description: "Seu nome, idioma, fuso horário e avatar.",
+    label: "Meu perfil",
+    description: "Sua foto, nome, telefone, e-mail, aniversário, idioma e fuso horário.",
     icon: "UserCircle",
     group: "organizacao",
     section: "Sua conta",

@@ -130,7 +130,7 @@ export const PASSOS: readonly PassoDoMapa[] = [
           ? { estado: "feito", evidencia: "Nome e fuso horário preenchidos" }
           : { estado: "falta", evidencia: "Falta nome ou fuso horário" },
       ),
-    onde: { href: "/app/settings/tenant", rotulo: "Sua empresa e marca" },
+    onde: { href: "/app/settings/tenant", rotulo: "Perfil da empresa" },
   },
   {
     id: "P00.3",
@@ -140,7 +140,7 @@ export const PASSOS: readonly PassoDoMapa[] = [
     classes: m("RRRRR"),
     depende: [],
     confianca: "manual",
-    onde: { href: "/app/settings/tenant", rotulo: "Sua empresa e marca" },
+    onde: { href: "/app/settings/tenant", rotulo: "Perfil da empresa" },
   },
   {
     id: "P00.4",
