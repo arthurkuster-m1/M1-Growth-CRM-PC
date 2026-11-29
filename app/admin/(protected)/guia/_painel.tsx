@@ -431,12 +431,51 @@ export function PainelDaConfiguracaoDoGuia() {
     mutationFn: async (id: string) => apiClient.delete(BASE, { id }),
     onSuccess: recarregar,
   });
+  const reordenar = useMutation({
+    mutationFn: async (p: { fase: FaseDaTrilha; area: AreaDaTrilha; ids: string[] }) =>
+      apiClient.patch(BASE, p),
+    onMutate: async (p) => {
+      // A tela já mostra a nova ordem; se o servidor recusar, volta para a que estava.
+      await qc.cancelQueries({ queryKey: CHAVE });
+      const antes = qc.getQueryData<Resposta>(CHAVE);
+      if (antes) {
+        const do_grupo = antes.acoes.filter((x) => x.fase === p.fase && x.area === p.area);
+        const reordenadas = p.ids.flatMap((id) => do_grupo.filter((x) => x.id === id));
+        let k = 0;
+        qc.setQueryData<Resposta>(CHAVE, {
+          ...antes,
+          acoes: antes.acoes.map((x) =>
+            x.fase === p.fase && x.area === p.area ? reordenadas[k++]! : x,
+          ),
+        });
+      }
+      return { antes };
+    },
+    onError: (_e, _p, ctx) => {
+      if (ctx?.antes) qc.setQueryData(CHAVE, ctx.antes);
+    },
+    onSettled: recarregar,
+  });
   const restaurar = useMutation({
     mutationFn: async (id: string) => apiClient.post(BASE, { id }),
     onSuccess: recarregar,
   });
 
   const dados = q.data;
+  function mover(
+    lista: AcaoEditavel[],
+    id: string,
+    passo: -1 | 1,
+    f: FaseDaTrilha,
+    a: AreaDaTrilha,
+  ) {
+    const ids = lista.map((x) => x.id);
+    const i = ids.indexOf(id);
+    const j = i + passo;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    reordenar.mutate({ fase: f, area: a, ids });
+  }
   const acoesDaFase = (dados?.acoes ?? []).filter((x) => x.fase === fase);
 
   return (
@@ -571,6 +610,24 @@ export function PainelDaConfiguracaoDoGuia() {
                           {x.href ? ` · link: ${x.href}` : ""}
                         </p>
                         <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className={BOTAO}
+                            aria-label={`Subir: ${x.titulo}`}
+                            disabled={reordenar.isPending || lista[0]?.id === x.id}
+                            onClick={() => mover(lista, x.id, -1, fase, area)}
+                          >
+                            ↑ Subir
+                          </button>
+                          <button
+                            type="button"
+                            className={BOTAO}
+                            aria-label={`Descer: ${x.titulo}`}
+                            disabled={reordenar.isPending || lista.at(-1)?.id === x.id}
+                            onClick={() => mover(lista, x.id, 1, fase, area)}
+                          >
+                            ↓ Descer
+                          </button>
                           <button
                             type="button"
                             className={BOTAO}

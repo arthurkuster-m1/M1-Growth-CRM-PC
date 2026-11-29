@@ -4,6 +4,7 @@
  *   PUT     cria uma tarefa nova (sem `id`) ou ajusta uma existente (com `id`): título, quem faz,
  *           prazo, onde, link, dica, passo, motor e subtarefas.
  *   DELETE  exclui: a nova se apaga de vez; a do catálogo fica escondida (dá para restaurar).
+ *   PATCH   {fase, area, ids}: reordena as tarefas daquela fase e área (a ordem é a da lista `ids`).
  *   POST    {id}: restaura a tarefa do catálogo ao padrão (desfaz edições e exclusão).
  */
 import { randomUUID } from "node:crypto";
@@ -28,7 +29,7 @@ import {
   garantirCatalogo,
   lerAjustes,
 } from "@/lib/guia/catalogo-guardado";
-import { ACOES, ACOES_BASE } from "@/lib/guia/trilha";
+import { ACOES, ACOES_BASE, AREAS } from "@/lib/guia/trilha";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -206,13 +207,79 @@ export async function POST(req: Request): Promise<Response> {
   if (!ACOES_BASE.some((x) => x.id === id)) {
     return fail("not_found", "Só tarefas do catálogo se restauram.", 404, { requestId });
   }
-  const { error } = await createAdminClient()
+  // Desfaz as edições e a exclusão, mas MANTÉM a posição que a agência deu (a tarefa não pula de lugar).
+  const admin = createAdminClient();
+  const limpa = await admin
     .from("plataforma_guia_acoes")
-    .delete()
+    .update({
+      oculta: false,
+      titulo: null,
+      tipo: null,
+      quem: null,
+      prazo: null,
+      onde: null,
+      href: null,
+      dica: null,
+      passo: null,
+      motor: null,
+      rapida: null,
+      configuracoes: null,
+      updated_by: e.ctx.user.id,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id)
     .eq("custom", false);
+  const apaga = limpa.error
+    ? limpa
+    : await admin
+        .from("plataforma_guia_acoes")
+        .delete()
+        .eq("id", id)
+        .eq("custom", false)
+        .is("posicao", null);
+  const error = apaga.error;
   if (error) return fail("internal_error", "Não foi possível restaurar.", 500, { requestId });
   esquecerCatalogoGuardado();
   void registrar("guia_config.acao_restaurada", e.ctx.user.id, requestId, id);
   return ok({ id }, { requestId });
+}
+
+const ordemSchema = z
+  .object({
+    fase: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    area: z.enum(AREAS),
+    ids: z.array(idSchema).min(1).max(100),
+  })
+  .strict();
+
+export async function PATCH(req: Request): Promise<Response> {
+  const requestId = randomUUID();
+  const e = await escrita(requestId);
+  if (!e.ok) return e.response;
+  const corpo = ordemSchema.safeParse(await req.json().catch(() => null));
+  if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
+  const { fase, area, ids } = corpo.data;
+  await garantirCatalogo();
+  // A lista tem de ser exatamente as tarefas desta fase e área, sem faltar nem sobrar.
+  const atuais = ACOES.filter((x) => x.fase === fase && x.area === area).map((x) => x.id);
+  if (
+    ids.length !== atuais.length ||
+    new Set(ids).size !== ids.length ||
+    !ids.every((i) => atuais.includes(i))
+  ) {
+    return fail("conflict", "A lista mudou. Recarregue a tela e tente de novo.", 409, {
+      requestId,
+    });
+  }
+  const agora = new Date().toISOString();
+  const { error } = await createAdminClient()
+    .from("plataforma_guia_acoes")
+    .upsert(
+      ids.map((id, i) => ({ id, posicao: i + 1, updated_by: e.ctx.user.id, updated_at: agora })),
+      { onConflict: "id" },
+    );
+  if (error) return fail("internal_error", "Não foi possível reordenar.", 500, { requestId });
+  esquecerCatalogoGuardado();
+  void registrar("guia_config.acao_salva", e.ctx.user.id, requestId, `ordem ${fase}.${area}`);
+  return ok({ ids }, { requestId });
 }

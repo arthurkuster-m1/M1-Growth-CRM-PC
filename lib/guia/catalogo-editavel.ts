@@ -41,6 +41,8 @@ export interface AjusteDeAcao {
   rapida: "pula" | "revisa" | null;
   configuracoes: ConfiguracaoDaAcao[] | null;
   ordem: number;
+  /** A posição dada pela agência dentro da fase e área; nulo = a do catálogo. */
+  posicao: number | null;
 }
 
 /** O código de área que entra no id (F1.ON.03). */
@@ -247,10 +249,29 @@ export function mesclarCatalogo(
     });
   }
 
-  // A ordem da tela é a ordem da fase e da área; as da agência vêm depois das do catálogo.
+  // A ordem da tela: fase, depois área (na ordem da fase), depois a posição. Numa área em que a
+  // agência reordenou, as tarefas com posição vêm primeiro; as sem posição (novas) vão ao fim.
   const fases = new Map<FaseDaTrilha, number>(FASES_DA_TRILHA.map((f, i) => [f, i]));
+  const areaDe = (x: AcaoDaTrilha) => AREAS_DA_FASE[x.fase].indexOf(x.area);
+  const posicoes = new Map(
+    ajustes.flatMap((a) => (a.posicao === null ? [] : [[a.id, a.posicao] as const])),
+  );
+  const grupoComPosicao = new Set(
+    saida.filter((x) => posicoes.has(x.id)).map((x) => `${x.fase}|${x.area}`),
+  );
+  const chave = (x: AcaoDaTrilha, i: number): number => {
+    const p = posicoes.get(x.id);
+    if (p !== undefined) return p;
+    return grupoComPosicao.has(`${x.fase}|${x.area}`) ? 1_000_000 + i : i;
+  };
   return saida
-    .map((x, i) => ({ x, i }))
-    .sort((p, q) => (fases.get(p.x.fase) ?? 0) - (fases.get(q.x.fase) ?? 0) || p.i - q.i)
+    .map((x, i) => ({ x, i, k: chave(x, i) }))
+    .sort(
+      (p, q) =>
+        (fases.get(p.x.fase) ?? 0) - (fases.get(q.x.fase) ?? 0) ||
+        areaDe(p.x) - areaDe(q.x) ||
+        p.k - q.k ||
+        p.i - q.i,
+    )
     .map(({ x }) => x);
 }

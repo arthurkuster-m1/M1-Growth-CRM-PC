@@ -28,6 +28,7 @@ const vazio = (id: string, extra: Partial<AjusteDeAcao> = {}): AjusteDeAcao => (
   rapida: null,
   configuracoes: null,
   ordem: 0,
+  posicao: null,
   ...extra,
 });
 
@@ -87,10 +88,11 @@ describe("configuração do Guia: o catálogo editável", () => {
     const x = r.find((y) => y.id === "F1.MK.50")!;
     expect(x).toMatchObject({ propria: true, fase: 1, area: "marketing", quem: "cliente" });
     expect(x.configuracoes?.[0]?.href).toBe("/app/anotacoes");
-    // fica depois das tarefas do catálogo da mesma fase, e antes das da fase seguinte
+    // fica no fim da própria área (Marketing da Fase 1), antes da área seguinte
+    const ordem = r.filter((y) => y.fase === 1 && y.area === "marketing").map((y) => y.id);
+    expect(ordem.at(-1)).toBe("F1.MK.50");
     const i = r.findIndex((y) => y.id === "F1.MK.50");
-    const ultimaF1 = r.map((y) => y.fase).lastIndexOf(1);
-    expect(i).toBe(ultimaF1);
+    expect(r[i + 1]?.area === "marketing" && r[i + 1]?.fase === 1).toBe(false);
   });
 
   it("tarefa nova incompleta é ignorada, e a nova escondida some", () => {
@@ -160,5 +162,45 @@ describe("configuração do Guia: o catálogo editável", () => {
       editarAcaoSchema.safeParse({ id: "F1.ON.03", prazo: { recorrencia: "semanal" } }).success,
     ).toBe(true);
     expect(editarAcaoSchema.safeParse({ id: "F1.ON.03", extra: 1 }).success).toBe(false);
+  });
+
+  it("reordenar: as posições da agência mandam dentro da área; sem posição vai ao fim", () => {
+    const onboarding = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding").map(
+      (x) => x.id,
+    );
+    const [a, b, c] = onboarding;
+    // a 3ª tarefa vai para o topo; a 1ª e a 2ª ganham posições depois dela
+    const r = mesclarCatalogo(ACOES_BASE, [
+      vazio(c!, { posicao: 1 }),
+      vazio(a!, { posicao: 2 }),
+      vazio(b!, { posicao: 3 }),
+    ]);
+    const ordem = r.filter((x) => x.fase === 1 && x.area === "onboarding").map((x) => x.id);
+    expect(ordem.slice(0, 3)).toEqual([c, a, b]);
+    // as outras tarefas da área (sem posição) seguem depois, na ordem do catálogo
+    expect(ordem.slice(3)).toEqual(onboarding.slice(3));
+    // outras áreas não mudam
+    const marketing = (l: typeof r) =>
+      l.filter((x) => x.area === "marketing" && x.fase === 1).map((x) => x.id);
+    expect(marketing(r)).toEqual(marketing([...ACOES_BASE]));
+  });
+
+  it("tarefa nova sem posição entra depois das que a agência ordenou", () => {
+    const onboarding = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding").map(
+      (x) => x.id,
+    );
+    const nova = vazio("F1.ON.50", {
+      custom: true,
+      fase: 1,
+      area: "onboarding",
+      titulo: "Nova",
+      tipo: "ciencia",
+      quem: "ambos",
+      prazo: { sobDemanda: true },
+    });
+    const r = mesclarCatalogo(ACOES_BASE, [vazio(onboarding[1]!, { posicao: 1 }), nova]);
+    const ordem = r.filter((x) => x.fase === 1 && x.area === "onboarding").map((x) => x.id);
+    expect(ordem[0]).toBe(onboarding[1]);
+    expect(ordem.at(-1)).toBe("F1.ON.50");
   });
 });

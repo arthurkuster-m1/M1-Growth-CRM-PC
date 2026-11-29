@@ -19,7 +19,7 @@ import {
 } from "./trilha";
 
 const COLUNAS =
-  "id,custom,oculta,fase,area,titulo,tipo,quem,prazo,onde,href,dica,passo,motor,rapida,configuracoes,ordem";
+  "id,custom,oculta,fase,area,titulo,tipo,quem,prazo,onde,href,dica,passo,motor,rapida,configuracoes,ordem,posicao";
 const VALIDADE_MS = 10_000;
 
 interface Linha {
@@ -40,6 +40,7 @@ interface Linha {
   rapida: string | null;
   configuracoes: unknown;
   ordem: number | string;
+  posicao: number | string | null;
 }
 
 export const ajusteDaLinha = (l: Linha): AjusteDeAcao => ({
@@ -60,6 +61,7 @@ export const ajusteDaLinha = (l: Linha): AjusteDeAcao => ({
   rapida: (l.rapida as "pula" | "revisa" | null) ?? null,
   configuracoes: Array.isArray(l.configuracoes) ? (l.configuracoes as ConfiguracaoDaAcao[]) : null,
   ordem: Number(l.ordem),
+  posicao: l.posicao === null || l.posicao === undefined ? null : Number(l.posicao),
 });
 
 let guardado: { em: number; ajustes: AjusteDeAcao[] } | null = null;

@@ -60827,3 +60827,11 @@ revoke all on public.plataforma_guia_acoes from anon;
 grant select, insert, update, delete on public.plataforma_guia_acoes to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ---- migration 0717 ----
+-- 0717 — CONFIGURAÇÃO DO GUIA: REORDENAR TAREFAS
+
+alter table public.plataforma_guia_acoes
+  add column if not exists posicao numeric check (posicao is null or (posicao >= 0 and posicao <= 100000));
+
+notify pgrst, 'reload schema';

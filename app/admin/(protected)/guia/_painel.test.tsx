@@ -9,6 +9,7 @@ const get = vi.fn();
 const put = vi.fn().mockResolvedValue({ data: { id: "F1.ON.50" } });
 const del = vi.fn().mockResolvedValue({});
 const post = vi.fn().mockResolvedValue({});
+const patch = vi.fn().mockResolvedValue({});
 
 vi.mock("@/lib/api/client", () => ({
   apiClient: {
@@ -16,6 +17,7 @@ vi.mock("@/lib/api/client", () => ({
     put: (...a: unknown[]) => put(...a),
     delete: (...a: unknown[]) => del(...a),
     post: (...a: unknown[]) => post(...a),
+    patch: (...a: unknown[]) => patch(...a),
   },
 }));
 
@@ -46,6 +48,7 @@ describe("Configuração do Guia (agência)", () => {
     put.mockClear();
     del.mockClear();
     post.mockClear();
+    patch.mockClear();
     get.mockResolvedValue(resposta());
   });
 
@@ -131,5 +134,30 @@ describe("Configuração do Guia (agência)", () => {
     const antigo = { id: "F1.ON.03", titulo: "A", quem: "ambos", href: "" } as never;
     const novo = { id: "F1.ON.03", titulo: "B", quem: "ambos", href: "" } as never;
     expect(soOQueMudou(novo, antigo)).toEqual({ id: "F1.ON.03", titulo: "B" });
+  });
+
+  it("Descer troca a tarefa com a seguinte e manda a nova ordem da área", async () => {
+    const user = userEvent.setup();
+    montar();
+    const onboarding = await screen.findByRole("region", { name: "Onboarding" });
+    const ids = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding").map((x) => x.id);
+    const primeira = ACOES_BASE.find((x) => x.id === ids[0])!;
+    await user.click(within(onboarding).getByLabelText(`Descer: ${primeira.titulo}`));
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    const [url, corpo] = patch.mock.calls[0]!;
+    expect(url).toBe("/api/v1/admin/guia/acoes");
+    expect(corpo).toEqual({
+      fase: 1,
+      area: "onboarding",
+      ids: [ids[1], ids[0], ...ids.slice(2)],
+    });
+  });
+
+  it("a primeira não sobe e a última não desce", async () => {
+    montar();
+    const onboarding = await screen.findByRole("region", { name: "Onboarding" });
+    const doGrupo = ACOES_BASE.filter((x) => x.fase === 1 && x.area === "onboarding");
+    expect(within(onboarding).getByLabelText(`Subir: ${doGrupo[0]!.titulo}`)).toBeDisabled();
+    expect(within(onboarding).getByLabelText(`Descer: ${doGrupo.at(-1)!.titulo}`)).toBeDisabled();
   });
 });
