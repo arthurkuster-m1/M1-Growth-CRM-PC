@@ -12,9 +12,7 @@ import {
 } from "@/lib/schemas/settings";
 import { resolveActiveOrg, loadAuthUser } from "@/lib/auth/server";
 
-export type UpdateProfileResult =
-  | { ok: true }
-  | { ok: false; error: string; details?: unknown };
+export type UpdateProfileResult = { ok: true } | { ok: false; error: string; details?: unknown };
 
 export async function updateProfile(input: ProfileInput): Promise<UpdateProfileResult> {
   const parsed = profileSchema.safeParse(input);
@@ -38,7 +36,11 @@ export async function updateProfile(input: ProfileInput): Promise<UpdateProfileR
       // de idioma lê a preferência primeiro e só cai na empresa se ela faltar.
       locale: parsed.data.locale === SEM_PREFERENCIA_DE_IDIOMA ? null : parsed.data.locale,
       timezone: parsed.data.timezone,
-      avatar_url: parsed.data.avatar_url ?? null,
+      // A foto é gravada pela rota própria (`/api/v1/perfil/foto`); aqui só muda se a chave veio.
+      ...(parsed.data.avatar_url !== undefined ? { avatar_url: parsed.data.avatar_url } : {}),
+      // Telefone e aniversário só mudam quando a tela os manda ("" = apagar).
+      ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
+      ...(parsed.data.birth_date !== undefined ? { birth_date: parsed.data.birth_date } : {}),
     },
   });
   if (error) {

@@ -87,6 +87,8 @@ export const DEFAULT_VISIBILITY_MODE: VisibilityMode = "own_and_unassigned"; // 
 export interface UserOrgMembership {
   /** A cor que a AGÊNCIA deu a esta organização (hex), só para o Modo agência; nunca aparece para o cliente. */
   agencia_cor?: string | null;
+  /** A logo da empresa (URL pública), a mesma do menu lateral; `null` = ainda não subiram uma. */
+  logo_url?: string | null;
   interface_settings?: InterfaceSettings;
   organization_id: string;
   organization_name: string;
@@ -134,6 +136,10 @@ export interface AuthUser {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  /** Telefone da pessoa (`user_metadata.phone`), como ela digitou. */
+  phone?: string | null;
+  /** Aniversário (`user_metadata.birth_date`), `AAAA-MM-DD`. */
+  birth_date?: string | null;
   is_platform_admin: boolean;
   /**
    * `platform_admins.scope` (`full` | `support_readonly`), nulo para quem não é

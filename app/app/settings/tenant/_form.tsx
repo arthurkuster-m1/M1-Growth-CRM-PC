@@ -52,9 +52,15 @@ export function TenantForm({ initial }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-2xl">
-      <Card className="space-y-4 p-6">
-        <div className="grid grid-cols-2 gap-4">
+    <form onSubmit={handleSubmit}>
+      <Card className="space-y-5 p-6">
+        <div>
+          <h2 className="text-base font-semibold tracking-tight">{t("Dados da empresa")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t("Cadastro, fuso, moeda, país e privacidade.")}
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="display_name">{t("Nome de exibição")}</Label>
             <Input
@@ -107,10 +113,7 @@ export function TenantForm({ initial }: Props) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="currency">{t("Moeda")}</Label>
-            <Select
-              value={form.currency}
-              onValueChange={(v) => set("currency", v as MoedaServida)}
-            >
+            <Select value={form.currency} onValueChange={(v) => set("currency", v as MoedaServida)}>
               <SelectTrigger id="currency">
                 <SelectValue />
               </SelectTrigger>
@@ -123,7 +126,9 @@ export function TenantForm({ initial }: Props) {
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              {t("Vale para todo preço do catálogo. Produto já cadastrado guarda a moeda com que nasceu.")}
+              {t(
+                "Vale para todo preço do catálogo. Produto já cadastrado guarda a moeda com que nasceu.",
+              )}
             </p>
           </div>
           <div className="space-y-2">
@@ -171,26 +176,34 @@ export function TenantForm({ initial }: Props) {
               onChange={(e) => set("media_retention_days", Number(e.target.value))}
             />
           </div>
-          <div className="flex items-center justify-between rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
             <div>
               <Label htmlFor="media_retention_enforced">
                 {t("Limpeza automática de mídia antiga")}
               </Label>
               <p className="text-xs text-muted-foreground">
                 {form.media_retention_enforced
-                  ? t("Ligado: apaga a mídia e o anexo de nota interna com mais de {n} dias.").replace(
-                      "{n}",
-                      String(form.media_retention_days),
-                    )
-                  : t("Desligado: a mídia das conversas e os anexos de nota interna não são apagados por idade.")}
+                  ? t(
+                      "Ligado: apaga a mídia e o anexo de nota interna com mais de {n} dias.",
+                    ).replace("{n}", String(form.media_retention_days))
+                  : t(
+                      "Desligado: a mídia das conversas e os anexos de nota interna não são apagados por idade.",
+                    )}
               </p>
             </div>
             <Switch
+              className="shrink-0"
               id="media_retention_enforced"
               checked={form.media_retention_enforced}
               onCheckedChange={(v) => {
                 if (v && !form.media_retention_enforced) {
-                  if (window.confirm(t("Ao ligar, a mídia de mensagem e o anexo de nota interna com mais de {n} dias começarão a ser apagados.").replace("{n}", String(form.media_retention_days)))) {
+                  if (
+                    window.confirm(
+                      t(
+                        "Ao ligar, a mídia de mensagem e o anexo de nota interna com mais de {n} dias começarão a ser apagados.",
+                      ).replace("{n}", String(form.media_retention_days)),
+                    )
+                  ) {
                     set("media_retention_enforced", true);
                   }
                 } else {

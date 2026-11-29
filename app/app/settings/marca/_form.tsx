@@ -24,6 +24,9 @@ import { toast } from "sonner";
 
 import { updateMarcaDaOrganizacao } from "@/app/actions/settings/updateMarcaDaOrganizacao";
 import { CampoDeLogo } from "@/components/branding/CampoDeLogo";
+import { FotoDaEmpresa } from "@/components/empresa/FotoDaEmpresa";
+import { Camera } from "@/lib/ui/icons";
+import { PALETA_DE_CLIENTES } from "@/lib/agencia/cor-do-cliente";
 import { TiraDeTons, type ItemDaLegenda } from "@/components/branding/TiraDeTons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,6 +73,16 @@ interface Props {
     readonly APP_NAME?: string;
     readonly APP_LOGO_URL?: string;
     readonly APP_ACCENT_HEX?: string;
+  };
+  /**
+   * Só para o cabeçalho "perfil da empresa" (tela Configurações › Sua empresa): a URL da logo própria
+   * da empresa (a foto de perfil dela) e os dados que ficam embaixo do nome. Sem eles o cabeçalho
+   * não aparece — a tela `/app/settings/marca` segue como antes.
+   */
+  readonly perfil?: {
+    readonly logoUrl: string | null;
+    readonly razaoSocial: string | null;
+    readonly cnpj: string | null;
   };
 }
 
@@ -125,12 +138,14 @@ function LinhaDeOrigem({ campo, valor }: { campo: string; valor: string }) {
   );
 }
 
-export function FormularioDaMarcaDaOrganizacao({ gravada, instalacao, ambiente }: Props) {
+export function FormularioDaMarcaDaOrganizacao({ gravada, instalacao, ambiente, perfil }: Props) {
   const t = useT();
   const router = useRouter();
   const [nome, setNome] = useState(gravada.app_name ?? "");
   const [hex, setHex] = useState(gravada.accent_hex ?? "");
   const [erroTecnico, setErroTecnico] = useState<string | null>(null);
+  // A logo própria da empresa, ao vivo: o cabeçalho acompanha o envio sem esperar a tela recarregar.
+  const [logoAoVivo, setLogoAoVivo] = useState<string | null>(perfil?.logoUrl ?? null);
   const [isPending, startTransition] = useTransition();
 
   const nomeLimpo = nome.trim();
@@ -255,220 +270,183 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, instalacao, ambiente }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-3xl space-y-6">
-      <Card className="space-y-4 p-6">
-        <h2 className="text-base font-semibold tracking-tight text-text">
-          {t("Como sua empresa aparece")}
-        </h2>
-
-        <div className="space-y-2">
-          <Label htmlFor="org_app_name">{t("Nome da sua empresa")}</Label>
-          <Input
-            id="org_app_name"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            // O placeholder é o nome EM VIGOR sem esta camada, e não um texto
-            // fixo: é assim que o campo vazio responde "e se eu não preencher?".
-            placeholder={semAOrganizacao.name}
-            maxLength={120}
-            autoComplete="off"
-          />
-          <p className="text-xs text-text-muted">
-            {t("Aparece no menu lateral, para quem trabalha aqui. Deixe em branco para usar")}{" "}
-            {semAOrganizacao.name}.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="org_accent_hex">{t("Cor da sua marca")}</Label>
-          <div className="flex items-center gap-3">
-            {/* Atalho, nunca o controle principal: o seletor do navegador escolhe
-                UM pixel e não mostra o que o sistema faz com ele. Quem ensina é a
-                escala abaixo. */}
-            <label
-              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border"
-              style={{
-                backgroundColor: ehHexValido(hexLimpo)
-                  ? normalizarHex(hexLimpo)
-                  : COR_NEUTRA_DO_SELETOR,
-              }}
-            >
-              <span className="sr-only">{t("Escolher a cor visualmente")}</span>
-              <input
-                type="color"
-                value={ehHexValido(hexLimpo) ? normalizarHex(hexLimpo) : COR_NEUTRA_DO_SELETOR}
-                onChange={(e) => setHex(e.target.value)}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </label>
-            <Input
-              id="org_accent_hex"
-              value={hex}
-              onChange={(e) => setHex(e.target.value)}
-              placeholder="#7a5cd6"
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={!hexValido}
-              aria-describedby="ajuda-da-cor-da-organizacao"
-              className="w-36 font-mono"
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {perfil ? (
+        <Card className="flex flex-col items-center gap-6 p-6 sm:flex-row sm:p-8">
+          <div className="group relative shrink-0">
+            <FotoDaEmpresa
+              tamanho="xl"
+              nome={resolvida.name}
+              logoUrl={logoAoVivo}
+              cor={ehHexValido(hexLimpo) ? normalizarHex(hexLimpo) : null}
             />
-            {hexLimpo.length > 0 && !hexValido ? (
-              <span className="text-sm text-error-fg">
-                {t("Use um código de cor como #7a5cd6.")}
-              </span>
+            <button
+              type="button"
+              aria-label={t("Trocar a logo da empresa")}
+              onClick={() => document.getElementById("logo-organizacao")?.click()}
+              className="absolute inset-0 flex items-center justify-center rounded-3xl bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden"
+            >
+              <Camera size={26} weight="bold" aria-hidden />
+            </button>
+          </div>
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <h2 className="truncate text-2xl font-semibold tracking-tight text-text">
+              {resolvida.name}
+            </h2>
+            {perfil.razaoSocial || perfil.cnpj ? (
+              <p className="mt-1 truncate text-sm text-text-muted">
+                {[perfil.razaoSocial, perfil.cnpj ? `CNPJ ${perfil.cnpj}` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
             ) : null}
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+              <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-elevated px-3 py-1 text-xs text-text-muted">
+                <span
+                  aria-hidden
+                  className="h-3.5 w-3.5 rounded-full border border-border"
+                  style={{
+                    backgroundColor: ehHexValido(hexLimpo)
+                      ? normalizarHex(hexLimpo)
+                      : COR_NEUTRA_DO_SELETOR,
+                  }}
+                />
+                {ehHexValido(hexLimpo) ? normalizarHex(hexLimpo) : t("cor do sistema")}
+              </span>
+              <span className="rounded-full border border-border bg-surface-elevated px-3 py-1 text-xs text-text-muted">
+                {logoAoVivo ? t("Logo da empresa definida") : t("Sem logo — aparecem as iniciais")}
+              </span>
+            </div>
           </div>
-          <p id="ajuda-da-cor-da-organizacao" className="text-xs text-text-muted">
-            {t("Deixe em branco para voltar à cor que o sistema já usa.")}
-          </p>
-        </div>
+        </Card>
+      ) : null}
 
-        {derivada ? (
+      <div className="grid items-stretch gap-6 lg:grid-cols-2">
+        <Card className="space-y-5 p-6">
+          <h2 className="text-base font-semibold tracking-tight text-text">{t("Nome e cor")}</h2>
+
           <div className="space-y-2">
-            <p className="text-sm text-text-muted">
-              {t(
-                "A partir da sua cor o sistema monta esta escala e escolhe, dentro dela, o tom que vai nos botões:",
-              )}
-            </p>
-            <TiraDeTons tons={derivada.rampa} legenda={legenda} />
-            {/* Fato de desenho do produto, não diagnóstico desta cor: o modo
-                escuro parte de um tom mais claro da escala por construção. Sem
-                esta linha, ver dois tons marcados na escala parece incoerência. */}
+            <Label htmlFor="org_app_name">{t("Nome da sua empresa")}</Label>
+            <Input
+              id="org_app_name"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              // O placeholder é o nome EM VIGOR sem esta camada, e não um texto
+              // fixo: é assim que o campo vazio responde "e se eu não preencher?".
+              placeholder={semAOrganizacao.name}
+              maxLength={120}
+              autoComplete="off"
+            />
             <p className="text-xs text-text-muted">
-              {t(
-                "No modo escuro o sistema usa naturalmente um tom mais claro da escala, para a cor não se perder no fundo escuro.",
-              )}
+              {t("Aparece no menu lateral, para quem trabalha aqui. Deixe em branco para usar")}{" "}
+              {semAOrganizacao.name}.
             </p>
           </div>
-        ) : null}
+
+          <div className="space-y-3">
+            <Label htmlFor="org_accent_hex">{t("Cor da sua marca")}</Label>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Atalho, nunca o controle principal: o seletor do navegador escolhe
+                  UM pixel e não mostra o que o sistema faz com ele. Quem ensina é a
+                  escala abaixo. */}
+              <label
+                className="relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-border shadow-xs"
+                style={{
+                  backgroundColor: ehHexValido(hexLimpo)
+                    ? normalizarHex(hexLimpo)
+                    : COR_NEUTRA_DO_SELETOR,
+                }}
+              >
+                <span className="sr-only">{t("Escolher a cor visualmente")}</span>
+                <input
+                  type="color"
+                  value={ehHexValido(hexLimpo) ? normalizarHex(hexLimpo) : COR_NEUTRA_DO_SELETOR}
+                  onChange={(e) => setHex(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
+              <Input
+                id="org_accent_hex"
+                value={hex}
+                onChange={(e) => setHex(e.target.value)}
+                placeholder="#7a5cd6"
+                spellCheck={false}
+                autoComplete="off"
+                aria-invalid={!hexValido}
+                aria-describedby="ajuda-da-cor-da-organizacao"
+                className="w-36 font-mono"
+              />
+              {hexLimpo.length > 0 && !hexValido ? (
+                <span className="text-sm text-error-fg">
+                  {t("Use um código de cor como #7a5cd6.")}
+                </span>
+              ) : null}
+            </div>
+            {/* Sugestões prontas: um clique e a cor entra no campo. */}
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t("Cores sugeridas")}>
+              {PALETA_DE_CLIENTES.map((cor) => (
+                <button
+                  key={cor}
+                  type="button"
+                  title={cor}
+                  aria-label={cor}
+                  onClick={() => setHex(cor)}
+                  className="h-7 w-7 rounded-full border border-border shadow-xs transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-hidden"
+                  style={{ backgroundColor: cor }}
+                />
+              ))}
+            </div>
+            <p id="ajuda-da-cor-da-organizacao" className="text-xs text-text-muted">
+              {t("Deixe em branco para voltar à cor que o sistema já usa.")}
+            </p>
+          </div>
+
+          {derivada ? (
+            <div className="space-y-2">
+              <p className="text-sm text-text-muted">
+                {t(
+                  "A partir da sua cor o sistema monta esta escala e escolhe, dentro dela, o tom que vai nos botões:",
+                )}
+              </p>
+              <TiraDeTons tons={derivada.rampa} legenda={legenda} />
+              {/* Fato de desenho do produto, não diagnóstico desta cor: o modo
+                  escuro parte de um tom mais claro da escala por construção. Sem
+                  esta linha, ver dois tons marcados na escala parece incoerência. */}
+              <p className="text-xs text-text-muted">
+                {t(
+                  "No modo escuro o sistema usa naturalmente um tom mais claro da escala, para a cor não se perder no fundo escuro.",
+                )}
+              </p>
+            </div>
+          ) : null}
+        </Card>
 
         {/*
-          O logo fica na MESMA prancheta que o nome e a cor porque, para quem
-          administra a empresa, é a mesma pergunta ("como minha empresa
-          aparece"). O que o separa é o mecanismo — ele sobe na hora, sem passar
-          pelo Salvar —, e isso a própria caixa explica.
+          O logo fica ao lado do nome e da cor porque, para quem administra a empresa, é a mesma
+          pergunta ("como minha empresa aparece"). O que o separa é o mecanismo — ele sobe na hora,
+          sem passar pelo Salvar —, e a própria caixa explica.
         */}
-        <CampoDeLogo
-          escopo="organizacao"
-          // Literal, nunca memoizado: a identidade deste objeto é o que diz ao
-          // campo que houve render NOVO do servidor. Ver os Props de CampoDeLogo.
-          logoDaCamada={{
-            url: resolvida.origens.logoUrl === "organizacao" ? resolvida.logoUrl : null,
-            escuraUrl:
-              resolvida.origens.logoDarkUrl === "organizacao" ? resolvida.logoDarkUrl : null,
-          }}
-          logoHerdado={semAOrganizacao.logoUrl}
-          logoEscuroHerdado={semAOrganizacao.logoDarkUrl}
-          // Texto-fonte cru, não traduzido aqui: CampoDeLogo já chama t()
-          // internamente sobre esta prop (ver componente compartilhado).
-          origemDoHerdado="de quem instalou o sistema"
-          nomeEmVigor={resolvida.name}
-        />
-      </Card>
-
-      {/*
-        O LAÇO DE RETORNO desta feature (invariante 7 do Sistema Vivo).
-
-        Sem este bloco, a pessoa que colasse um amarelo e visse outro tom nos
-        botões concluiria que o produto está quebrado — e a única resposta
-        disponível seria abrir um chamado. Aqui o sistema conta o que fez com a
-        cor dela, e de onde vem cada campo, com os motivos que o próprio motor
-        emitiu (nunca uma conclusão que a tela tirou por conta).
-      */}
-      <Card className="space-y-3 p-6">
-        <div>
-          <h2 className="text-base font-semibold tracking-tight text-text">
-            {t("De onde vem cada coisa")}
-          </h2>
-          <p className="text-sm text-text-muted">
-            {t("Considerando o que está nos campos acima.")}
-          </p>
-        </div>
-
-        <div>
-          <LinhaDeOrigem campo={t("Nome")} valor={origemEmPortugues(resolvida.origens.nome, t)} />
-          <LinhaDeOrigem campo={t("Cor")} valor={origemEmPortugues(resolvida.origens.cor, t)} />
-          <LinhaDeOrigem
-            campo={t("Logo")}
-            valor={origemEmPortugues(resolvida.origens.logoUrl, t)}
+        <Card className="space-y-4 p-6">
+          <h2 className="text-base font-semibold tracking-tight text-text">{t("Logo")}</h2>
+          <CampoDeLogo
+            escopo="organizacao"
+            // Literal, nunca memoizado: a identidade deste objeto é o que diz ao
+            // campo que houve render NOVO do servidor. Ver os Props de CampoDeLogo.
+            logoDaCamada={{
+              url: resolvida.origens.logoUrl === "organizacao" ? resolvida.logoUrl : null,
+              escuraUrl:
+                resolvida.origens.logoDarkUrl === "organizacao" ? resolvida.logoDarkUrl : null,
+            }}
+            logoHerdado={semAOrganizacao.logoUrl}
+            logoEscuroHerdado={semAOrganizacao.logoDarkUrl}
+            // Texto-fonte cru, não traduzido aqui: CampoDeLogo já chama t()
+            // internamente sobre esta prop (ver componente compartilhado).
+            origemDoHerdado="de quem instalou o sistema"
+            nomeEmVigor={resolvida.name}
+            aoMudarLogo={setLogoAoVivo}
           />
-        </div>
-
-        {avisos.length > 0 ? (
-          <ul className="space-y-1.5">
-            {avisos.map((aviso) => (
-              <li key={aviso.texto} className={`text-sm ${CLASSE_DO_TOM[aviso.tom]}`}>
-                {t(aviso.texto)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {!serializacao.css && resolvida.cor ? (
-          <p className="text-sm text-error-fg">
-            {t(
-              "Do jeito que está, esta cor não chegaria à tela: o sistema continuaria com a cor que já usa.",
-            )}
-          </p>
-        ) : null}
-      </Card>
-
-      {/*
-        O bloco honesto. Sem ele, a pessoa troca a cor, encontra o nome antigo em
-        algum canto do produto e conclui que não funcionou — e "não funcionou" é
-        o que ela vai repetir para o fornecedor dela.
-      */}
-      <Card className="space-y-2 p-6">
-        <h2 className="text-base font-semibold tracking-tight text-text">
-          {t("O que isto ainda não muda")}
-        </h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-text-muted">
-          <li>
-            {t(
-              "O título da aba do navegador continua com o nome do sistema, e não com o da sua empresa.",
-            )}
-          </li>
-          <li>
-            {t(
-              "A tela de entrada é sempre a do sistema: quando alguém digita a senha, ainda não dá para saber de qual empresa ele é.",
-            )}
-          </li>
-          {/*
-            Este item dizia "os e-mails, o PDF de LGPD e o autenticador também
-            usam o nome do sistema", e a Fase 4 tornou as duas primeiras partes
-            falsas: `marcaDaSaida(organizationId)` resolve a organização
-            primeiro, e o relatório de LGPD passou a nomear o CONTROLADOR
-            (razão social) de propósito — nomear a marca ali inverteria os
-            papéis num documento com peso legal.
-          */}
-          <li>
-            {t(
-              "Os e-mails que este sistema envia (convite de time, pedidos de LGPD) já saem com o nome da sua empresa.",
-            )}
-          </li>
-          <li>
-            {t(
-              'O relatório de LGPD entregue ao cliente traz a RAZÃO SOCIAL da sua empresa, e não o nome aqui de cima — é ela que responde legalmente pelos dados. Confira o campo "Razão social" em Configurações → Organização.',
-            )}
-          </li>
-          <li>
-            {t(
-              "O aplicativo de verificação em duas etapas continua registrando o nome do sistema: o cadastro acontece antes de saber de qual empresa a pessoa é.",
-            )}
-          </li>
-          {/*
-            Esta linha dizia "o logo continua sendo o de quem instalou o
-            sistema". Deixou de ser verdade no instante em que o campo de logo
-            acima passou a existir — e frase honesta que envelheceu é pior que
-            frase ausente, porque quem a lê para de procurar o campo.
-          */}
-          <li>
-            {t(
-              "O logo que você subir aqui aparece no menu lateral, para quem trabalha nesta empresa. A tela de entrada continua com o logo de quem instalou o sistema: ali ainda não dá para saber de qual empresa a pessoa é.",
-            )}
-          </li>
-        </ul>
-      </Card>
+        </Card>
+      </div>
 
       <div className="flex items-center justify-end gap-3">
         {erroTecnico ? (
@@ -478,6 +456,125 @@ export function FormularioDaMarcaDaOrganizacao({ gravada, instalacao, ambiente }
           {isPending ? t("Salvando…") : t("Salvar")}
         </Button>
       </div>
+
+      {/* A parte técnica (de onde vem cada campo e o que a marca ainda não muda) fica recolhida: é
+          consulta, não rotina. */}
+      <details className="group rounded-[22px] border border-border bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-4 text-sm font-medium text-text">
+          {t("Como a marca é aplicada (avançado)")}
+          <span aria-hidden className="text-text-muted transition-transform group-open:rotate-90">
+            ›
+          </span>
+        </summary>
+        <div className="grid gap-6 border-t border-border p-6 lg:grid-cols-2">
+          {/*
+        O LAÇO DE RETORNO desta feature (invariante 7 do Sistema Vivo).
+
+        Sem este bloco, a pessoa que colasse um amarelo e visse outro tom nos
+        botões concluiria que o produto está quebrado — e a única resposta
+        disponível seria abrir um chamado. Aqui o sistema conta o que fez com a
+        cor dela, e de onde vem cada campo, com os motivos que o próprio motor
+        emitiu (nunca uma conclusão que a tela tirou por conta).
+      */}
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-text">
+                {t("De onde vem cada coisa")}
+              </h2>
+              <p className="text-sm text-text-muted">
+                {t("Considerando o que está nos campos acima.")}
+              </p>
+            </div>
+
+            <div>
+              <LinhaDeOrigem
+                campo={t("Nome")}
+                valor={origemEmPortugues(resolvida.origens.nome, t)}
+              />
+              <LinhaDeOrigem campo={t("Cor")} valor={origemEmPortugues(resolvida.origens.cor, t)} />
+              <LinhaDeOrigem
+                campo={t("Logo")}
+                valor={origemEmPortugues(resolvida.origens.logoUrl, t)}
+              />
+            </div>
+
+            {avisos.length > 0 ? (
+              <ul className="space-y-1.5">
+                {avisos.map((aviso) => (
+                  <li key={aviso.texto} className={`text-sm ${CLASSE_DO_TOM[aviso.tom]}`}>
+                    {t(aviso.texto)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {!serializacao.css && resolvida.cor ? (
+              <p className="text-sm text-error-fg">
+                {t(
+                  "Do jeito que está, esta cor não chegaria à tela: o sistema continuaria com a cor que já usa.",
+                )}
+              </p>
+            ) : null}
+          </div>
+
+          {/*
+        O bloco honesto. Sem ele, a pessoa troca a cor, encontra o nome antigo em
+        algum canto do produto e conclui que não funcionou — e "não funcionou" é
+        o que ela vai repetir para o fornecedor dela.
+      */}
+          <div className="space-y-2">
+            <h2 className="text-base font-semibold tracking-tight text-text">
+              {t("O que isto ainda não muda")}
+            </h2>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-text-muted">
+              <li>
+                {t(
+                  "O título da aba do navegador continua com o nome do sistema, e não com o da sua empresa.",
+                )}
+              </li>
+              <li>
+                {t(
+                  "A tela de entrada é sempre a do sistema: quando alguém digita a senha, ainda não dá para saber de qual empresa ele é.",
+                )}
+              </li>
+              {/*
+            Este item dizia "os e-mails, o PDF de LGPD e o autenticador também
+            usam o nome do sistema", e a Fase 4 tornou as duas primeiras partes
+            falsas: `marcaDaSaida(organizationId)` resolve a organização
+            primeiro, e o relatório de LGPD passou a nomear o CONTROLADOR
+            (razão social) de propósito — nomear a marca ali inverteria os
+            papéis num documento com peso legal.
+          */}
+              <li>
+                {t(
+                  "Os e-mails que este sistema envia (convite de time, pedidos de LGPD) já saem com o nome da sua empresa.",
+                )}
+              </li>
+              <li>
+                {t(
+                  'O relatório de LGPD entregue ao cliente traz a RAZÃO SOCIAL da sua empresa, e não o nome aqui de cima — é ela que responde legalmente pelos dados. Confira o campo "Razão social" em Configurações → Organização.',
+                )}
+              </li>
+              <li>
+                {t(
+                  "O aplicativo de verificação em duas etapas continua registrando o nome do sistema: o cadastro acontece antes de saber de qual empresa a pessoa é.",
+                )}
+              </li>
+              {/*
+            Esta linha dizia "o logo continua sendo o de quem instalou o
+            sistema". Deixou de ser verdade no instante em que o campo de logo
+            acima passou a existir — e frase honesta que envelheceu é pior que
+            frase ausente, porque quem a lê para de procurar o campo.
+          */}
+              <li>
+                {t(
+                  "O logo que você subir aqui aparece no menu lateral, para quem trabalha nesta empresa. A tela de entrada continua com o logo de quem instalou o sistema: ali ainda não dá para saber de qual empresa a pessoa é.",
+                )}
+              </li>
+            </ul>
+          </div>
+        </div>
+      </details>
     </form>
   );
 }

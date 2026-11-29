@@ -49,6 +49,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Camera, Trash } from "@/lib/ui/icons";
 import { Label } from "@/components/ui/label";
 import { ajustarLogo } from "@/lib/branding/ajuste-de-logo";
 import { melhorFrenteSobre } from "@/lib/branding/contraste";
@@ -100,6 +101,8 @@ interface Props {
   readonly origemDoHerdado: string;
   /** O nome em vigor — vira o `alt` da prévia e o texto do caso sem logo. */
   readonly nomeEmVigor: string;
+  /** Avisa a tela de fora quando o logo (claro) desta camada muda: `string` = novo, `null` = removido. */
+  readonly aoMudarLogo?: (url: string | null) => void;
 }
 
 /** Mensagem por código de recusa da rota. */
@@ -131,10 +134,12 @@ export function CampoDeLogo({
   logoEscuroHerdado,
   origemDoHerdado,
   nomeEmVigor,
+  aoMudarLogo,
 }: Props) {
   const t = useT();
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
+  const entradaEscura = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
   /**
    * Marcador de HIDRATAÇÃO, lido pelo e2e antes de `setInputFiles`.
@@ -291,7 +296,10 @@ export function CampoDeLogo({
       const gravado = await logoDaResposta(resposta);
       if (gravado !== undefined) {
         if (tema === "escuro") setLogoEscuroGravado(gravado);
-        else setLogoGravado(gravado);
+        else {
+          setLogoGravado(gravado);
+          aoMudarLogo?.(gravado);
+        }
       }
       startTransition(() => router.refresh());
     } finally {
@@ -318,7 +326,10 @@ export function CampoDeLogo({
       const gravado = await logoDaResposta(resposta);
       if (gravado !== undefined) {
         if (tema === "escuro") setLogoEscuroGravado(gravado);
-        else setLogoGravado(gravado);
+        else {
+          setLogoGravado(gravado);
+          aoMudarLogo?.(gravado);
+        }
       }
       startTransition(() => router.refresh());
     } finally {
@@ -326,150 +337,144 @@ export function CampoDeLogo({
     }
   }
 
+  const claras = {
+    id: `logo-${escopo}`,
+    rotulo: t("Logo"),
+    fundo: SUPERFICIE_CLARA,
+    tema: "claro" as const,
+    arte: emVigor,
+    comMoldura: false,
+    gravado: Boolean(logoGravado),
+    ref: entrada,
+  };
+  const escuras = {
+    id: `logo-escuro-${escopo}`,
+    rotulo: t("Logo para o tema escuro (opcional)"),
+    fundo: SUPERFICIE_ESCURA,
+    tema: "escuro" as const,
+    arte: escuroEmVigor || emVigor,
+    // Sem arte própria para o escuro, o logo único ganha a moldura branca (proteção de contraste).
+    comMoldura: !escuroEmVigor,
+    gravado: Boolean(logoEscuroGravado),
+    ref: entradaEscura,
+  };
+
   return (
     <div
       className="space-y-4"
       data-campo-de-logo={escopo}
       data-hidratado={hidratado ? "" : undefined}
     >
-      <div className="space-y-2">
-        <Label htmlFor={`logo-${escopo}`}>{t("Logo")}</Label>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            ref={entrada}
-            id={`logo-${escopo}`}
-            type="file"
-            // `image/png,image/jpeg` FILTRA o seletor de arquivos, não decide
-            // nada: quem decide é o farejador de bytes do servidor. O atributo
-            // existe para a pessoa não navegar até um arquivo que será recusado.
-            accept="image/png,image/jpeg"
-            disabled={enviando}
-            onChange={(e) => {
-              const arquivo = e.target.files?.[0];
-              if (arquivo) void enviar(arquivo);
-            }}
-            className="max-w-xs text-sm file:mr-3 file:cursor-pointer file:rounded-xl file:border file:border-border file:bg-surface-elevated file:px-3 file:py-1.5 file:text-sm"
-          />
-          {logoGravado ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void remover()}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[claras, escuras].map((peca) => (
+          <div key={peca.id} className="flex flex-col gap-2">
+            <div className="flex min-h-10 items-end justify-between gap-2">
+              <Label htmlFor={peca.id}>{peca.rotulo}</Label>
+              {peca.gravado ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void remover(peca.tema)}
+                  disabled={enviando}
+                  className="h-8 gap-1.5 px-2 text-text-muted"
+                >
+                  <Trash size={14} aria-hidden />
+                  {peca.tema === "escuro" ? t("Remover logo escuro") : t("Remover")}
+                </Button>
+              ) : null}
+            </div>
+            {/* O campo de arquivo existe de verdade (o e2e e o leitor de tela o usam); a caixa abaixo
+                é só a forma bonita de clicar nele. */}
+            <input
+              ref={peca.ref}
+              id={peca.id}
+              type="file"
+              // `image/png,image/jpeg` FILTRA o seletor de arquivos, não decide
+              // nada: quem decide é o farejador de bytes do servidor.
+              accept="image/png,image/jpeg"
               disabled={enviando}
+              onChange={(e) => {
+                const arquivo = e.target.files?.[0];
+                if (arquivo) void enviar(arquivo, peca.tema);
+                if (peca.tema === "escuro") e.target.value = "";
+              }}
+              className="sr-only"
+            />
+            <button
+              type="button"
+              data-previa-do-logo={peca.tema}
+              disabled={enviando}
+              onClick={() => peca.ref.current?.click()}
+              aria-describedby={`${peca.id}-dica`}
+              className="group relative flex h-52 w-full items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border-strong px-6 transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-hidden disabled:opacity-60"
+              style={{ backgroundColor: peca.fundo }}
             >
-              {t("Remover")}
-            </Button>
-          ) : null}
-        </div>
-        <p className="text-xs text-text-muted">
-          {t("PNG ou JPG, até")} {Math.round(TAMANHO_MAXIMO_DO_LOGO / 1024)}{" "}
-          {t(
-            "KB. Prefira fundo transparente. SVG não é aceito: ele pode executar código quando aberto direto pelo endereço da imagem.",
-          )}
-        </p>
+              {peca.arte ? (
+                <span
+                  className={
+                    peca.comMoldura ? "rounded-md bg-white px-2 py-1 shadow-sm" : undefined
+                  }
+                >
+                  {/* <img> e não next/image pelo mesmo motivo da barra lateral e da tela de acesso: a URL
+                      é do projeto de quem hospeda, e `next/image` exige allowlist de domínios fechada em
+                      BUILD. Altura limitada e largura livre para não distorcer arte de proporção
+                      desconhecida. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={peca.arte}
+                    alt={nomeEmVigor}
+                    className="max-h-24 w-auto max-w-full object-contain"
+                  />
+                </span>
+              ) : (
+                <span
+                  className="text-base font-semibold tracking-tight"
+                  // O texto acompanha a SUPERFÍCIE, não o tema em que a pessoa está, e a cor sai de
+                  // `melhorFrenteSobre` — a mesma função que decide o texto sobre os botões da marca.
+                  style={{ color: melhorFrenteSobre(peca.fundo) }}
+                >
+                  {nomeEmVigor}
+                </span>
+              )}
+              <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/55 text-sm font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Camera size={18} weight="bold" aria-hidden />
+                {enviando
+                  ? t("Enviando…")
+                  : peca.gravado
+                    ? t("Trocar imagem")
+                    : t("Escolher imagem")}
+              </span>
+            </button>
+            <p id={`${peca.id}-dica`} className="text-xs text-text-muted">
+              {peca.tema === "claro"
+                ? t("Como aparece na aparência clara do sistema.")
+                : t(
+                    "Use uma versão legível sobre fundo escuro. Sem ela, o logo padrão mantém a proteção de contraste.",
+                  )}
+            </p>
+          </div>
+        ))}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor={`logo-escuro-${escopo}`}>{t("Logo para o tema escuro (opcional)")}</Label>
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            id={`logo-escuro-${escopo}`}
-            type="file"
-            accept="image/png,image/jpeg"
-            disabled={enviando}
-            onChange={(e) => {
-              const arquivo = e.target.files?.[0];
-              if (arquivo) void enviar(arquivo, "escuro");
-              e.target.value = "";
-            }}
-            className="max-w-xs text-sm file:mr-3 file:cursor-pointer file:rounded-xl file:border file:border-border file:bg-surface-elevated file:px-3 file:py-1.5 file:text-sm"
-          />
-          {logoEscuroGravado ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void remover("escuro")}
-              disabled={enviando}
-            >
-              {t("Remover logo escuro")}
-            </Button>
-          ) : null}
-        </div>
-        <p className="text-xs text-text-muted">
-          {t(
-            "Use uma versão legível sobre fundo escuro. Ela aparece sem moldura branca. Sem ela, o logo padrão mantém a proteção de contraste. PNG ou JPG, até 512 KB.",
-          )}
-        </p>
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-sm text-text-muted">
+      <div className="space-y-1 text-xs text-text-muted">
+        <p>
           {/*
-            `logoGravado`, e não a prop: com a prop, a tela diria "Sem logo
-            próprio" LOGO ACIMA da prévia mostrando o logo que a pessoa acabou de
-            subir, até o refresh chegar (ou para sempre, quando ele é abortado).
+            `logoGravado`, e não a prop: com a prop, a tela diria "Sem logo próprio" LOGO ACIMA da prévia
+            mostrando o logo que a pessoa acabou de subir, até o refresh chegar (ou para sempre, quando
+            ele é abortado).
           */}
           {logoGravado
             ? t("Como o logo aparece nas duas aparências do sistema:")
-            : `${t("Sem logo próprio, o sistema usa o logo")} ${t(origemDoHerdado)}. ${t("Assim ele aparece:")}`}
+            : `${t("Sem logo próprio, o sistema usa o logo")} ${t(origemDoHerdado)}. ${t("Assim ele aparece:")}`}{" "}
+          {t("PNG ou JPG, até")} {Math.round(TAMANHO_MAXIMO_DO_LOGO / 1024)} KB.{" "}
+          {t("Prefira fundo transparente.")}
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(
-            [
-              { rotulo: t("Aparência clara"), fundo: SUPERFICIE_CLARA },
-              { rotulo: t("Aparência escura"), fundo: SUPERFICIE_ESCURA },
-            ] as const
-          ).map(({ rotulo, fundo }) => (
-            <div key={rotulo} className="space-y-1">
-              <div
-                data-previa-do-logo={rotulo === t("Aparência clara") ? "claro" : "escuro"}
-                className="flex h-24 items-center justify-center rounded-sm border border-border px-4"
-                style={{ backgroundColor: fundo }}
-              >
-                {(rotulo === t("Aparência escura") ? escuroEmVigor || emVigor : emVigor) ? (
-                  // A arte específica dispensa a moldura; o logo único conserva
-                  // a proteção do #659. A prévia simula ambos os temas lado a lado.
-                  <span
-                    className={
-                      rotulo === t("Aparência escura") && !escuroEmVigor
-                        ? "rounded-md bg-white px-2 py-1 shadow-sm"
-                        : undefined
-                    }
-                  >
-                    {/* <img> e não next/image pelo mesmo motivo da barra lateral e da
-                      tela de acesso: a URL é do projeto de quem hospeda, e
-                      `next/image` exige allowlist de domínios fechada em BUILD — a
-                      imagem pré-buildada do self-host recusaria o domínio do
-                      operador. Altura fixa e largura livre para não distorcer arte
-                      de proporção desconhecida. */}
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={
-                        (rotulo === t("Aparência escura") ? escuroEmVigor || emVigor : emVigor) ??
-                        undefined
-                      }
-                      alt={nomeEmVigor}
-                      className="max-h-12 w-auto max-w-full object-contain"
-                    />
-                  </span>
-                ) : (
-                  <span
-                    className="text-sm font-semibold tracking-tight"
-                    // O texto acompanha a SUPERFÍCIE, não o tema em que a pessoa
-                    // está: um `text-*` do Tailwind sumiria no quadro oposto. E a
-                    // cor sai de `melhorFrenteSobre` — a mesma função que decide
-                    // a cor do texto sobre os botões da marca —, nunca de um hex
-                    // digitado aqui.
-                    style={{ color: melhorFrenteSobre(fundo) }}
-                  >
-                    {nomeEmVigor}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-text-muted">{t(rotulo)}</p>
-            </div>
-          ))}
-        </div>
+        <p>
+          {t(
+            "SVG não é aceito: ele pode executar código quando aberto direto pelo endereço da imagem.",
+          )}
+        </p>
       </div>
     </div>
   );

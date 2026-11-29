@@ -102,10 +102,16 @@ describe("o logo do operador não some no tema escuro", () => {
     // caixa, e o chip é incondicional dentro dela.
     const fonte = semComentario(leia("components/branding/CampoDeLogo.tsx"));
 
+    // A caixa escura declara `comMoldura: !escuroEmVigor` (o chip só some quando há arte própria
+    // para o escuro) e a caixa desenha o chip `bg-white` quando `comMoldura` é verdadeiro.
     expect(
       fonte,
       "a prévia da aparência escura voltou a mostrar o logo cru — ela deixa de prever o que o app desenha",
-    ).toMatch(/Apar.ncia escura["')\s]*\s*&&\s*!escuroEmVigor\s*\?\s*["'`][^"'`]*bg-white/);
+    ).toMatch(/tema:\s*["']escuro["']\s+as\s+const,[\s\S]*?comMoldura:\s*!escuroEmVigor/);
+    expect(
+      fonte,
+      "a caixa da prévia não desenha mais o chip branco quando `comMoldura` é verdadeiro",
+    ).toMatch(/peca\.comMoldura\s*\?\s*["'`][^"'`]*bg-white/);
   });
 
   it("CONTROLE: as três superfícies continuam sendo as três que desenham o logo do operador", () => {
@@ -120,7 +126,9 @@ describe("o logo do operador não some no tema escuro", () => {
       "components/branding/CampoDeLogo.tsx",
     ];
     for (const arquivo of SUPERFICIES) {
-      expect(semComentario(leia(arquivo)), `${arquivo} deixou de desenhar o logo`).toMatch(/<img\b/);
+      expect(semComentario(leia(arquivo)), `${arquivo} deixou de desenhar o logo`).toMatch(
+        /<img\b/,
+      );
     }
   });
 });
