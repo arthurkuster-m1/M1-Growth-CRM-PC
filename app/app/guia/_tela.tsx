@@ -76,7 +76,7 @@ export function GuiaTela() {
       <div
         role="tablist"
         aria-label={t("Seções do Guia")}
-        className="flex gap-1 rounded-xl bg-secondary p-1 text-sm"
+        className="-mx-3 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-3 pb-1 text-base sm:mx-0 sm:flex-wrap sm:overflow-visible sm:rounded-xl sm:bg-secondary sm:p-1 sm:px-1 [&::-webkit-scrollbar]:hidden"
       >
         {(
           [
@@ -96,7 +96,7 @@ export function GuiaTela() {
             role="tab"
             aria-selected={aba === id}
             onClick={() => setAba(id)}
-            className={`flex-1 rounded-lg px-3 py-1.5 font-medium transition-colors ${aba === id ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+            className={`min-h-11 shrink-0 rounded-full border px-4 py-2 font-medium whitespace-nowrap transition-colors sm:flex-1 sm:rounded-lg sm:border-0 ${aba === id ? "border-primary bg-accent-soft text-primary sm:bg-card sm:text-foreground sm:shadow-sm" : "bg-card text-muted-foreground sm:bg-transparent"}`}
           >
             {rotulo}
           </button>

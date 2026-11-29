@@ -55,7 +55,9 @@ describe("Fase 0 do Guia", () => {
     montar();
     expect(await screen.findByRole("heading", { name: "Perguntas iniciais" })).toBeInTheDocument();
     expect(screen.getByText(`0 de ${OBRIGATORIAS.length} obrigatórias`)).toBeInTheDocument();
-    expect(screen.getByText(/Para liberar o app falta responder/)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(`Faltam ${OBRIGATORIAS.length} perguntas para liberar o app`)),
+    ).toBeInTheDocument();
   });
 
   it("sem a migration 0708 avisa e não quebra", async () => {
@@ -138,7 +140,7 @@ describe("Fase 0 do Guia", () => {
   it("quando tudo o que molda foi respondido, diz que o app está liberado", async () => {
     get.mockResolvedValue({ data: { ...vazia, faltando: [], liberadoEm: "2026-11-28T12:00:00Z" } });
     montar();
-    expect(await screen.findByText(/Tudo o que molda o app foi respondido/)).toBeInTheDocument();
+    expect(await screen.findByText(/Tudo respondido/)).toBeInTheDocument();
   });
 
   it("o botão de exigir as perguntas liga a trava", async () => {

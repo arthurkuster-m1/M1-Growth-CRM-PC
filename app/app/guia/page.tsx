@@ -26,10 +26,10 @@ export default async function GuiaPage() {
 
   const t = (texto: string) => traduzir(texto, user.idioma);
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:px-8 sm:py-6">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-3 py-4 sm:px-8 sm:py-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Guia")}</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-2xl">{t("Guia")}</h1>
+        <p className="text-base text-muted-foreground sm:text-sm">
           {t("O que já está pronto no marketing da empresa, o que falta e o próximo passo.")}
         </p>
       </header>
