@@ -11,6 +11,11 @@ const paginaExiste = (href: string): boolean => {
   const pasta = path.join(process.cwd(), "app", rota);
   if (existsSync(path.join(pasta, "page.tsx"))) return true;
   // Estratégia › módulo: a rota é dinâmica (`[modulo]`)
+  if (/^app\/guia\/ir\/(funil|criativos|cadastro)$/.test(rota)) {
+    return existsSync(
+      path.join(process.cwd(), "app", "app", "guia", "ir", "[destino]", "page.tsx"),
+    );
+  }
   if (/^app\/guia\/configurar\/[a-z-]+$/.test(rota)) {
     return existsSync(
       path.join(process.cwd(), "app", "app", "guia", "configurar", "[chave]", "page.tsx"),
@@ -83,5 +88,24 @@ describe("destinos das tarefas do Guia", () => {
     const v = acaoPorId("F1.VE.01")!;
     const horarios = v.configuracoes!.find((c) => c.passo === "P42")!;
     expect(destinosDaConfiguracao(horarios, v)[0]?.href).toBe("/app/guia/configurar/horarios");
+  });
+
+  it("o funil leva à campanha (aba do funil), não a uma tela solta do CRM", () => {
+    const a = acaoPorId("F1.MK.01")!;
+    for (const c of a.configuracoes!) {
+      const d = destinosDaConfiguracao(c, a);
+      expect(d[0]?.href, c.id).toBe("/app/guia/ir/funil");
+      expect(d[0]?.rotulo).toBe("Campanhas › Funil de conversão");
+    }
+    // "Próximo passo padrão por etapa" em outras ações também edita o funil da campanha
+    const v = acaoPorId("F1.VE.01")!;
+    const proximo = v.configuracoes!.find((c) => c.passo === "P41")!;
+    expect(destinosDaConfiguracao(proximo, v)[0]?.href).toBe("/app/guia/ir/funil");
+    expect(destinosDoTexto("CRM › Funis")[0]?.href).toBe("/app/guia/ir/funil");
+  });
+
+  it("criativos e cadastro de campanha abrem a aba certa da campanha", () => {
+    expect(destinosDoTexto("Campanhas › Criativos")[0]?.href).toBe("/app/guia/ir/criativos");
+    expect(destinosDoTexto("Campanhas › Cadastro")[0]?.href).toBe("/app/guia/ir/cadastro");
   });
 });

@@ -135,7 +135,11 @@ function LinksDeDestino({ destinos, titulo }: { destinos: Destino[]; titulo: str
         d.href ? (
           <Link
             key={`${d.rotulo}-${d.href}`}
-            href={d.href.startsWith("/app/guia") ? d.href : comRetornoAoGuia(d.href, "guia")}
+            href={
+              d.href.startsWith("/app/guia") && !d.href.startsWith("/app/guia/ir/")
+                ? d.href
+                : comRetornoAoGuia(d.href, "guia")
+            }
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground sm:text-sm"
           >
             {titulo}: {d.rotulo}

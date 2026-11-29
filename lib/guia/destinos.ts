@@ -15,6 +15,9 @@ export interface Destino {
 }
 
 const ESTRATEGIA = "/app/marketing/estrategia";
+/** O funil mora dentro da campanha: este endereço leva à campanha mais recente, na aba do funil. */
+export const FUNIL_DA_CAMPANHA = "/app/guia/ir/funil";
+const ROTULO_DO_FUNIL = "Campanhas › Funil de conversão";
 
 /** O rótulo como a trilha escreve → a tela. A comparação ignora maiúsculas e o que vem entre parênteses. */
 const ROTULOS: Record<string, string | null> = {
@@ -30,9 +33,9 @@ const ROTULOS: Record<string, string | null> = {
   "estratégia › estratégias": `${ESTRATEGIA}/estrategia-de-marketing`,
   "estratégia › páginas": ESTRATEGIA,
   campanhas: "/app/marketing/geracao-de-demanda",
-  "campanhas › criativos": "/app/marketing/geracao-de-demanda",
-  "campanhas › cadastro": "/app/marketing/geracao-de-demanda",
-  "campanhas › cadastro (lp)": "/app/marketing/geracao-de-demanda",
+  "campanhas › criativos": "/app/guia/ir/criativos",
+  "campanhas › cadastro": "/app/guia/ir/cadastro",
+  "campanhas › cadastro (lp)": "/app/guia/ir/cadastro",
   "campanhas › abordagens": "/app/marketing/geracao-de-demanda",
   "formulário e página de captura": "/app/marketing/geracao-de-demanda",
   cronograma: "/app/marketing/cronograma",
@@ -60,7 +63,7 @@ const ROTULOS: Record<string, string | null> = {
   crm: "/app/clientes",
   "crm › métricas": "/app/vendas",
   "crm › vendas": "/app/vendas",
-  "crm › funis": "/app/clientes",
+  "crm › funis": FUNIL_DA_CAMPANHA,
   "crm › oportunidades": "/app/clientes",
   "crm › radar": "/app/clientes",
   "crm › anotações": "/app/anotacoes",
@@ -103,8 +106,8 @@ const POR_CONFIGURACAO: Record<string, Destino[]> = {
   "F1.ON.06.c3": [{ rotulo: "Conexões", href: "/app/connections" }],
   "F1.ON.06.c4": [{ rotulo: "Fora do sistema", href: null }],
   "F1.ON.06.c5": [{ rotulo: "Fora do sistema", href: null }],
-  "F1.MK.01.c3": [{ rotulo: "CRM › Funis", href: "/app/clientes" }],
-  "F1.MK.01.c4": [{ rotulo: "CRM › Funis", href: "/app/clientes" }],
+  "F1.MK.01.c3": [{ rotulo: ROTULO_DO_FUNIL, href: FUNIL_DA_CAMPANHA }],
+  "F1.MK.01.c4": [{ rotulo: ROTULO_DO_FUNIL, href: FUNIL_DA_CAMPANHA }],
   "F1.MK.03.c3": [{ rotulo: "Fora do sistema", href: null }],
   "F1.MK.08.c3": [{ rotulo: "Cronograma › link público", href: "/app/marketing/cronograma" }],
   "F1.VE.01.c3": [{ rotulo: "Follow-ups", href: "/app/ai/followups" }],
@@ -128,6 +131,10 @@ export function destinosDaConfiguracao(
   // Há uma página de configuração DENTRO do Guia para este passo: ela vem primeiro.
   const noGuia = configuracaoDoPasso(c.passo);
   if (noGuia) return [{ rotulo: noGuia.titulo, href: hrefDaConfiguracao(noGuia.chave) }];
+  // Funil e próximo passo por etapa: editam-se no funil da campanha, não numa tela solta do CRM.
+  if (c.passo === "P40" || c.passo === "P41") {
+    return [{ rotulo: ROTULO_DO_FUNIL, href: FUNIL_DA_CAMPANHA }];
+  }
   const doPasso = c.passo ? passoPorId(c.passo)?.onde : undefined;
   if (doPasso) return [{ rotulo: doPasso.rotulo, href: doPasso.href }];
   return destinosDaAcao(acao);
