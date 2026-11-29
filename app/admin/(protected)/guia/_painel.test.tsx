@@ -1,0 +1,135 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ACOES_BASE } from "@/lib/guia/trilha";
+
+const get = vi.fn();
+const put = vi.fn().mockResolvedValue({ data: { id: "F1.ON.50" } });
+const del = vi.fn().mockResolvedValue({});
+const post = vi.fn().mockResolvedValue({});
+
+vi.mock("@/lib/api/client", () => ({
+  apiClient: {
+    get: (...a: unknown[]) => get(...a),
+    put: (...a: unknown[]) => put(...a),
+    delete: (...a: unknown[]) => del(...a),
+    post: (...a: unknown[]) => post(...a),
+  },
+}));
+
+import { PainelDaConfiguracaoDoGuia, soOQueMudou } from "./_painel";
+
+const resposta = (extra: Record<string, unknown> = {}) => ({
+  data: {
+    disponivel: true,
+    acoes: ACOES_BASE.map((x) => ({ ...x, editada: false })),
+    ocultas: [],
+    passos: [{ id: "P10", titulo: "Mapeamento do funil" }],
+    ...extra,
+  },
+});
+
+function montar() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <PainelDaConfiguracaoDoGuia />
+    </QueryClientProvider>,
+  );
+}
+
+describe("Configuração do Guia (agência)", () => {
+  beforeEach(() => {
+    get.mockReset();
+    put.mockClear();
+    del.mockClear();
+    post.mockClear();
+    get.mockResolvedValue(resposta());
+  });
+
+  it("lista as tarefas da fase 1 por área, com botões de editar e excluir", async () => {
+    montar();
+    const onboarding = await screen.findByRole("region", { name: "Onboarding" });
+    expect(within(onboarding).getByText(/Mapear o funil atual/)).toBeInTheDocument();
+    expect(within(onboarding).getAllByText("Editar").length).toBeGreaterThan(3);
+    expect(within(onboarding).getAllByText("Excluir").length).toBeGreaterThan(3);
+  });
+
+  it("trocar de fase mostra as áreas e tarefas daquela fase", async () => {
+    const user = userEvent.setup();
+    montar();
+    await screen.findByRole("region", { name: "Onboarding" });
+    await user.click(screen.getByRole("button", { name: /Fase 2/ }));
+    expect(screen.getByRole("region", { name: "Motores de Aquisição" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Onboarding" })).not.toBeInTheDocument();
+  });
+
+  it("excluir pede confirmação e chama a exclusão da tarefa", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    montar();
+    const onboarding = await screen.findByRole("region", { name: "Onboarding" });
+    await user.click(within(onboarding).getAllByText("Excluir")[0]!);
+    await waitFor(() =>
+      expect(del).toHaveBeenCalledWith("/api/v1/admin/guia/acoes", { id: "F1.ON.01" }),
+    );
+  });
+
+  it("adicionar tarefa abre o formulário e salva com fase, área, link e subtarefa", async () => {
+    const user = userEvent.setup();
+    montar();
+    const marketing = await screen.findByRole("region", { name: "Marketing" });
+    await user.click(within(marketing).getByText("+ Adicionar tarefa"));
+    const form = within(marketing).getByRole("form", { name: "Editar tarefa" });
+    await user.type(within(form).getByLabelText("Título da tarefa"), "Gravar vídeo");
+    await user.type(
+      within(form).getByLabelText(/Link do botão “Onde fazer”/),
+      "/app/marketing/cronograma",
+    );
+    await user.click(within(form).getByText("+ Adicionar subtarefa"));
+    await user.type(within(form).getByLabelText("Subtarefa 1"), "Roteiro aprovado");
+    await user.type(within(form).getByLabelText("Link da subtarefa 1"), "/app/anotacoes");
+    await user.click(within(form).getByText("Salvar"));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    const corpo = put.mock.calls[0]![1] as Record<string, unknown>;
+    expect(corpo).toMatchObject({
+      fase: 1,
+      area: "marketing",
+      titulo: "Gravar vídeo",
+      href: "/app/marketing/cronograma",
+      configuracoes: [{ texto: "Roteiro aprovado", href: "/app/anotacoes" }],
+    });
+    expect(corpo.id).toBeUndefined();
+  });
+
+  it("tarefas excluídas aparecem para restaurar", async () => {
+    const user = userEvent.setup();
+    get.mockResolvedValue(
+      resposta({
+        ocultas: [
+          { id: "F1.ON.02", titulo: "Escolher como preencher", fase: 1, area: "onboarding" },
+        ],
+      }),
+    );
+    montar();
+    const secao = await screen.findByRole("region", { name: "Tarefas excluídas" });
+    await user.click(within(secao).getByText("Restaurar"));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/v1/admin/guia/acoes", { id: "F1.ON.02" }),
+    );
+  });
+
+  it("sem a migration 0716 avisa", async () => {
+    get.mockResolvedValue(resposta({ disponivel: false }));
+    montar();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/migration 0716/);
+  });
+
+  it("ao editar, só vai o que mudou", () => {
+    const antigo = { id: "F1.ON.03", titulo: "A", quem: "ambos", href: "" } as never;
+    const novo = { id: "F1.ON.03", titulo: "B", quem: "ambos", href: "" } as never;
+    expect(soOQueMudou(novo, antigo)).toEqual({ id: "F1.ON.03", titulo: "B" });
+  });
+});

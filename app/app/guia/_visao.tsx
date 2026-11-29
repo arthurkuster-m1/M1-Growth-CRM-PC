@@ -132,7 +132,18 @@ function LinksDeDestino({ destinos, titulo }: { destinos: Destino[]; titulo: str
   return (
     <div className="flex flex-wrap items-center gap-2" aria-label={titulo}>
       {destinos.map((d) =>
-        d.href ? (
+        d.href && d.href.startsWith("https://") ? (
+          <a
+            key={`${d.rotulo}-${d.href}`}
+            href={d.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground sm:text-sm"
+          >
+            {titulo}: {d.rotulo}
+            <CaretRight size={16} aria-hidden />
+          </a>
+        ) : d.href ? (
           <Link
             key={`${d.rotulo}-${d.href}`}
             href={

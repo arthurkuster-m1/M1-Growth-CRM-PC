@@ -96,8 +96,9 @@ export function destinosDoTexto(onde: string): Destino[] {
     .map((rotulo) => ({ rotulo, href: ROTULOS[normalizar(rotulo)] ?? null }));
 }
 
-export const destinosDaAcao = (acao: Pick<AcaoDaTrilha, "onde">): Destino[] =>
-  destinosDoTexto(acao.onde);
+export const destinosDaAcao = (acao: Pick<AcaoDaTrilha, "onde" | "href">): Destino[] =>
+  // O link que a agência pôs na configuração do Guia manda; sem ele, vale o "onde fazer".
+  acao.href ? [{ rotulo: acao.onde || "Abrir", href: acao.href }] : destinosDoTexto(acao.onde);
 
 /** Destinos que não vêm de um passo do catálogo nem do "onde" da ação: configuração a configuração. */
 const POR_CONFIGURACAO: Record<string, Destino[]> = {
@@ -130,9 +131,11 @@ const ABA_DA_CAMPANHA_POR_PASSO: Record<string, Destino> = {
  * tela que o app olha para dizer "feito"); senão os destinos da ação.
  */
 export function destinosDaConfiguracao(
-  c: Pick<ConfiguracaoDaAcao, "id" | "passo">,
-  acao: Pick<AcaoDaTrilha, "onde">,
+  c: Pick<ConfiguracaoDaAcao, "id" | "passo" | "href">,
+  acao: Pick<AcaoDaTrilha, "onde" | "href">,
 ): Destino[] {
+  // O link posto pela agência na subtarefa vem antes de qualquer regra do código.
+  if (c.href) return [{ rotulo: "Abrir", href: c.href }];
   const proprio = POR_CONFIGURACAO[c.id];
   if (proprio) return proprio;
   // Há uma página de configuração DENTRO do Guia para este passo: ela vem primeiro.

@@ -5,6 +5,7 @@ import {
   EnvelopeSimple,
   Gear,
   Key,
+  Compass,
   Robot,
   Lock,
   Palette,
@@ -34,6 +35,12 @@ export interface ItemDeConfiguracao {
 }
 
 export const ITENS_DE_CONFIGURACAO: ItemDeConfiguracao[] = [
+  {
+    href: "/admin/guia",
+    label: "Configuração do Guia",
+    descricao: "Edite as tarefas do Guia: títulos, prazos, links, subtarefas, adicionar e excluir.",
+    icon: Compass,
+  },
   {
     href: "/admin/ia",
     label: "IA da agência",

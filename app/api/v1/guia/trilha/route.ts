@@ -5,7 +5,9 @@
  */
 import { fail, ok } from "@/lib/api/wrappers";
 import { alvoDoPeriodo, faltandoParaLiberar } from "@/lib/guia/onboarding";
+import { garantirCatalogo } from "@/lib/guia/catalogo-guardado";
 import { autorizarGuia } from "@/lib/guia/servidor";
+import { ACOES } from "@/lib/guia/trilha";
 import {
   lerMotoresLigados,
   lerTarefasDaTrilha,
@@ -19,11 +21,14 @@ export async function GET(): Promise<Response> {
   if (!a.ok) return a.response;
   const { supabase, orgId, requestId } = a;
   try {
+    const edicoes = await garantirCatalogo();
     const t = await lerTrilhaGuardada(supabase, orgId);
     const tarefas = await lerTarefasDaTrilha(supabase, orgId);
     const motores = await lerMotoresLigados(supabase, orgId);
     return ok(
       {
+        // O catálogo em vigor, só quando a agência o editou (o resto da tela já tem o de código).
+        catalogo: edicoes > 0 ? [...ACOES] : null,
         disponivel: t.disponivel,
         respostas: t.respostas,
         liberadoEm: t.liberadoEm,
