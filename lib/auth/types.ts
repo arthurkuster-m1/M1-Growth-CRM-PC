@@ -136,6 +136,10 @@ export interface AuthUser {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  /** Telefone da pessoa (`user_metadata.phone`), como ela digitou. */
+  phone?: string | null;
+  /** Aniversário (`user_metadata.birth_date`), `AAAA-MM-DD`. */
+  birth_date?: string | null;
   is_platform_admin: boolean;
   /**
    * `platform_admins.scope` (`full` | `support_readonly`), nulo para quem não é

@@ -60,8 +60,38 @@ export type Locale = (typeof LOCALES)[number];
  */
 export const SEM_PREFERENCIA_DE_IDIOMA = "auto";
 
+/** Telefone livre (com +, espaços, parênteses, traço), mas com pelo menos 8 dígitos quando preenchido. */
+const telefoneDoPerfil = z
+  .string()
+  .trim()
+  .max(24)
+  .regex(/^[+\d\s().-]+$/)
+  .refine((v) => v.replace(/\D/g, "").length >= 8);
+
+/** Aniversário `AAAA-MM-DD`: data que existe, depois de 1900 e até hoje. */
+const aniversarioDoPerfil = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return (
+      !Number.isNaN(d.getTime()) &&
+      d.toISOString().slice(0, 10) === v &&
+      v >= "1900-01-01" &&
+      v <= new Date().toISOString().slice(0, 10)
+    );
+  });
+
 export const profileSchema = z.object({
   full_name: z.string().min(1).max(120).nullable().optional(),
+  phone: telefoneDoPerfil
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
+  birth_date: aniversarioDoPerfil
+    .nullable()
+    .optional()
+    .or(z.literal("").transform(() => null)),
   locale: z.enum([...LOCALES, SEM_PREFERENCIA_DE_IDIOMA]),
   timezone: z.string().min(1).max(64),
   avatar_url: z
@@ -194,9 +224,7 @@ export const customFieldSchema = z.object({
       ao_perder: z.boolean().optional(),
     })
     .optional(),
-  options: z
-    .array(z.object({ value: z.string().min(1), label: z.string().min(1) }))
-    .optional(),
+  options: z.array(z.object({ value: z.string().min(1), label: z.string().min(1) })).optional(),
 });
 export type CustomFieldDef = z.infer<typeof customFieldSchema>;
 
@@ -323,24 +351,32 @@ export const marcaDaOrganizacaoSchema = z.object({
 export type MarcaDaOrganizacaoInput = z.infer<typeof marcaDaOrganizacaoSchema>;
 
 /** Prazos por organização. Leitura legada degrada; escrita usa schema estrito. */
-export const agendaSettingsWriteSchema = z.strictObject({
-  confirmation_delay_minutes: z.number().int().min(1).max(10080),
-  unknown_protection_minutes: z.number().int().min(1).max(10080),
-  /**
-   * Quanto tempo um pedido não confirmado segura o horário.
-   *
-   * ⚠️ `.default()` e não obrigatório: este schema é `strictObject`, e torná-lo
-   * exigido faria TODO PATCH já escrito (que manda só os dois campos de cima)
-   * passar a falhar — o tipo de mudança que a doutrina de packaging proíbe,
-   * porque quebra quem já instalou sem nenhum aviso.
-   *
-   * 24h é o default porque quem confere a fila uma vez por dia não pode perder
-   * pedido. O mínimo é 15 minutos: abaixo disso a expiração corre com quem está
-   * decidindo naquele instante.
-   */
-  pending_expires_after_minutes: z.number().int().min(15).max(10080).default(1440),
-}).refine(v => v.unknown_protection_minutes >= v.confirmation_delay_minutes, {message:"O prazo de proteção deve ser maior que o prazo de confirmação."});
-export const agendaSettingsSchema = agendaSettingsWriteSchema.catch({confirmation_delay_minutes:10,unknown_protection_minutes:1440,pending_expires_after_minutes:1440});
+export const agendaSettingsWriteSchema = z
+  .strictObject({
+    confirmation_delay_minutes: z.number().int().min(1).max(10080),
+    unknown_protection_minutes: z.number().int().min(1).max(10080),
+    /**
+     * Quanto tempo um pedido não confirmado segura o horário.
+     *
+     * ⚠️ `.default()` e não obrigatório: este schema é `strictObject`, e torná-lo
+     * exigido faria TODO PATCH já escrito (que manda só os dois campos de cima)
+     * passar a falhar — o tipo de mudança que a doutrina de packaging proíbe,
+     * porque quebra quem já instalou sem nenhum aviso.
+     *
+     * 24h é o default porque quem confere a fila uma vez por dia não pode perder
+     * pedido. O mínimo é 15 minutos: abaixo disso a expiração corre com quem está
+     * decidindo naquele instante.
+     */
+    pending_expires_after_minutes: z.number().int().min(15).max(10080).default(1440),
+  })
+  .refine((v) => v.unknown_protection_minutes >= v.confirmation_delay_minutes, {
+    message: "O prazo de proteção deve ser maior que o prazo de confirmação.",
+  });
+export const agendaSettingsSchema = agendaSettingsWriteSchema.catch({
+  confirmation_delay_minutes: 10,
+  unknown_protection_minutes: 1440,
+  pending_expires_after_minutes: 1440,
+});
 
 /**
  * `organizations.settings.crm` — regras de CRM que cada organização liga para si.

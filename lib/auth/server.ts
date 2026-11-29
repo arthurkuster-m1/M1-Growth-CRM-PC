@@ -305,6 +305,8 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
     email: user.email ?? "",
     full_name: fullName,
     avatar_url: avatarUrl,
+    phone: (user.user_metadata?.phone as string | undefined) ?? null,
+    birth_date: (user.user_metadata?.birth_date as string | undefined) ?? null,
     is_platform_admin: !!paRow,
     platform_admin_scope: paRow?.scope ?? null,
     locale,

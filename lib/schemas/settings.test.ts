@@ -47,6 +47,47 @@ describe("profileSchema", () => {
   });
 });
 
+describe("profileSchema — telefone e aniversário", () => {
+  const base = { locale: "pt-BR", timezone: "America/Sao_Paulo" } as const;
+
+  it("aceita telefone com máscara e aniversário válido; vazio vira null", () => {
+    const r = profileSchema.safeParse({
+      ...base,
+      phone: "(11) 98765-4321",
+      birth_date: "1990-05-17",
+    });
+    expect(r.success).toBe(true);
+    const vazio = profileSchema.safeParse({ ...base, phone: "", birth_date: "" });
+    expect(vazio.success).toBe(true);
+    if (vazio.success) {
+      expect(vazio.data.phone).toBeNull();
+      expect(vazio.data.birth_date).toBeNull();
+    }
+  });
+
+  it("recusa telefone curto ou com letras", () => {
+    expect(profileSchema.safeParse({ ...base, phone: "12345" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, phone: "abc 1234 5678" }).success).toBe(false);
+  });
+
+  it("recusa aniversário que não existe, no futuro ou antes de 1900", () => {
+    expect(profileSchema.safeParse({ ...base, birth_date: "2023-02-30" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, birth_date: "2999-01-01" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, birth_date: "1850-01-01" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, birth_date: "17/05/1990" }).success).toBe(false);
+  });
+
+  it("sem os campos, a ação não toca neles (undefined)", () => {
+    const r = profileSchema.safeParse(base);
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.phone).toBeUndefined();
+      expect(r.data.birth_date).toBeUndefined();
+      expect(r.data.avatar_url).toBeUndefined();
+    }
+  });
+});
+
 describe("tenantSchema", () => {
   it("accepts a minimal valid tenant payload", () => {
     const r = tenantSchema.safeParse({
@@ -166,9 +207,9 @@ describe("pipelineConfigPatchSchema — reabertura (#1538)", () => {
 
   it("recusa modo desconhecido e campo fora da lista", () => {
     expect(pipelineConfigPatchSchema.safeParse({ reabertura: "NOVO_NEGOCIO" }).success).toBe(false);
-    expect(pipelineConfigPatchSchema.safeParse({ reabertura_campos: ["external_id"] }).success).toBe(
-      false,
-    );
+    expect(
+      pipelineConfigPatchSchema.safeParse({ reabertura_campos: ["external_id"] }).success,
+    ).toBe(false);
   });
 });
 
@@ -183,30 +224,39 @@ describe("pipelineConfigPatchSchema — motivos de perda com categoria (#1537)",
       lost_reasons: ["Adiou", { label: "Não tinha o perfil", categoria: "Mérito" }],
     });
     expect(r.success).toBe(true);
-    if (r.success) expect(r.data.lost_reasons?.[1]).toEqual({ label: "Não tinha o perfil", categoria: "Mérito" });
+    if (r.success)
+      expect(r.data.lost_reasons?.[1]).toEqual({
+        label: "Não tinha o perfil",
+        categoria: "Mérito",
+      });
   });
 
   it("recusa rótulo vazio/longo e categoria fora do teto", () => {
-    expect(pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "" }] }).success).toBe(false);
+    expect(pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "" }] }).success).toBe(
+      false,
+    );
     expect(
       pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "x".repeat(81) }] }).success,
     ).toBe(false);
     expect(
-      pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "ok", categoria: "" }] }).success,
+      pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "ok", categoria: "" }] })
+        .success,
     ).toBe(false);
     expect(
-      pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ label: "ok", categoria: "x".repeat(41) }] })
-        .success,
+      pipelineConfigPatchSchema.safeParse({
+        lost_reasons: [{ label: "ok", categoria: "x".repeat(41) }],
+      }).success,
     ).toBe(false);
   });
 
   it("recusa objeto sem label e o teto de 50 motivos continua valendo", () => {
-    expect(pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ categoria: "Cliente" }] }).success).toBe(
-      false,
-    );
     expect(
-      pipelineConfigPatchSchema.safeParse({ lost_reasons: Array.from({ length: 51 }, (_, i) => `m${i}`) })
-        .success,
+      pipelineConfigPatchSchema.safeParse({ lost_reasons: [{ categoria: "Cliente" }] }).success,
+    ).toBe(false);
+    expect(
+      pipelineConfigPatchSchema.safeParse({
+        lost_reasons: Array.from({ length: 51 }, (_, i) => `m${i}`),
+      }).success,
     ).toBe(false);
   });
 });
