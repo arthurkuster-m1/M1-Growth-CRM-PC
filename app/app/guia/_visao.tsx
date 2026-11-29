@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
@@ -29,7 +30,9 @@ import {
 } from "@/lib/guia/trilha-calculos";
 import type { PerfilGravado } from "@/lib/guia/tipos";
 import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
+import { type Destino, destinosDaAcao, destinosDaConfiguracao } from "@/lib/guia/destinos";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
+import { comRetornoAoGuia } from "@/lib/guia/retorno";
 import { MOTORES, type MotorId } from "@/lib/guia/trilha";
 import {
   Briefcase,
@@ -120,6 +123,37 @@ function janelaDaArea(lista: readonly AcaoDaTrilha[]): string | null {
   return `dias ${ini} a ${fim}`;
 }
 
+/**
+ * Os botões que levam direto à tela do app onde se preenche. Quem sai chega lá com o "Voltar" para o
+ * Guia (`comRetornoAoGuia`); o que não é tela do app aparece como texto.
+ */
+function LinksDeDestino({ destinos, titulo }: { destinos: Destino[]; titulo: string }) {
+  if (destinos.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2" aria-label={titulo}>
+      {destinos.map((d) =>
+        d.href ? (
+          <Link
+            key={`${d.rotulo}-${d.href}`}
+            href={d.href.startsWith("/app/guia") ? d.href : comRetornoAoGuia(d.href, "guia")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground sm:text-sm"
+          >
+            {titulo}: {d.rotulo}
+            <CaretRight size={16} aria-hidden />
+          </Link>
+        ) : (
+          <span
+            key={d.rotulo}
+            className="inline-flex min-h-11 items-center rounded-xl border px-4 py-2 text-base text-muted-foreground sm:text-sm"
+          >
+            {d.rotulo}
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
+
 function CartaoDaAcao({
   acao,
   estado,
@@ -177,9 +211,7 @@ function CartaoDaAcao({
             <span className={ETIQUETA}>{rotuloDoPrazo(fase, acao.prazo)}</span>
           </div>
           {acao.dica ? <p className="text-muted-foreground">{acao.dica}</p> : null}
-          <p className="text-muted-foreground">
-            <span className="font-medium text-foreground">No app:</span> {acao.onde}
-          </p>
+          <LinksDeDestino destinos={destinosDaAcao(acao)} titulo="Onde fazer" />
           <p className="text-sm text-muted-foreground sm:text-xs">{SUPORTE[acao.suporte]}</p>
           {tarefa?.taskId ? (
             <p className="text-sm text-muted-foreground sm:text-xs">
@@ -219,12 +251,12 @@ function CartaoDaAcao({
                 const detectada = c.passo !== undefined && passosFeitos.has(c.passo);
                 const marcada = feitas.has(c.id);
                 return (
-                  <li key={c.id}>
-                    <label className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm sm:text-xs">
+                  <li key={c.id} className="grid gap-2 rounded-xl bg-secondary p-3">
+                    <label className="flex items-start gap-3 text-base sm:text-sm">
                       {onMarcar ? (
                         <input
                           type="checkbox"
-                          className="mt-0.5 accent-primary"
+                          className="mt-1 size-5 shrink-0 accent-primary"
                           checked={detectada || (!passoDoApp(c.passo) && marcada)}
                           disabled={passoDoApp(c.passo)}
                           onChange={(e) => onMarcar(c.id, e.target.checked)}
@@ -239,13 +271,19 @@ function CartaoDaAcao({
                       )}
                       <span>
                         {c.texto}
-                        {c.passo ? (
-                          <span className="ml-2 font-mono text-[10px] text-muted-foreground">
-                            Guia {c.passo}
+                        {detectada ? (
+                          <span className="ml-2 text-sm font-medium text-success-fg sm:text-xs">
+                            Feito no app
                           </span>
                         ) : null}
                       </span>
                     </label>
+                    {detectada ? null : (
+                      <LinksDeDestino
+                        destinos={destinosDaConfiguracao(c, acao)}
+                        titulo="Configurar"
+                      />
+                    )}
                   </li>
                 );
               })}

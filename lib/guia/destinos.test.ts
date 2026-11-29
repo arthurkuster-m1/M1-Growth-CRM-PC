@@ -1,0 +1,69 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { destinosDaAcao, destinosDaConfiguracao, destinosDoTexto } from "./destinos";
+import { ACOES, acaoPorId } from "./trilha";
+
+const paginaExiste = (href: string): boolean => {
+  const rota = href.split("?")[0]!.replace(/^\//, ""); // "app/guia" mora em app/app/guia
+  const pasta = path.join(process.cwd(), "app", rota);
+  if (existsSync(path.join(pasta, "page.tsx"))) return true;
+  // Estratégia › módulo: a rota é dinâmica (`[modulo]`)
+  return (
+    /^app\/marketing\/estrategia\/[a-z-]+$/.test(rota) &&
+    existsSync(
+      path.join(process.cwd(), "app", "app", "marketing", "estrategia", "[modulo]", "page.tsx"),
+    )
+  );
+};
+
+describe("destinos das tarefas do Guia", () => {
+  it("lê várias partes do 'onde' e dá endereço às que são telas do app", () => {
+    expect(destinosDoTexto("Estratégia › Mapeamento do funil; Agenda")).toEqual([
+      {
+        rotulo: "Estratégia › Mapeamento do funil",
+        href: "/app/marketing/estrategia/mapeamento-do-funil",
+      },
+      { rotulo: "Agenda", href: "/app/agenda" },
+    ]);
+    expect(destinosDoTexto("Fora do sistema")).toEqual([{ rotulo: "Fora do sistema", href: null }]);
+    expect(destinosDoTexto("Agentes de IA (hoje pausada)")[0]?.href).toBe("/app/ai/agents");
+  });
+
+  it("todo endereço aponta para uma página que existe", () => {
+    const todos = new Set<string>();
+    for (const a of ACOES) {
+      for (const d of destinosDaAcao(a)) if (d.href) todos.add(d.href);
+      for (const c of a.configuracoes ?? []) {
+        for (const d of destinosDaConfiguracao(c, a)) if (d.href) todos.add(d.href);
+      }
+    }
+    expect(todos.size).toBeGreaterThan(10);
+    const quebrados = [...todos].filter((h) => !paginaExiste(h));
+    expect(quebrados).toEqual([]);
+  });
+
+  it("a configuração leva à tela do passo que o app lê (agenda conectada → agenda)", () => {
+    const a = acaoPorId("F1.VE.01")!;
+    const c = a.configuracoes!.find((x) => x.passo === "P43")!;
+    const d = destinosDaConfiguracao(c, a);
+    expect(d[0]?.href).toMatch(/^\/app\//);
+  });
+
+  it("configuração sem passo nem destino próprio herda os destinos da ação", () => {
+    const a = acaoPorId("F2.CS.03")!;
+    const c = a.configuracoes![0]!;
+    expect(destinosDaConfiguracao(c, a)).toEqual(destinosDaAcao(a));
+  });
+
+  it("toda ação e toda configuração tem ao menos um destino (mesmo que só texto)", () => {
+    for (const a of ACOES) {
+      expect(destinosDaAcao(a).length, a.id).toBeGreaterThan(0);
+      for (const c of a.configuracoes ?? []) {
+        expect(destinosDaConfiguracao(c, a).length, c.id).toBeGreaterThan(0);
+      }
+    }
+  });
+});

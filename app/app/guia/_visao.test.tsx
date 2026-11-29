@@ -7,6 +7,8 @@ import type { RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
 
 import type { PerfilGravado } from "@/lib/guia/tipos";
 
+import { acaoPorId } from "@/lib/guia/trilha";
+
 import { VisaoDoGuia, rotuloDoPrazo } from "./_visao";
 
 const perfil: PerfilGravado = {
@@ -58,6 +60,32 @@ describe("VisaoDoGuia", () => {
     expect(within(onboarding).getByText(/Mapear o funil atual/)).toBeInTheDocument();
     await user.click(within(onboarding).getAllByRole("button", { expanded: true })[0]!);
     expect(within(onboarding).queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
+  });
+
+  it("abrir a tarefa mostra cada configuração com um botão que leva direto à tela do app", async () => {
+    const user = userEvent.setup();
+    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
+    const vendas = screen.getByRole("region", { name: "Vendas" });
+    await user.click(
+      within(vendas).getByRole("button", { name: new RegExp(acaoPorId("F1.VE.01")!.titulo) }),
+    );
+    const agenda = within(vendas)
+      .getAllByRole("link")
+      .find((a) => a.getAttribute("href")?.startsWith("/app/agenda"));
+    expect(agenda).toBeTruthy();
+    // quem sai do Guia volta para ele pelo "Voltar" do app
+    expect(agenda!.getAttribute("href")).toContain("voltar=%2Fapp%2Fguia");
+    expect(agenda!.textContent).toMatch(/Configurar/);
+  });
+
+  it("configuração já feita no app não pede para configurar de novo", async () => {
+    const user = userEvent.setup();
+    render(<VisaoDoGuia passosFeitos={new Set(["P43"])} perfil={perfil} />);
+    const vendas = screen.getByRole("region", { name: "Vendas" });
+    await user.click(
+      within(vendas).getByRole("button", { name: new RegExp(acaoPorId("F1.VE.01")!.titulo) }),
+    );
+    expect(within(vendas).getAllByText("Feito no app").length).toBeGreaterThan(0);
   });
 
   it("o botão Visão geral troca a lista pelo quadro", async () => {

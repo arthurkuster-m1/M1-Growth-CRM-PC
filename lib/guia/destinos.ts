@@ -1,0 +1,130 @@
+/**
+ * PARA ONDE CADA TAREFA LEVA — funções PURAS. A trilha diz "onde fazer" em português ("Estratégia ›
+ * Mapeamento do funil; Agenda"); aqui isso vira o endereço da tela do app, para o botão "Abrir"
+ * levar direto ao lugar onde se preenche. O que não é do app ("Fora do sistema", "Manual") fica sem
+ * endereço. O Voltar do app traz a pessoa de volta ao Guia (`comRetornoAoGuia`).
+ */
+import { passoPorId } from "./catalogo";
+import type { AcaoDaTrilha, ConfiguracaoDaAcao } from "./trilha";
+
+export interface Destino {
+  rotulo: string;
+  /** `null` = não é uma tela do app (só texto). */
+  href: string | null;
+}
+
+const ESTRATEGIA = "/app/marketing/estrategia";
+
+/** O rótulo como a trilha escreve → a tela. A comparação ignora maiúsculas e o que vem entre parênteses. */
+const ROTULOS: Record<string, string | null> = {
+  estratégia: ESTRATEGIA,
+  "estratégia › mapeamento do funil": `${ESTRATEGIA}/mapeamento-do-funil`,
+  "estratégia › posicionamento": `${ESTRATEGIA}/posicionamento-zmot`,
+  "estratégia › identidade da marca": `${ESTRATEGIA}/identidade-da-marca`,
+  "estratégia › persona ou concorrência": `${ESTRATEGIA}/estudo-de-persona`,
+  "estratégia › estudo de persona": `${ESTRATEGIA}/estudo-de-persona`,
+  "estratégia › análise de concorrência": `${ESTRATEGIA}/analise-de-concorrencia`,
+  "estratégia › planejamento empresarial": `${ESTRATEGIA}/planejamento-empresarial`,
+  "estratégia › produtos e ofertas": `${ESTRATEGIA}/produtos-e-ofertas`,
+  "estratégia › estratégias": `${ESTRATEGIA}/estrategia-de-marketing`,
+  "estratégia › páginas": ESTRATEGIA,
+  campanhas: "/app/marketing/geracao-de-demanda",
+  "campanhas › criativos": "/app/marketing/geracao-de-demanda",
+  "campanhas › cadastro": "/app/marketing/geracao-de-demanda",
+  "campanhas › cadastro (lp)": "/app/marketing/geracao-de-demanda",
+  "campanhas › abordagens": "/app/marketing/geracao-de-demanda",
+  "formulário e página de captura": "/app/marketing/geracao-de-demanda",
+  cronograma: "/app/marketing/cronograma",
+  "marketing › cronograma": "/app/marketing/cronograma",
+  "cronograma › link público": "/app/marketing/cronograma",
+  dashboards: "/app/marketing/dashboards",
+  "marketing › dashboards": "/app/marketing/dashboards",
+  "dashboards › business": "/app/marketing/dashboards",
+  "dashboards › atendimento": "/app/marketing/dashboards",
+  "dashboards › tráfego pago": "/app/marketing/dashboards",
+  "dashboards › prospecção": "/app/marketing/dashboards",
+  "dashboards (manual por enquanto)": "/app/marketing/dashboards",
+  tarefas: "/app/tarefas",
+  agenda: "/app/agenda",
+  equipe: "/app/team",
+  conexões: "/app/connections",
+  "conexões › whatsapp": "/app/connections",
+  finanças: "/app/financas",
+  "respostas rápidas": "/app/templates",
+  automações: "/app/automacoes",
+  anotações: "/app/anotacoes",
+  "agentes de ia": "/app/ai/agents",
+  "configurações › distribuição de atendimento": "/app/settings/atendimento",
+  distribuição: "/app/settings/atendimento",
+  crm: "/app/clientes",
+  "crm › métricas": "/app/vendas",
+  "crm › vendas": "/app/vendas",
+  "crm › funis": "/app/clientes",
+  "crm › oportunidades": "/app/clientes",
+  "crm › radar": "/app/clientes",
+  "crm › anotações": "/app/anotacoes",
+  "crm › importar leads": "/app/clientes/importar",
+  "crm › prospecção": "/app/prospecting",
+  prospecção: "/app/prospecting",
+  "guia › motores": "/app/guia",
+  "guia › ideias": "/app/guia?aba=ideias",
+  "guia › aprendizados": "/app/guia?aba=ideias",
+  "guia › estudos": "/app/guia?aba=estudos",
+  "guia › dossiê": "/app/guia?aba=dossie",
+  "guia › perguntas iniciais": "/app/guia?aba=fase0",
+  "motor genérico": null,
+  manual: null,
+  "fora do sistema": null,
+};
+
+const normalizar = (t: string) =>
+  t
+    .replace(/\(hoje pausada\)/i, "")
+    .trim()
+    .toLowerCase();
+
+/** "Estratégia › Persona ou Concorrência; Agenda" → um destino por parte. */
+export function destinosDoTexto(onde: string): Destino[] {
+  return onde
+    .split(";")
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .map((rotulo) => ({ rotulo, href: ROTULOS[normalizar(rotulo)] ?? null }));
+}
+
+export const destinosDaAcao = (acao: Pick<AcaoDaTrilha, "onde">): Destino[] =>
+  destinosDoTexto(acao.onde);
+
+/** Destinos que não vêm de um passo do catálogo nem do "onde" da ação: configuração a configuração. */
+const POR_CONFIGURACAO: Record<string, Destino[]> = {
+  "F1.ON.01.c1": [{ rotulo: "Guia › Perguntas iniciais", href: "/app/guia?aba=fase0" }],
+  "F1.ON.06.c2": [{ rotulo: "Conexões", href: "/app/connections" }],
+  "F1.ON.06.c3": [{ rotulo: "Conexões", href: "/app/connections" }],
+  "F1.ON.06.c4": [{ rotulo: "Fora do sistema", href: null }],
+  "F1.ON.06.c5": [{ rotulo: "Fora do sistema", href: null }],
+  "F1.MK.01.c3": [{ rotulo: "CRM › Funis", href: "/app/clientes" }],
+  "F1.MK.01.c4": [{ rotulo: "CRM › Funis", href: "/app/clientes" }],
+  "F1.MK.03.c3": [{ rotulo: "Fora do sistema", href: null }],
+  "F1.MK.08.c3": [{ rotulo: "Cronograma › link público", href: "/app/marketing/cronograma" }],
+  "F1.VE.01.c3": [{ rotulo: "Follow-ups", href: "/app/ai/followups" }],
+  "F1.VE.01.c8": [{ rotulo: "Fora do sistema", href: null }],
+  "F1.VE.01.c13": [{ rotulo: "Conexões", href: "/app/connections" }],
+  "F1.VE.04.c1": [{ rotulo: "CRM › Importar leads", href: "/app/clientes/importar" }],
+  "F1.VE.04.c2": [{ rotulo: "CRM", href: "/app/clientes" }],
+  "F1.VE.04.c3": [{ rotulo: "Equipe", href: "/app/team" }],
+};
+
+/**
+ * Para onde a configuração leva: o destino próprio dela; senão o do passo do Guia que a detecta (é a
+ * tela que o app olha para dizer "feito"); senão os destinos da ação.
+ */
+export function destinosDaConfiguracao(
+  c: Pick<ConfiguracaoDaAcao, "id" | "passo">,
+  acao: Pick<AcaoDaTrilha, "onde">,
+): Destino[] {
+  const proprio = POR_CONFIGURACAO[c.id];
+  if (proprio) return proprio;
+  const doPasso = c.passo ? passoPorId(c.passo)?.onde : undefined;
+  if (doPasso) return [{ rotulo: doPasso.rotulo, href: doPasso.href }];
+  return destinosDaAcao(acao);
+}
