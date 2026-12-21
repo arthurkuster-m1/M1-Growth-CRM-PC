@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SuspendDialog } from "./SuspendDialog";
+import { DeleteTenantDialog } from "./DeleteTenantDialog";
 import { ReactivateDialog } from "./ReactivateDialog";
 import { useT } from "@/hooks/i18n/useT";
 
@@ -11,6 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 interface TenantActionsProps {
   organizationId: string;
+  organizationName: string;
   status: "active" | "suspended" | "redacted";
 }
 
@@ -18,10 +20,11 @@ interface TenantActionsProps {
 // Component
 // ---------------------------------------------------------------------------
 
-export function TenantActions({ organizationId, status }: TenantActionsProps) {
+export function TenantActions({ organizationId, organizationName, status }: TenantActionsProps) {
   const t = useT();
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [reactivateOpen, setReactivateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const canSuspend = status === "active";
   const isSuspended = status === "suspended";
@@ -58,6 +61,16 @@ export function TenantActions({ organizationId, status }: TenantActionsProps) {
           </Button>
         )}
 
+        {/* Excluir de vez — fica embaixo de Suspender, vale para qualquer situação */}
+        <Button
+          className="w-full"
+          variant="outline"
+          onClick={() => setDeleteOpen(true)}
+          aria-label={t("Excluir empresa")}
+        >
+          {t("Excluir empresa")}
+        </Button>
+
         {isRedacted && (
           <p className="py-2 text-center text-xs text-text-muted">
             {t("Empresa anonimizada — ações de gestão não disponíveis.")}
@@ -69,6 +82,13 @@ export function TenantActions({ organizationId, status }: TenantActionsProps) {
         open={suspendOpen}
         onClose={() => setSuspendOpen(false)}
         organizationId={organizationId}
+      />
+
+      <DeleteTenantDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        organizationId={organizationId}
+        organizationName={organizationName}
       />
 
       <ReactivateDialog

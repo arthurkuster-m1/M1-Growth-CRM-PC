@@ -338,3 +338,120 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     { requestId },
   );
 }
+
+// ---------------------------------------------------------------------------
+// DELETE /api/v1/admin/tenants/[id]
+//
+// EXCLUI a empresa de vez, com todo o histórico (contatos, conversas, funis, tarefas, campanhas…).
+// Diferente de suspender, não tem volta. Só o super-admin pleno (escopo full + MFA), e só digitando
+// o nome da empresa. A empresa em que o próprio super-admin é membro não pode ser apagada por aqui
+// (é a da agência). Os usuários que só existiam nessa empresa também são removidos.
+// ---------------------------------------------------------------------------
+
+const excluirSchema = z.object({ confirm_name: z.string().trim().min(1).max(200) });
+const resultadoDaExclusaoSchema = z.object({ deleted: z.boolean(), motivo: z.string().optional() });
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supportDenied = await requireSupportWrite(id);
+  if (supportDenied) return supportDenied;
+
+  const requestId = randomUUID();
+
+  let adminCtx: PlatformAdminContext;
+  try {
+    adminCtx = await requirePlatformAdminEscrita();
+  } catch (err) {
+    return falhaDaEscritaDePlatformAdmin(err, requestId);
+  }
+
+  if (!z.string().uuid().safeParse(id).success) {
+    return fail("not_found", "Tenant not found", 404, { requestId });
+  }
+
+  let body: z.infer<typeof excluirSchema>;
+  try {
+    body = excluirSchema.parse(await req.json());
+  } catch {
+    return fail("validation_error", "Invalid request body", 400, { requestId });
+  }
+
+  const admin = createAdminClient();
+  const { data: org, error: orgError } = await admin
+    .from("organizations")
+    .select("id, slug, display_name")
+    .eq("id", id)
+    .maybeSingle();
+  if (orgError) return fail("internal_error", "Failed to load tenant", 500, { requestId });
+  if (!org) return fail("not_found", "Tenant not found", 404, { requestId });
+
+  if (
+    body.confirm_name.trim().toLowerCase() !==
+    String(org.display_name ?? "")
+      .trim()
+      .toLowerCase()
+  ) {
+    return fail("confirmation_mismatch", "O nome digitado não confere com o da empresa.", 400, {
+      requestId,
+    });
+  }
+
+  const { data: membros, error: membrosError } = await admin
+    .from("user_organizations")
+    .select("user_id, revoked_at")
+    .eq("organization_id", id);
+  if (membrosError) return fail("internal_error", "Failed to load members", 500, { requestId });
+  if ((membros ?? []).some((m) => m.user_id === adminCtx.user.id && !m.revoked_at)) {
+    return fail(
+      "forbidden",
+      "Você é membro desta empresa, então ela não pode ser excluída por aqui. Peça a outro administrador ou saia dela antes.",
+      403,
+      { requestId },
+    );
+  }
+
+  const { data, error } = await admin.rpc("fn_excluir_organizacao", { p_org: id });
+  const resultado = resultadoDaExclusaoSchema.safeParse(data);
+  if (error || !resultado.success) {
+    return fail("internal_error", "Failed to delete tenant", 500, { requestId });
+  }
+  if (!resultado.data.deleted) return fail("not_found", "Tenant not found", 404, { requestId });
+
+  // Quem só existia nessa empresa perde a conta também (nunca um super-admin da plataforma).
+  let usuariosRemovidos = 0;
+  for (const userId of new Set((membros ?? []).map((m) => m.user_id))) {
+    const { count: outras } = await admin
+      .from("user_organizations")
+      .select("user_id", { count: "exact", head: true })
+      .eq("user_id", userId);
+    if ((outras ?? 0) > 0) continue;
+    const { data: pa } = await admin
+      .from("platform_admins")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (pa) continue;
+    const { error: delErr } = await admin.auth.admin.deleteUser(userId);
+    if (!delErr) usuariosRemovidos += 1;
+  }
+
+  void audit({
+    action: "tenant.deleted_by_platform_admin",
+    actorUserId: adminCtx.user.id,
+    actingAsPlatformAdmin: true,
+    bypassedRls: true,
+    organizationId: null,
+    resourceType: "organization",
+    resourceId: id,
+    requestId,
+    metadata: {
+      tenant_id: id,
+      tenant_slug: org.slug,
+      tenant_name: org.display_name,
+      deleted_by: adminCtx.user.id,
+      users_removed: usuariosRemovidos,
+    },
+  });
+
+  return ok({ deleted: true, users_removed: usuariosRemovidos }, { requestId });
+}

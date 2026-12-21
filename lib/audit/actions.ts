@@ -188,6 +188,8 @@ export const AUDIT_ACTIONS = [
   "platform_admin.impersonate_misconfigured",
   "tenant.suspended",
   "tenant.reactivated",
+  // Empresa APAGADA de vez pelo super-admin (0719). Sem `organization_id`: a organização já não existe.
+  "tenant.deleted_by_platform_admin",
   "tenant.updated_by_platform_admin",
   "platform_admin.audit_listed",
   "platform_admin.audit_entry_viewed",

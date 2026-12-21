@@ -1,13 +1,32 @@
 "use client";
 
 import { TagDoCliente } from "@/components/agencia/TagDoCliente";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type Modifier,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { salvarClientesDaAgencia, salvarOrdemDosClientes } from "@/app/actions/agencia/modoAgencia";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
-import { ArrowDown, ArrowUp, Buildings, CaretDown } from "@/lib/ui/icons";
+import { Buildings, CaretDown, DotsSixVertical } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface OpcaoDeCliente {
@@ -17,9 +36,70 @@ export interface OpcaoDeCliente {
   cor?: string;
 }
 
+/** Trava o eixo X: a linha só sobe e desce. */
+const somenteVertical: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+
+/** Uma linha da lista: a alça ⋮⋮ é quem arrasta (o resto continua clicável); o movimento é só vertical. */
+function LinhaDoCliente({
+  cliente,
+  marcado,
+  alternar,
+  rotuloDaAlca,
+}: {
+  cliente: OpcaoDeCliente;
+  marcado: boolean;
+  alternar: () => void;
+  rotuloDaAlca: string;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: cliente.id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn(
+        "relative flex min-h-11 items-center gap-1 rounded-lg pr-1 pl-3 hover:bg-secondary",
+        marcado && "bg-primary/10",
+        isDragging && "z-10 bg-card shadow-lg ring-1 ring-primary/40",
+      )}
+    >
+      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-sm">
+        <input
+          type="checkbox"
+          checked={marcado}
+          onChange={alternar}
+          className="h-4 w-4 shrink-0 accent-primary"
+        />
+        {cliente.cor ? (
+          <TagDoCliente nome={cliente.name} cor={cliente.cor} />
+        ) : (
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{cliente.name}</span>
+        )}
+      </label>
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        aria-label={rotuloDaAlca}
+        className="grid h-11 w-10 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-card active:cursor-grabbing"
+        {...attributes}
+        {...listeners}
+      >
+        <DotsSixVertical size={20} weight="bold" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 /**
  * O seletor de clientes do modo agência, no desenho do seletor de campanhas do CRM: pílula que abre uma
- * lista com busca e caixinhas — um, vários ou todos —, e as setas ↑↓ para mudar a ORDEM dos clientes
+ * lista com busca e caixinhas — um, vários ou todos —, e a ORDEM dos clientes
  * (a ordem vale para todas as telas do modo agência). `selecionados` vazio = todos.
  */
 export function SeletorDeClientes({
@@ -48,11 +128,25 @@ export function SeletorDeClientes({
     else prox.add(id);
     gravarSelecao([...prox]);
   }
-  function mover(i: number, passo: -1 | 1) {
-    const novo = [...clientes];
-    const j = i + passo;
-    if (j < 0 || j >= novo.length) return;
-    [novo[i], novo[j]] = [novo[j]!, novo[i]!];
+  const [ordem, setOrdem] = useState<readonly OpcaoDeCliente[]>(clientes);
+  const [vistos, setVistos] = useState(clientes);
+  if (vistos !== clientes) {
+    // a lista nova veio do servidor: vale ela (ajuste durante a renderização, sem efeito)
+    setVistos(clientes);
+    setOrdem(clientes);
+  }
+  const sensores = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  function soltou(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return;
+    const de = ordem.findIndex((c) => c.id === e.active.id);
+    const para = ordem.findIndex((c) => c.id === e.over!.id);
+    if (de < 0 || para < 0) return;
+    const novo = arrayMove([...ordem], de, para);
+    setOrdem(novo);
     iniciar(async () => {
       await salvarOrdemDosClientes(novo.map((c) => c.id));
       router.refresh();
@@ -111,53 +205,28 @@ export function SeletorDeClientes({
           {t("Todos os clientes")}
           <span className="text-xs text-muted-foreground">{clientes.length}</span>
         </button>
-        <div className="grid gap-0.5">
-          {clientes.map((c, i) => {
-            if (termo && !c.name.toLowerCase().includes(termo)) return null;
-            const marcado = marcados.has(c.id);
-            return (
-              <div
-                key={c.id}
-                className={cn(
-                  "flex min-h-10 items-center gap-1 rounded-lg pr-1 pl-3 hover:bg-secondary",
-                  marcado && "bg-primary/10",
-                )}
-              >
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={marcado}
-                    onChange={() => alternar(c.id)}
-                    className="h-4 w-4 shrink-0 accent-primary"
+        <DndContext
+          sensors={sensores}
+          collisionDetection={closestCenter}
+          modifiers={[somenteVertical]}
+          onDragEnd={soltou}
+        >
+          <SortableContext items={ordem.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+            <div className="grid gap-0.5">
+              {ordem.map((c) =>
+                termo && !c.name.toLowerCase().includes(termo) ? null : (
+                  <LinhaDoCliente
+                    key={c.id}
+                    cliente={c}
+                    marcado={marcados.has(c.id)}
+                    alternar={() => alternar(c.id)}
+                    rotuloDaAlca={`${t("Arrastar")} ${c.name}`}
                   />
-                  {c.cor ? (
-                    <TagDoCliente nome={c.name} cor={c.cor} />
-                  ) : (
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{c.name}</span>
-                  )}
-                </label>
-                <button
-                  type="button"
-                  aria-label={`${t("Subir")} ${c.name}`}
-                  disabled={i === 0 || pendente}
-                  onClick={() => mover(i, -1)}
-                  className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-card disabled:opacity-30"
-                >
-                  <ArrowUp size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`${t("Descer")} ${c.name}`}
-                  disabled={i === clientes.length - 1 || pendente}
-                  onClick={() => mover(i, 1)}
-                  className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-card disabled:opacity-30"
-                >
-                  <ArrowDown size={14} aria-hidden />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                ),
+              )}
+            </div>
+          </SortableContext>
+        </DndContext>
       </PopoverContent>
     </Popover>
   );

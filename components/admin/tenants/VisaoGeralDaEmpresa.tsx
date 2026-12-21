@@ -93,7 +93,11 @@ export function VisaoGeralDaEmpresa({ id }: { id: string }) {
 
       {/* Bloco B */}
       <div className="space-y-4">
-        <TenantActions organizationId={organization.id} status={organization.status} />
+        <TenantActions
+          organizationId={organization.id}
+          organizationName={organization.display_name}
+          status={organization.status}
+        />
         <AlertasDaEmpresa detalhe={dados} health={saude.data?.data ?? null} />
       </div>
     </div>
