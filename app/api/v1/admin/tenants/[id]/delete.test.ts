@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   linhaDoAdmin: null as Record<string, unknown> | null,
   org: null as Record<string, unknown> | null,
   membros: [] as Array<Record<string, unknown>>,
+  minhas: [] as Array<Record<string, unknown>>,
   rpc: vi.fn(),
   audit: vi.fn(),
   deleteUser: vi.fn(),
@@ -37,15 +38,21 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (tabela: string) => {
+      let porUsuario = false;
       const c: Record<string, unknown> = {};
       c.select = () => c;
-      c.eq = () => {
-        if (tabela === "user_organizations") {
-          // lista de membros (1ª chamada) ou contagem de outras empresas (head)
-          return Object.assign(Promise.resolve({ data: h.membros, error: null, count: 0 }), c);
-        }
-        return c;
+      c.eq = (coluna: string) => {
+        if (tabela !== "user_organizations") return c;
+        if (coluna === "user_id") porUsuario = true;
+        // por empresa → membros; por usuário → "minhas" (com .is/.order/.limit) ou a contagem (head)
+        return Object.assign(
+          Promise.resolve({ data: porUsuario ? h.minhas : h.membros, error: null, count: 0 }),
+          c,
+        );
       };
+      c.is = () => c;
+      c.order = () => c;
+      c.limit = async () => ({ data: h.minhas, error: null });
       c.maybeSingle = async () => ({
         data: tabela === "organizations" ? h.org : null,
         error: null,
@@ -79,6 +86,7 @@ beforeEach(() => {
   h.linhaDoAdmin = admin("full");
   h.org = { id: TENANT, slug: "diore", display_name: "Diore Talents" };
   h.membros = [{ user_id: "cccccccc-0000-4000-8000-000000000001", revoked_at: null }];
+  h.minhas = [{ organization_id: "dddddddd-0000-4000-8000-000000000009" }];
   h.rpc.mockResolvedValue({ data: { deleted: true }, error: null });
   h.deleteUser.mockResolvedValue({ error: null });
 });
@@ -98,11 +106,21 @@ describe("DELETE /admin/tenants/[id]", () => {
     expect(h.rpc).not.toHaveBeenCalled();
   });
 
-  it("o super-admin que é membro da empresa não consegue apagá-la", async () => {
-    h.membros = [{ user_id: h.ator, revoked_at: null }];
+  it("a empresa principal do super-admin (a da agência) não pode ser apagada", async () => {
+    h.minhas = [{ organization_id: TENANT }];
     const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
     expect(res.status).toBe(403);
     expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("o super-admin PODE apagar uma empresa onde é membro, se não for a principal", async () => {
+    h.membros = [
+      { user_id: h.ator, revoked_at: null },
+      { user_id: "cccccccc-0000-4000-8000-000000000001", revoked_at: null },
+    ];
+    const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
+    expect(res.status).toBe(200);
+    expect(h.rpc).toHaveBeenCalledWith("fn_excluir_organizacao", { p_org: TENANT });
   });
 
   it("nome certo: apaga pela função, remove o usuário órfão e audita sem organization_id", async () => {

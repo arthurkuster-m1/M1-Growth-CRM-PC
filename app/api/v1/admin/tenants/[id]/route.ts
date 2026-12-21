@@ -344,8 +344,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 //
 // EXCLUI a empresa de vez, com todo o histórico (contatos, conversas, funis, tarefas, campanhas…).
 // Diferente de suspender, não tem volta. Só o super-admin pleno (escopo full + MFA), e só digitando
-// o nome da empresa. A empresa em que o próprio super-admin é membro não pode ser apagada por aqui
-// (é a da agência). Os usuários que só existiam nessa empresa também são removidos.
+// o nome da empresa. A empresa principal do próprio super-admin (a da agência) não pode ser apagada por aqui. Os usuários que só existiam nessa empresa também são removidos.
 // ---------------------------------------------------------------------------
 
 const excluirSchema = z.object({ confirm_name: z.string().trim().min(1).max(200) });
@@ -401,10 +400,20 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     .select("user_id, revoked_at")
     .eq("organization_id", id);
   if (membrosError) return fail("internal_error", "Failed to load members", 500, { requestId });
-  if ((membros ?? []).some((m) => m.user_id === adminCtx.user.id && !m.revoked_at)) {
+  // Trava só a empresa "de casa" do super-admin (a mais antiga em que ele é membro — a da agência).
+  // As outras ele pode excluir mesmo sendo membro.
+  const { data: minhas, error: minhasError } = await admin
+    .from("user_organizations")
+    .select("organization_id")
+    .eq("user_id", adminCtx.user.id)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: true })
+    .limit(1);
+  if (minhasError) return fail("internal_error", "Failed to load memberships", 500, { requestId });
+  if (minhas?.[0]?.organization_id === id) {
     return fail(
       "forbidden",
-      "Você é membro desta empresa, então ela não pode ser excluída por aqui. Peça a outro administrador ou saia dela antes.",
+      "Esta é a empresa da sua agência (a sua principal) e não pode ser excluída por aqui.",
       403,
       { requestId },
     );
