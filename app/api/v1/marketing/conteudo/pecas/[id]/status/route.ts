@@ -26,7 +26,7 @@ import {
   erroDoConteudo,
   pecaNaoEncontrada,
 } from "@/lib/conteudo/servidor";
-import { emBranco, lerDocumento } from "@/lib/anotacoes/documento";
+import { emBranco, lerDocumento, semAnotacoes } from "@/lib/anotacoes/documento";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -77,7 +77,13 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       : acao === "pedir_ajuste"
         ? "ajuste"
         : null;
-  if (envia && emBranco(peca.blocos) && peca.criativos.length === 0 && !peca.legenda) {
+  // Um modelo de roteiro sem nada escrito só tem anotações: o cliente receberia uma peça vazia.
+  if (
+    envia &&
+    emBranco(semAnotacoes(peca.blocos)) &&
+    peca.criativos.length === 0 &&
+    !peca.legenda
+  ) {
     return dadosInvalidos(a, "Escreva o texto ou adicione um criativo antes de enviar.");
   }
 

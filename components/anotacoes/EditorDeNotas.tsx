@@ -487,9 +487,9 @@ export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, ao
       inserir: (nos, onde) => {
         if (editor.isDestroyed || !editor.isEditable || nos.length === 0) return;
         const { doc } = editor.state;
-        // as linhas vazias do fim ficam depois do que entra, e não no meio
+        // as linhas vazias do fim ficam depois do que entra, e não no meio; a que vem logo após um destaque é onde se escreve, e fica com ele
         let fim = doc.content.size;
-        for (let i = doc.childCount - 1; i >= 0 && doc.child(i).type.name === "paragraph" && doc.child(i).content.size === 0; i--) fim -= doc.child(i).nodeSize;
+        for (let i = doc.childCount - 1; i >= 0 && doc.child(i).type.name === "paragraph" && doc.child(i).content.size === 0 && !(i > 0 && doc.child(i - 1).type.name === "callout"); i--) fim -= doc.child(i).nodeSize;
         editor.commands.insertContentAt(onde === "inicio" ? 0 : onde === "fim" ? fim : { from: 0, to: doc.content.size }, nos);
       },
     });

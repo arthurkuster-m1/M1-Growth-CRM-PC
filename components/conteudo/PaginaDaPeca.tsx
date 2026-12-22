@@ -18,6 +18,7 @@ import { DiasQuePedem } from "@/components/conteudo/calendario/DiasQuePedem";
 import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
 import { GanchoDaPeca } from "@/components/conteudo/GanchoDaPeca";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
+import { ModelosNaPeca } from "@/components/conteudo/ModelosNaPeca";
 import {
   BOTAO,
   BOTAO_PRINCIPAL,
@@ -499,6 +500,10 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 }
               />
             </div>
+            <ModelosNaPeca
+              blocos={blocos}
+              aoUsar={(modelo, onde) => roteiro.current?.inserir(modelo.blocos, onde)}
+            />
             <EditorDeTexto
               inicial={blocos}
               editavel

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import {
@@ -18,6 +19,7 @@ import {
   useImportarParaOPlaybook,
 } from "@/components/conteudo/playbook/ImportarParaOPlaybook";
 import { Linhas } from "@/components/conteudo/playbook/Linhas";
+import { Modelos } from "@/components/conteudo/playbook/Modelos";
 import { Formatos, Metas } from "@/components/conteudo/playbook/Regras";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -30,15 +32,21 @@ import { cn } from "@/lib/utils";
 
 const ABAS = [
   { id: "ganchos", rotulo: "Ganchos", Tela: Ganchos },
+  { id: "modelos", rotulo: "Modelos de roteiro", Tela: Modelos },
   { id: "linhas", rotulo: "Linhas editoriais", Tela: Linhas },
   { id: "formatos", rotulo: "Formatos", Tela: Formatos },
   { id: "metas", rotulo: "Metas", Tela: Metas },
 ] as const;
 
-/** O PLAYBOOK: quatro cadastros de campos fixos. O cliente vê (se a agência ligar) menos os ganchos. */
+/** O que é ferramenta da agência: o cliente não vê, mesmo com o Playbook ligado para ele. */
+const SO_DA_AGENCIA = ["ganchos", "modelos"];
+
+/** O PLAYBOOK: os cadastros do conteúdo. O cliente vê (se a agência ligar) menos os da agência. */
 export function PlaybookDoConteudo() {
   const { dados, carregando, erro, tentarDeNovo } = usePlaybook();
-  const [aba, setAba] = useState<string>("ganchos");
+  // "?aba=modelos": a página da peça abre direto nos modelos.
+  const pedida = useSearchParams().get("aba");
+  const [aba, setAba] = useState<string>(pedida ?? "ganchos");
   const [colando, setColando] = useState(false);
   if (carregando) return <CartaoCarregando />;
   if (erro || !dados) return <CartaoDeErro erro={erro} aoTentar={tentarDeNovo} />;
@@ -49,7 +57,7 @@ export function PlaybookDoConteudo() {
       </CartaoVazio>
     );
   }
-  const abas = ABAS.filter((a) => dados.pode_editar || a.id !== "ganchos");
+  const abas = ABAS.filter((a) => dados.pode_editar || !SO_DA_AGENCIA.includes(a.id));
   const atual = abas.find((a) => a.id === aba) ?? abas[0]!;
 
   return (
@@ -99,7 +107,9 @@ function VisivelAoCliente({ ligado }: { ligado: boolean }) {
       />
       <span>
         O cliente vê o Playbook
-        <span className="block text-muted-foreground">Os ganchos nunca aparecem para ele.</span>
+        <span className="block text-muted-foreground">
+          Os ganchos e os modelos de roteiro nunca aparecem para ele.
+        </span>
       </span>
     </label>
   );
