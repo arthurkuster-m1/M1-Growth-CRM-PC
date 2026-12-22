@@ -15,6 +15,7 @@ import {
   edicaoDaPecaSchema,
   type RegistroDaPeca,
 } from "@/lib/conteudo/pecas";
+import { lerEtapas } from "@/lib/conteudo/etapas";
 import {
   autorizarConteudo,
   carregarPeca,
@@ -55,9 +56,20 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
         .eq("id", id)
         .maybeSingle()
     : { data: null };
+  // À parte do gancho: num banco sem a 0730 só as marcas faltam, e o resto da peça abre igual.
+  const { data: andamento } = a.podeEditar
+    ? await a.supabase
+        .from("conteudo_pecas")
+        .select("etapas, legenda_limite")
+        .eq("organization_id", a.orgId)
+        .eq("id", id)
+        .maybeSingle()
+    : { data: null };
   return ok(
     {
       peca,
+      etapas: lerEtapas(andamento?.etapas),
+      legenda_limite: andamento?.legenda_limite ?? null,
       gancho_id: usado?.gancho_id ?? null,
       historico: (historico ?? []) as RegistroDaPeca[],
       pode_editar: a.podeEditar,

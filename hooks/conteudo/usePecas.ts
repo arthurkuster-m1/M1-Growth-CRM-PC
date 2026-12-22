@@ -5,6 +5,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { apiClient } from "@/lib/api/client";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { ConfigDoConteudo } from "@/lib/conteudo/config";
+import type { EtapasDaPeca } from "@/lib/conteudo/etapas";
 import {
   passagem,
   textoAberto,
@@ -39,6 +40,9 @@ export interface DadosDaPeca {
   peca: Peca;
   /** O gancho do Playbook que ela usa (só para a agência). */
   gancho_id: string | null;
+  /** As marcas de pronto/feito e o limite da legenda (só para a agência). */
+  etapas: EtapasDaPeca;
+  legenda_limite: number | null;
   historico: RegistroDaPeca[];
   pode_editar: boolean;
   org_id: string;
@@ -232,6 +236,30 @@ export function useAcoesDasPecas() {
       } catch (e) {
         showApiError(e);
         return false;
+      }
+    },
+    /** Os "pronto/feito" de cada bloco e o limite da legenda. */
+    marcar: async (
+      id: string,
+      patch: { etapas?: EtapasDaPeca; legenda_limite?: number | null },
+    ): Promise<void> => {
+      const gravarMarcas = async (novo: typeof patch) => {
+        await qc.cancelQueries({ queryKey: ["conteudo"] });
+        qc.setQueryData<DadosDaPeca>(umaPeca(id), (d) => (d ? { ...d, ...novo } : d));
+        try {
+          await apiClient.patch(`${BASE}/pecas/${id}`, novo);
+          return true;
+        } catch (e) {
+          showApiError(e);
+          return false;
+        } finally {
+          void recarregar(qc);
+        }
+      };
+      const antes = qc.getQueryData<DadosDaPeca>(umaPeca(id));
+      const volta = antes ? (valoresAntes(antes, patch) as typeof patch) : null;
+      if ((await gravarMarcas(patch)) && volta) {
+        registrarDesfazer({ rotulo: antes?.peca.titulo, desfazer: () => gravarMarcas(volta) });
       }
     },
     trocarGancho: async (id: string, gancho_id: string | null): Promise<void> => {
