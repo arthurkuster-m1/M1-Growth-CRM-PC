@@ -36,7 +36,7 @@ export function respostasDoBanco(bruto: unknown): RespostasDaFase0 {
   for (const [id, r] of Object.entries(bruto as Record<string, unknown>)) {
     const p = perguntaPorId(id);
     if (!p || !r || typeof r !== "object") continue;
-    const limpa = limparResposta(p, r as { valor?: unknown; naoSei?: boolean; por?: string });
+    const limpa = limparResposta(p, r as EntradaPreenchida);
     if (limpa) saida[id] = limpa;
   }
   return saida;
@@ -74,7 +74,13 @@ export async function lerTrilhaGuardada(
   };
 }
 
-export type EntradaDeResposta = { valor?: unknown; naoSei?: boolean; por?: string } | null;
+type EntradaPreenchida = {
+  valor?: unknown;
+  naoSei?: boolean;
+  naoTem?: string;
+  por?: string;
+};
+export type EntradaDeResposta = EntradaPreenchida | null;
 
 /**
  * Junta as respostas novas às que já existem. `null` apaga a resposta. Devolve `invalidas` (os ids
@@ -105,7 +111,10 @@ export function mesclarRespostas(
     : { ok: true, respostas, ids: Object.keys(entradas) };
 }
 
-/** Grava as respostas e marca `liberado_em` quando as obrigatórias estão todas respondidas. */
+/**
+ * Grava as respostas e marca `liberado_em` quando as obrigatórias estão todas respondidas. Quem já foi
+ * liberado continua: pergunta obrigatória nova no catálogo não pode trancar uma empresa em operação.
+ */
 export async function gravarRespostas(
   supabase: SupabaseClient,
   orgId: string,
@@ -114,7 +123,7 @@ export async function gravarRespostas(
   liberadoAntes: string | null,
 ): Promise<{ liberadoEm: string | null }> {
   const agora = new Date().toISOString();
-  const liberadoEm = liberada(respostas) ? (liberadoAntes ?? agora) : null;
+  const liberadoEm = liberadoAntes ?? (liberada(respostas) ? agora : null);
   const { error } = await supabase.from("guia_onboarding").upsert(
     {
       organization_id: orgId,

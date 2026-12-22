@@ -1,10 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
 import { aplicarCatalogo, restaurarCatalogoBase, type AcaoDaTrilha } from "@/lib/guia/trilha";
-import type { AlvoDoPeriodo, RespostasDaFase0 } from "@/lib/guia/onboarding";
+import {
+  alvoDoPeriodo,
+  faltandoParaLiberar,
+  type AlvoDoPeriodo,
+  type NaoTem,
+  type RespostasDaFase0,
+} from "@/lib/guia/onboarding";
 
 export const CHAVE_DA_TRILHA = ["guia", "trilha"] as const;
 
@@ -49,7 +55,12 @@ export interface TarefaDaAcao {
   prazo: string | null;
 }
 
-export type EntradaDeResposta = { valor?: unknown; naoSei?: boolean; por?: string } | null;
+export type EntradaDeResposta = {
+  valor?: unknown;
+  naoSei?: boolean;
+  naoTem?: NaoTem;
+  por?: string;
+} | null;
 
 /** A Fase 0 e as marcas da trilha da empresa ativa. */
 export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
@@ -67,10 +78,20 @@ export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
   });
 }
 
-/** Salva respostas (só as que mudaram), com a tela mudando na hora e voltando se o servidor recusar. */
+const SALVAR_RESPOSTAS = ["guia", "trilha", "salvar-respostas"] as const;
+
+/**
+ * Salva respostas (só as que mudaram), com a tela mudando na hora e voltando se o servidor recusar.
+ *
+ * As gravações saem UMA POR VEZ (`scope`): o servidor lê o mapa inteiro, junta e grava, então duas ao
+ * mesmo tempo fariam a segunda apagar a primeira (no modo guia responde-se rápido). E a releitura só
+ * acontece depois da última: reler no meio mostraria por um instante a resposta nova apagada.
+ */
 export function useSalvarRespostas() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: SALVAR_RESPOSTAS,
+    scope: { id: "guia-respostas" },
     mutationFn: async (entradas: Record<string, EntradaDeResposta>) =>
       (
         await apiClient.put<{ data: { liberadoEm: string | null; faltando: string[] } }>(
@@ -79,27 +100,40 @@ export function useSalvarRespostas() {
         )
       ).data,
     onMutate: async (entradas) => {
+      const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.respostas ?? {};
+      const anteriores = Object.fromEntries(
+        Object.keys(entradas).map((id) => [id, antes[id] ?? null]),
+      );
+      aplicarRespostas(qc, entradas);
       await qc.cancelQueries({ queryKey: CHAVE_DA_TRILHA });
-      const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA);
-      if (antes) {
-        const respostas: Record<string, RespostasDaFase0[string]> = { ...antes.respostas };
-        for (const [id, e] of Object.entries(entradas)) {
-          if (e === null) delete respostas[id];
-          else
-            respostas[id] = {
-              valor: e.valor,
-              naoSei: e.naoSei,
-              por: e.por as "cliente" | "agencia",
-            };
-        }
-        qc.setQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA, { ...antes, respostas });
-      }
-      return { antes };
+      return { anteriores };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.antes) qc.setQueryData(CHAVE_DA_TRILHA, ctx.antes);
+      // Só o que esta gravação mudou volta: as respostas dadas depois dela ficam.
+      if (ctx) aplicarRespostas(qc, ctx.anteriores);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: SALVAR_RESPOSTAS }) === 1)
+        return qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA });
+    },
+  });
+}
+
+/** Põe (ou tira, com `null`) respostas no que a tela já tem em mãos. */
+function aplicarRespostas(qc: QueryClient, entradas: Record<string, EntradaDeResposta>) {
+  qc.setQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA, (atual) => {
+    if (!atual) return atual;
+    const respostas: Record<string, RespostasDaFase0[string]> = { ...atual.respostas };
+    for (const [id, e] of Object.entries(entradas)) {
+      if (e === null) delete respostas[id];
+      else respostas[id] = { ...e, por: e.por as "cliente" | "agencia" | undefined };
+    }
+    return {
+      ...atual,
+      respostas,
+      faltando: faltandoParaLiberar(respostas).map((p) => p.id),
+      alvo: alvoDoPeriodo(respostas),
+    };
   });
 }
 

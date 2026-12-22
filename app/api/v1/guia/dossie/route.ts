@@ -60,12 +60,15 @@ export async function GET(req: Request): Promise<Response> {
         lerAprendizadosDoDossie(supabase, orgId),
       ]);
     // O Raio-X vem das respostas da Fase 0; se a leitura falhar, o dossiê sai sem ele em vez de cair.
-    const raioX = await Promise.all([
+    const [raioX, respostas] = await Promise.all([
       lerTrilhaGuardada(supabase, orgId),
       lerRaioXEditado(supabase, orgId),
     ])
-      .then(([trilha, editado]) => raioXDasRespostas(trilha.respostas, editado.editados))
-      .catch(() => undefined);
+      .then(
+        ([trilha, editado]) =>
+          [raioXDasRespostas(trilha.respostas, editado.editados), trilha.respostas] as const,
+      )
+      .catch(() => [undefined, undefined] as const);
     const complementoDeMercado = await lerEstudos(supabase, orgId)
       .then((e) => {
         const m = e.estudos.find((x) => x.estudo === "mercado");
@@ -95,6 +98,7 @@ export async function GET(req: Request): Promise<Response> {
         criativos,
         aprendizados,
         raioX,
+        respostas,
         complementoDeMercado,
         geradoEm: agora,
       },

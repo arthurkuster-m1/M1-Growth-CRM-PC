@@ -10,6 +10,16 @@ Continua em `docs/PLANO-TRILHA-FASE-2-M1.md` (Fase 2). Consolidado em 28/11/2026
 - **Alinhamento com o Hormozi:** oferta antes de mídia, um motor testado por janela fixa antes de julgar, LTV e CAC como régua, esteira dentro de Produto e Oferta. (Conferir os pontos específicos nas fontes dele.)
 
 ## 2. Fase 0: Perguntas iniciais
+
+> **Revisada em 22/12/2026 com o Arthur: de 113 para 43 perguntas** (11 obrigatórias), em três momentos (antes, na reunião, depois). A lista em vigor é `ATIVAS` em `lib/guia/onboarding.ts`; a lista abaixo é a original, de histórico. O que mudou:
+> - As que saíram foram para `ANTIGAS`: não aparecem mais, mas a resposta dada continua guardada, no Raio-X e no Dossiê. **Nunca apagar um id que já foi ao ar.**
+> - Perguntas com vários campos usam `parteDe` (contam como uma).
+> - Canais aceitam "Não temos, mas queremos" (oportunidade) e "Não é interesse" (fora do plano).
+> - P1 é a lista de produtos (preço, cobrança, margem, vendas por mês, carro-chefe) e cadastra rascunhos em Produtos e Ofertas.
+> - Acessos (M1 a M5) são feitos na reunião, com botão para a tela de conexão, e marcam F1.ON.06 na trilha.
+> - Obrigatórias: A1, A2, C2, C6, D1, D2, D3a, D7, D9, K9, S1. Empresa já liberada não volta a ser trancada.
+> - Todas as respostas vão para o Dossiê completo e preenchem o Perfil do negócio.
+> - Modo guia: uma pergunta por vez, em tela cheia (`app/app/guia/_modo-guia.tsx`).
 A única coisa liberada no app até serem respondidas. As respostas formatam o app (abas, módulos, padrões). Feitas com o cliente em reunião, com **Modo reunião** (ordem da call, salva sozinho, aceita "Não sei" que vira a tarefa "Levantar X").
 
 Etiquetas: **[MOLDA]** muda o app · **[DOSSIÊ]** alimenta o Dossiê e a Estratégia · **[TAREFA]** vira tarefa.

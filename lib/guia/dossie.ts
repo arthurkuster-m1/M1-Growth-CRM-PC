@@ -8,6 +8,8 @@
  * documento lista o que ele não inclui, para a IA não preencher a lacuna com invenção.
  */
 import { raioXEmMarkdown, raioXTemDados, type CampoDoRaioX } from "./raio-x";
+import { respostasEmMarkdown } from "./respostas-em-texto";
+import type { RespostasDaFase0 } from "./onboarding";
 import type { Diagnostico, Leitura, PerfilGravado } from "./tipos";
 import { FASES } from "./tipos";
 
@@ -70,6 +72,8 @@ export interface DadosDoDossie {
   aprendizados: Leitura<AprendizadoParaDossie[]>;
   /** O Raio-X do cliente (respostas da Fase 0, com o que foi corrigido à mão), se houver. */
   raioX?: readonly CampoDoRaioX[];
+  /** As respostas das perguntas iniciais, inteiras (só no dossiê completo). */
+  respostas?: RespostasDaFase0;
   /** O complemento de mercado e nicho (estudo "mercado"), com a etiqueta de quem o escreveu. */
   complementoDeMercado?: { texto: string; etiqueta: string };
   geradoEm: Date;
@@ -302,6 +306,8 @@ export function montarDossie(
   const lim = LIMITES[opts.tamanho];
   const pergunta = (opts.pergunta ?? "").trim().slice(0, MAXIMO_DA_PERGUNTA);
 
+  const respostas = opts.tamanho === "completo" ? respostasEmMarkdown(d.respostas ?? {}) : "";
+
   const markdown = [
     `# Dossiê do projeto — ${d.empresa}`,
     `Gerado em ${dia(d.geradoEm.toISOString())} pelo Guia M1 (versão ${opts.tamanho}). Só dados agregados: nenhum dado pessoal de lead.`,
@@ -312,6 +318,9 @@ export function montarDossie(
       d.raioX && raioXTemDados(d.raioX)
         ? `${perfil(d.perfil)}\n\n### Raio-X do cliente (respondido nas perguntas iniciais)\n${raioXEmMarkdown(d.raioX)}`
         : perfil(d.perfil),
+      respostas
+        ? `### Respostas das perguntas iniciais (se algo divergir do Raio-X, vale o Raio-X)\n${respostas}`
+        : null,
       d.complementoDeMercado?.texto.trim()
         ? `### Complemento de mercado e nicho (${d.complementoDeMercado.etiqueta}; confira antes de usar)\n${d.complementoDeMercado.texto.trim()}`
         : null,
