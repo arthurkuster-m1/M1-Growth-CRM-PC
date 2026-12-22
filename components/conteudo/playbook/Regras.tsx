@@ -1,10 +1,8 @@
 "use client";
 
-import { corDaLinha } from "@/components/conteudo/LinhaEditorial";
-import { BOTAO, CAMPO, CARTAO, IconeDoCanal, inteiro, porcento } from "@/components/conteudo/Pecas";
+import { CAMPO, CARTAO, IconeDoCanal, inteiro, porcento } from "@/components/conteudo/Pecas";
 import { CelulaDeTexto } from "@/components/motor/CelulaDeTexto";
 import { Etiqueta } from "@/components/motor/Etiqueta";
-import { SeletorDeOpcao, type OpcaoDoSeletor } from "@/components/motor/SeletorDeOpcao";
 import { SeletorMultiplo } from "@/components/motor/SeletorMultiplo";
 import { usePecas, useResultadosDoConteudo } from "@/hooks/conteudo/usePecas";
 import { useAcoesDoPlaybook, type DadosDoPlaybook } from "@/hooks/conteudo/usePlaybook";
@@ -16,21 +14,16 @@ import {
   type FormatoDaPeca,
 } from "@/lib/conteudo/pecas";
 import {
-  DIAS_DA_SEMANA,
   INDICADORES,
-  MAXIMO_NA_GRADE,
   numeroDoTexto,
   ROTULO_DO_INDICADOR,
   type Indicador,
-  type ItemDaGrade,
   type MetaDoIndicador,
 } from "@/lib/conteudo/playbook";
 import { agruparPorPeca, somar, type JanelaDoResultado } from "@/lib/conteudo/resultados";
-import { randomId } from "@/lib/random-id";
-import { Plus, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
-/** Os três quadros de linhas fixas do Playbook: formatos, grade da semana e metas. */
+/** Os dois quadros de linhas fixas do Playbook: formatos e metas. */
 
 function Redes({
   valor,
@@ -131,137 +124,6 @@ export function Formatos({ dados }: { dados: DadosDoPlaybook }) {
         </div>
       ))}
     </section>
-  );
-}
-
-export function GradeDaSemana({ dados }: { dados: DadosDoPlaybook }) {
-  const { salvarPlaybook } = useAcoesDoPlaybook();
-  const { grade } = dados.playbook;
-  const podeEditar = dados.pode_editar;
-  const linhas: OpcaoDoSeletor[] = dados.linhas.map((l) => ({
-    id: l.id,
-    rotulo: l.nome,
-    cor: corDaLinha(l.nome),
-  }));
-  const mudar = (id: string, patch: Partial<ItemDaGrade>) =>
-    void salvarPlaybook({ grade: grade.map((g) => (g.id === id ? { ...g, ...patch } : g)) });
-
-  return (
-    <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
-      {DIAS_DA_SEMANA.map((nome, i) => {
-        const dia = i + 1;
-        const doDia = grade.filter((g) => g.dia === dia);
-        return (
-          <div key={nome} className="grid grid-cols-1 gap-3 rounded-xl border p-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">{nome}</h3>
-              {podeEditar && grade.length < MAXIMO_NA_GRADE ? (
-                <button
-                  type="button"
-                  aria-label={`Adicionar publicação: ${nome}`}
-                  onClick={() =>
-                    void salvarPlaybook({
-                      grade: [
-                        ...grade,
-                        { id: randomId(), dia, linha_id: null, formato: null, canais: [] },
-                      ],
-                    })
-                  }
-                  className={BOTAO}
-                >
-                  <Plus size={16} aria-hidden />
-                  Adicionar
-                </button>
-              ) : null}
-            </div>
-            {doDia.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sem publicação neste dia.</p>
-            ) : (
-              doDia.map((g) => {
-                const formato = opcaoDe(OPCOES_DE_FORMATO, g.formato);
-                const linha = linhas.find((l) => l.id === g.linha_id);
-                return (
-                  <div
-                    key={g.id}
-                    className="grid grid-cols-1 gap-3 rounded-xl bg-secondary/40 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_16rem_auto] lg:items-end"
-                  >
-                    <Celula rotulo="Linha editorial">
-                      <Escolha
-                        rotulo="Linha editorial"
-                        opcoes={linhas}
-                        valor={linha}
-                        podeEditar={podeEditar}
-                        aoMudar={(linha_id) => mudar(g.id, { linha_id })}
-                      />
-                    </Celula>
-                    <Celula rotulo="Formato">
-                      <Escolha
-                        rotulo="Formato"
-                        opcoes={OPCOES_DE_FORMATO}
-                        valor={formato}
-                        podeEditar={podeEditar}
-                        aoMudar={(f) => mudar(g.id, { formato: f as FormatoDaPeca | null })}
-                      />
-                    </Celula>
-                    <Celula rotulo="Redes">
-                      <Redes
-                        valor={g.canais}
-                        podeEditar={podeEditar}
-                        aoMudar={(canais) => mudar(g.id, { canais })}
-                      />
-                    </Celula>
-                    {podeEditar ? (
-                      <button
-                        type="button"
-                        aria-label={`Tirar esta publicação de ${nome}`}
-                        onClick={() =>
-                          void salvarPlaybook({ grade: grade.filter((x) => x.id !== g.id) })
-                        }
-                        className={cn(BOTAO, "text-error-fg sm:justify-self-end")}
-                      >
-                        <Trash size={18} aria-hidden />
-                        <span className="lg:sr-only">Tirar</span>
-                      </button>
-                    ) : null}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-function Escolha({
-  rotulo,
-  opcoes,
-  valor,
-  podeEditar,
-  aoMudar,
-}: {
-  rotulo: string;
-  opcoes: readonly OpcaoDoSeletor[];
-  valor: OpcaoDoSeletor | undefined;
-  podeEditar: boolean;
-  aoMudar: (id: string | null) => void;
-}) {
-  return (
-    <SeletorDeOpcao
-      opcoes={opcoes}
-      valorId={valor?.id}
-      podeEditar={podeEditar}
-      rotulo={rotulo}
-      aoEscolher={aoMudar}
-      aoLimpar={() => aoMudar(null)}
-    >
-      {valor ? (
-        <Etiqueta cor={valor.cor}>{valor.rotulo}</Etiqueta>
-      ) : (
-        <span className="text-sm text-muted-foreground">{podeEditar ? "Escolher" : "—"}</span>
-      )}
-    </SeletorDeOpcao>
   );
 }
 

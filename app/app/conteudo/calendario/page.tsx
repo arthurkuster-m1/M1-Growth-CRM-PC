@@ -15,7 +15,7 @@ export default async function CalendarioPage() {
       tom="blue"
       icone={<CalendarBlank weight="duotone" aria-hidden />}
       titulo="Calendário"
-      descricao="Cada peça no seu dia, com a cor da etapa e a rede. Arraste para mudar a data."
+      descricao="Cada peça no seu dia, por semana ou por mês, junto com o que o planejamento pede."
     >
       <CalendarioDePecas />
     </TelaDeConteudo>

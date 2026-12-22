@@ -19,6 +19,7 @@ import { faltaMigration } from "@/lib/financas/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
 import { MODULO_DO_PLAYBOOK } from "@/lib/marketing/modulos";
+import { dataIsoNoFuso, fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -68,7 +69,9 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0725 e 0726)."),
+      a.t(
+        "O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0725, 0726 e 0727).",
+      ),
       503,
       { requestId: a.requestId },
     );
@@ -175,6 +178,10 @@ export async function nomesDasLinhas(a: AcessoAoConteudo): Promise<{ id: string;
     .limit(500);
   return (data ?? []).map((l) => ({ id: String(l.id), nome: String(l.nome) }));
 }
+
+/** O dia de hoje no fuso da empresa: é o que separa o plano que ainda muda do que já valeu. */
+export const hojeNaEmpresa = async (a: AcessoAoConteudo): Promise<string> =>
+  dataIsoNoFuso(new Date(), await fusoDaOrganizacao(a.supabase, a.orgId));
 
 /** A posição do próximo item: no fim da ordem manual. */
 export async function proximaPosicao(

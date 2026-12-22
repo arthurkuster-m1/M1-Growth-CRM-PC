@@ -18,7 +18,7 @@ import {
   useImportarParaOPlaybook,
 } from "@/components/conteudo/playbook/ImportarParaOPlaybook";
 import { Linhas } from "@/components/conteudo/playbook/Linhas";
-import { Formatos, GradeDaSemana, Metas } from "@/components/conteudo/playbook/Regras";
+import { Formatos, Metas } from "@/components/conteudo/playbook/Regras";
 import { Switch } from "@/components/ui/switch";
 import {
   useAcoesDoPlaybook,
@@ -32,11 +32,10 @@ const ABAS = [
   { id: "ganchos", rotulo: "Ganchos", Tela: Ganchos },
   { id: "linhas", rotulo: "Linhas editoriais", Tela: Linhas },
   { id: "formatos", rotulo: "Formatos", Tela: Formatos },
-  { id: "grade", rotulo: "Grade da semana", Tela: GradeDaSemana },
   { id: "metas", rotulo: "Metas", Tela: Metas },
 ] as const;
 
-/** O PLAYBOOK: cinco cadastros de campos fixos. O cliente vê (se a agência ligar) menos os ganchos. */
+/** O PLAYBOOK: quatro cadastros de campos fixos. O cliente vê (se a agência ligar) menos os ganchos. */
 export function PlaybookDoConteudo() {
   const { dados, carregando, erro, tentarDeNovo } = usePlaybook();
   const [aba, setAba] = useState<string>("ganchos");

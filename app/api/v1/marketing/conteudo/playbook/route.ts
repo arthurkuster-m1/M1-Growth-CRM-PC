@@ -1,7 +1,7 @@
 /**
- * GET /api/v1/marketing/conteudo/playbook — linhas, ganchos, formatos, grade e metas. O cliente só
+ * GET /api/v1/marketing/conteudo/playbook — linhas, ganchos, formatos e metas. O cliente só
  *     recebe algo quando a agência liga "o cliente vê", e nunca os ganchos.
- * PUT /api/v1/marketing/conteudo/playbook — formatos, grade, metas e o que o cliente vê (manager+).
+ * PUT /api/v1/marketing/conteudo/playbook — formatos, metas e o que o cliente vê (manager+).
  */
 import { type NextRequest } from "next/server";
 
@@ -31,7 +31,7 @@ export async function GET(): Promise<Response> {
   if (!a.ok) return a.response;
   const { data: linha, error } = await a.supabase
     .from("conteudo_playbook")
-    .select("visivel, formatos, grade, metas")
+    .select("visivel, formatos, metas")
     .eq("organization_id", a.orgId)
     .maybeSingle();
   if (error) return erroDoConteudo(a, error, "Erro ao carregar o Playbook.");

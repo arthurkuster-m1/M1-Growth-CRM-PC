@@ -13,6 +13,7 @@ import {
   LeituraDaPeca,
   rotulosDosBlocos,
 } from "@/components/conteudo/ConteudoDaPeca";
+import { DiasQuePedem } from "@/components/conteudo/calendario/DiasQuePedem";
 import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
 import { GanchoDaPeca } from "@/components/conteudo/GanchoDaPeca";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
@@ -416,6 +417,11 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
             />
           </Campo>
         </div>
+        <DiasQuePedem
+          peca={peca}
+          pecas={pecas}
+          aoEscolher={(data_prevista) => mudarCampo({ data_prevista })}
+        />
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 text-sm font-medium">Redes</legend>
           <div className="flex flex-wrap gap-2">

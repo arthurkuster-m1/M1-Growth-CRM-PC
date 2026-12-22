@@ -13,6 +13,7 @@ import {
   dadosInvalidos,
   erroDoCadastro,
   nomesDasLinhas,
+  hojeNaEmpresa,
   proximaPosicao,
 } from "@/lib/conteudo/servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -90,10 +91,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (error) return erroDoCadastro(a, error);
   }
 
-  // 3. Formatos, metas e grade: só o que ainda está em branco.
+  // 3. Formatos e metas: só o que ainda está em branco.
   const { data: linha, error: erroDoPlaybook } = await a.supabase
     .from("conteudo_playbook")
-    .select("visivel, formatos, grade, metas")
+    .select("visivel, formatos, metas")
     .eq("organization_id", a.orgId)
     .maybeSingle();
   if (erroDoPlaybook) return erroDoCadastro(a, erroDoPlaybook);
@@ -103,18 +104,35 @@ export async function POST(req: NextRequest): Promise<Response> {
       organization_id: a.orgId,
       formatos: { ...formatos, ...atual.formatos },
       metas: { ...metas, ...atual.metas },
-      grade:
-        atual.grade.length > 0
-          ? atual.grade
-          : grade.map(({ linha: nome, ...item }) => ({
-              ...item,
-              id: randomUUID(),
-              linha_id: idDaLinha(nome),
-            })),
     },
     { onConflict: "organization_id" },
   );
   if (error) return erroDoCadastro(a, error);
+
+  // 4. A grade vira o planejamento do calendário, se a empresa ainda não tem um.
+  if (grade.length > 0) {
+    const { data: planos, error: erroDosPlanos } = await a.supabase
+      .from("conteudo_planos")
+      .select("id")
+      .eq("organization_id", a.orgId)
+      .limit(1);
+    if (erroDosPlanos) return erroDoCadastro(a, erroDosPlanos);
+    if ((planos ?? []).length === 0) {
+      const { error: erroDoPlano } = await a.supabase.from("conteudo_planos").insert({
+        organization_id: a.orgId,
+        created_by: a.userId,
+        inicio: await hojeNaEmpresa(a),
+        itens: grade.map(({ linha: nome, dia, ...item }) => ({
+          ...item,
+          id: randomUUID(),
+          // a grade colada conta de segunda (1) a domingo (7); o plano, de domingo (0) a sábado (6)
+          dia: dia % 7,
+          linha_id: idDaLinha(nome),
+        })),
+      });
+      if (erroDoPlano) return erroDoCadastro(a, erroDoPlano);
+    }
+  }
 
   const resumo = { linhas: novas.size, ganchos: entram.length };
   await audit({

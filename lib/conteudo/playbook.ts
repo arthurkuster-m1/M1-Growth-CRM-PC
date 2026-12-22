@@ -1,7 +1,7 @@
 /**
- * O PLAYBOOK EM CADASTROS (migration 0726): linhas editoriais, banco de ganchos, formatos, grade da
- * semana e metas. Campos fixos, em tabelas; a página de texto antiga só serve para trazer o que já
- * estava escrito nela.
+ * O PLAYBOOK EM CADASTROS (migration 0726): linhas editoriais, banco de ganchos, formatos e metas.
+ * Campos fixos, em tabelas; a página de texto antiga só serve para trazer o que já estava escrito nela.
+ * A grade da semana mora no calendário (`planejamento.ts`); aqui ela só é lida de um texto colado.
  */
 import { z } from "zod";
 
@@ -61,7 +61,7 @@ export const ROTULO_DO_INDICADOR: Record<Indicador, string> = {
   salvamentos: "Salvamentos",
   engajamento: "Engajamento (%)",
 };
-export const DIAS_DA_SEMANA = [
+const DIAS_DA_SEMANA = [
   "Segunda",
   "Terça",
   "Quarta",
@@ -127,26 +127,24 @@ const canais = z.array(z.enum(CANAIS)).max(CANAIS.length);
 const regraDoFormato = z.object({ quando: z.string().trim().max(500), canais }).strict();
 const itemDaGrade = z
   .object({
-    id: z.string().min(1).max(40),
+    linha: z.string().max(120),
+    /** 1 = segunda … 7 = domingo. */
     dia: z.number().int().min(1).max(7),
-    linha_id: z.string().uuid().nullable(),
     formato: z.enum(FORMATOS).nullable(),
     canais,
   })
   .strict();
 const meta = z.number().min(0).max(2_000_000_000).nullable();
 const metaDoIndicador = z.object({ h24: meta, d7: meta }).strict();
-export const MAXIMO_NA_GRADE = 60;
+const MAXIMO_NA_GRADE = 60;
 
 const formatosSchema = z.partialRecord(z.enum(FORMATOS), regraDoFormato);
-const gradeSchema = z.array(itemDaGrade).max(MAXIMO_NA_GRADE);
 const metasSchema = z.partialRecord(z.enum(INDICADORES), metaDoIndicador);
 
 export const edicaoDoPlaybookSchema = z
   .object({
     visivel: z.boolean(),
     formatos: formatosSchema,
-    grade: gradeSchema,
     metas: metasSchema,
   })
   .partial()
@@ -154,12 +152,10 @@ export const edicaoDoPlaybookSchema = z
   .refine(naoVazio);
 
 export type RegraDoFormato = z.infer<typeof regraDoFormato>;
-export type ItemDaGrade = z.infer<typeof itemDaGrade>;
 export type MetaDoIndicador = z.infer<typeof metaDoIndicador>;
 export interface Playbook {
   visivel: boolean;
   formatos: Partial<Record<FormatoDaPeca, RegraDoFormato>>;
-  grade: ItemDaGrade[];
   metas: Partial<Record<Indicador, MetaDoIndicador>>;
 }
 
@@ -189,12 +185,10 @@ export const COLUNAS_DO_GANCHO =
 
 export function lerPlaybook(l: Record<string, unknown> | null): Playbook {
   const formatos = formatosSchema.safeParse(l?.formatos);
-  const grade = gradeSchema.safeParse(l?.grade);
   const metas = metasSchema.safeParse(l?.metas);
   return {
     visivel: l?.visivel === true,
     formatos: formatos.success ? formatos.data : {},
-    grade: grade.success ? grade.data : [],
     metas: metas.success ? metas.data : {},
   };
 }
@@ -209,9 +203,7 @@ export const importacaoSchema = z
       .array(novoGanchoSchema.omit({ linha_id: true }).extend({ linha: z.string().max(120) }))
       .max(300),
     formatos: formatosSchema,
-    grade: z
-      .array(itemDaGrade.omit({ id: true, linha_id: true }).extend({ linha: z.string().max(120) }))
-      .max(MAXIMO_NA_GRADE),
+    grade: z.array(itemDaGrade).max(MAXIMO_NA_GRADE),
     metas: metasSchema,
   })
   .strict();

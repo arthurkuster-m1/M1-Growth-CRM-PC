@@ -135,4 +135,23 @@ describe("importar", () => {
     });
     expect(playbook).not.toHaveProperty("visivel");
   });
+
+  it("a grade colada vira o plano do calendário, só em quem ainda não tem um", async () => {
+    cena.agencia = true;
+    const item = { linha: "Provas", formato: "video_curto", canais: ["instagram"] };
+    const corpo = { ...VAZIO, grade: [1, 7].map((dia) => ({ ...item, dia })) };
+    const planos = () => cena.gravados.filter((g) => g.tabela === "conteudo_planos");
+    expect((await trazer(corpo)).status).toBe(200);
+    expect(planos()).toHaveLength(1);
+    expect(planos()[0]!.valores).toMatchObject({
+      organization_id: ORG,
+      itens: [
+        { dia: 1, linha_id: "l1", formato: "video_curto" },
+        { dia: 0, linha_id: "l1" },
+      ],
+    });
+    cena.dados.conteudo_planos = [{ id: "ja" }];
+    await trazer(corpo);
+    expect(planos()).toHaveLength(1);
+  });
 });

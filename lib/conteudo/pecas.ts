@@ -214,7 +214,7 @@ export const criativoSchema = z.discriminatedUnion("tipo", [
 export type CriativoDaPeca = z.infer<typeof criativoSchema>;
 export const MAXIMO_DE_CRIATIVOS = 20;
 
-const dia = z
+export const dia = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((d) => {

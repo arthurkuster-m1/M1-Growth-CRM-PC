@@ -111,8 +111,7 @@ describe("validação", () => {
   });
   it("dado estragado no banco vira vazio, e o Playbook nasce escondido do cliente", () => {
     expect(lerPlaybook(null).visivel).toBe(false);
-    expect(lerPlaybook({ grade: "x", metas: 3, formatos: { sms: {} } })).toMatchObject({
-      grade: [],
+    expect(lerPlaybook({ metas: 3, formatos: { sms: {} } })).toMatchObject({
       metas: {},
       formatos: {},
     });
