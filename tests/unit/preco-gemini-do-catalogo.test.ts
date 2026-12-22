@@ -8,7 +8,7 @@ import { MODELO_PADRAO } from "@/lib/guia/estudos";
 
 /**
  * Modelo Gemini no catálogo sem preço no `pricing.ts` grava `cost_cents` nulo: o gasto
- * aparece zerado e o teto mensal nunca dispara. Era o caso de TODOS até a 0722.
+ * aparece zerado e o teto mensal nunca dispara. Era o caso de TODOS até a 0723.
  */
 const baseline = readFileSync(join(process.cwd(), "supabase", "baseline.sql"), "utf8");
 const precos = new Map<string, [number, number]>();

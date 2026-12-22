@@ -76,7 +76,7 @@ describe("costCents — cada tarifa isolada, por modelo", () => {
     ["gpt-5.4-mini", 75, 450, 7.5, 75, 75],
     ["gpt-5.4-nano", 20, 125, 2, 20, 20],
     ["gpt-5.4-pro", 3000, 18000, 3000, 3000, 3000],
-    // Google (0722)
+    // Google (0723)
     ["gemini-3.8-flash", 150, 750, 15, 150, 150],
     ["gemini-3.5-flash", 150, 900, 15, 150, 150],
     ["gemini-3.5-flash-lite", 30, 250, 3, 30, 30],

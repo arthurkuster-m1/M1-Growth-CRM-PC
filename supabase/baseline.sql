@@ -61780,7 +61780,7 @@ grant all on public.conteudo_config to service_role;
 
 notify pgrst, 'reload schema';
 
--- 0722 — CATÁLOGO DE MODELOS: GEMINI ATUAL
+-- 0723 — CATÁLOGO DE MODELOS: GEMINI ATUAL
 
 -- Preços em centavos de dólar por 1M de tokens (faixa Standard paga), conferidos em 22/12/2026 em
 -- ai.google.dev/gemini-api/docs/pricing. O gemini-3.8-flash custa 75/375 até 31/12/2026 e 150/750 a
@@ -61806,8 +61806,8 @@ on conflict (provider, model_id) do update set
 insert into public.ai_pricing
   (model, prompt_cents_per_million_tokens, completion_cents_per_million_tokens, notes)
 values
-  ('gemini-3.8-flash',      150, 750, 'catálogo 0722 — ai.google.dev 2026-12-22; preço a partir de 2027-01-01'),
-  ('gemini-3.5-flash-lite',  30, 250, 'catálogo 0722 — ai.google.dev 2026-12-22')
+  ('gemini-3.8-flash',      150, 750, 'catálogo 0723 — ai.google.dev 2026-12-22; preço a partir de 2027-01-01'),
+  ('gemini-3.5-flash-lite',  30, 250, 'catálogo 0723 — ai.google.dev 2026-12-22')
 on conflict (model) do update set
   prompt_cents_per_million_tokens = excluded.prompt_cents_per_million_tokens,
   completion_cents_per_million_tokens = excluded.completion_cents_per_million_tokens,
