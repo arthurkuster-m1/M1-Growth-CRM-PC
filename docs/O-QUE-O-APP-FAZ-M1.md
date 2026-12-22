@@ -45,7 +45,7 @@ O M1 Growth CRM é um sistema de **marketing, atendimento, vendas e finanças** 
 | Marketing            | Estratégia, Cronograma, Campanhas, Dashboards                                          |
 | Atendimento          | Inbox, Agenda, CRM, Automações                                                         |
 | Produção de conteúdo | Calendário, Conteúdos, Aprovação, Banco de ideias, Playbook, Resultados, Configurações |
-| Agentes de IA        | Só o aviso "Em breve" (área desligada)                                                 |
+| Agentes de IA        | Telas abertas; a IA ainda não responde (falta configurar e testar)                     |
 | Conexões             | WhatsApp, API oficial, Redes sociais, Webhooks, Meta Ads                               |
 | Financeiro           | Visão geral, Mês, Ano, Faturas, Lançamentos, Configurações, Lançar                     |
 | Anotações            | Páginas e subpáginas                                                                   |
@@ -277,7 +277,7 @@ Controle financeiro da empresa. Só gerente e administrador veem.
 
 ## 10. Agentes de IA ⏸️
 
-**Toda a área está escondida. O menu mostra só "Em breve".** O código existe e volta quando decidirmos, mas ainda falta a nossa revisão e o teste com cliente real.
+**As telas foram reabertas em 22/12/2026, mas a IA ainda não responde ninguém:** falta cadastrar a chave do provedor, criar o agente e testar com cliente real. Não vender como pronto.
 
 O que está construído:
 
