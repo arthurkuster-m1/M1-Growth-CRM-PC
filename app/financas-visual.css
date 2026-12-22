@@ -1448,7 +1448,7 @@ section[aria-label="Saídas"] > .fi-list__title { color: var(--color-error-fg); 
 @media (min-width: 700px) { .fi-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* a página mora dentro da casca do CRM: sem a folga de baixo da barra flutuante do celular da família */
 .fi-raiz .fi-page { padding: 0; max-width: none; margin: 0; animation: none; }
-.fi-raiz .fi-page--wide { max-width: 1120px; }
+.fi-raiz .fi-page--wide { max-width: none; } /* as Finanças usam a largura toda da tela */
 .fi-raiz .ano-pagina-larga { max-width: none; }
 /* o menu do CRM ocupa a lateral: sem espaço para todas as colunas, a tabela do ano rola dentro do cartão */
 @media (max-width: 1699px) { .fi-raiz .ano-tab__rolagem--pagina { overflow-x: auto; } }

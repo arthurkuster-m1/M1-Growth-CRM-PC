@@ -106,7 +106,7 @@ Pedido do Arthur: deixar as Finanças do CRM "extremamente parecidas" com o app 
 - **Menu:** "Financeiro" virou um grupo que abre e fecha na barra lateral: Visão geral, Mês, Ano, Faturas, Lançamentos, Configurações, Lançar (`lib/navigation/menu-das-financas.ts`, desenhado em `components/shell/Sidebar.tsx`). As abas do alto da tela saíram.
 - **Telas:** refeitas a partir do código atual da família, mantendo o que é do CRM (vendas que viram entradas, cobranças da Meta, capa colorida, nada solto no fundo). `app/financas-visual.css` = CSS da família com o bloco "ajustes do CRM" no fim.
 - **Novidades que vieram junto:** recorrentes (cria os previstos do mês atual e do seguinte), reservas de gasto (o previsto diminui conforme se gasta), orçamento por categoria (por mês ou anual, com redistribuição), planejamento de renda, maiores rendas/gastos por categoria, grupos separados em entradas e saídas, edição em massa, colunas ajustáveis, conta dentro do campo de valor ("=16+105,80").
-- **Banco: migration `0720` — APLICAR NA VPS À MÃO.** Antes dela tudo o que já existia continua funcionando (testado com um banco sem a 0720); só Recorrentes, Reservas, orçamento por categoria e planejamento de renda avisam que falta a atualização.
+- **Banco: migration `0720` — aplicada na VPS em 22/12/2026 (pelo Arthur).** Numa instalação sem ela, tudo o que já existia continua funcionando (testado com um banco sem a 0720); só Recorrentes, Reservas, orçamento por categoria e planejamento de renda avisam que falta a atualização.
 - **Diferenças de propósito em relação à família:** sem aba de backup, sem repasse; na lista "Todos" de Lançamentos o total é o resultado (entradas − saídas; na família sai com o sinal trocado).
 - **Continua pausado:** a parte do cartão da Meta (abaixo).
 
@@ -131,3 +131,10 @@ Pedido do Arthur: deixar as Finanças do CRM "extremamente parecidas" com o app 
 
 **Problemas conhecidos que não são das Finanças:** vários testes de proteção já falhavam na `main` antes (lista em `CONTEXTO-M1.md`/histórico da sessão); `supabase/baseline.sql` tem blocos criados depois da "varredura anon" (vale para todo o fork, não só aqui).
 
+
+## 11. Vendas com categoria, produto e funil (migration 0721)
+- Configurações › Produtos liga cada produto a uma categoria de receita (sem escolha: "Vendas").
+- A entrada automática de cada parcela traz categoria, produto, funil e forma de pagamento na anotação; venda com vários produtos vira uma entrada por produto, valor proporcional.
+- CRM › Vendas ganhou a coluna "Categoria de receita" (só preenche para gerente ou acima).
+- Categoria ou anotação mudada à mão não é sobrescrita.
+- A 0721 foi aplicada na VPS em 22/12/2026.

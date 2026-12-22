@@ -71,7 +71,7 @@ function Porteiro({ children }: { children: ReactNode }) {
 export function FinancasCasca({ children }: { children: ReactNode }) {
   return (
     <div
-      className="fi-raiz mx-auto w-full max-w-[1800px] py-2 sm:px-8 sm:py-6 2xl:px-12"
+      className="fi-raiz w-full py-2 sm:px-8 sm:py-6 2xl:px-12"
       data-testid="financas"
     >
       <FinancasProvider>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "@/components/financas/rota";
 import { CategoriasAba } from "./CategoriasConfig";
+import { ProdutosAba } from "./ProdutosAba";
 import { ReservasAba } from "./ReservasAba";
 import { RecorrentesAba } from "./RecorrentesAba";
 import { Bank, CreditCard, Plus } from "@/lib/ui/icons";
@@ -40,11 +41,12 @@ import {
 } from "@/lib/financas/dados";
 import { mesAtual, nomeDoMes, parsePercentual, percentualParaCampo } from "@/lib/financas/formato";
 
-type Aba = "contas" | "cartoes" | "categorias" | "recorrentes" | "reservas";
+type Aba = "contas" | "cartoes" | "categorias" | "produtos" | "recorrentes" | "reservas";
 const ABAS: { value: Aba; label: string }[] = [
   { value: "contas", label: "Contas" },
   { value: "cartoes", label: "Cartões" },
   { value: "categorias", label: "Categorias" },
+  { value: "produtos", label: "Produtos" },
   { value: "recorrentes", label: "Recorrentes" },
   { value: "reservas", label: "Reservas" },
 ];
@@ -74,6 +76,7 @@ export function Configuracoes() {
       {aba === "contas" && <ContasAba />}
       {aba === "cartoes" && <CartoesAba />}
       {aba === "categorias" && <CategoriasAba />}
+      {aba === "produtos" && <ProdutosAba />}
       {aba === "recorrentes" && <RecorrentesAba />}
       {aba === "reservas" && <ReservasAba />}
     </Page>
