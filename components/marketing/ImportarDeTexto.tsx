@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 
 type Modo = "adicionar" | "substituir";
 
-const BOTAO =
+/** O botão branco pequeno; a página da peça usa o mesmo nos botões do roteiro. */
+export const BOTAO_PEQUENO =
   "inline-flex h-11 items-center justify-center rounded-xl border border-border bg-card px-3 text-sm sm:h-9 sm:text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary";
 
 /**
@@ -77,10 +78,10 @@ export function ImportarTexto({
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={BOTAO} onClick={() => setAberto(true)}>
+        <button type="button" className={BOTAO_PEQUENO} onClick={() => setAberto(true)}>
           {t("Importar de texto")}
         </button>
-        <button type="button" className={BOTAO} onClick={copiar} disabled={quantos === 0}>
+        <button type="button" className={BOTAO_PEQUENO} onClick={copiar} disabled={quantos === 0}>
           {t("Copiar a página como texto")}
         </button>
       </div>
@@ -103,7 +104,7 @@ export function ImportarTexto({
           />
 
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <button type="button" className={BOTAO} onClick={() => setTexto(TEXTO_DE_EXEMPLO)}>
+            <button type="button" className={BOTAO_PEQUENO} onClick={() => setTexto(TEXTO_DE_EXEMPLO)}>
               {t("Ver exemplo")}
             </button>
             <label className="flex items-center gap-1.5">
@@ -144,7 +145,7 @@ export function ImportarTexto({
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <button type="button" className={BOTAO} onClick={() => setAberto(false)}>
+            <button type="button" className={BOTAO_PEQUENO} onClick={() => setAberto(false)}>
               {t("Cancelar")}
             </button>
             <button

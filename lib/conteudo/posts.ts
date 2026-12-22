@@ -1,5 +1,5 @@
 /**
- * OS POSTS REAIS (migration 0730): o que saiu na rede, com os números de lá, ligado à peça que o
+ * OS POSTS REAIS (migration 0731): o que saiu na rede, com os números de lá, ligado à peça que o
  * originou. Regras puras: ler o link colado, guardar as fotos de 24 h e de 7 dias e somar por peça.
  */
 import { z } from "zod";

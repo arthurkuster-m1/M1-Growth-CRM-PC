@@ -12,5 +12,5 @@ Das outras redes fica guardado o link, e os números continuam digitados.
 
 ## Requer atenção
 
-Aplique a migration 0730 no banco e agende a rotina `conteudo-posts`, de hora em hora. Sem a migration,
+Aplique a migration 0731 no banco e agende a rotina `conteudo-posts`, de hora em hora. Sem a migration,
 as telas de posts avisam que falta a atualização. Sem a rotina, os números só mudam pelo botão Atualizar.

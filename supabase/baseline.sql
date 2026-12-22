@@ -62295,9 +62295,26 @@ grant all on public.conteudo_modelos_de_roteiro to service_role;
 
 notify pgrst, 'reload schema';
 
--- manifest: **Posts reais das redes ligados às peças de conteúdo (0730).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
+-- manifest: **Andamento das partes da peça (0730).** `conteudo_pecas.etapas` guarda as marcas de "pronto/feito" do planejamento, do roteiro e da legenda, e `legenda_limite` o máximo de caracteres da legenda daquela peça. Aditiva e idempotente; sem ela as peças abrem, só não salvam essas marcas.
 
--- 0730 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
+-- 0730 — ANDAMENTO DAS PARTES DA PEÇA E LIMITE DA LEGENDA
+
+alter table public.conteudo_pecas
+  add column if not exists etapas jsonb not null default '{}'::jsonb,
+  add column if not exists legenda_limite integer;
+
+alter table public.conteudo_pecas drop constraint if exists conteudo_pecas_etapas_check;
+alter table public.conteudo_pecas add constraint conteudo_pecas_etapas_check
+  check (jsonb_typeof(etapas) = 'object' and pg_column_size(etapas) <= 1000);
+alter table public.conteudo_pecas drop constraint if exists conteudo_pecas_legenda_limite_check;
+alter table public.conteudo_pecas add constraint conteudo_pecas_legenda_limite_check
+  check (legenda_limite is null or legenda_limite between 1 and 10000);
+
+notify pgrst, 'reload schema';
+
+-- manifest: **Posts reais das redes ligados às peças de conteúdo (0731).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
+
+-- 0731 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
 
 create table if not exists public.conteudo_contas (
   id uuid primary key default gen_random_uuid(),

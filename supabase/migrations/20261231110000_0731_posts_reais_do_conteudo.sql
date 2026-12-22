@@ -1,6 +1,6 @@
--- manifest: **Posts reais das redes ligados às peças de conteúdo (0730).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
+-- manifest: **Posts reais das redes ligados às peças de conteúdo (0731).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
 
--- 0730 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
+-- 0731 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
 
 create table if not exists public.conteudo_contas (
   id uuid primary key default gen_random_uuid(),
