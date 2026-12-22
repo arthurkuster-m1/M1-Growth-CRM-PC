@@ -29,7 +29,7 @@ export const rotulosDosBlocos = (orgId: string) => ({
 
 /** O que o cliente lê: os criativos e o texto, sem nada de edição. */
 export function LeituraDaPeca({ peca, orgId }: { peca: Peca; orgId: string }) {
-  if (peca.criativos.length === 0 && peca.blocos.length === 0) {
+  if (peca.criativos.length === 0 && peca.blocos.length === 0 && !peca.legenda) {
     return <p className="text-sm text-muted-foreground">Esta peça ainda está em branco.</p>;
   }
   return (
@@ -45,7 +45,14 @@ export function LeituraDaPeca({ peca, orgId }: { peca: Peca; orgId: string }) {
       ) : null}
       {peca.blocos.length > 0 ? (
         <div className="min-w-0 text-base">
+          {peca.legenda ? <h3 className="mb-2 text-sm font-semibold">Roteiro</h3> : null}
           <BlocosRender blocos={peca.blocos} rotulos={rotulosDosBlocos(orgId)} />
+        </div>
+      ) : null}
+      {peca.legenda ? (
+        <div className="rounded-xl border p-4">
+          <h3 className="mb-2 text-sm font-semibold">Legenda</h3>
+          <p className="text-base [overflow-wrap:anywhere] whitespace-pre-wrap">{peca.legenda}</p>
         </div>
       ) : null}
     </div>

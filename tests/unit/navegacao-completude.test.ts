@@ -71,6 +71,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "porta própria: o item Conteúdo do menu lateral do modo agência (lib/agencia/menu.ts), aberto pelo Modo agência do seletor de organizações",
   "/app/conteudo":
     "redirect para a primeira tela da Produção de conteúdo (Calendário para a agência, Aprovação para o cliente)",
+  "/app/conteudo/playbook/anotacoes":
+    "o Playbook em texto, de antes dos cadastros: alcançado pelo botão Ver as anotações, dentro do Playbook",
   "/app/marketing/conteudo":
     "redirect para /app/conteudo: Conteúdo saiu do Marketing e virou o grupo Produção de conteúdo; mantido por links salvos",
   "/app/marketing/conteudo/playbook":

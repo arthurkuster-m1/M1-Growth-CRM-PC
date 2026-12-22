@@ -66,6 +66,11 @@ export const MAXIMO_DE_LIGACOES_DO_CANVAS = 400;
 /** Os dois lados do bloco "antes e depois" (as chaves do dado, não texto de tela). */
 export const LADOS_DO_ANTES_DEPOIS = ["antes", "depois"] as const;
 
+/** O tom do destaque. "anotacao" é o recado de produção das peças de conteúdo: não é texto da peça. */
+export const TONS_DO_DESTAQUE = ["info", "sucesso", "atencao", "anotacao"] as const;
+export type TomDoDestaque = (typeof TONS_DO_DESTAQUE)[number];
+export const ehAnotacao = (b: Bloco): boolean => b.tipo === "destaque" && b.tom === "anotacao";
+
 /** Onde o bloco fica na linha (as chaves do dado; o rótulo de tela vem do editor). */
 export const ALINHAMENTOS = ["esquerda", "centro", "direita"] as const;
 export type Alinhamento = (typeof ALINHAMENTOS)[number];
@@ -142,7 +147,7 @@ export const blocoSchema = z.discriminatedUnion("tipo", [
     id,
     linha,
     tipo: z.literal("destaque"),
-    tom: z.enum(["info", "sucesso", "atencao"]),
+    tom: z.enum(TONS_DO_DESTAQUE),
     texto: longo,
   }),
   z.object({

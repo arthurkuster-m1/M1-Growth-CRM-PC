@@ -571,6 +571,7 @@ export function FormularioDoBloco({
               <option value="info">{t("Informação")}</option>
               <option value="sucesso">{t("Conquista")}</option>
               <option value="atencao">{t("Atenção")}</option>
+              {bloco.tom === "anotacao" ? <option value="anotacao">{t("Anotação")}</option> : null}
             </SelectDoApp>
           </Rotulo>
           <Rotulo texto={t("Texto do destaque")}>

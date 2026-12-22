@@ -16,7 +16,7 @@ import {
 } from "@/components/conteudo/Pecas";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { usePecas, useResultadosDoConteudo } from "@/hooks/conteudo/usePecas";
-import { CANAIS, OPCOES_DE_CANAL } from "@/lib/conteudo/pecas";
+import { CANAIS, codigoDaPeca, OPCOES_DE_CANAL } from "@/lib/conteudo/pecas";
 import {
   agruparPorPeca,
   rankingDasLinhas,
@@ -179,6 +179,7 @@ export function ResultadosDoConteudo() {
                         {p.titulo}
                       </span>
                       <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <span className="font-mono">{codigoDaPeca(p)}</span>
                         {p.data_prevista ? diaCurto(p.data_prevista) : "Sem data"}
                         {p.canais.map((c) => (
                           <IconeDoCanal key={c} canal={c} />

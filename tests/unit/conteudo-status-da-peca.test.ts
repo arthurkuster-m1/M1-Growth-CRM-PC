@@ -171,4 +171,32 @@ describe("mudar a etapa da peça", () => {
     expect((await pedir({ acao: "enviar" })).status).toBe(422);
     expect(cena.updates).toEqual([]);
   });
+
+  it("na lista, a agência põe a peça em qualquer etapa; o cliente não", async () => {
+    expect((await pedir({ para: "no_ar" })).status).toBe(403);
+    cena.agencia = true;
+    cena.peca!.status = "rascunho";
+    expect((await pedir({ para: "no_ar" })).status).toBe(200);
+    expect(cena.updates[0]!.valores).toEqual({ status: "no_ar" });
+    expect(cena.inserts).toEqual([]);
+  });
+
+  it("na lista, pôr em revisão é um envio de verdade: versão nova e a cópia do cliente", async () => {
+    cena.agencia = true;
+    cena.peca!.status = "no_ar";
+    expect((await pedir({ para: "em_revisao" })).status).toBe(200);
+    expect(cena.updates[0]!.valores).toMatchObject({ versao: 4, aprovado_em: null });
+    expect(cena.inserts[0]!.valores).toMatchObject({ tipo: "envio", versao: 4 });
+  });
+
+  it("voltar para aprovado não troca quem aprovou; aprovar sem ok fica como da agência", async () => {
+    cena.agencia = true;
+    cena.peca = { ...cena.peca, status: "no_ar", aprovado_em: "2026-12-01T00:00:00Z" };
+    await pedir({ para: "aprovado" });
+    expect(cena.updates[0]!.valores).toEqual({ status: "aprovado" });
+    cena.peca = { ...cena.peca, status: "rascunho", aprovado_em: null };
+    await pedir({ para: "aprovado" });
+    expect(cena.updates[1]!.valores).toMatchObject({ aprovado_pela_agencia: true });
+    expect(cena.inserts).toHaveLength(1);
+  });
 });

@@ -5,7 +5,6 @@ import {
   comACopia,
   criativoSchema,
   edicaoDaPecaSchema,
-  linhasDoPlaybook,
   mudancaDeStatusSchema,
   novaPecaSchema,
   pecaDaLinha,
@@ -71,28 +70,10 @@ describe("o que o cliente vê", () => {
   });
 });
 
-describe("linhas editoriais", () => {
-  it("saem da coluna Linha do Playbook, sem repetir nem trazer vazias", () => {
-    expect(
-      linhasDoPlaybook([
-        { id: "a", tipo: "tabela", colunas: ["Gancho"], linhas: [["x"]] },
-        {
-          id: "b",
-          tipo: "tabela",
-          colunas: ["Linha", "Objetivo"],
-          linhas: [
-            ["Bastidores", ""],
-            [" ", ""],
-            ["Provas", ""],
-            ["Bastidores", ""],
-          ],
-        },
-      ] as unknown as Parameters<typeof linhasDoPlaybook>[0]),
-    ).toEqual(["Bastidores", "Provas"]);
-  });
+describe("configurações", () => {
   it("sem rede marcada nas Configurações, valem todas", () => {
     expect(canaisEmUso(lerConfig(null)).length).toBeGreaterThan(5);
-    expect(canaisEmUso(lerConfig({ canais: ["tiktok", "orkut"], linhas: [] }))).toEqual(["tiktok"]);
+    expect(canaisEmUso(lerConfig({ canais: ["tiktok", "orkut"] }))).toEqual(["tiktok"]);
   });
 });
 

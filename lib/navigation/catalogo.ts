@@ -460,7 +460,7 @@ export const NAV_CATALOG = [
     href: "/app/conteudo/playbook",
     label: "Playbook",
     description:
-      "Linhas editoriais, formatos, ganchos que funcionam, grade da semana e indicadores.",
+      "O banco de ganchos para reutilizar, as linhas editoriais, os formatos, a grade da semana e as metas.",
     icon: "BookOpen",
     group: "conteudo",
     section: "Produção de conteúdo",
@@ -479,7 +479,7 @@ export const NAV_CATALOG = [
   {
     href: "/app/conteudo/configuracoes",
     label: "Configurações",
-    description: "As redes e as linhas editoriais que a empresa usa.",
+    description: "As redes que a empresa usa.",
     icon: "SlidersHorizontal",
     group: "conteudo",
     section: "Produção de conteúdo",

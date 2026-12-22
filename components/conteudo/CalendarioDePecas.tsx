@@ -31,6 +31,7 @@ import {
   OPCOES_DE_CANAL,
   OPCOES_DE_FORMATO,
   OPCOES_DE_STATUS,
+  codigoDaPeca,
   opcaoDe,
   type PecaResumida,
 } from "@/lib/conteudo/pecas";
@@ -279,7 +280,12 @@ export function CalendarioDePecas() {
                     onClick={() => abrir(p)}
                     className="grid min-h-11 w-full gap-1.5 rounded-xl border p-3 text-left"
                   >
-                    <span className="text-sm font-medium [overflow-wrap:anywhere]">{p.titulo}</span>
+                    <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                      <span className="mr-1.5 font-mono text-muted-foreground">
+                        {codigoDaPeca(p)}
+                      </span>
+                      {p.titulo}
+                    </span>
                     <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       <EtiquetaDoStatus status={p.status} />
                       {opcaoDe(OPCOES_DE_FORMATO, p.formato)?.rotulo}
@@ -386,14 +392,13 @@ function ConteudoDoChip({ peca }: { peca: PecaResumida }) {
   return (
     <span style={estiloDaEtiqueta(corDe(peca))} className="block rounded-md px-2 py-1 text-xs">
       <span className="block truncate font-medium">{peca.titulo}</span>
-      {formato || peca.canais.length > 0 ? (
-        <span className="mt-0.5 flex items-center gap-1 opacity-90">
-          {peca.canais.slice(0, 4).map((c) => (
-            <IconeDoCanal key={c} canal={c} tamanho={13} />
-          ))}
-          <span className="truncate">{formato}</span>
-        </span>
-      ) : null}
+      <span className="mt-0.5 flex items-center gap-1 opacity-90">
+        <span className="font-mono">{codigoDaPeca(peca)}</span>
+        {peca.canais.slice(0, 4).map((c) => (
+          <IconeDoCanal key={c} canal={c} tamanho={13} />
+        ))}
+        <span className="truncate">{formato}</span>
+      </span>
     </span>
   );
 }
@@ -421,7 +426,7 @@ function Chip({
       {...listeners}
       aria-disabled={undefined}
       type="button"
-      title={`${peca.titulo} · ${status}`}
+      title={`${codigoDaPeca(peca)} · ${peca.titulo} · ${status}`}
       onClick={(e) => {
         e.stopPropagation();
         aoAbrir();

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { ArquivoParaIa } from "@/components/conteudo/ArquivoParaIa";
 import {
   baseDasImagensDaPeca,
   EditorDeCriativos,
@@ -13,6 +14,7 @@ import {
   rotulosDosBlocos,
 } from "@/components/conteudo/ConteudoDaPeca";
 import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
+import { GanchoDaPeca } from "@/components/conteudo/GanchoDaPeca";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
 import {
   BOTAO,
@@ -21,9 +23,11 @@ import {
   CARTAO,
   CartaoCarregando,
   CartaoDeErro,
+  copiarTexto,
   diaPorExtenso,
   EtiquetaDoStatus,
   IconeDoCanal,
+  IdDaPeca,
   ResumoDaPeca,
 } from "@/components/conteudo/Pecas";
 import { ResultadosDaPeca } from "@/components/conteudo/ResultadosDaPeca";
@@ -31,23 +35,31 @@ import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
 import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
 import { ImportarDeTexto } from "@/components/marketing/ImportarDeTexto";
+import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
-import { useAcoesDasPecas, usePeca, usePecas, type DadosDaPeca } from "@/hooks/conteudo/usePecas";
+import {
+  useAcoesDasPecas,
+  usePeca,
+  usePecas,
+  type DadosDaPeca,
+  type TextosDaPeca,
+} from "@/hooks/conteudo/usePecas";
 import {
   OPCOES_DE_CANAL,
   OPCOES_DE_FORMATO,
   OPCOES_DE_ORIGEM,
   OPCOES_DE_PRIORIDADE,
+  OPCOES_DE_STATUS,
   textoAberto,
   type AcaoDaPeca,
-  type CriativoDaPeca,
   type EdicaoDaPeca,
   type RegistroDaPeca,
   type StatusDaPeca,
 } from "@/lib/conteudo/pecas";
 import type { Bloco } from "@/lib/marketing/blocos";
+import { ALVO_DE_ANOTACAO } from "@/lib/marketing/edicao-de-blocos";
 import { randomId } from "@/lib/random-id";
-import { CaretLeft, Lock, PaperPlaneTilt, Trash } from "@/lib/ui/icons";
+import { CaretDown, CaretLeft, Copy, Lock, PaperPlaneTilt, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const VOLTAS = {
@@ -55,6 +67,7 @@ const VOLTAS = {
   conteudos: "Conteúdos",
   aprovacao: "Aprovação",
   ideias: "Banco de ideias",
+  playbook: "Playbook",
   resultados: "Resultados",
 } as const;
 
@@ -96,6 +109,8 @@ const AVISO_DA_ACAO: Partial<Record<AcaoDaPeca, string>> = {
   tirar_do_ar: "Voltou para aprovado.",
 };
 
+const ANOTACAO = [ALVO_DE_ANOTACAO];
+
 /** A PEÇA: a agência escreve, planeja e envia; o cliente lê e decide. */
 export function PaginaDaPeca({ id, de }: { id: string; de: string | undefined }) {
   const { dados, carregando, erro, tentarDeNovo } = usePeca(id);
@@ -125,7 +140,10 @@ function PecaDoCliente({ dados }: { dados: DadosDaPeca }) {
     <>
       <article className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
         <header className="grid justify-items-start gap-2">
-          <EtiquetaDoStatus status={peca.status} />
+          <span className="flex flex-wrap items-center gap-2">
+            <IdDaPeca peca={peca} />
+            <EtiquetaDoStatus status={peca.status} />
+          </span>
           <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{peca.titulo}</h1>
           <ResumoDaPeca
             formato={peca.formato}
@@ -149,13 +167,11 @@ function PecaDoCliente({ dados }: { dados: DadosDaPeca }) {
   );
 }
 
-type Conteudo = { blocos?: Bloco[]; criativos?: CriativoDaPeca[] };
-
 /** Guarda o texto sozinho, uma gravação por vez e na ordem; `esperar` termina o que está pendente. */
 function useSalvarSozinho(id: string) {
   const { salvarConteudo } = useAcoesDasPecas();
   const [estado, setEstado] = useState<"salvo" | "salvando" | "erro">("salvo");
-  const pendente = useRef<Conteudo | null>(null);
+  const pendente = useRef<TextosDaPeca | null>(null);
   const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fila = useRef<Promise<boolean>>(Promise.resolve(true));
   const gravar = useRef(salvarConteudo);
@@ -185,7 +201,7 @@ function useSalvarSozinho(id: string) {
   }, [id]);
 
   const mudar = useCallback(
-    (parte: Conteudo) => {
+    (parte: TextosDaPeca) => {
       pendente.current = { ...(pendente.current ?? {}), ...parte };
       setEstado("salvando");
       if (relogio.current) clearTimeout(relogio.current);
@@ -209,9 +225,9 @@ function useSalvarSozinho(id: string) {
 }
 
 function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: string }) {
-  const { peca, historico, org_id } = dados;
+  const { peca, gancho_id, historico, org_id } = dados;
   const { linhas, canais, pecas } = usePecas();
-  const { editar, mudarStatus, apagar } = useAcoesDasPecas();
+  const { editar, mudarStatus, trocarStatus, apagar, trocarGancho } = useAcoesDasPecas();
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
@@ -219,6 +235,8 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   // O texto na tela é o da pessoa; o do servidor só entra quando a peça abre.
   const [blocos, setBlocos] = useState(peca.blocos);
   const [criativos, setCriativos] = useState(peca.criativos);
+  const [legenda, setLegenda] = useState(peca.legenda ?? "");
+  const [instrucoes, setInstrucoes] = useState(peca.instrucoes ?? "");
   const enderecoDasImagens = useMemo(
     () => ({ envio: ENVIO_DAS_IMAGENS_DA_PECA, base: baseDasImagensDaPeca(org_id) }),
     [org_id],
@@ -227,16 +245,25 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   const mudarCampo = (patch: EdicaoDaPeca) => void editar(peca.id, patch);
   const pedido = historico.find((r) => r.tipo === "ajuste" && r.versao === peca.versao);
 
-  async function agir(acao: AcaoDaPeca) {
+  async function depoisDeSalvar(mudar: () => Promise<boolean>, aviso: string) {
     setOcupado(true);
     // O envio leva o que está gravado: primeiro termina de salvar o que foi digitado.
     if (await esperar()) {
-      if (await mudarStatus(peca.id, acao)) toast.success(AVISO_DA_ACAO[acao] ?? "Pronto.");
+      if (await mudar()) toast.success(aviso);
     } else {
       toast.error("O texto ainda não foi salvo. Confira a internet e tente de novo.");
     }
     setOcupado(false);
   }
+  const agir = (acao: AcaoDaPeca) =>
+    depoisDeSalvar(() => mudarStatus(peca.id, acao), AVISO_DA_ACAO[acao] ?? "Pronto.");
+  const irPara = (para: StatusDaPeca) =>
+    depoisDeSalvar(
+      () => trocarStatus(peca.id, para),
+      para === "em_revisao"
+        ? AVISO_DA_ACAO.enviar!
+        : `Status: ${OPCOES_DE_STATUS.find((o) => o.id === para)!.rotulo}.`,
+    );
 
   async function aoApagar() {
     const certeza = await confirmar(
@@ -250,12 +277,30 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
     <>
       <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
         <div className="flex flex-wrap items-center gap-3">
-          <EtiquetaDoStatus status={peca.status} />
+          <div className="flex min-h-11 items-center rounded-xl border px-3">
+            <SeletorDeOpcao
+              compacto
+              opcoes={OPCOES_DE_STATUS}
+              valorId={peca.status}
+              podeEditar={!ocupado}
+              rotulo="Trocar o status"
+              aoEscolher={(s) => {
+                if (s !== peca.status) void irPara(s as StatusDaPeca);
+              }}
+            >
+              <span className="flex min-h-11 items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Status</span>
+                <EtiquetaDoStatus status={peca.status} />
+                <CaretDown size={14} aria-hidden />
+              </span>
+            </SeletorDeOpcao>
+          </div>
+          <IdDaPeca peca={peca} className="grid min-h-11 place-items-center px-3 text-sm" />
           <span
             aria-live="polite"
             className={cn("text-sm", estado === "erro" ? "text-error-fg" : "text-muted-foreground")}
           >
-            {!aberta
+            {!aberta && estado === "salvo"
               ? null
               : estado === "salvando"
                 ? "Salvando…"
@@ -402,6 +447,19 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
         </fieldset>
       </section>
 
+      <GanchoDaPeca
+        ganchoId={gancho_id}
+        linha={peca.linha_editorial}
+        aberta={aberta}
+        aoEscolher={(id) => void trocarGancho(peca.id, id)}
+        aoInserir={(texto) => {
+          const novos: Bloco[] = [{ id: randomId(), tipo: "texto", texto }, ...blocos];
+          setBlocos(novos);
+          mudar({ blocos: novos });
+          toast.success("O gancho está no começo do texto.");
+        }}
+      />
+
       {aberta ? (
         <>
           <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
@@ -417,7 +475,13 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
           </section>
           <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Roteiro ou legenda</h2>
+              <div>
+                <h2 className="text-base font-semibold">Roteiro</h2>
+                <p className="text-sm text-muted-foreground">
+                  O que é dito ou aparece escrito. Use Anotação para o que acontece em cada trecho:
+                  ela não faz parte do roteiro e o cliente não vê.
+                </p>
+              </div>
               <ImportarDeTexto
                 blocos={blocos}
                 novoId={randomId}
@@ -433,12 +497,46 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 novoId={randomId}
                 tituloDaPagina={peca.titulo}
                 rotulos={rotulosDosBlocos(org_id)}
+                alvosExtras={ANOTACAO}
                 aoMudar={(novos) => {
                   setBlocos(novos);
                   mudar({ blocos: novos });
                 }}
               />
             </EnderecoDasImagens.Provider>
+          </section>
+          <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Legenda</h2>
+                <p className="text-sm text-muted-foreground">O texto do post, com as hashtags.</p>
+              </div>
+              {legenda.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => void copiarTexto(legenda, "Legenda copiada.")}
+                  className={BOTAO}
+                >
+                  <Copy size={16} aria-hidden />
+                  Copiar
+                </button>
+              ) : null}
+            </div>
+            <textarea
+              value={legenda}
+              rows={6}
+              maxLength={10_000}
+              aria-label="Legenda"
+              onChange={(e) => {
+                setLegenda(e.target.value);
+                mudar({ legenda: e.target.value });
+              }}
+              className={cn(CAMPO, "py-2.5 leading-relaxed")}
+            />
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {legenda.length.toLocaleString("pt-BR")} caracteres
+              {legenda.length > 2200 ? ". O Instagram aceita até 2.200." : ""}
+            </p>
           </section>
         </>
       ) : (
@@ -456,6 +554,15 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
         </section>
       )}
 
+      <ArquivoParaIa
+        peca={{ ...peca, blocos, criativos, legenda, instrucoes }}
+        ganchoId={gancho_id}
+        aoMudarProducao={(producao) => mudarCampo({ producao })}
+        aoMudarInstrucoes={(texto) => {
+          setInstrucoes(texto);
+          mudar({ instrucoes: texto });
+        }}
+      />
       <ResultadosDaPeca peca={peca} podeEditar />
       <Historico registros={historico} />
       {dialogo}

@@ -84,6 +84,7 @@ const TOM_DO_DESTAQUE = {
   info: "border-primary/50 bg-primary/10",
   sucesso: "border-success/50 bg-success-bg",
   atencao: "border-warning/50 bg-warning-bg",
+  anotacao: "border-dashed border-warning bg-warning-bg/60",
 } as const;
 
 function Paragrafos({ texto, className }: { texto: string; className?: string }) {
@@ -257,9 +258,19 @@ function BlocosEmSequencia({ blocos, rotulos, escala = "pagina", edicao }: Props
                 key={b.id}
                 className={cn("rounded-2xl border-l-4 p-5", TOM_DO_DESTAQUE[b.tom], corpo)}
               >
-                {campo(["texto"], "", "Escreva o destaque", { multilinha: true }) ?? (
-                  <Paragrafos texto={b.texto} />
-                )}
+                {b.tom === "anotacao" ? (
+                  <p className="mb-1 text-xs font-semibold text-warning-fg">
+                    Anotação (não faz parte do roteiro)
+                  </p>
+                ) : null}
+                {campo(
+                  ["texto"],
+                  "",
+                  b.tom === "anotacao"
+                    ? "O que acontece neste trecho? Ex.: zoom no produto"
+                    : "Escreva o destaque",
+                  { multilinha: true },
+                ) ?? <Paragrafos texto={b.texto} />}
               </div>
             );
 

@@ -1,4 +1,4 @@
-/** AS CONFIGURAÇÕES da Produção de conteúdo: as redes e as linhas editoriais que a empresa usa. */
+/** AS CONFIGURAÇÕES da Produção de conteúdo: as redes da empresa e o recado fixo para a IA. */
 import { z } from "zod";
 
 import { CANAIS, type CanalDaPeca } from "@/lib/conteudo/pecas";
@@ -6,20 +6,28 @@ import { CANAIS, type CanalDaPeca } from "@/lib/conteudo/pecas";
 export const configDoConteudoSchema = z
   .object({
     canais: z.array(z.enum(CANAIS)).max(CANAIS.length),
-    linhas: z
-      .array(z.string().trim().min(1).max(120))
-      .max(40)
-      .transform((l) => [...new Set(l)]),
+    /** Vão no começo do arquivo de toda peça: a marca, o estilo, o que a IA nunca deve fazer. */
+    instrucoes_padrao: z
+      .string()
+      .max(20_000)
+      .nullable()
+      .transform((v) => (v?.trim() ? v : null)),
   })
   .strict();
 export type ConfigDoConteudo = z.infer<typeof configDoConteudoSchema>;
 
-export function lerConfig(linha: { canais?: unknown; linhas?: unknown } | null): ConfigDoConteudo {
+export const mudancaDaConfigSchema = configDoConteudoSchema
+  .partial()
+  .refine((o) => Object.keys(o).length > 0);
+
+export function lerConfig(
+  linha: { canais?: unknown; instrucoes_padrao?: unknown } | null,
+): ConfigDoConteudo {
   const canais = Array.isArray(linha?.canais) ? linha.canais : [];
-  const linhas = Array.isArray(linha?.linhas) ? linha.linhas : [];
+  const instrucoes = linha?.instrucoes_padrao;
   return {
     canais: CANAIS.filter((c) => canais.includes(c)),
-    linhas: linhas.filter((l): l is string => typeof l === "string" && l !== ""),
+    instrucoes_padrao: typeof instrucoes === "string" && instrucoes ? instrucoes : null,
   };
 }
 

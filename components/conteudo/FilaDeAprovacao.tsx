@@ -16,7 +16,7 @@ import {
   ResumoDaPeca,
 } from "@/components/conteudo/Pecas";
 import { usePeca, usePecas } from "@/hooks/conteudo/usePecas";
-import type { PecaResumida } from "@/lib/conteudo/pecas";
+import { codigoDaPeca, type PecaResumida } from "@/lib/conteudo/pecas";
 import { CaretDown } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +84,12 @@ export function FilaDeAprovacao() {
                   href={`/app/conteudo/conteudos/${p.id}?de=aprovacao`}
                   className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm font-medium hover:bg-secondary"
                 >
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{p.titulo}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="mr-1.5 font-mono text-muted-foreground">
+                      {codigoDaPeca(p)}
+                    </span>
+                    {p.titulo}
+                  </span>
                   <EtiquetaDoStatus status={p.status} />
                 </Link>
               </li>
@@ -125,6 +130,8 @@ function CartaoDaFila({
               className="font-normal text-muted-foreground"
             />
             <span className="text-sm font-normal text-muted-foreground">
+              <span className="font-mono">{codigoDaPeca(peca)}</span>
+              {" · "}
               {peca.data_prevista
                 ? `Previsto para ${diaPorExtenso(peca.data_prevista)}`
                 : "Ainda sem data"}

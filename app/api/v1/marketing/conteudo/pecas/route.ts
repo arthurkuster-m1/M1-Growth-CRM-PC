@@ -23,27 +23,35 @@ import {
   carregarConfig,
   dadosInvalidos,
   erroDoConteudo,
-  linhasEscritasNoPlaybook,
+  guardarLinhaDaPeca,
+  nomesDasLinhas,
   pecasEmAjusteParaOCliente,
 } from "@/lib/conteudo/servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
-const LIMITE = 1000;
+/** O banco devolve no máximo 1.000 por vez: com muitas peças por dia, a lista vem em páginas. */
+const PAGINA = 1000;
+const MAXIMO_DE_PAGINAS = 10;
 
 export async function GET(): Promise<Response> {
   const a = await autorizarConteudo("viewer", false);
   if (!a.ok) return a.response;
-  let consulta = a.supabase
-    .from("conteudo_pecas")
-    .select(COLUNAS_RESUMIDAS)
-    .eq("organization_id", a.orgId);
-  if (!a.podeEditar) consulta = consulta.in("status", [...VISIVEIS_AO_CLIENTE]);
-  const { data, error } = await consulta.order("position", { ascending: true }).limit(LIMITE);
-  if (error) return erroDoConteudo(a, error, "Erro ao carregar as peças.");
-  let pecas: PecaResumida[] = (data ?? []).map((l) =>
-    resumoDaLinha(l as unknown as Record<string, unknown>),
-  );
+  let pecas: PecaResumida[] = [];
+  for (let i = 0; i < MAXIMO_DE_PAGINAS; i++) {
+    let consulta = a.supabase
+      .from("conteudo_pecas")
+      .select(COLUNAS_RESUMIDAS)
+      .eq("organization_id", a.orgId);
+    if (!a.podeEditar) consulta = consulta.in("status", [...VISIVEIS_AO_CLIENTE]);
+    const { data, error } = await consulta
+      .order("position", { ascending: true })
+      .order("id")
+      .range(i * PAGINA, (i + 1) * PAGINA - 1);
+    if (error) return erroDoConteudo(a, error, "Erro ao carregar as peças.");
+    pecas.push(...(data ?? []).map((l) => resumoDaLinha(l as unknown as Record<string, unknown>)));
+    if ((data ?? []).length < PAGINA) break;
+  }
   if (!a.podeEditar) {
     const emAjuste = await pecasEmAjusteParaOCliente(a.orgId);
     if (emAjuste.erro) return erroDoConteudo(a, emAjuste.erro, "Erro ao carregar as peças.");
@@ -55,12 +63,11 @@ export async function GET(): Promise<Response> {
   }
   const { config, erro } = await carregarConfig(a);
   if (erro) return erroDoConteudo(a, erro, "Erro ao carregar as peças.");
-  const doPlaybook = a.podeEditar ? await linhasEscritasNoPlaybook(a) : [];
+  const linhas = a.podeEditar ? await nomesDasLinhas(a) : [];
   return ok(
     {
       pecas,
-      // as escolhidas nas Configurações primeiro; depois, as escritas no Playbook
-      linhas: [...new Set([...config.linhas, ...doPlaybook])],
+      linhas: linhas.map((l) => l.nome),
       canais: canaisEmUso(config),
       pode_editar: a.podeEditar,
     },
@@ -96,6 +103,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     .single();
   if (error || !data) return erroDoConteudo(a, error, "Erro ao salvar a peça.");
   const peca = pecaDaLinha(data as unknown as Record<string, unknown>);
+  await guardarLinhaDaPeca(a, corpo.data.linha_editorial);
   await audit({
     action: "conteudo_peca.created",
     actorUserId: a.userId,
