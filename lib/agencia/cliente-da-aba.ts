@@ -18,6 +18,7 @@ export const PREFIXOS_COM_CLIENTE_DA_AGENCIA = [
   "/api/v1/marketing/cronograma",
   "/api/v1/dashboards",
   "/api/v1/demand-campaigns",
+  "/api/v1/marketing/conteudo",
 ] as const;
 
 let atual: string | null = null;

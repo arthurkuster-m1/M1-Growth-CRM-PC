@@ -158,7 +158,11 @@ describe("nó crm_action no motor", () => {
       indice: 0,
       acoes: [{ type: "add_tag", config: { tags: ["vip"] } }],
     });
-    expect(c.eventos.map((e) => e.event_type)).toEqual(["node_advanced", "crm_action_result"]);
+    expect(c.eventos.map((e) => e.event_type)).toEqual([
+      "node_advanced",
+      "crm_action_result",
+      "flow_completed",
+    ]);
     expect(c.eventos[1]).toMatchObject({
       idempotency_key: "n2:0:acao",
       payload: { action_type: "add_tag", status: "success" },
@@ -189,7 +193,7 @@ describe("nó crm_action no motor", () => {
 
     const resumo = await runFollowupTick(c.deps);
 
-    expect(resumo.advanced).toBe(1);
+    expect(resumo.advanced).toBe(2); // a ação e o Fim, na mesma rodada
     expect(c.eventos[1]).toMatchObject({
       event_type: "crm_action_result",
       payload: { status: "failed", error: "sem_contato" },
@@ -247,7 +251,7 @@ describe("nó crm_action no motor", () => {
 
     const resumo = await runFollowupTick(c.deps);
 
-    expect(resumo.advanced).toBe(1);
+    expect(resumo.advanced).toBe(2);
     expect(c.eventos[1]).toMatchObject({
       payload: { status: "skipped", error: "executor_indisponivel" },
     });

@@ -8,6 +8,7 @@ import {
   ListChecks,
   Megaphone,
   Note,
+  PencilSimple,
   UserCircle,
   Users,
 } from "@/lib/ui/icons";
@@ -39,6 +40,7 @@ export function itensDaAgencia(ehSuperAdmin: boolean): ItemDoMenuDaAgencia[] {
     { href: "/app/agencia/cronograma", rotulo: "Cronogramas", Icone: CalendarBlank },
     { href: "/app/agencia/tarefas", rotulo: "Tarefas", Icone: ListChecks },
     { href: "/app/agencia/campanhas", rotulo: "Campanhas", Icone: Megaphone },
+    { href: "/app/agencia/conteudo", rotulo: "Conteúdo", Icone: PencilSimple },
     { href: "/app/agencia/dashboards", rotulo: "Dashboards", Icone: ChartLineUp },
     ...(ehSuperAdmin ? [{ href: "/app/agencia/equipe", rotulo: "Equipe", Icone: Users }] : []),
   ];

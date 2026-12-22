@@ -21,7 +21,7 @@ export type TomDaCapa =
 
 /**
  * Onde o módulo mora. Além das fases da Estratégia, há a área de CONTEÚDO, que tem tela própria
- * (`/app/marketing/conteudo`) e por isso não entra nas galerias da Estratégia.
+ * (`/app/conteudo`) e por isso não entra nas galerias da Estratégia.
  */
 export type AreaDoModulo = FaseDaEstrategia | "conteudo";
 

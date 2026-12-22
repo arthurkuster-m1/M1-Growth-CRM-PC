@@ -1,0 +1,129 @@
+/**
+ * GET    /api/v1/marketing/conteudo/pecas/[id] — a peça com o texto, os criativos e o histórico.
+ * PATCH  /api/v1/marketing/conteudo/pecas/[id] — edita (manager+). O conteúdo só muda enquanto a
+ *        peça é ideia, rascunho ou ajuste pedido; o planejamento (data, linha…) muda sempre.
+ * DELETE /api/v1/marketing/conteudo/pecas/[id] — apaga a peça e o histórico (manager+).
+ */
+import { type NextRequest } from "next/server";
+import { z } from "zod";
+
+import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
+import {
+  CAMPOS_TRAVADOS,
+  COM_TEXTO_ABERTO,
+  edicaoDaPecaSchema,
+  type RegistroDaPeca,
+} from "@/lib/conteudo/pecas";
+import {
+  autorizarConteudo,
+  carregarPeca,
+  dadosInvalidos,
+  erroDoConteudo,
+  pecaNaoEncontrada,
+} from "@/lib/conteudo/servidor";
+import { requireSupportWrite } from "@/lib/impersonate/support";
+
+export const dynamic = "force-dynamic";
+type Ctx = { params: Promise<{ id: string }> };
+const idValido = (id: string) => z.string().uuid().safeParse(id).success;
+
+export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
+  const a = await autorizarConteudo("viewer", false);
+  if (!a.ok) return a.response;
+  const { id } = await ctx.params;
+  if (!idValido(id)) return pecaNaoEncontrada(a);
+  const { peca, erro } = await carregarPeca(a, id);
+  if (erro) return erroDoConteudo(a, erro, "Erro ao carregar a peça.");
+  if (!peca) return pecaNaoEncontrada(a);
+  const { data: historico, error } = await a.supabase
+    .from("conteudo_pecas_historico")
+    .select("id, tipo, versao, comentario, pela_agencia, autor_nome, created_at")
+    .eq("organization_id", a.orgId)
+    .eq("peca_id", id)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) return erroDoConteudo(a, error, "Erro ao carregar a peça.");
+  return ok(
+    {
+      peca,
+      historico: (historico ?? []) as RegistroDaPeca[],
+      pode_editar: a.podeEditar,
+      org_id: a.orgId,
+    },
+    { requestId: a.requestId },
+  );
+}
+
+export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
+  const negado = await requireSupportWrite();
+  if (negado) return negado;
+  const a = await autorizarConteudo("manager", true);
+  if (!a.ok) return a.response;
+  const { id } = await ctx.params;
+  if (!idValido(id)) return pecaNaoEncontrada(a);
+  const corpo = edicaoDaPecaSchema.safeParse(await req.json().catch(() => null));
+  if (!corpo.success) return dadosInvalidos(a);
+  const mexeNoConteudo = CAMPOS_TRAVADOS.some((c) => c in corpo.data);
+  let consulta = a.supabase
+    .from("conteudo_pecas")
+    .update(corpo.data)
+    .eq("organization_id", a.orgId)
+    .eq("id", id);
+  // A trava vai na própria gravação: um envio que chegue no meio não é atropelado.
+  if (mexeNoConteudo) consulta = consulta.in("status", [...COM_TEXTO_ABERTO]);
+  const { data, error } = await consulta.select("id").maybeSingle();
+  if (error) return erroDoConteudo(a, error, "Erro ao salvar a peça.");
+  if (!data) {
+    const { peca } = await carregarPeca(a, id);
+    if (!peca) return pecaNaoEncontrada(a);
+    return fail(
+      "state_conflict",
+      a.t("O texto desta peça está travado. Volte a peça para rascunho para mudar."),
+      409,
+      { requestId: a.requestId },
+    );
+  }
+  // O texto salva sozinho a cada pausa, e a ordem muda a cada arraste: não enchem a auditoria.
+  const auditaveis = Object.keys(corpo.data).filter((c) => c !== "blocos" && c !== "position");
+  if (auditaveis.length > 0) {
+    await audit({
+      action: "conteudo_peca.updated",
+      actorUserId: a.userId,
+      organizationId: a.orgId,
+      resourceType: "conteudo_pecas",
+      resourceId: id,
+      metadata: { campos: auditaveis },
+      requestId: a.requestId,
+    });
+  }
+  return ok({ id }, { requestId: a.requestId });
+}
+
+export async function DELETE(_req: NextRequest, ctx: Ctx): Promise<Response> {
+  const negado = await requireSupportWrite();
+  if (negado) return negado;
+  const a = await autorizarConteudo("manager", true);
+  if (!a.ok) return a.response;
+  const { id } = await ctx.params;
+  if (!idValido(id)) return pecaNaoEncontrada(a);
+  const { data, error } = await a.supabase
+    .from("conteudo_pecas")
+    .delete()
+    .eq("organization_id", a.orgId)
+    .eq("id", id)
+    .select("id, titulo, status")
+    .maybeSingle();
+  if (error) return erroDoConteudo(a, error, "Erro ao apagar a peça.");
+  if (!data) return pecaNaoEncontrada(a);
+  await audit({
+    action: "conteudo_peca.deleted",
+    actorUserId: a.userId,
+    organizationId: a.orgId,
+    resourceType: "conteudo_pecas",
+    resourceId: id,
+    metadata: { titulo: data.titulo, status: data.status },
+    requestId: a.requestId,
+  });
+  return ok({ id }, { requestId: a.requestId });
+}

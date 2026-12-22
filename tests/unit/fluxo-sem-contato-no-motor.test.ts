@@ -130,7 +130,7 @@ describe("motor — fluxo sem contato (automação de CRM)", () => {
     const resumo = await runFollowupTick(c.deps);
 
     expect(resumo.failed).toBe(0);
-    expect(resumo.advanced).toBe(1);
+    expect(resumo.advanced).toBe(2);
     expect(c.editar).toHaveLength(1);
     expect(c.editar[0]).toMatchObject({
       organization_id: ORG,

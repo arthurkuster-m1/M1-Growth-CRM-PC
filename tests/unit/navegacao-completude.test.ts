@@ -67,6 +67,14 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "redirect para /app/connections?aba=oficial&sub=templates — template da Meta só existe por causa do canal oficial, e vive como sub-aba dele",
   "/app/webhooks":
     "redirect para /app/connections?aba=webhooks: Webhooks virou uma aba de Conexões; mantido por links salvos",
+  "/app/agencia/conteudo":
+    "porta própria: o item Conteúdo do menu lateral do modo agência (lib/agencia/menu.ts), aberto pelo Modo agência do seletor de organizações",
+  "/app/conteudo":
+    "redirect para a primeira tela da Produção de conteúdo (Calendário para a agência, Aprovação para o cliente)",
+  "/app/marketing/conteudo":
+    "redirect para /app/conteudo: Conteúdo saiu do Marketing e virou o grupo Produção de conteúdo; mantido por links salvos",
+  "/app/marketing/conteudo/playbook":
+    "redirect para /app/conteudo/playbook; mantido por links salvos",
   "/app/marketing":
     "redirect para /app/marketing/estrategia: Marketing é só o grupo (interruptor) do menu lateral, sem página própria; mantido por links e favoritos antigos",
   "/app/agenda/analises":

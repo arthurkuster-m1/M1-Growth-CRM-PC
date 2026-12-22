@@ -15,6 +15,7 @@ import {
   CaretDown,
   CurrencyDollar,
   Note,
+  PencilSimple,
   Gear,
   House,
   Inbox,
@@ -47,6 +48,7 @@ const ICONE_DO_GRUPO: Record<string, typeof Kanban> = {
   canais: PlugsConnected,
   organizacao: Buildings,
   financeiro: CurrencyDollar,
+  conteudo: PencilSimple,
 };
 
 /** A Visão geral das Finanças é a raiz das outras telas: só fica marcada nela mesma. */
@@ -163,7 +165,8 @@ export function SidebarContent({
   // 1280x768, ele caía fora da dobra mesmo em telas de 1080px.
   // O CRM não é mais um grupo com toggle: a página CRM (Clientes) vem solta, logo abaixo de Início,
   // e o que sobrou do grupo só é alcançado pelo ⌘K.
-  // Dois toggles: Marketing (sem Automações) e Atendimento (Inbox, Agenda, CRM e Automações juntos).
+  // Três toggles: Marketing (sem Automações), Atendimento (Inbox, Agenda, CRM e Automações juntos) e
+  // Produção de conteúdo.
   // Os demais destinos — Agentes de IA, Conexões e Anotações — são cabeçalhos em negrito que levam
   // direto à página, sem abrir (mesmo desenho do cabeçalho de um toggle, sem a seta).
   const itemDe = (href: string) => todos.flatMap(({ items }) => items).find((i) => i.href === href);
@@ -171,6 +174,7 @@ export function SidebarContent({
   const itensDeAtendimento = ["/app/inbox", "/app/agenda", "/app/clientes", "/app/automacoes"]
     .map(itemDe)
     .filter((i): i is NonNullable<typeof i> => Boolean(i));
+  const conteudo = todos.find((g) => g.group.id === "conteudo");
   const grupos = [
     ...(marketing
       ? [
@@ -190,6 +194,7 @@ export function SidebarContent({
           },
         ]
       : []),
+    ...(conteudo ? [conteudo] : []),
   ];
   // Financeiro: um toggle com as telas das Finanças, na ordem do app da família. Fica depois de Conexões
   // (é desenhado lá embaixo), mas abre, fecha e lembra o estado como os outros grupos.

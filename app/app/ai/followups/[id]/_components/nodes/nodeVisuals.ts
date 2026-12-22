@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import { Bell, Play, Clock, GitBranch, Brain, ChatCircle, ArrowsClockwise, PaperPlaneTilt, Flag, Question, PuzzlePiece, Funnel, Tag, Lightning } from "@/lib/ui/icons";
 import type { FlowNode, NodeType } from "@/lib/followup/graph-schema";
+import { TAG_DE_EXEMPLO } from "@/lib/followup/tag-de-exemplo";
 import { ACOES_DO_CRM, RESULTADOS_DO_FIM } from "@/lib/followup/vocabulario";
 import { NOS_DA_SUPERFICIE } from "@/lib/followup/validate-publish";
 
@@ -195,7 +196,7 @@ export const NODE_VISUALS: Record<NodeType, NodeVisual> = {
     borderClassName: "border-l-success",
     defaultLabel: "Ação da automação",
     // Sem ação padrão que faça algo por engano: o editor das automações (Fase 5) escolhe a ação.
-    defaultConfig: () => ({ action: { type: "add_tag", config: { tags: ["Nova tag"] } } }) as FlowNode["config"],
+    defaultConfig: () => ({ action: { type: "add_tag", config: { tags: [TAG_DE_EXEMPLO] } } }) as FlowNode["config"],
   },
   end: {
     type: "end",

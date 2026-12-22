@@ -28,7 +28,7 @@ export default async function ModuloDaEstrategiaPage({
   // Módulo que só abriga subpáginas (as estratégias de marketing): a galeria da Estratégia é a casa dele.
   if (modulo.semPagina) redirect("/app/marketing/estrategia");
   // O Playbook tem casa própria, na área de Conteúdo.
-  if (modulo.fase === "conteudo") redirect("/app/marketing/conteudo/playbook");
+  if (modulo.fase === "conteudo") redirect("/app/conteudo/playbook");
   const org = await resolveActiveOrg(user);
   const publicado = org ? (await modulosPublicados(org.orgId)).has(modulo.chave) : false;
 

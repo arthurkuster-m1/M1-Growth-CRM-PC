@@ -10,12 +10,20 @@ import type { NavGroupId } from "@/lib/navigation/catalogo";
  * tela não pode estar num grupo na busca e em outro no menu: aqui só se traduz.
  */
 export type GrupoDaPaleta =
-  "geral" | "marketing" | "atendimento" | "ia" | "conexoes" | "financeiro" | "configuracoes";
+  | "geral"
+  | "marketing"
+  | "atendimento"
+  | "conteudo"
+  | "ia"
+  | "conexoes"
+  | "financeiro"
+  | "configuracoes";
 
 export const GRUPOS_DA_PALETA: ReadonlyArray<{ id: GrupoDaPaleta; label: string }> = [
   { id: "geral", label: "Início e Tarefas" },
   { id: "marketing", label: "Marketing" },
   { id: "atendimento", label: "Atendimento" },
+  { id: "conteudo", label: "Produção de conteúdo" },
   { id: "ia", label: "Agentes de IA" },
   { id: "conexoes", label: "Conexões" },
   { id: "financeiro", label: "Financeiro" },
@@ -28,8 +36,6 @@ const ORDEM_NO_MENU: readonly string[] = [
   "/app/tarefas",
   "/app/marketing/estrategia",
   "/app/marketing/cronograma",
-  "/app/marketing/conteudo",
-  "/app/marketing/conteudo/playbook",
   "/app/marketing/geracao-de-demanda",
   "/app/marketing/dashboards",
   "/app/inbox",
@@ -48,6 +54,8 @@ export function grupoDaPaleta(d: { href: string; group: NavGroupId }): GrupoDaPa
     case "atendimento":
     case "crm":
       return "atendimento";
+    case "conteudo":
+      return "conteudo";
     case "ia":
       return "ia";
     case "canais":
