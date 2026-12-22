@@ -382,3 +382,39 @@ export function importarDoTexto(texto: string): Importacao {
     .filter((l) => l && !l.startsWith("#"));
   return importarDasTabelas([{ colunas: ["Gancho"], linhas: ganchos.map((g) => [g]) }]);
 }
+
+const rotulos = (opcoes: readonly { rotulo: string }[]) => opcoes.map((o) => o.rotulo).join(", ");
+
+/** O pedido para a IA montar o Playbook em tabelas que o "Colar de uma vez" reconhece. */
+export function pedidoDoPlaybook(): string {
+  return `Monte o playbook de conteúdo das redes sociais de [marca], que vende [o quê] para [público].
+Se você tiver a minha marca e o meu playbook de conteúdo (no cofre), siga o que está lá.
+
+Responda dentro de um bloco de código, com estas tabelas em Markdown, separadas por um título:
+
+### Linhas editoriais
+| Linha editorial | Atributo da marca que prova | Objetivo | Formatos | Observação |
+|---|---|---|---|---|
+
+### Ganchos
+| Gancho | Tipo | Linha editorial | Observação |
+|---|---|---|---|
+
+### Formatos
+| Formato | Quando usar | Redes |
+|---|---|---|
+
+### Grade da semana
+| Dia da semana | Linha editorial | Formato | Redes |
+|---|---|---|---|
+
+Regras:
+- Objetivo: um destes: ${rotulos(OPCOES_DE_OBJETIVO)}.
+- Tipo do gancho: um destes: ${rotulos(OPCOES_DE_TIPO)}.
+- Formatos: um destes, ou vários separados por vírgula: ${rotulos(OPCOES_DE_FORMATO)}.
+- Redes: ${rotulos(OPCOES_DE_CANAL)}.
+- Dia da semana: ${DIAS_DA_SEMANA.join(", ")}.
+- Nos ganchos e na grade, escreva o nome da linha editorial igual ao da primeira tabela.
+- Gancho: a frase completa, até 255 caracteres.
+- Não use o caractere | dentro das células. Não invente resultados nem números.`;
+}

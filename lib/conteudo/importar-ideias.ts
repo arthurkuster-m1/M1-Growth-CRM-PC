@@ -205,16 +205,20 @@ const nomes = (opcoes: readonly { rotulo: string }[]) => opcoes.map((o) => o.rot
 export function pedidoDeIdeias({
   linhas,
   canais,
+  comRoteiro = false,
 }: {
   linhas: readonly { nome: string; atributo?: string | null }[];
   canais: readonly string[];
+  /** Pede a peça quase pronta: roteiro e legenda em cada linha. */
+  comRoteiro?: boolean;
 }): string {
-  return `Crie [30] ideias de conteúdo para redes sociais sobre [tema], para [público].
+  return `Crie ${comRoteiro ? "[7] conteúdos prontos para gravar" : "[30] ideias de conteúdo"} para redes sociais sobre [tema], para [público].
+Se você tiver a minha marca e o meu playbook de conteúdo (no cofre), siga o tom de voz e use só o que está lá.
 
-Responda só com uma tabela em Markdown, uma ideia por linha, com estas colunas, nesta ordem:
+Responda só com uma tabela em Markdown, dentro de um bloco de código, uma ${comRoteiro ? "peça" : "ideia"} por linha, com estas colunas, nesta ordem:
 
-| Título | Linha editorial | Formato | Redes | Origem | Prioridade | Descrição |
-|---|---|---|---|---|---|---|
+| Título | Linha editorial | Formato | Redes | Origem | Prioridade | Descrição |${comRoteiro ? " Roteiro | Legenda |" : ""}
+|---|---|---|---|---|---|---|${comRoteiro ? "---|---|" : ""}
 
 Regras:
 - Título: curto e específico, até 120 caracteres. Não repita ideias.
@@ -230,7 +234,15 @@ Regras:
 - Redes: uma ou mais, separadas por vírgula: ${nomes(OPCOES_DE_CANAL.filter((c) => canais.includes(c.id)))}.
 - Origem: um destes: ${nomes(OPCOES_DE_ORIGEM)}. Na dúvida, Agência.
 - Prioridade: ${nomes(OPCOES_DE_PRIORIDADE)}.
-- Descrição: em uma ou duas frases, o ângulo e o que acontece na peça.
+- Descrição: em uma ou duas frases, o ângulo e o que acontece na peça.${
+    comRoteiro
+      ? `
+- Roteiro: o texto completo, até 3.000 caracteres. A primeira frase é o gancho. No carrossel, um trecho por card ("Card 1:", "Card 2:").
+- Legenda: pronta para publicar, até 2.200 caracteres.
+- Indicação de cena, de arte ou de edição vai na Descrição, que o cliente não vê. Nunca no Roteiro nem na Legenda.
+- Para pular linha dentro do Roteiro e da Legenda, escreva <br>.`
+      : ""
+  }
 - Não use o caractere | dentro das células e não quebre linhas dentro delas.
 - Não invente números, provas nem depoimentos.`;
 }

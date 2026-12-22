@@ -6,6 +6,7 @@ import {
   importacaoSchema,
   importarDasTabelas,
   importarDoTexto,
+  pedidoDoPlaybook,
   lerPlaybook,
   novoGanchoSchema,
   numeroDoTexto,
@@ -144,5 +145,29 @@ describe("validação", () => {
       metas: {},
       formatos: {},
     });
+  });
+});
+
+describe("pedido do playbook para a IA", () => {
+  it("as tabelas do pedido, preenchidas, são todas reconhecidas", () => {
+    const linha: Record<string, string> = {
+      "| Linha editorial | Atributo": "| Provas | Resultado real | Atrair | Vídeo curto |  |",
+      "| Gancho |": "| Você perde venda aqui | Erro comum | Provas |  |",
+      "| Formato |": "| Carrossel | Passo a passo | Instagram |",
+      "| Dia da semana |": "| Terça | Provas | Vídeo curto | Instagram |",
+    };
+    const resposta = pedidoDoPlaybook()
+      .split("\n")
+      .map((l) => {
+        const k = Object.keys(linha).find((i) => l.startsWith(i));
+        return k ? `${l}\n${linha[k]}` : l;
+      })
+      .join("\n");
+    const lido = importarDoTexto(resposta);
+    expect(lido.linhas).toHaveLength(1);
+    expect(lido.linhas[0]).toMatchObject({ nome: "Provas", objetivo: "atrair" });
+    expect(lido.ganchos).toEqual([expect.objectContaining({ tipo: "erro", linha: "Provas" })]);
+    expect(Object.keys(lido.formatos)).toEqual(["carrossel"]);
+    expect(lido.grade).toEqual([expect.objectContaining({ dia: 2, linha: "Provas" })]);
   });
 });

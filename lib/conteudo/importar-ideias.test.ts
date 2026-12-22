@@ -79,3 +79,31 @@ describe("lerIdeias", () => {
     expect(pedido).not.toContain("LinkedIn");
   });
 });
+
+describe("pedido com roteiro e legenda", () => {
+  it("a resposta no formato pedido entra com o roteiro e a legenda em várias linhas", () => {
+    const pedido = pedidoDeIdeias({
+      linhas: [{ nome: "Provas" }],
+      canais: ["instagram"],
+      comRoteiro: true,
+    });
+    const cabecalho = pedido.split("\n").find((l) => l.startsWith("| Título"))!;
+    const resposta = [
+      "```",
+      cabecalho,
+      "|---|---|---|---|---|---|---|---|---|",
+      "| O erro do orçamento | Provas | Vídeo curto | Instagram | Agência | Alta | Câmera fechada | Você perde venda aqui.<br>Olha só. | Salve este vídeo.<br><br>#vendas |",
+      "```",
+    ].join("\n");
+    const [ideia] = lerIdeias(resposta, ["Provas"]).ideias;
+    expect(ideia!.legenda).toBe("Salve este vídeo.\n\n#vendas");
+    expect(ideia!.blocos).toEqual([
+      expect.objectContaining({ tom: "anotacao", texto: "Câmera fechada" }),
+      expect.objectContaining({ tipo: "texto", texto: "Você perde venda aqui.\nOlha só." }),
+    ]);
+  });
+
+  it("sem marcar, o pedido segue só com ideias", () => {
+    expect(pedidoDeIdeias({ linhas: [], canais: ["instagram"] })).not.toContain("| Roteiro |");
+  });
+});

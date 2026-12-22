@@ -31,6 +31,7 @@ export function ImportarIdeias({ aoFechar }: { aoFechar: () => void }) {
   const { importarIdeias } = useAcoesDasPecas();
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [comRoteiro, setComRoteiro] = useState(true);
   const lido = useMemo(
     () =>
       lerIdeias(
@@ -66,9 +67,18 @@ export function ImportarIdeias({ aoFechar }: { aoFechar: () => void }) {
       <DialogContent className="p-4 sm:max-w-2xl sm:p-6">
         <DialogTitle>Importar ideias</DialogTitle>
         <DialogDescription>
-          Copie o pedido, cole na sua IA e traga a resposta dela para cá. Ele já leva as suas linhas
-          editoriais e as opções do app.
+          Copie o pedido, cole na sua IA ou no cofre e traga a resposta para cá. Ele já leva as suas
+          linhas editoriais e as opções do app.
         </DialogDescription>
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            checked={comRoteiro}
+            onChange={(e) => setComRoteiro(e.target.checked)}
+            className="size-5 accent-primary"
+          />
+          Pedir já com roteiro e legenda
+        </label>
         <div className="grid grid-cols-1 gap-2 sm:flex">
           <button
             type="button"
@@ -78,6 +88,7 @@ export function ImportarIdeias({ aoFechar }: { aoFechar: () => void }) {
                 pedidoDeIdeias({
                   linhas: dados?.linhas ?? linhas.map((nome) => ({ nome })),
                   canais,
+                  comRoteiro,
                 }),
                 "Pedido copiado. Troque o que está entre [colchetes].",
               )

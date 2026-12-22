@@ -30,6 +30,54 @@ Resultados.
 **YouTube (quando quiser):** chave de API do Google Cloud com a "YouTube Data API v3" ligada, e o @ do
 canal, na mesma tela.
 
+## 0B. PUBLICAR E AGENDAR (planejado em 22/12/2026; nada construído)
+
+Regras levantadas por busca na web nessa data. As páginas oficiais não abrem do ambiente de
+desenvolvimento e algumas se contradizem: **conferir cada número antes de construir a fase**.
+
+**O que já existe:** peça com aprovação, versão, data, canais, legenda e imagens; leitura de posts e
+resultados. **O que falta:** hora marcada, **arquivo de vídeo** (hoje o vídeo é só um link), a fila que
+publica e o aviso de falha.
+
+### Fases, na ordem
+
+| Fase | Entrega | Aprovação externa |
+|---|---|---|
+| P1 · Agendar e lembrar | Hora na peça, fila do dia, aviso "hora de postar", copiar legenda e baixar o criativo. Postar à mão ou pelo Meta Business Suite; colar o link | Nenhuma |
+| P2 · Instagram (e Facebook) da própria agência | Publicar imagem, carrossel e Reels na hora marcada | Em princípio nenhuma (Standard Access para contas próprias ou administradas). Provar com uma conta real |
+| P3 · YouTube | Enviar o vídeo, com data | Projeto no Google Cloud; auditoria só para pedir mais cota |
+| P4 · Contas de clientes que a agência não administra | O mesmo, para qualquer cliente | App Review da Meta por permissão + verificação do negócio (política de privacidade pública) |
+| P5 · TikTok e LinkedIn | Publicar neles | Auditoria do TikTok (sem ela o post sai privado); pedido de acesso da Community Management API do LinkedIn |
+
+### Regras das redes (a confirmar)
+
+- **Instagram:** conta profissional; permissão `instagram_content_publish` (token novo); a Meta busca a
+  mídia num endereço acessível de fora (link assinado e temporário); imagem só JPEG; teto de 100
+  publicações por 24 h (há páginas antigas dizendo 50 e 25); a API não agenda: o CRM guarda a hora e
+  publica. Stories e Reels: a documentação se contradiz, testar.
+- **Facebook (página):** `pages_manage_posts`; agendamento nativo de 10 minutos a 30 dias.
+- **YouTube:** envio com cota própria (cerca de 100 por dia por projeto); a trava de "só privado" para
+  projeto sem auditoria consta como retirada em 02/11/2026, mas a página do método ainda a descreve.
+- **TikTok:** sem auditoria, só post privado.
+
+### Cuidados de construção
+
+- Publicar só peça **aprovada**, na versão aprovada.
+- Nunca publicar duas vezes: uma trava por peça e rede, guardando o identificador de cada passo; em
+  dúvida (queda no meio), conferir na rede antes de tentar de novo.
+- Falha avisa a pessoa (token vencido, mídia recusada, limite). Nunca falhar calado.
+- Rotina de minuto em minuto, com atraso tolerado definido; fuso da empresa.
+- Espaço em disco da VPS para vídeos: medir antes, e apagar a cópia depois de publicado só com regra
+  combinada com o Arthur.
+- Música em alta e figurinhas interativas provavelmente não vão pela API: confirmar; essas peças ficam
+  no modo lembrete (P1).
+
+### Decisões pendentes do Arthur
+
+- [ ] Começar pela P1 (recomendado) ou esperar a conta do Instagram e ir direto à P2.
+- [ ] Os clientes entram na conta empresarial da agência (parceiro) ou cada um conecta a sua.
+- [ ] A empresa tem verificação de negócio na Meta e página de política de privacidade?
+
 ## 1. Onde estamos hoje
 
 - Conexões > **Redes sociais** funciona por um intermediário externo (Zernio): cola-se a chave dele,
