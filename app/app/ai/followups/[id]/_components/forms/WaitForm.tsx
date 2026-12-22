@@ -21,7 +21,10 @@ import { msToMin, minToMs, type ConfigOf } from "./shared";
 export function WaitForm({
   config,
   onChange,
+  semIa = false,
 }: {
+  /** Automação de CRM: só tempo fixo (a espera pela IA precisa de conversa). */
+  semIa?: boolean;
   config: ConfigOf<"wait">;
   onChange: (c: ConfigOf<"wait">) => void;
 }) {
@@ -62,7 +65,8 @@ export function WaitForm({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-2">
+      {/* Um rascunho antigo com espera pela IA continua mostrando o seletor, para dar como voltar ao tempo fixo. */}
+      <div className={semIa && mode === "fixed" ? "hidden" : "space-y-2"}>
         <Label htmlFor="wait-mode">{t("Como calcular a espera")}</Label>
         <Select
           value={mode}

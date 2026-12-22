@@ -123,7 +123,11 @@ export function NodeConfigPanel({
           <ConfiguracoesDoRoteiro settings={settings} onSettingsChange={onSettingsChange} />
         )}
         {type === "wait" && (
-          <WaitForm config={node.data.config as ConfigOf<"wait">} onChange={(config) => onChange({ config })} />
+          <WaitForm
+            config={node.data.config as ConfigOf<"wait">}
+            onChange={(config) => onChange({ config })}
+            semIa={surface === "crm_automation"}
+          />
         )}
         {type === "condition" && (
           <ConditionForm

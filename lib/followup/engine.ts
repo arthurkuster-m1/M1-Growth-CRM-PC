@@ -72,6 +72,16 @@ import {
 
 const MAX_STEPS = 80;
 const CLAIM_LEASE_SECONDS = 120;
+/**
+ * Quantos passos uma AUTOMAÇÃO (fluxo sem contato) anda numa mesma rodada. O relógio roda de minuto em minuto:
+ * sem isto, "tag → mensagem → tarefa" levava uns 5 minutos, quando a regra antiga fazia tudo junto.
+ */
+const MAX_PASSOS_SEGUIDOS = 20;
+
+/** Por onde o passo devolve a linha que pode seguir JÁ na mesma rodada. */
+interface Continuacao {
+  proximo: EnrollmentRow | null;
+}
 const DEFAULT_CLAIM_LIMIT = 20;
 const MAX_ERROR_LEN = 300;
 
@@ -448,6 +458,7 @@ async function applyResult(
   events: EnrollmentEventRef[] = [],
   respostaParaGravar: string | null = null,
   acaoDeCrm: ItemDeAcaoDeCrm | null = null,
+  seguir?: Continuacao,
 ): Promise<void> {
   const { db, clock, enqueueJob } = deps;
   if (!semContato(enrollment)) await db.assertServiceBoundary?.(enrollment);
@@ -704,7 +715,20 @@ async function applyResult(
     await db.abrirAvisoRecuperacaoEsgotada?.(avisoEsgotada);
   }
 
+  // Automação (sem contato) que acabou de avançar para "agora": segue nesta rodada, com a trava da linha mantida
+  // para outro relógio não a pegar no meio. Follow-up com contato não entra aqui: o ritmo dele é o do relógio.
+  const continua =
+    !!seguir &&
+    !isReplay &&
+    semContato(enrollment) &&
+    result.kind === "advance" &&
+    result.next_eval_at.getTime() <= clock().getTime();
+  if (continua) {
+    patch.claimed_until = new Date(clock().getTime() + CLAIM_LEASE_SECONDS * 1000).toISOString();
+  }
+
   await db.updateEnrollment(enrollment.id, enrollment.organization_id, patch);
+  if (continua) seguir.proximo = { ...enrollment, ...patch } as EnrollmentRow;
 
   if (
     result.kind === "advance" &&
@@ -788,6 +812,7 @@ async function processEnrollment(
   enrollment: EnrollmentRow,
   summary: TickSummary,
   inboundBodyOverride?: string,
+  seguir?: Continuacao,
 ): Promise<void> {
   const { db, clock } = deps;
   try {
@@ -1046,6 +1071,7 @@ async function processEnrollment(
     events,
     node.type === "match_reply" && wokeEarly ? (lastInboundBody ?? "").trim() || null : null,
     acaoDeCrm,
+    seguir,
   );
 }
 
@@ -1072,9 +1098,17 @@ export async function runFollowupTick(deps: TickDeps, opts?: { limit?: number })
   }
   summary.claimed = claimed.length;
 
-  for (const enrollment of claimed) {
+  for (const reclamado of claimed) {
+    let enrollment = reclamado;
     try {
-      await processEnrollment(deps, enrollment, summary);
+      for (let passo = 1; ; passo++) {
+        // No último passo permitido não pede continuação: a trava é solta e o próximo relógio retoma.
+        const seguir: Continuacao | undefined =
+          passo < MAX_PASSOS_SEGUIDOS ? { proximo: null } : undefined;
+        await processEnrollment(deps, enrollment, summary, undefined, seguir);
+        if (!seguir?.proximo) break;
+        enrollment = seguir.proximo;
+      }
     } catch (err) {
       try {
         // Nunca deixa uma falha de UM enrollment derrubar o tick inteiro.

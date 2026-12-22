@@ -127,17 +127,21 @@ function eventoDeAniversario(): EventRow {
   } as unknown as EventRow;
 }
 
-/** Os campos que o `RuleEditor` oferece para o aniversário — lidos da fonte. */
+/**
+ * Os campos que a tela oferece para o aniversário — lidos da fonte. A lista mora em `campos-por-gatilho.ts`
+ * (a mesma para o `RuleEditor` e para o editor em diagrama); se o editor deixar de importá-la, a sonda devolve
+ * vazio e o controle positivo abaixo reprova, para este teste nunca medir uma lista que a tela não usa.
+ */
 function camposOferecidosParaOAniversario(): string[] {
-  const fonte = readFileSync(
-    path.join(process.cwd(), "app/app/webhooks/_components/RuleEditor.tsx"),
-    "utf8",
-  );
+  const ler = (arquivo: string) => readFileSync(path.join(process.cwd(), arquivo), "utf8");
+  const editor = ler("app/app/webhooks/_components/RuleEditor.tsx");
+  if (!editor.includes("@/lib/automation/campos-por-gatilho")) return [];
+  const fonte = ler("lib/automation/campos-por-gatilho.ts");
   // `"contact.birthday": CONTACT_FIELDS,` → descobre o nome da constante…
   const ligacao = /"contact\.birthday":\s*([A-Z_]+)\s*,/.exec(fonte);
   if (ligacao === null) return [];
   // …e lê os `value:` do bloco dessa constante.
-  const bloco = new RegExp(`const ${ligacao[1]}: CuratedField\\[\\] = \\[([\\s\\S]*?)\\];`).exec(
+  const bloco = new RegExp(`const ${ligacao[1]}: CampoDoGatilho\\[\\] = \\[([\\s\\S]*?)\\];`).exec(
     fonte,
   );
   if (bloco === null) return [];
@@ -149,7 +153,7 @@ describe("o gatilho de aniversário não oferece condição decorativa", () => {
     const campos = camposOferecidosParaOAniversario();
     expect(
       campos.length,
-      "não li campo nenhum do RuleEditor: a sonda está cega e todo verde abaixo é falso",
+      "não li campo nenhum da lista do editor: a sonda está cega e todo verde abaixo é falso",
     ).toBeGreaterThan(0);
     expect(campos).toContain("contact.tags");
     expect(
