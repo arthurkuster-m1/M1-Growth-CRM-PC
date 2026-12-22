@@ -35,7 +35,10 @@ export const contaSchema = z
   .strict();
 export type EntradaDaConta = z.input<typeof contaSchema>;
 
-export const linkDoPostSchema = z.object({ url: linkSeguro, peca_id: z.string().uuid() }).strict();
+export const linkDoPostSchema = z
+  // O endereço de um e-mail parece o de um site: só quem colou sabe qual dos dois é.
+  .object({ url: linkSeguro, peca_id: z.string().uuid(), canal: z.literal("email").optional() })
+  .strict();
 export const ligacaoSchema = z.object({ peca_id: z.string().uuid().nullable() }).strict();
 
 export interface ContaConectada {

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import type { CanalDaPeca } from "@/lib/conteudo/pecas";
 import type { ContaConectada, EntradaDaConta, PostDoConteudo } from "@/lib/conteudo/posts";
 import { registrarDesfazer } from "@/lib/motor/desfazer";
 import type { ContaDaRede, MotivoDaFalha } from "@/lib/redes-sociais/tipos";
@@ -61,11 +62,15 @@ export function useAcoesDosPosts() {
       }
       return deu;
     },
-    ligarPeloLink: async (url: string, peca_id: string): Promise<PostDoConteudo | null> => {
+    ligarPeloLink: async (
+      url: string,
+      peca_id: string,
+      canal: CanalDaPeca | null = null,
+    ): Promise<PostDoConteudo | null> => {
       try {
         const r = await apiClient.post<{ data: { post: PostDoConteudo } }>(
           `${BASE}/posts`,
-          { url, peca_id },
+          { url, peca_id, ...(canal === "email" ? { canal } : {}) },
           LENDO_A_REDE,
         );
         return r.data.post;

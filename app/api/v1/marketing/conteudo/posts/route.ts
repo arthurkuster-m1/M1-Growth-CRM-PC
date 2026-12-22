@@ -70,6 +70,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!corpo.success || !link) {
     return dadosInvalidos(a, "Este não parece o link de um post. Abra o post e copie o link dele.");
   }
+  if (corpo.data.canal && link.canal === "blog") link.canal = corpo.data.canal;
   const admin = createAdminClient();
   const achar = () =>
     admin
