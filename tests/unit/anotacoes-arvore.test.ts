@@ -89,13 +89,13 @@ describe("anotações — validação de entrada", () => {
     expect(edicaoDeNotaSchema.safeParse({ icon: null }).success).toBe(true);
   });
 
-  it("editar: o conteúdo é a lista de blocos do editor, cada um com id e type", () => {
-    const ok = [{ id: "1", type: "paragraph", props: {}, content: [], children: [] }];
-    expect(edicaoDeNotaSchema.safeParse({ blocks: ok }).success).toBe(true);
+  it("editar: o conteúdo é a lista de nós do editor, já limpa do que ele não conhece", () => {
+    const ok = [{ type: "paragraph", content: [{ type: "text", text: "oi" }] }];
+    expect(edicaoDeNotaSchema.parse({ blocks: ok }).blocks).toEqual(ok);
     expect(edicaoDeNotaSchema.safeParse({ blocks: [] }).success).toBe(true);
-    expect(edicaoDeNotaSchema.safeParse({ blocks: [{ tipo: "texto", id: "1" }] }).success).toBe(
-      false,
-    );
+    expect(
+      edicaoDeNotaSchema.parse({ blocks: [{ type: "script", content: ok }, 5] }).blocks,
+    ).toEqual(ok);
     expect(edicaoDeNotaSchema.safeParse({ blocks: "texto" }).success).toBe(false);
   });
 });

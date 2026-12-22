@@ -78,6 +78,9 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   experimental: {
     optimizePackageImports: ["@phosphor-icons/react", "lucide-react", "date-fns"],
+    // O proxy guarda o corpo do pedido até este teto (o padrão, 10 MB, cortava o resto do arquivo
+    // sem erro): os arquivos das anotações vão até 25 MB.
+    proxyClientMaxBodySize: "27mb",
   },
   images: {
     // O app não usa next/image de fato (só <img> raw); desligar o otimizador

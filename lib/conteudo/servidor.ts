@@ -68,7 +68,7 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0724 e 0725)."),
+      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0725 e 0726)."),
       503,
       { requestId: a.requestId },
     );
@@ -166,7 +166,7 @@ export async function carregarConfig(a: AcessoAoConteudo): Promise<{
 
 /** Os nomes das linhas editoriais do Playbook, na ordem dele. */
 export async function nomesDasLinhas(a: AcessoAoConteudo): Promise<{ id: string; nome: string }[]> {
-  // Sem a 0724 a lista fica vazia e as peças continuam abrindo: a tela do Playbook é quem avisa.
+  // Sem a 0726 a lista fica vazia e as peças continuam abrindo: a tela do Playbook é quem avisa.
   const { data } = await a.supabase
     .from("conteudo_linhas")
     .select("id, nome")
@@ -201,7 +201,7 @@ export async function guardarLinhaDaPeca(a: AcessoAoConteudo, nome: string | nul
   });
 }
 
-/** O Playbook em forma de texto, de antes da 0724 (o rascunho ou, sem ele, o publicado). */
+/** O Playbook em forma de texto, de antes da 0726 (o rascunho ou, sem ele, o publicado). */
 export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco[]> {
   const { data: pagina } = await a.supabase
     .from("marketing_pages")

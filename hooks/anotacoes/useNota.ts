@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import type { NotaAberta } from "@/lib/anotacoes/paginas";
-import type { Documento } from "@/lib/anotacoes/documento";
+import { mesmoDocumento, type Documento } from "@/lib/anotacoes/documento";
 
 const ESPERA_PARA_SALVAR_MS = 900;
 
@@ -34,6 +34,7 @@ export function useNota(id: string) {
   const [edicao, setEdicao] = useState<Documento | null>(null);
   const [estado, setEstado] = useState<EstadoDoSalvamento>("salvo");
   const pendente = useRef<Documento | null>(null);
+  const editou = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const gravar = useCallback(async (): Promise<boolean> => {
@@ -58,6 +59,12 @@ export function useNota(id: string) {
 
   const editar = useCallback(
     (blocos: Documento) => {
+      // O editor arruma a página ao abrir (linha vazia no fim): isso não é edição, não grava nada.
+      if (!editou.current) {
+        const salvo = queryClient.getQueryData<NotaAberta>(chave)?.blocks;
+        if (salvo && mesmoDocumento(salvo, blocos)) return;
+        editou.current = true;
+      }
       setEdicao(blocos);
       pendente.current = blocos;
       setEstado("pendente");
@@ -67,7 +74,8 @@ export function useNota(id: string) {
         void gravar();
       }, ESPERA_PARA_SALVAR_MS);
     },
-    [gravar],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gravar, queryClient],
   );
 
   // Saiu da página (ou trocou de página) com edição pendente: grava agora.

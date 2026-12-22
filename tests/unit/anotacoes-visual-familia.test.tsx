@@ -82,8 +82,17 @@ vi.mock("@/hooks/anotacoes/useNota", () => ({
   }),
 }));
 vi.mock("@/components/anotacoes/EditorDeNotasCarregavel", () => ({
-  EditorDeNotasCarregavel: ({ editavel }: { editavel: boolean }) => (
-    <div data-testid="editor">editor {editavel ? "editavel" : "leitura"}</div>
+  EditorDeNotasCarregavel: ({
+    editavel,
+    aoCriarSubpagina,
+  }: {
+    editavel: boolean;
+    aoCriarSubpagina: () => Promise<string | null>;
+  }) => (
+    <div data-testid="editor">
+      editor {editavel ? "editavel" : "leitura"}
+      <button data-testid="editor-criar-subpagina" onClick={() => void aoCriarSubpagina()} />
+    </div>
   ),
 }));
 
@@ -255,11 +264,17 @@ describe("Anotações — a página aberta (visual da Família Kuster)", () => {
     expect(screen.queryByTestId("titulo-pagina")).toBeNull();
   });
 
-  it("uma página com subpáginas mostra os cards delas", () => {
+  it("o menu ⋯ tem selecionar blocos e localizar e substituir", () => {
+    montar();
+    fireEvent.click(screen.getByTestId("menu-pagina"));
+    expect(screen.getByTestId("menu-selecionar")).toBeTruthy();
+    expect(screen.getByTestId("menu-localizar")).toBeTruthy();
+  });
+
+  it("a página recebe as ações das subpáginas (que são cartões dentro do texto)", async () => {
     pedida = "a";
     montar();
-    const secao = screen.getByRole("region", { name: "Subpáginas" });
-    expect(within(secao).getByTestId("nota-c")).toBeTruthy();
-    expect(within(secao).getByTestId("nova-subpagina")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("editor-criar-subpagina"));
+    expect(arvore.criar).toHaveBeenCalledWith("a");
   });
 });

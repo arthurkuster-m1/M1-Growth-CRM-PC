@@ -1,5 +1,5 @@
 /**
- * O PLAYBOOK EM CADASTROS (migration 0724): linhas editoriais, banco de ganchos, formatos, grade da
+ * O PLAYBOOK EM CADASTROS (migration 0726): linhas editoriais, banco de ganchos, formatos, grade da
  * semana e metas. Campos fixos, em tabelas; a página de texto antiga só serve para trazer o que já
  * estava escrito nela.
  */

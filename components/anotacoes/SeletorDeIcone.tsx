@@ -6,7 +6,7 @@ import { Botao, Folha } from "@/components/anotacoes/kit-visual";
 import { useT } from "@/hooks/i18n/useT";
 import { FileText } from "@/lib/ui/icons";
 
-const ICONES = [
+export const ICONES_DE_PAGINA = [
   "📝",
   "📌",
   "📚",
@@ -104,7 +104,7 @@ export function SeletorDeIcone({
       </button>
       <Folha open={aberto} onClose={() => setAberto(false)} title={t("Ícone da página")}>
         <div className="an-icones" role="listbox" aria-label={t("Ícones")}>
-          {ICONES.map((i) => (
+          {ICONES_DE_PAGINA.map((i) => (
             <button
               key={i}
               type="button"

@@ -11,5 +11,5 @@ entregar à IA, e o Banco de ideias importa uma lista inteira de uma vez.
 
 ## Requer atenção
 
-Aplique a migration 0725 no banco, depois da 0724. Sem ela, as telas de conteúdo avisam que falta a
+Aplique a migration 0725 no banco, além da 0726. Sem ela, as telas de conteúdo avisam que falta a
 atualização.

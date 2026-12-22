@@ -1,23 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { FerramentasDoEditor } from "@/components/anotacoes/EditorDeNotas";
 import { EditorDeNotasCarregavel } from "@/components/anotacoes/EditorDeNotasCarregavel";
 import { EtiquetasDaNota } from "@/components/anotacoes/EtiquetasDaNota";
-import { Botao, Esqueleto } from "@/components/anotacoes/kit-visual";
-import { CardsDasNotas } from "@/components/anotacoes/ListaDeNotas";
+import { Esqueleto } from "@/components/anotacoes/kit-visual";
 import { SeletorDeIcone } from "@/components/anotacoes/SeletorDeIcone";
 import { Switch } from "@/components/ui/switch";
 import { useNota } from "@/hooks/anotacoes/useNota";
 import { useT } from "@/hooks/i18n/useT";
 import { caminhoDaNota, type ResumoDaNota } from "@/lib/anotacoes/paginas";
-import { CaretRight, DotsThree, Eye, Plus, Star, Trash } from "@/lib/ui/icons";
+import type { AcoesDasSubpaginas } from "@/lib/anotacoes/subpaginas";
+import { CaretRight, Cursor, DotsThree, Eye, MagnifyingGlass, Star, Trash } from "@/lib/ui/icons";
 
 const ESPERA_DO_TITULO_MS = 600;
 
 /**
  * Uma PÁGINA de anotação aberta: ícone, título editável, visibilidade ao cliente e o editor de
- * blocos da Estratégia, salvo sozinho. Quem não é da agência só lê (e só vê o que foi liberado).
+ * anotações (o do app Família Kuster), salvo sozinho. As subpáginas são cartões dentro do texto.
+ * Quem não é da agência só lê (e só vê o que foi liberado).
  * Use sempre com `key={id}`: cada página começa com o estado dela.
  */
 export function PaginaDeNota({
@@ -26,9 +28,7 @@ export function PaginaDeNota({
   podeEditar,
   aoMudar,
   aoApagar,
-  aoAbrir,
-  aoCriarSubpagina,
-  aoOpcoes,
+  subpaginas,
   favorita,
   aoFavoritar,
 }: {
@@ -43,27 +43,34 @@ export function PaginaDeNota({
     opcoes?: { cascade?: boolean },
   ) => Promise<boolean>;
   aoApagar: (id: string) => void;
-  aoAbrir: (id: string) => void;
-  aoCriarSubpagina: (paiId: string) => Promise<string | null>;
-  /** A "⋯" de um cartão de subpágina. */
-  aoOpcoes: (id: string) => void;
+  subpaginas: AcoesDasSubpaginas;
 }) {
   const t = useT();
   const { pagina, estado, editar, carregando, falhou } = useNota(id);
   const resumo = notas.find((n) => n.id === id);
   const caminho = caminhoDaNota(notas, id);
-  const filhas = notas
-    .filter((n) => n.parent_id === id && !n.deleted_at)
-    .sort((a, b) => a.position - b.position);
-  const temFilhas = filhas.length > 0;
+  const temFilhas = notas.some((n) => n.parent_id === id && !n.deleted_at);
   const etiquetasUsadas = [...new Set(notas.flatMap((n) => n.tags))];
 
   const [titulo, setTitulo] = useState<string | null>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tituloAtual = titulo ?? resumo?.title ?? "";
 
-  // o menu "⋯": visibilidade, subpáginas, lixeira
+  // Enter no título leva o cursor para a primeira linha do texto (se o editor ainda estiver
+  // carregando, vai assim que ficar pronto).
+  const focarNoComeco = useRef<(() => void) | null>(null);
+  const focoPedido = useRef(false);
+  const editorPronto = useCallback((focar: () => void) => {
+    focarNoComeco.current = focar;
+    if (focoPedido.current) {
+      focoPedido.current = false;
+      focar();
+    }
+  }, []);
+
+  // o menu "⋯": visibilidade, subpáginas, selecionar blocos, localizar e substituir, lixeira
   const [menu, setMenu] = useState(false);
+  const [ferramentas, setFerramentas] = useState<FerramentasDoEditor | null>(null);
   const caixaMenu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -139,7 +146,7 @@ export function PaginaDeNota({
         <nav aria-label={t("Caminho")} className="an-migalha">
           {caminho.slice(0, -1).map((c) => (
             <span key={c.id}>
-              <button type="button" onClick={() => aoAbrir(c.id)}>
+              <button type="button" onClick={() => subpaginas.aoAbrir(c.id)}>
                 {c.icon ? `${c.icon} ` : ""}
                 {c.title || t("Sem título")}
               </button>
@@ -163,6 +170,13 @@ export function PaginaDeNota({
               value={tituloAtual}
               onChange={(e) => digitarTitulo(e.target.value)}
               onBlur={fecharTitulo}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                fecharTitulo();
+                if (focarNoComeco.current) focarNoComeco.current();
+                else focoPedido.current = true;
+              }}
               maxLength={200}
               placeholder={t("Sem título")}
               aria-label={t("Título da página")}
@@ -256,6 +270,41 @@ export function PaginaDeNota({
                   ) : null}
                   <button
                     type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={ferramentas?.selecionando ?? false}
+                    className="an-menu__item an-menu__item--linha"
+                    onClick={() => {
+                      ferramentas?.alternarSelecao();
+                      setMenu(false);
+                    }}
+                    data-testid="menu-selecionar"
+                  >
+                    <Cursor size={16} aria-hidden />
+                    <span className="an-menu__texto">
+                      <b>
+                        {ferramentas?.selecionando
+                          ? t("Sair da seleção de blocos")
+                          : t("Selecionar blocos")}
+                      </b>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="an-menu__item an-menu__item--linha"
+                    onClick={() => {
+                      ferramentas?.alternarLocalizar();
+                      setMenu(false);
+                    }}
+                    data-testid="menu-localizar"
+                  >
+                    <MagnifyingGlass size={16} aria-hidden />
+                    <span className="an-menu__texto">
+                      <b>{t("Localizar e substituir")}</b>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     role="menuitem"
                     className="an-menu__item an-menu__item--linha is-perigo"
                     onClick={() => {
@@ -285,35 +334,16 @@ export function PaginaDeNota({
         />
       </header>
 
-      <EditorDeNotasCarregavel inicial={pagina.blocks} editavel={podeEditar} aoMudar={editar} />
-
-      {temFilhas || podeEditar ? (
-        <section aria-label={t("Subpáginas")} className="an-subpaginas">
-          <div className="an-lista-cab" style={{ alignItems: "center" }}>
-            <h2 className="an-t-h2">{t("Subpáginas")}</h2>
-            {podeEditar ? (
-              <Botao
-                variant="secondary"
-                size="sm"
-                icon={<Plus size={14} weight="bold" aria-hidden />}
-                onClick={() => void aoCriarSubpagina(id).then((novo) => novo && aoAbrir(novo))}
-                data-testid="nova-subpagina"
-              >
-                {t("Nova subpágina")}
-              </Botao>
-            ) : null}
-          </div>
-          {temFilhas ? (
-            <CardsDasNotas
-              paginas={filhas}
-              favoritas={[]}
-              podeEditar={podeEditar}
-              aoAbrir={aoAbrir}
-              aoOpcoes={aoOpcoes}
-            />
-          ) : null}
-        </section>
-      ) : null}
+      <EditorDeNotasCarregavel
+        inicial={pagina.blocks}
+        editavel={podeEditar}
+        paginas={notas}
+        paginaId={id}
+        aoMudar={editar}
+        {...subpaginas}
+        aoPronto={editorPronto}
+        aoFerramentas={setFerramentas}
+      />
     </div>
   );
 }

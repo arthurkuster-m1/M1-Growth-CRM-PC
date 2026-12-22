@@ -10,4 +10,4 @@ e mostra quanto já rendeu. O que estava no Playbook antigo continua guardado e 
 
 ## Requer atenção
 
-Aplique a migration 0724 no banco. Sem ela, o Playbook avisa que falta a atualização.
+Aplique a migration 0726 no banco. Sem ela, o Playbook avisa que falta a atualização.
