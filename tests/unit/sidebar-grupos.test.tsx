@@ -87,9 +87,10 @@ describe("Sidebar agrupado", () => {
       .filter(Boolean);
     // Organização não tem título aqui: seu hub (Configurações) vive no rodapé
     // fixo, fora da área que rola — medido, ele caía fora da dobra até em 1080px.
-    // Três toggles: Marketing, Atendimento (Inbox, Agenda, CRM, Automações) e Financeiro (as telas das
+    // Quatro toggles: Marketing, Atendimento (Inbox, Agenda, CRM, Automações), Produção de conteúdo
+    // (logo abaixo de Atendimento, pedido do dono em 22/12/2026) e Financeiro (as telas das
     // Finanças). Início e Tarefas são links soltos; Agentes de IA e Conexões levam direto à página.
-    expect(titulos).toEqual(["Marketing", "Atendimento", "Financeiro"]);
+    expect(titulos).toEqual(["Marketing", "Atendimento", "Produção de conteúdo", "Financeiro"]);
   });
 
   it("a ordem do menu: Início, Tarefas, Marketing, Atendimento, Agentes de IA, Conexões, Financeiro, Anotações", () => {
@@ -108,6 +109,14 @@ describe("Sidebar agrupado", () => {
       "/app/agenda",
       "/app/clientes",
       "/app/automacoes",
+      // Produção de conteúdo, com todas as telas dela dentro.
+      "/app/conteudo/calendario",
+      "/app/conteudo/conteudos",
+      "/app/conteudo/aprovacao",
+      "/app/conteudo/ideias",
+      "/app/conteudo/playbook",
+      "/app/conteudo/resultados",
+      "/app/conteudo/configuracoes",
       "/app/ai",
       "/app/connections",
       "/app/financas",
@@ -137,6 +146,15 @@ describe("Sidebar agrupado", () => {
       "Configurações",
       "Lançar",
     ]);
+  });
+
+  it("o cliente não vê o Banco de ideias nem as Configurações da Produção de conteúdo", () => {
+    comoPapel("viewer");
+    render(<Sidebar collapsed={false} />);
+    abrirTodosOsGrupos();
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    const telas = [...nav.querySelectorAll('a[href^="/app/conteudo"]')].map((a) => a.textContent);
+    expect(telas).toEqual(["Calendário", "Conteúdos", "Aprovação", "Playbook", "Resultados"]);
   });
 
   it("quem não é gestor não vê o Financeiro", () => {

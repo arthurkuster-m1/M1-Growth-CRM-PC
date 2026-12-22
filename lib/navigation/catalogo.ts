@@ -17,7 +17,8 @@ import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
  * Doutrina: docs/doctrine/sistema-vivo.md — "por qual porta se chega até mim?"
  */
 
-export type NavGroupId = "atendimento" | "marketing" | "crm" | "ia" | "canais" | "organizacao";
+export type NavGroupId =
+  "atendimento" | "marketing" | "crm" | "conteudo" | "ia" | "canais" | "organizacao";
 
 export interface NavGroup {
   id: NavGroupId;
@@ -97,6 +98,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   { id: "atendimento", label: "Atendimento" },
   { id: "crm", label: "CRM" },
+  { id: "conteudo", label: "Produção de conteúdo" },
   { id: "ia", label: "Agente de IA", hub: { href: "/app/ai", label: "Ver tudo em IA" } },
   { id: "canais", label: "Canais" },
   {
@@ -268,26 +270,6 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
-    // CONTEÚDO — um item só no menu; as telas da área (Playbook hoje; pautas, aprovação e
-    // calendário depois) ficam dentro dele.
-    href: "/app/marketing/conteudo",
-    label: "Conteúdo",
-    description: "O conteúdo das redes: as regras da marca, as ideias, as peças e o calendário.",
-    icon: "FileText",
-    group: "marketing",
-    section: "Execução e resultados",
-    sidebar: true,
-  },
-  {
-    href: "/app/marketing/conteudo/playbook",
-    label: "Playbook de Conteúdo",
-    description:
-      "Linhas editoriais, formatos, ganchos que funcionam, grade da semana e indicadores.",
-    icon: "BookOpen",
-    group: "marketing",
-    section: "Execução e resultados",
-  },
-  {
     href: "/app/marketing/geracao-de-demanda",
     label: "Campanhas",
     description: "Campanhas, criativos e textos que trazem clientes.",
@@ -434,6 +416,75 @@ export const NAV_CATALOG = [
     minRole: "manager",
     // Módulo opcional da instalação, desligado por padrão (doc 68, #1621).
     modulo: "crm_b2b",
+  },
+
+  // PRODUÇÃO DE CONTEÚDO: um toggle próprio no menu, logo abaixo de Atendimento (pedido do Arthur).
+  {
+    href: "/app/conteudo/calendario",
+    label: "Calendário",
+    description: "O mês inteiro: cada peça no seu dia, com a cor da etapa e a rede.",
+    icon: "CalendarBlank",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/conteudos",
+    label: "Conteúdos",
+    description: "Todas as peças, do rascunho ao que já está no ar.",
+    icon: "FileText",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/aprovacao",
+    label: "Aprovação",
+    description: "As peças que esperam o ok do cliente, com aprovar e pedir ajuste.",
+    icon: "CheckCircle",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/ideias",
+    label: "Banco de ideias",
+    description: "As ideias de conteúdo em ordem de prioridade, prontas para virar peça.",
+    icon: "Lightbulb",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    minRole: "manager",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/playbook",
+    label: "Playbook",
+    description:
+      "Linhas editoriais, formatos, ganchos que funcionam, grade da semana e indicadores.",
+    icon: "BookOpen",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/resultados",
+    label: "Resultados",
+    description:
+      "Alcance, salvamentos e engajamento de cada peça, e o ranking das linhas editoriais.",
+    icon: "ChartLineUp",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    sidebar: true,
+  },
+  {
+    href: "/app/conteudo/configuracoes",
+    label: "Configurações",
+    description: "As redes e as linhas editoriais que a empresa usa.",
+    icon: "SlidersHorizontal",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    minRole: "manager",
+    sidebar: true,
   },
 
   // ---- Agente de IA — montar, ensinar, acompanhar ----

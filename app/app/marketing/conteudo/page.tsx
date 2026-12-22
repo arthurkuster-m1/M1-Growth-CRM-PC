@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** A entrada da área de Conteúdo. Por enquanto ela só tem o Playbook, então abre direto nele. */
-export default function ConteudoPage() {
-  redirect("/app/marketing/conteudo/playbook");
+/** O Conteúdo saiu do Marketing: mora no grupo Produção de conteúdo. Mantido por links salvos. */
+export default function ConteudoAntigoPage() {
+  redirect("/app/conteudo");
 }

@@ -810,6 +810,13 @@ export const AUDIT_ACTIONS = [
   "crm_task_template.created",
   "crm_task_template.updated",
   "crm_task_template.deleted",
+  // Peças de Conteúdo (migration 0722): o texto salva sozinho e não audita; as etapas, sim.
+  "conteudo_peca.created",
+  "conteudo_peca.updated",
+  "conteudo_peca.deleted",
+  "conteudo_peca.status_changed",
+  "conteudo_config.updated",
+  "conteudo_resultado.saved",
   // Páginas de Marketing (migration 0587): só os eventos que importam (publicar, despublicar e os
   // links sem login); gravar rascunho não audita, para o log não encher a cada tecla.
   "marketing_page.published",

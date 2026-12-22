@@ -71,7 +71,7 @@ export function LinhaDeCriacaoRapida({ rotulo, aoCriar, aoDetalhar, rotuloDeDeta
             campo.current?.blur();
           }
         }}
-        className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-hidden placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-hidden placeholder:text-muted-foreground md:text-sm"
       />
       {texto.trim() ? (
         <span aria-hidden className="hidden shrink-0 text-xs text-text-subtle sm:inline">

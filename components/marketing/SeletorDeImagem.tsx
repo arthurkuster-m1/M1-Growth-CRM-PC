@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 
+import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
 import { useT } from "@/hooks/i18n/useT";
-import { BASE_DAS_IMAGENS_DO_PAINEL, TAMANHO_MAXIMO_DA_IMAGEM } from "@/lib/marketing/imagens";
+import { TAMANHO_MAXIMO_DA_IMAGEM } from "@/lib/marketing/imagens";
 import { Plus } from "@/lib/ui/icons";
 
 /**
@@ -19,6 +20,7 @@ export function SeletorDeImagem({
   aoMudar: (arquivo: string) => void;
 }) {
   const t = useT();
+  const endereco = useContext(EnderecoDasImagens);
   const entrada = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function SeletorDeImagem({
     try {
       const form = new FormData();
       form.set("file", file);
-      const resposta = await fetch("/api/v1/marketing/imagens", { method: "POST", body: form });
+      const resposta = await fetch(endereco.envio, { method: "POST", body: form });
       const corpo = (await resposta.json().catch(() => null)) as {
         data?: { arquivo?: string };
         error?: { message?: string };
@@ -56,7 +58,7 @@ export function SeletorDeImagem({
       {arquivo ? (
         // eslint-disable-next-line @next/next/no-img-element -- prévia da imagem da agência
         <img
-          src={`${BASE_DAS_IMAGENS_DO_PAINEL}${arquivo}`}
+          src={`${endereco.base}${arquivo}`}
           alt=""
           className="max-h-48 w-fit max-w-full rounded-xl border object-contain"
         />

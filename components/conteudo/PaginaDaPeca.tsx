@@ -1,0 +1,579 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+
+import {
+  baseDasImagensDaPeca,
+  EditorDeCriativos,
+  ENVIO_DAS_IMAGENS_DA_PECA,
+  LeituraDaPeca,
+  rotulosDosBlocos,
+} from "@/components/conteudo/ConteudoDaPeca";
+import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
+import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
+import {
+  BOTAO,
+  BOTAO_PRINCIPAL,
+  CAMPO,
+  CARTAO,
+  CartaoCarregando,
+  CartaoDeErro,
+  diaPorExtenso,
+  EtiquetaDoStatus,
+  IconeDoCanal,
+  ResumoDaPeca,
+} from "@/components/conteudo/Pecas";
+import { ResultadosDaPeca } from "@/components/conteudo/ResultadosDaPeca";
+import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
+import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
+import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
+import { ImportarDeTexto } from "@/components/marketing/ImportarDeTexto";
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { useAcoesDasPecas, usePeca, usePecas, type DadosDaPeca } from "@/hooks/conteudo/usePecas";
+import {
+  OPCOES_DE_CANAL,
+  OPCOES_DE_FORMATO,
+  OPCOES_DE_ORIGEM,
+  OPCOES_DE_PRIORIDADE,
+  textoAberto,
+  type AcaoDaPeca,
+  type CriativoDaPeca,
+  type EdicaoDaPeca,
+  type RegistroDaPeca,
+  type StatusDaPeca,
+} from "@/lib/conteudo/pecas";
+import type { Bloco } from "@/lib/marketing/blocos";
+import { randomId } from "@/lib/random-id";
+import { CaretLeft, Lock, PaperPlaneTilt, Trash } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
+
+const VOLTAS = {
+  calendario: "Calendário",
+  conteudos: "Conteúdos",
+  aprovacao: "Aprovação",
+  ideias: "Banco de ideias",
+  resultados: "Resultados",
+} as const;
+
+const ACOES: Record<
+  StatusDaPeca,
+  Array<{ acao: AcaoDaPeca; rotulo: string; principal?: boolean }>
+> = {
+  ideia: [{ acao: "virar_peca", rotulo: "Virar peça", principal: true }],
+  rascunho: [
+    { acao: "enviar", rotulo: "Enviar para aprovação", principal: true },
+    { acao: "voltar_para_ideia", rotulo: "Voltar para o Banco de ideias" },
+  ],
+  em_revisao: [{ acao: "voltar_para_rascunho", rotulo: "Tirar da aprovação e editar" }],
+  ajuste_pedido: [{ acao: "enviar", rotulo: "Enviar nova versão", principal: true }],
+  aprovado: [
+    { acao: "por_no_ar", rotulo: "Marcar como no ar", principal: true },
+    { acao: "voltar_para_rascunho", rotulo: "Editar de novo" },
+  ],
+  no_ar: [
+    { acao: "validar", rotulo: "Marcar como validado", principal: true },
+    { acao: "pausar", rotulo: "Pausar" },
+    { acao: "tirar_do_ar", rotulo: "Ainda não foi ao ar" },
+  ],
+  pausado: [
+    { acao: "por_no_ar", rotulo: "Voltar ao ar", principal: true },
+    { acao: "voltar_para_rascunho", rotulo: "Editar de novo" },
+  ],
+  validado: [{ acao: "pausar", rotulo: "Pausar" }],
+};
+
+const AVISO_DA_ACAO: Partial<Record<AcaoDaPeca, string>> = {
+  virar_peca: "Virou peça. Agora escreva o texto e envie para aprovação.",
+  voltar_para_ideia: "Voltou para o Banco de ideias.",
+  enviar: "Enviada. O cliente já vê esta versão em Aprovação.",
+  voltar_para_rascunho: "Voltou para rascunho. Para publicar, ela precisa de um novo ok.",
+  por_no_ar: "Marcada como no ar.",
+  validar: "Marcada como validada.",
+  pausar: "Peça pausada.",
+  tirar_do_ar: "Voltou para aprovado.",
+};
+
+/** A PEÇA: a agência escreve, planeja e envia; o cliente lê e decide. */
+export function PaginaDaPeca({ id, de }: { id: string; de: string | undefined }) {
+  const { dados, carregando, erro, tentarDeNovo } = usePeca(id);
+  const origem = de && de in VOLTAS ? (de as keyof typeof VOLTAS) : "conteudos";
+  return (
+    <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-4">
+      <Link href={`/app/conteudo/${origem}`} className={cn(BOTAO, "justify-self-start")}>
+        <CaretLeft size={16} aria-hidden />
+        {VOLTAS[origem]}
+      </Link>
+      {carregando ? (
+        <CartaoCarregando />
+      ) : erro || !dados ? (
+        <CartaoDeErro erro={erro} aoTentar={tentarDeNovo} />
+      ) : dados.pode_editar ? (
+        <PecaDaAgencia dados={dados} voltarPara={`/app/conteudo/${origem}`} />
+      ) : (
+        <PecaDoCliente dados={dados} />
+      )}
+    </div>
+  );
+}
+
+function PecaDoCliente({ dados }: { dados: DadosDaPeca }) {
+  const { peca, org_id, historico } = dados;
+  return (
+    <>
+      <article className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+        <header className="grid justify-items-start gap-2">
+          <EtiquetaDoStatus status={peca.status} />
+          <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{peca.titulo}</h1>
+          <ResumoDaPeca
+            formato={peca.formato}
+            canais={peca.canais}
+            className="text-muted-foreground"
+          />
+          <p className="text-sm text-muted-foreground">
+            {peca.data_prevista
+              ? `Previsto para ${diaPorExtenso(peca.data_prevista)}`
+              : "Ainda sem data"}
+          </p>
+        </header>
+        <LeituraDaPeca peca={peca} orgId={org_id} />
+        {peca.status === "em_revisao" ? (
+          <DecisaoDaPeca key={peca.versao} peca={peca} pelaAgencia={false} />
+        ) : null}
+      </article>
+      <ResultadosDaPeca peca={peca} podeEditar={false} />
+      <Historico registros={historico} />
+    </>
+  );
+}
+
+type Conteudo = { blocos?: Bloco[]; criativos?: CriativoDaPeca[] };
+
+/** Guarda o texto sozinho, uma gravação por vez e na ordem; `esperar` termina o que está pendente. */
+function useSalvarSozinho(id: string) {
+  const { salvarConteudo } = useAcoesDasPecas();
+  const [estado, setEstado] = useState<"salvo" | "salvando" | "erro">("salvo");
+  const pendente = useRef<Conteudo | null>(null);
+  const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fila = useRef<Promise<boolean>>(Promise.resolve(true));
+  const gravar = useRef(salvarConteudo);
+  useEffect(() => {
+    gravar.current = salvarConteudo;
+  });
+
+  const esperar = useCallback((): Promise<boolean> => {
+    if (relogio.current) clearTimeout(relogio.current);
+    relogio.current = null;
+    fila.current = fila.current.then(async () => {
+      const lote = pendente.current;
+      if (!lote) return true;
+      pendente.current = null;
+      try {
+        await gravar.current(id, lote);
+        if (!pendente.current) setEstado("salvo");
+        return true;
+      } catch {
+        // Nada se perde: o que não gravou volta para a fila, por baixo do que foi escrito depois.
+        pendente.current = { ...lote, ...(pendente.current ?? {}) };
+        setEstado("erro");
+        return false;
+      }
+    });
+    return fila.current;
+  }, [id]);
+
+  const mudar = useCallback(
+    (parte: Conteudo) => {
+      pendente.current = { ...(pendente.current ?? {}), ...parte };
+      setEstado("salvando");
+      if (relogio.current) clearTimeout(relogio.current);
+      relogio.current = setTimeout(() => void esperar(), 900);
+    },
+    [esperar],
+  );
+
+  useEffect(() => {
+    const aoSair = (e: BeforeUnloadEvent) => {
+      if (pendente.current) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", aoSair);
+    return () => {
+      window.removeEventListener("beforeunload", aoSair);
+      void esperar();
+    };
+  }, [esperar]);
+
+  return { estado, mudar, esperar };
+}
+
+function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: string }) {
+  const { peca, historico, org_id } = dados;
+  const { linhas, canais, pecas } = usePecas();
+  const { editar, mudarStatus, apagar } = useAcoesDasPecas();
+  const { confirmar, dialogo } = useConfirmar();
+  const router = useRouter();
+  const [ocupado, setOcupado] = useState(false);
+  const { estado, mudar, esperar } = useSalvarSozinho(peca.id);
+  // O texto na tela é o da pessoa; o do servidor só entra quando a peça abre.
+  const [blocos, setBlocos] = useState(peca.blocos);
+  const [criativos, setCriativos] = useState(peca.criativos);
+  const enderecoDasImagens = useMemo(
+    () => ({ envio: ENVIO_DAS_IMAGENS_DA_PECA, base: baseDasImagensDaPeca(org_id) }),
+    [org_id],
+  );
+  const aberta = textoAberto(peca.status);
+  const mudarCampo = (patch: EdicaoDaPeca) => void editar(peca.id, patch);
+  const pedido = historico.find((r) => r.tipo === "ajuste" && r.versao === peca.versao);
+
+  async function agir(acao: AcaoDaPeca) {
+    setOcupado(true);
+    // O envio leva o que está gravado: primeiro termina de salvar o que foi digitado.
+    if (await esperar()) {
+      if (await mudarStatus(peca.id, acao)) toast.success(AVISO_DA_ACAO[acao] ?? "Pronto.");
+    } else {
+      toast.error("O texto ainda não foi salvo. Confira a internet e tente de novo.");
+    }
+    setOcupado(false);
+  }
+
+  async function aoApagar() {
+    const certeza = await confirmar(
+      `Apagar "${peca.titulo}"? O texto, o histórico e os resultados vão junto. Isso não pode ser desfeito.`,
+      "Apagar",
+    );
+    if (certeza && (await apagar(peca.id))) router.push(voltarPara);
+  }
+
+  return (
+    <>
+      <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+        <div className="flex flex-wrap items-center gap-3">
+          <EtiquetaDoStatus status={peca.status} />
+          <span
+            aria-live="polite"
+            className={cn("text-sm", estado === "erro" ? "text-error-fg" : "text-muted-foreground")}
+          >
+            {!aberta
+              ? null
+              : estado === "salvando"
+                ? "Salvando…"
+                : estado === "erro"
+                  ? "Não salvou"
+                  : "Tudo salvo"}
+          </span>
+          {estado === "erro" ? (
+            <button type="button" onClick={() => void esperar()} className={BOTAO}>
+              Salvar de novo
+            </button>
+          ) : null}
+        </div>
+        <Titulo
+          key={peca.titulo}
+          valor={peca.titulo}
+          podeEditar={aberta}
+          aoSalvar={(titulo) => mudarCampo({ titulo })}
+        />
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          {ACOES[peca.status].map((a) => (
+            <button
+              key={a.acao}
+              type="button"
+              disabled={ocupado}
+              onClick={() => void agir(a.acao)}
+              className={a.principal ? BOTAO_PRINCIPAL : BOTAO}
+            >
+              {a.acao === "enviar" ? <PaperPlaneTilt size={18} aria-hidden /> : null}
+              {a.rotulo}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => void aoApagar()}
+            className={cn(BOTAO, "text-error-fg sm:ml-auto")}
+          >
+            <Trash size={18} aria-hidden />
+            Apagar
+          </button>
+        </div>
+        {peca.status === "ajuste_pedido" && pedido ? (
+          <div className="rounded-xl bg-warning-bg p-4 text-warning-fg">
+            <p className="text-sm font-semibold">
+              Ajuste pedido{pedido.autor_nome ? ` por ${pedido.autor_nome}` : ""}
+            </p>
+            <p className="mt-1 text-base whitespace-pre-wrap">{pedido.comentario}</p>
+          </div>
+        ) : null}
+        {peca.aprovado_em ? (
+          <p className="text-sm text-muted-foreground">
+            Aprovada em {quando(peca.aprovado_em)}
+            {peca.aprovado_pela_agencia ? ", pela agência em nome do cliente" : " pelo cliente"}.
+          </p>
+        ) : null}
+      </section>
+
+      <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+        <h2 className="text-base font-semibold">Planejamento</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Campo rotulo="Data prevista">
+            <input
+              type="date"
+              // `key`: a data gravada por outra tela aparece sem brigar com a digitação
+              key={peca.data_prevista ?? "vazia"}
+              defaultValue={peca.data_prevista ?? ""}
+              aria-label="Data prevista"
+              onBlur={(e) => {
+                const nova = e.target.value || null;
+                if (nova !== peca.data_prevista && !e.target.validity.badInput)
+                  mudarCampo({ data_prevista: nova });
+              }}
+              className={CAMPO}
+            />
+          </Campo>
+          <Campo rotulo="Formato">
+            <Lista
+              rotulo="Formato"
+              valor={peca.formato}
+              opcoes={OPCOES_DE_FORMATO}
+              desligado={!aberta}
+              aoMudar={(formato) => mudarCampo({ formato })}
+            />
+          </Campo>
+          <Campo rotulo="Linha editorial">
+            <div className="flex min-h-11 items-center rounded-xl border px-1">
+              <SeletorDaLinha
+                valor={peca.linha_editorial}
+                opcoes={opcoesDeLinha(
+                  linhas,
+                  pecas.map((p) => p.linha_editorial),
+                )}
+                podeEditar
+                aoMudar={(linha_editorial) => mudarCampo({ linha_editorial })}
+              />
+            </div>
+          </Campo>
+          <Campo rotulo="Origem">
+            <Lista
+              rotulo="Origem"
+              valor={peca.origem}
+              opcoes={OPCOES_DE_ORIGEM}
+              aoMudar={(origem) => mudarCampo({ origem })}
+            />
+          </Campo>
+          <Campo rotulo="Prioridade">
+            <Lista
+              rotulo="Prioridade"
+              valor={peca.prioridade}
+              opcoes={OPCOES_DE_PRIORIDADE}
+              aoMudar={(prioridade) => mudarCampo({ prioridade })}
+            />
+          </Campo>
+        </div>
+        <fieldset className="grid gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Redes</legend>
+          <div className="flex flex-wrap gap-2">
+            {OPCOES_DE_CANAL.filter((c) => canais.includes(c.id) || peca.canais.includes(c.id)).map(
+              (c) => {
+                const marcado = peca.canais.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={marcado}
+                    disabled={!aberta}
+                    onClick={() =>
+                      mudarCampo({
+                        canais: marcado
+                          ? peca.canais.filter((x) => x !== c.id)
+                          : [...peca.canais, c.id],
+                      })
+                    }
+                    className={cn(BOTAO, marcado && "border-primary bg-primary/10 text-foreground")}
+                  >
+                    <IconeDoCanal canal={c.id} />
+                    {c.rotulo}
+                  </button>
+                );
+              },
+            )}
+          </div>
+        </fieldset>
+      </section>
+
+      {aberta ? (
+        <>
+          <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+            <h2 className="text-base font-semibold">Criativos</h2>
+            <EditorDeCriativos
+              criativos={criativos}
+              orgId={org_id}
+              aoMudar={(novos) => {
+                setCriativos(novos);
+                mudar({ criativos: novos });
+              }}
+            />
+          </section>
+          <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Roteiro ou legenda</h2>
+              <ImportarDeTexto
+                blocos={blocos}
+                novoId={randomId}
+                aoMudar={(novos) => {
+                  setBlocos(novos);
+                  mudar({ blocos: novos });
+                }}
+              />
+            </div>
+            <EnderecoDasImagens.Provider value={enderecoDasImagens}>
+              <EditorVisualDeBlocos
+                blocos={blocos}
+                novoId={randomId}
+                tituloDaPagina={peca.titulo}
+                rotulos={rotulosDosBlocos(org_id)}
+                aoMudar={(novos) => {
+                  setBlocos(novos);
+                  mudar({ blocos: novos });
+                }}
+              />
+            </EnderecoDasImagens.Provider>
+          </section>
+        </>
+      ) : (
+        <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+          <p className="flex items-start gap-2 rounded-xl bg-secondary/60 p-3 text-sm">
+            <Lock size={18} aria-hidden className="mt-0.5 shrink-0" />
+            {peca.status === "em_revisao"
+              ? "O conteúdo está travado enquanto o cliente analisa."
+              : "O conteúdo está travado porque já foi aprovado. Para mudar, a peça volta a rascunho e pede um novo ok."}
+          </p>
+          <LeituraDaPeca peca={peca} orgId={org_id} />
+          {peca.status === "em_revisao" ? (
+            <DecisaoDaPeca key={peca.versao} peca={peca} pelaAgencia />
+          ) : null}
+        </section>
+      )}
+
+      <ResultadosDaPeca peca={peca} podeEditar />
+      <Historico registros={historico} />
+      {dialogo}
+    </>
+  );
+}
+
+function Titulo({
+  valor,
+  podeEditar,
+  aoSalvar,
+}: {
+  valor: string;
+  podeEditar: boolean;
+  aoSalvar: (titulo: string) => void;
+}) {
+  const [texto, setTexto] = useState(valor);
+  if (!podeEditar) {
+    return <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">{valor}</h1>;
+  }
+  return (
+    <input
+      value={texto}
+      maxLength={255}
+      aria-label="Título da peça"
+      placeholder="Título da peça"
+      onFocus={(e) => {
+        if (texto === "Nova peça") e.target.select();
+      }}
+      onChange={(e) => setTexto(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      onBlur={() => {
+        const novo = texto.trim();
+        if (!novo) setTexto(valor);
+        else if (novo !== valor) aoSalvar(novo);
+      }}
+      className="min-h-12 w-full rounded-xl border bg-background px-3 text-lg font-semibold outline-hidden focus:border-primary"
+    />
+  );
+}
+
+function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <div className="grid min-w-0 content-start gap-1.5">
+      <span className="text-sm font-medium">{rotulo}</span>
+      {children}
+    </div>
+  );
+}
+
+function Lista<T extends string>({
+  rotulo,
+  valor,
+  opcoes,
+  desligado,
+  aoMudar,
+}: {
+  rotulo: string;
+  valor: T | null;
+  opcoes: readonly { id: T; rotulo: string }[];
+  desligado?: boolean;
+  aoMudar: (valor: T | null) => void;
+}) {
+  return (
+    <SelectDoApp
+      aria-label={rotulo}
+      value={valor ?? ""}
+      disabled={desligado}
+      onChange={(e) => aoMudar(opcoes.find((o) => o.id === e.target.value)?.id ?? null)}
+      className="min-h-11 w-full"
+    >
+      <option value="">Não definido</option>
+      {opcoes.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.rotulo}
+        </option>
+      ))}
+    </SelectDoApp>
+  );
+}
+
+const QUANDO = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const quando = (iso: string) => QUANDO.format(new Date(iso));
+
+const NO_HISTORICO: Record<RegistroDaPeca["tipo"], string> = {
+  envio: "Enviada para aprovação",
+  aprovacao: "Aprovada",
+  ajuste: "Ajuste pedido",
+};
+
+function Historico({ registros }: { registros: RegistroDaPeca[] }) {
+  if (registros.length === 0) return null;
+  return (
+    <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
+      <h2 className="text-base font-semibold">Histórico</h2>
+      <ol className="grid gap-3">
+        {registros.map((r) => (
+          <li key={r.id} className="border-l-2 pl-3 text-sm">
+            <p className="font-medium">
+              {NO_HISTORICO[r.tipo]} · versão {r.versao}
+            </p>
+            <p className="text-muted-foreground">
+              {[
+                r.autor_nome,
+                r.tipo !== "envio" && r.pela_agencia ? "agência, em nome do cliente" : "",
+                quando(r.created_at),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {r.comentario ? (
+              <p className="mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{r.comentario}</p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
