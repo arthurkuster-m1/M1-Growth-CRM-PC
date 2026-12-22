@@ -119,6 +119,7 @@ const credencial = vi.hoisted(() => ({
   origemDaChave: "credencial_da_organizacao" as "credencial_da_organizacao" | "chave_da_instalacao",
 }));
 vi.mock("@/lib/agent-engine/edge/llm/credentials", () => ({
+  LlmNotConfiguredError: class LlmNotConfiguredError extends Error {},
   resolveOrgLlmConfig: vi.fn(async () => ({
     provider: "openrouter",
     apiKey: "chave-do-binding",

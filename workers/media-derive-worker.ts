@@ -138,7 +138,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   // falhar nem avisar. Pula em silêncio — sem `midia_nao_lida`, sem `event_dead` —
   // mas o log diz por quê.
   if (IA_SUSPENSA) {
-    logger.info("[media-derive] pulada: a IA está pausada (M1_IA_SUSPENSA)", {
+    logger.info("[media-derive] pulada: a IA está pausada", {
       message_id: msg.id,
       organization_id: msg.organization_id,
       type: msg.type,

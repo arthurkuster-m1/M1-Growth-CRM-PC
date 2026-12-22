@@ -1,14 +1,16 @@
 /**
- * SUSPENSÃO DA ÁREA DE IA (Agentes de IA) — decisão do Arthur em 02/11/2026.
+ * SUSPENSÃO DA ÁREA DE IA (Agentes de IA). Suspensa de 02/11 a 22/12/2026; o Arthur reativou em 22/12/2026.
  *
- * Tudo o que é de agente de IA fica ESCONDIDO até a próxima atualização do app: sai do menu, do hub e da
- * busca, e as rotas `/app/ai/*` redirecionam. Nada é apagado: o código, as tabelas e as rotas de API
- * continuam, e voltar é trocar `IA_SUSPENSA` para `false`. Ficam de pé as duas portas que NÃO são de agente:
+ * Com `IA_SUSPENSA = true`, tudo o que é de agente de IA some do menu, do hub e da busca, e as rotas
+ * `/app/ai/*` redirecionam (nada é apagado). Ficam de pé as duas portas que NÃO são de agente:
  *
  *  - `/app/ai/inbox` — a Central de Avisos (Alertas), usada por avisos do sistema (parcelas vencidas etc.);
  *  - `/app/ai/followups` — os follow-ups, que a Central de Automações lista (frente 19).
+ *
+ * É uma constante, e não variável de ambiente, porque o menu roda no NAVEGADOR, onde variável de
+ * servidor não existe: uma chave no `.env` abriria as telas e deixaria o menu escondido.
  */
-export const IA_SUSPENSA = process.env.M1_IA_SUSPENSA !== "false";
+export const IA_SUSPENSA: boolean = false;
 
 const RAIZ_DA_IA = "/app/ai";
 const MANTIDAS = ["/app/ai/inbox", "/app/ai/followups"] as const;

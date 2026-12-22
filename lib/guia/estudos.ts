@@ -127,6 +127,6 @@ export function etiquetaDaIa(geradoEm: string, id?: EstudoId): string {
 export const MODELO_PADRAO: Record<string, string> = {
   anthropic: "claude-sonnet-5-5",
   openai: "gpt-4.1",
-  google: "gemini-2.5-pro",
+  google: "gemini-3.8-flash",
   openrouter: "anthropic/claude-sonnet-5",
 };

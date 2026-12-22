@@ -5,7 +5,7 @@ import { ehEmBreve } from "./em-breve";
 describe("áreas marcadas Em breve", () => {
   it("Automações e Agente de IA", () => {
     expect(ehEmBreve("/app/automacoes")).toBe(true);
-    expect(ehEmBreve("/app/ai")).toBe(true);
+    expect(ehEmBreve("/app/ai")).toBe(false);
   });
   it("o resto não", () => {
     expect(ehEmBreve("/app/inbox")).toBe(false);
