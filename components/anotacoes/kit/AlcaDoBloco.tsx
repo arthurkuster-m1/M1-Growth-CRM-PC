@@ -129,67 +129,59 @@ export function AlcaDoBloco({ editor, papel, paginaId, criarSubpagina }: { edito
   const segurar = useRef<{ tempo: number; x: number; y: number; id: number } | null>(null);
   const levantou = useRef(false);
 
+  const toque = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
+
+  /** Põe a alça no bloco: na altura dele e, com mouse, encostada nele (item dentro de item, coluna, tópico). No celular fica sempre na margem. */
+  const mostrarEm = useCallback((pos: number | null) => {
+    const caixa = papel.current, { view } = editor;
+    const no = pos === null ? null : view.state.doc.nodeAt(pos), el = pos === null ? null : view.nodeDOM(pos);
+    if (pos === null || !caixa || !no || !(el instanceof HTMLElement)) { setAlvo(null); return; }
+    const eb = el.getBoundingClientRect(), cb = caixa.getBoundingClientRect();
+    const topo = eb.top - cb.top;
+    const marcador = no.type.name === "listItem" ? 24 : 0;   // a bolinha (ou o número) fica do lado de fora do item
+    const esq = toque || view.state.doc.resolve(pos).depth === 0 ? undefined : Math.max(0, eb.left - cb.left - marcador - 56);
+    setAlvo((antes) => (antes && antes.pos === pos && antes.topo === topo && antes.esq === esq ? antes : { pos, topo, esq }));
+  }, [editor, papel, toque]);
+
   const achar = useCallback((evento: globalThis.MouseEvent) => {
     cancelAnimationFrame(quadro.current);
     const sobreAAlca = (evento.target as HTMLElement | null)?.closest?.(".an-alca-grupo");
     if (sobreAAlca) return;   // com o mouse na própria alça, o bloco não troca
     quadro.current = requestAnimationFrame(() => {
-      const caixa = papel.current;
-      if (!caixa || arrastando.current || menuAberto.current || !editor.isEditable) return;
-      const { view } = editor;
-      const dom = view.dom.getBoundingClientRect();
-      // O x do mouse conta dentro do texto (para achar a coluna certa); na margem, onde fica a alça, vale a borda esquerda do texto: o bloco da 1ª coluna.
-      const pos = blocoNaCoordenada(editor, evento.clientX >= dom.left && evento.clientX <= dom.right ? evento.clientX : dom.left + 4, evento.clientY);
-      if (pos === null) return;
-      const no = view.state.doc.nodeAt(pos), el = view.nodeDOM(pos);
-      if (!no || !(el instanceof HTMLElement)) return;
-      const eb = el.getBoundingClientRect(), cb = caixa.getBoundingClientRect();
-      const topo = eb.top - cb.top;
-      const $b = view.state.doc.resolve(pos);
-      let noMeio = false;
-      for (let d = $b.depth; d >= 1; d--) if ($b.node(d).type.name === "coluna") noMeio = true;   // dentro de uma coluna (mesmo item de lista)
-      const esq = noMeio ? Math.max(0, eb.left - cb.left - 52) : undefined;   // dentro de coluna a alça fica junto do bloco
-      setAlvo((antes) => (antes && antes.pos === pos && antes.topo === topo && antes.esq === esq ? antes : { pos, topo, esq }));
+      if (editor.isDestroyed || arrastando.current || menuAberto.current || !editor.isEditable) return;
+      const pos = blocoNaCoordenada(editor, evento.clientX, evento.clientY);
+      if (pos !== null) mostrarEm(pos);
     });
-  }, [editor, papel]);
+  }, [editor, mostrarEm]);
 
-  // Celular (sem mouse): a alça fica presa ao bloco onde está o cursor.
-  const toque = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
+  /** Sem o mouse por cima, a alça fica no bloco onde está o cursor de texto (no celular é sempre assim). */
+  const noCursor = useCallback(() => {
+    if (editor.isDestroyed || arrastando.current || menuAberto.current || !editor.isEditable) return;
+    mostrarEm(editor.isFocused ? blocoDaSelecao(editor) : null);
+  }, [editor, mostrarEm]);
   useEffect(() => {
-    if (!toque) return;
     let adiar = 0;
     const seguir = () => {
-      const caixa = papel.current;
       window.clearTimeout(adiar);
-      if (!caixa || menuAberto.current || !editor.isEditable) return;
       // sem foco (ex.: o teclado fechou): a alça some um instante depois, para um toque nela ainda valer
-      if (!editor.isFocused) { adiar = window.setTimeout(() => { if (!menuAberto.current && !editor.isFocused) setAlvo(null); }, 500); return; }
-      const pos = blocoDaSelecao(editor);
-      const el = pos === null ? null : editor.view.nodeDOM(pos);
-      if (pos === null || !(el instanceof HTMLElement)) { setAlvo(null); return; }
-      const topo = el.getBoundingClientRect().top - caixa.getBoundingClientRect().top;
-      setAlvo((antes) => (antes && antes.pos === pos && antes.topo === topo ? antes : { pos, topo }));
+      if (toque && !editor.isDestroyed && !editor.isFocused) { adiar = window.setTimeout(noCursor, 500); return; }
+      if (!editor.isDestroyed && !editor.isFocused) return;   // a seleção que o próprio clique na alça faz não mexe nela
+      noCursor();
     };
-    editor.on("selectionUpdate", seguir); editor.on("focus", seguir); editor.on("blur", seguir); editor.on("update", seguir);
-    seguir();
-    return () => { window.clearTimeout(adiar); editor.off("selectionUpdate", seguir); editor.off("focus", seguir); editor.off("blur", seguir); editor.off("update", seguir); };
-  }, [editor, papel, toque]);
+    const aoSair = () => { if (toque) seguir(); };   // com mouse, clicar na alça tira o foco do texto: ela não pode sumir
+    editor.on("selectionUpdate", seguir); editor.on("focus", seguir); editor.on("blur", aoSair); editor.on("update", seguir);
+    if (toque) seguir();
+    return () => { window.clearTimeout(adiar); editor.off("selectionUpdate", seguir); editor.off("focus", seguir); editor.off("blur", aoSair); editor.off("update", seguir); };
+  }, [editor, noCursor, toque]);
 
   useEffect(() => {
     const caixa = papel.current;
     if (!caixa || toque) return;
-    const sair = () => { if (!arrastando.current && !menuAberto.current) setAlvo(null); };
+    const sair = () => { cancelAnimationFrame(quadro.current); noCursor(); };
     caixa.addEventListener("mousemove", achar);
     caixa.addEventListener("mouseleave", sair);
     return () => { cancelAnimationFrame(quadro.current); caixa.removeEventListener("mousemove", achar); caixa.removeEventListener("mouseleave", sair); };
-  }, [achar, papel, toque]);
-
-  // Se o texto mudou, a posição guardada pode estar velha: a alça some até o mouse mexer de novo.
-  useEffect(() => {
-    const aoMudar = () => { if (!toque && !menuAberto.current && !arrastando.current) setAlvo(null); };
-    editor.on("update", aoMudar);
-    return () => { editor.off("update", aoMudar); };
-  }, [editor, toque]);
+  }, [achar, noCursor, papel, toque]);
 
   const fecharMenu = useCallback(() => { setMenu(null); setAlvo(null); }, []);
 
@@ -205,7 +197,7 @@ export function AlcaDoBloco({ editor, papel, paginaId, criarSubpagina }: { edito
     return () => { pedidosDeMenu.delete(editor); };
   }, [editor]);
 
-  if (!alvo) return null;
+  if (!alvo && !menu) return null;
 
   function abrirMenu(e: React.MouseEvent<HTMLElement>) {
     if (!alvo) return;
@@ -226,7 +218,7 @@ export function AlcaDoBloco({ editor, papel, paginaId, criarSubpagina }: { edito
 
   return (
     <>
-      <div className="an-alca-grupo" style={{ top: alvo.topo, left: alvo.esq }} data-testid="alca-do-grupo">
+      {alvo && <div className="an-alca-grupo" style={{ top: alvo.topo, left: alvo.esq }} data-testid="alca-do-grupo">
         {!toque && <button type="button" className="an-alca-bloco an-alca-bloco--mais" aria-label="Novo bloco abaixo" title="Clique para adicionar um bloco abaixo" data-testid="alca-mais" onClick={maisUm}><Plus size={16} weight="bold" aria-hidden /></button>}
         <span
           className="an-alca-bloco" draggable={!toque} role="button" tabIndex={0} aria-haspopup="menu" aria-label="Arrastar bloco ou abrir o menu" title="Arraste para mover · clique para o menu" data-testid="alca-do-bloco"
@@ -273,7 +265,7 @@ export function AlcaDoBloco({ editor, papel, paginaId, criarSubpagina }: { edito
           }}
           onDragEnd={() => { arrastando.current = false; terminarArrasto(); setAlvo(null); }}
         ><DotsSixVertical size={16} weight="bold" aria-hidden /></span>
-      </div>
+      </div>}
       {menu && <MenuDoBloco editor={editor} alvo={menu.alvo} lote={menu.lote} ancora={menu.ancora} paginaId={paginaId} criarSubpagina={criarSubpagina} aoFechar={fecharMenu} />}
     </>
   );

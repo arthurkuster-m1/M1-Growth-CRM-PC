@@ -13,11 +13,19 @@ export const podeTransformar = (no: NoPM) => TIPOS_QUE_TRANSFORMAM.includes(no.t
 export const podeTerCor = (no: NoPM) => (TIPOS_COM_COR as readonly string[]).includes(no.type.name);
 export const podeDuplicar = (no: NoPM) => no.type.name !== "subpagina" && no.type.name !== "galeria";
 
-/** O bloco que contém uma posição resolvida: o item de lista mais fundo, o filho da coluna, ou o bloco de primeiro nível. */
+/** Quem guarda blocos soltos: cada filho é um bloco com a própria alça. */
+const RECIPIENTES = ["doc", "coluna", "detailsContent"];
+/** Quem É um bloco e ainda tem outros dentro: a 1ª linha responde por ele; da 2ª em diante, cada um tem a própria alça. */
+const COM_BLOCOS_DENTRO = ["listItem", "taskItem", "callout", "blockquote"];
+const LISTAS = ["bulletList", "orderedList", "taskList"];
+
+/** O bloco que contém uma posição resolvida: o mais fundo que tem alça (item de lista, linha de tópico, de coluna, de destaque…). */
 export function blocoDoPonto(aqui: import("@tiptap/pm/model").ResolvedPos): number | null {
-  for (let d = aqui.depth; d >= 1; d--) if (ehItemDeLista(aqui.node(d))) return aqui.before(d);
-  for (let d = aqui.depth; d >= 2; d--) if (aqui.node(d - 1).type.name === "coluna") return aqui.before(d);
-  return aqui.depth >= 1 ? aqui.before(1) : null;
+  for (let d = aqui.depth; d >= 1; d--) {
+    const mae = aqui.node(d - 1).type.name;
+    if (ehItemDeLista(aqui.node(d)) || RECIPIENTES.includes(mae) || (COM_BLOCOS_DENTRO.includes(mae) && aqui.index(d - 1) > 0)) return aqui.before(d);
+  }
+  return null;
 }
 /** O bloco onde está o cursor (no celular a alça segue o cursor, não o mouse). */
 export function blocoDaSelecao(editor: Editor): number | null {
@@ -26,19 +34,42 @@ export function blocoDaSelecao(editor: Editor): number | null {
   return blocoDoPonto(selection.$from);
 }
 
-/** O bloco sob o mouse: o item de lista mais fundo, ou o bloco de primeiro nível. Devolve a posição antes dele. */
+/**
+ * O bloco na LINHA do mouse: o mais fundo que tem alça. Vale a altura, não o que há exatamente embaixo do ponteiro: ao levar o mouse da linha até a alça
+ * (passando pelo recuo, pela bolinha e pela margem) o bloco continua o mesmo. O `x` só escolhe a coluna e o card da galeria. Devolve a posição antes dele.
+ */
 export function blocoNaCoordenada(editor: Editor, x: number, y: number): number | null {
   const { view } = editor;
-  const r = view.posAtCoords({ left: x, top: y });
-  if (!r) return null;
-  // Bloco que é uma peça só (divisor, cartão de subpágina): o próprio.
-  const dentro = r.inside >= 0 ? view.state.doc.nodeAt(r.inside) : null;
-  if (dentro && dentro.isAtom && !dentro.isInline) return r.inside;
-  const aqui = view.state.doc.resolve(r.pos);
-  for (let d = aqui.depth; d >= 1; d--) if (ehItemDeLista(aqui.node(d))) return aqui.before(d);
-  // dentro de uma coluna, o bloco é o filho direto da coluna
-  for (let d = aqui.depth; d >= 2; d--) if (aqui.node(d - 1).type.name === "coluna") return aqui.before(d);
-  return aqui.depth >= 1 ? aqui.before(1) : r.inside >= 0 ? r.inside : null;
+  const caixa = (pos: number): DOMRect | null => { const el = view.nodeDOM(pos); return el instanceof HTMLElement ? el.getBoundingClientRect() : null; };
+  const filhosDe = (no: NoPM, inicio: number) => { const f: { no: NoPM; pos: number }[] = []; no.forEach((filho, off) => f.push({ no: filho, pos: inicio + off })); return f; };
+  /** O filho nesta altura (no vão entre dois, o mais perto). Busca binária: uma página pode ter milhares de linhas. */
+  const naAltura = (filhos: { no: NoPM; pos: number }[]): number => {
+    let de = 0, ate = filhos.length - 1;
+    while (de < ate) { const meio = (de + ate) >> 1; if ((caixa(filhos[meio]!.pos)?.bottom ?? 0) > y) ate = meio; else de = meio + 1; }
+    if (de > 0) {
+      const topo = caixa(filhos[de]!.pos)?.top ?? y, fundo = caixa(filhos[de - 1]!.pos)?.bottom ?? y;
+      if (y < topo && y - fundo < topo - y) return de - 1;
+    }
+    return de;
+  };
+  const dentroDe = (no: NoPM, inicio: number): number | null => { const f = filhosDe(no, inicio); const a = f[naAltura(f)]; return a ? descer(a.no, a.pos) : null; };
+  const descer = (no: NoPM, pos: number): number => {
+    const tipo = no.type.name;
+    if (LISTAS.includes(tipo)) return dentroDe(no, pos + 1) ?? pos;
+    if (COM_BLOCOS_DENTRO.includes(tipo)) { const f = filhosDe(no, pos + 1), i = f.length ? naAltura(f) : 0; return i > 0 ? descer(f[i]!.no, f[i]!.pos) : pos; }
+    if (tipo === "details" && no.attrs.open && no.childCount > 1) {
+      const conteudo = pos + 1 + no.child(0).nodeSize, r = caixa(conteudo);
+      return r && r.height > 0 && y >= r.top ? dentroDe(no.child(1), conteudo + 1) ?? pos : pos;
+    }
+    if (tipo === "colunas") {
+      const distancia = (p: number) => { const r = caixa(p); return r ? Math.max(r.left - x, x - r.right, 0) : Infinity; };
+      const c = filhosDe(no, pos + 1).reduce((a, b) => (distancia(b.pos) < distancia(a.pos) ? b : a));
+      return dentroDe(c.no, c.pos + 1) ?? pos;
+    }
+    if (tipo === "galeria") return filhosDe(no, pos + 1).find((f) => { const r = caixa(f.pos); return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })?.pos ?? pos;
+    return pos;
+  };
+  return dentroDe(view.state.doc, 0);
 }
 
 /** Apaga o bloco. Se era o único item da lista, a lista inteira sai; se o documento ficaria vazio, sobra um texto em branco. */
