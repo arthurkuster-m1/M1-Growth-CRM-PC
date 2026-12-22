@@ -1,6 +1,6 @@
--- manifest: **Notas da campanha maiores (0730).** As notas (`demand_campaigns.description`) e o diário (`demand_campaign_notes.body`) guardam o documento do editor de anotações (JSON), que ocupa mais que o texto: o teto passa de 20.000 para 200.000 caracteres. Só alarga dois limites; nenhum dado muda. Idempotente. No `baseline.sql` os limites foram trocados no lugar, porque reaplicar o teto antigo falharia numa instalação que já tem nota maior.
+-- manifest: **Notas da campanha maiores (0731).** As notas (`demand_campaigns.description`) e o diário (`demand_campaign_notes.body`) guardam o documento do editor de anotações (JSON), que ocupa mais que o texto: o teto passa de 20.000 para 200.000 caracteres. Só alarga dois limites; nenhum dado muda. Idempotente. No `baseline.sql` os limites foram trocados no lugar, porque reaplicar o teto antigo falharia numa instalação que já tem nota maior.
 
--- 0730 — NOTAS DA CAMPANHA MAIORES
+-- 0731 — NOTAS DA CAMPANHA MAIORES
 
 alter table public.demand_campaigns drop constraint if exists demand_campaigns_texts_check;
 alter table public.demand_campaigns add constraint demand_campaigns_texts_check

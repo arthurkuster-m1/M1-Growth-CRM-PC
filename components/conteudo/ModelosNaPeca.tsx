@@ -12,6 +12,7 @@ import {
   CartaoCarregando,
   CartaoDeErro,
 } from "@/components/conteudo/Pecas";
+import { BOTAO_PEQUENO } from "@/components/marketing/ImportarDeTexto";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useAcoesDosModelos, useModelosDeRoteiro } from "@/hooks/conteudo/useModelosDeRoteiro";
 import {
@@ -30,7 +31,7 @@ import { cn } from "@/lib/utils";
 
 const JANELA = "max-h-[90dvh] max-w-3xl gap-4 overflow-y-auto p-5 sm:rounded-2xl";
 
-/** No topo do roteiro: começar por um modelo, ou guardar o que está escrito como um modelo novo. */
+/** Na fila de botões do roteiro: começar por um modelo, ou guardar o que está escrito como um modelo novo. */
 export function ModelosNaPeca({
   blocos,
   aoUsar,
@@ -41,14 +42,22 @@ export function ModelosNaPeca({
   const [aberta, setAberta] = useState<"usar" | "salvar" | null>(null);
   const fechar = () => setAberta(null);
   return (
-    <div className="grid grid-cols-1 gap-2 rounded-xl bg-secondary/50 p-3 sm:flex sm:flex-wrap">
-      <button type="button" onClick={() => setAberta("usar")} className={BOTAO_PRINCIPAL}>
-        <Stack size={18} aria-hidden />
+    <>
+      <button
+        type="button"
+        onClick={() => setAberta("usar")}
+        className={cn(BOTAO_PEQUENO, "gap-1.5")}
+      >
+        <Stack size={16} aria-hidden />
         Usar um modelo de roteiro
       </button>
       {emBranco(blocos) ? null : (
-        <button type="button" onClick={() => setAberta("salvar")} className={BOTAO}>
-          <Plus size={18} aria-hidden />
+        <button
+          type="button"
+          onClick={() => setAberta("salvar")}
+          className={cn(BOTAO_PEQUENO, "gap-1.5")}
+        >
+          <Plus size={16} aria-hidden />
           Salvar como modelo
         </button>
       )}
@@ -69,7 +78,7 @@ export function ModelosNaPeca({
           <Salvar blocos={blocos} aoFechar={fechar} />
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 

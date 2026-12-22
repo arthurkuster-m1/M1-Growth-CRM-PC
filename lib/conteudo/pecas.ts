@@ -13,6 +13,7 @@ import {
   semAnotacoes,
   type Documento,
 } from "@/lib/anotacoes/documento";
+import { etapasSchema } from "@/lib/conteudo/etapas";
 import { NOME_DE_IMAGEM } from "@/lib/marketing/blocos";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
@@ -252,6 +253,9 @@ const campos = {
   instrucoes: textoOuNada(20_000),
   /** O gancho do banco que a peça usa. Interno: não aparece para o cliente. */
   gancho_id: z.string().uuid().nullable(),
+  /** As marcas de "pronto/feito" (0730). Internas: não aparecem para o cliente. */
+  etapas: etapasSchema,
+  legenda_limite: z.number().int().min(1).max(10_000).nullable(),
 };
 
 export const novaPecaSchema = z
