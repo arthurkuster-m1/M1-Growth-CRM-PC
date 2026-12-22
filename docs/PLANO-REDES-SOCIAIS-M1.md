@@ -4,6 +4,32 @@ Registrado em 28/10/2026. **Só plano: nada disto foi construído.** A execuçã
 outras sessões. Decisão do Arthur: **sem parceiros externos** — tudo direto pelas APIs oficiais da
 Meta (Instagram e Facebook) e do Google (YouTube). TikTok fica para depois dessas duas.
 
+## 0. PARA RETOMAR: conectar o Instagram (adiado em 22/12/2026)
+
+**Situação:** a leitura de posts do Conteúdo está no ar (migration 0731 aplicada, cron `conteudo-posts`
+instalado), mas **nunca leu uma conta de verdade**: o Arthur ainda não tem a conta do Instagram para
+testar. Os comentários (mais curtidos, positivos e negativos) esperam esse teste. Esse caminho não
+precisa de nada das seções abaixo (webhook, OAuth, revisão): é um token colado numa tela.
+
+**Antes:** a conta do Instagram precisa ser profissional (Empresa ou Criador de conteúdo) e estar ligada
+a uma página do Facebook. Os nomes dos menus da Meta podem variar um pouco.
+
+1. Em business.facebook.com: Configurações → Usuários → Usuários do sistema. Escolha o que já usa ou
+   crie um.
+2. Em "Atribuir ativos", dê a ele a página do Facebook, a conta do Instagram e o app.
+3. "Gerar novo token": escolha o app e, na validade, "Nunca".
+4. Permissões: `instagram_basic`, `instagram_manage_insights`, `instagram_manage_comments`,
+   `pages_show_list`, `pages_read_engagement`, `business_management`.
+5. Copie o token na hora (a Meta não mostra de novo).
+6. No CRM: Produção de conteúdo → Configurações → Contas conectadas → Conectar Instagram. Colar o token,
+   "Procurar as contas", escolher a da empresa. **O token só nessa tela, nunca no chat.**
+
+**Conferir depois de conectar:** os posts aparecem em Posts; ligar uma peça a um post preenche os
+Resultados.
+
+**YouTube (quando quiser):** chave de API do Google Cloud com a "YouTube Data API v3" ligada, e o @ do
+canal, na mesma tela.
+
 ## 1. Onde estamos hoje
 
 - Conexões > **Redes sociais** funciona por um intermediário externo (Zernio): cola-se a chave dele,
