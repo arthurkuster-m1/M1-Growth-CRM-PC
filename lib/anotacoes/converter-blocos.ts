@@ -51,7 +51,7 @@ const LISTAS = {
 
 const LARGURA_DA_IMAGEM = { pequena: 35, media: 60, grande: 85, total: 100 } as const;
 const LADO_DA_IMAGEM = { esquerda: "esq", centro: "centro", direita: "dir" } as const;
-const ICONE_DO_TOM = { info: "💡", sucesso: "✅", atencao: "⚠️" } as const;
+const ICONE_DO_TOM = { info: "💡", sucesso: "✅", atencao: "⚠️", anotacao: "📝" } as const;
 
 export function nosDoBloco(b: Bloco): No[] {
   if (ehBlocoDoCrm(b)) {
