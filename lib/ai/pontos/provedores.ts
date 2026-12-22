@@ -110,7 +110,7 @@ export const PROVEDORES = [
     aceitaEndpointProprio: false,
     catalogoSincronizavel: false,
     ondePegarAChave: "https://aistudio.google.com/apikey",
-    prefixoDaChave: "AIza…",
+    prefixoDaChave: "AIza… ou AQ.…",
   },
   {
     id: "openrouter",
