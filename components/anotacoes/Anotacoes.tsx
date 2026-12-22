@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { Botao, Esqueleto, Folha } from "@/components/anotacoes/kit-visual";
+import { AvisoSemInternet } from "@/components/anotacoes/AvisoSemInternet";
 import { ListaDeNotas } from "@/components/anotacoes/ListaDeNotas";
 import { LixeiraDeNotas } from "@/components/anotacoes/LixeiraDeNotas";
 import { MoverNota } from "@/components/anotacoes/MoverNota";
@@ -58,7 +59,9 @@ export function Anotacoes({
 
   function abrir(id: string | null) {
     const url = id ? `${pathname}?p=${id}` : pathname;
-    router.replace(url, { scroll: false });
+    // sem internet, trocar de página não pode pedir nada ao servidor
+    if (navigator.onLine === false) window.history.replaceState(null, "", url);
+    else router.replace(url, { scroll: false });
   }
 
   async function criar(parentId: string | null) {
@@ -117,6 +120,7 @@ export function Anotacoes({
 
   return (
     <div className="an-raiz" data-testid="anotacoes">
+      <AvisoSemInternet />
       {selecionada ? (
         <>
           <Botao

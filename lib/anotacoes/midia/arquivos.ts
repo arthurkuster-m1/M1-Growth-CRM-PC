@@ -60,7 +60,12 @@ const criar = (lugar: LugarDosArquivos) => ({
       body: form,
       headers: cabecalhosDoEnvio(lugar.envio),
     }).catch(() => null);
-    if (!resposta) throw new Error(falha);
+    if (!resposta) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        throw new Error(`Sem internet: para anexar “${nome}” é preciso estar conectado.`);
+      }
+      throw new Error(falha);
+    }
     const corpo = (await resposta.json().catch(() => null)) as {
       data?: { arquivo?: string };
       error?: { message?: string };

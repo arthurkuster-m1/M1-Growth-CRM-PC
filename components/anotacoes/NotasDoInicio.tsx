@@ -32,7 +32,7 @@ function PaginaNoCartao({
   subpaginas: AcoesDasSubpaginas;
 }) {
   const t = useT();
-  const { pagina, estado, editar, carregando, falhou } = useNota(id);
+  const { pagina, estado, editar, carregando, falhou, versao } = useNota(id);
   if (carregando) {
     return <div className="h-32 animate-pulse rounded-xl bg-secondary" aria-busy="true" />;
   }
@@ -58,6 +58,7 @@ function PaginaNoCartao({
         </span>
       ) : null}
       <EditorDeNotasCarregavel
+        key={versao}
         compacto
         inicial={pagina.blocks}
         editavel={podeEditar}

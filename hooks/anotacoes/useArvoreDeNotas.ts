@@ -1,154 +1,112 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 
-import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { apiClient } from "@/lib/api/client";
+import { useAnotacoesLocais } from "@/hooks/anotacoes/useAnotacoesLocais";
+import type { MudancaDePagina } from "@/lib/anotacoes/local/armazem";
 import { idsDaSubarvore, type ResumoDaNota } from "@/lib/anotacoes/paginas";
 
-const CHAVE = ["anotacoes", "arvore"] as const;
+/** O que dá para mudar numa página sem mexer no conteúdo. */
+export type MudancaNaArvore = Omit<MudancaDePagina, "deleted_at">;
 
 interface Lista {
-  pages: ResumoDaNota[];
-  pode_editar: boolean;
+  notas: ResumoDaNota[];
+  podeEditar: boolean;
+  carregando: boolean;
+  falhou: boolean;
 }
 
-/** O que dá para mudar numa página sem mexer no conteúdo: tudo otimista, com volta se falhar. */
-export type MudancaNaArvore = Partial<
-  Pick<ResumoDaNota, "title" | "icon" | "parent_id" | "position" | "visible_to_client" | "tags">
->;
-
 /**
- * A ÁRVORE de anotações: a lista leve de páginas (sem conteúdo) e as ações sobre ela.
- * Edição otimista (`setQueryData` + volta se o servidor recusar), como no resto do motor.
+ * A ÁRVORE de anotações: a lista leve de páginas (sem conteúdo) e as ações sobre ela. Como no app
+ * Família Kuster, tudo acontece no aparelho, na hora, e o sincronizador leva ao servidor em segundo
+ * plano — por isso funciona sem internet.
  */
 export function useArvoreDeNotas() {
-  const queryClient = useQueryClient();
-  const consulta = useQuery({
-    queryKey: CHAVE,
-    queryFn: async () => {
-      const r = await apiClient.get<{ data: Lista }>("/api/v1/anotacoes");
-      return r.data;
-    },
-    staleTime: 15_000,
+  const base = useAnotacoesLocais();
+  const [lista, setLista] = useState<Lista>({
+    notas: [],
+    podeEditar: false,
+    carregando: true,
+    falhou: false,
   });
 
-  const notas = consulta.data?.pages ?? [];
+  useEffect(() => {
+    if (!base) return;
+    const { armazem, sync } = base;
+    let vivo = true;
+    let tentou = false;
+    const ler = () => {
+      if (!vivo) return;
+      setLista({
+        notas: armazem.listar(),
+        podeEditar: armazem.podeEditar,
+        carregando: !armazem.baixado && !tentou,
+        falhou: !armazem.baixado && tentou,
+      });
+    };
+    const solta = armazem.assinar((e) => {
+      if (e.tipo === "resumos") ler();
+      else if (e.tipo === "conflito") toast.warning(e.mensagem);
+    });
+    const desativar = sync.ativar();
+    ler();
+    void sync.sincronizar().then(() => {
+      tentou = true;
+      ler();
+    });
+    return () => {
+      vivo = false;
+      solta();
+      desativar();
+    };
+  }, [base]);
 
-  const trocarNaLista = useCallback(
-    (fn: (atual: ResumoDaNota[]) => ResumoDaNota[]) =>
-      queryClient.setQueryData<Lista>(CHAVE, (l) => (l ? { ...l, pages: fn(l.pages) } : l)),
-    [queryClient],
-  );
-
-  /** Aplica a mudança na hora e a manda ao servidor; se falhar, devolve a lista como estava. */
-  const mudar = useCallback(
-    async (
-      id: string,
-      mudanca: MudancaNaArvore,
-      opcoes: { cascade?: boolean } = {},
-    ): Promise<boolean> => {
-      const antes = queryClient.getQueryData<Lista>(CHAVE);
-      const alvo =
-        opcoes.cascade && mudanca.visible_to_client !== undefined && antes
-          ? new Set(idsDaSubarvore(antes.pages, id))
-          : new Set([id]);
-      trocarNaLista((l) => l.map((n) => (alvo.has(n.id) ? { ...n, ...mudanca } : n)));
+  /** Aplica no aparelho; devolve falso (e avisa) se a regra recusar. */
+  const fazer = useCallback(
+    async (acao: (a: NonNullable<typeof base>["armazem"]) => void): Promise<boolean> => {
+      if (!base) return false;
       try {
-        await apiClient.patch(`/api/v1/anotacoes/${id}`, {
-          ...mudanca,
-          ...(opcoes.cascade ? { cascade: true } : {}),
-        });
+        acao(base.armazem);
         return true;
-      } catch (erro) {
-        queryClient.setQueryData(CHAVE, antes);
-        showApiError(erro);
+      } catch (e) {
+        toast.error((e as Error).message);
         return false;
       }
     },
-    [queryClient, trocarNaLista],
+    [base],
+  );
+
+  const mudar = useCallback(
+    (id: string, mudanca: MudancaNaArvore, opcoes: { cascade?: boolean } = {}) =>
+      fazer((armazem) => {
+        if (opcoes.cascade && mudanca.visible_to_client !== undefined) {
+          for (const x of idsDaSubarvore(armazem.listar(), id)) {
+            if (!armazem.obter(x)?.deleted_at) {
+              armazem.mudar(x, { visible_to_client: mudanca.visible_to_client });
+            }
+          }
+        }
+        armazem.mudar(id, mudanca);
+      }),
+    [fazer],
   );
 
   const criar = useCallback(
     async (parentId: string | null, title = ""): Promise<ResumoDaNota | null> => {
-      try {
-        const r = await apiClient.post<{ data: { page: ResumoDaNota } }>("/api/v1/anotacoes", {
-          parent_id: parentId,
-          title,
-        });
-        trocarNaLista((l) => [...l, r.data.page]);
-        return r.data.page;
-      } catch (erro) {
-        showApiError(erro);
-        return null;
-      }
+      let nova: ResumoDaNota | null = null;
+      await fazer((armazem) => {
+        nova = armazem.criar({ parentId, title });
+      });
+      return nova;
     },
-    [trocarNaLista],
+    [fazer],
   );
 
   /** Manda para a lixeira (a página e tudo que está dentro dela). */
-  const apagar = useCallback(
-    async (id: string): Promise<boolean> => {
-      const antes = queryClient.getQueryData<Lista>(CHAVE);
-      const alvo = new Set(antes ? idsDaSubarvore(antes.pages, id) : [id]);
-      const agora = new Date().toISOString();
-      trocarNaLista((l) =>
-        l.map((n) => (alvo.has(n.id) && !n.deleted_at ? { ...n, deleted_at: agora } : n)),
-      );
-      try {
-        await apiClient.delete(`/api/v1/anotacoes/${id}`);
-        return true;
-      } catch (erro) {
-        queryClient.setQueryData(CHAVE, antes);
-        showApiError(erro);
-        return false;
-      }
-    },
-    [queryClient, trocarNaLista],
-  );
+  const apagar = useCallback((id: string) => fazer((a) => a.mandarParaLixeira(id)), [fazer]);
+  const restaurar = useCallback((id: string) => fazer((a) => a.restaurar(id)), [fazer]);
+  const apagarDeVez = useCallback((id: string) => fazer((a) => a.apagarDeVez(id)), [fazer]);
 
-  const restaurar = useCallback(
-    async (id: string): Promise<boolean> => {
-      try {
-        await apiClient.post(`/api/v1/anotacoes/${id}/restaurar`, {});
-        await queryClient.invalidateQueries({ queryKey: CHAVE });
-        return true;
-      } catch (erro) {
-        showApiError(erro);
-        return false;
-      }
-    },
-    [queryClient],
-  );
-
-  const apagarDeVez = useCallback(
-    async (id: string): Promise<boolean> => {
-      const antes = queryClient.getQueryData<Lista>(CHAVE);
-      const alvo = new Set(antes ? idsDaSubarvore(antes.pages, id) : [id]);
-      trocarNaLista((l) => l.filter((n) => !alvo.has(n.id)));
-      try {
-        await apiClient.delete(`/api/v1/anotacoes/${id}?definitivo=1`);
-        return true;
-      } catch (erro) {
-        queryClient.setQueryData(CHAVE, antes);
-        showApiError(erro);
-        return false;
-      }
-    },
-    [queryClient, trocarNaLista],
-  );
-
-  return {
-    notas,
-    podeEditar: consulta.data?.pode_editar ?? false,
-    carregando: consulta.isLoading,
-    falhou: consulta.isError,
-    mudar,
-    criar,
-    apagar,
-    restaurar,
-    apagarDeVez,
-    trocarNaLista,
-  };
+  return { ...lista, mudar, criar, apagar, restaurar, apagarDeVez };
 }

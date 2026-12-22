@@ -90,6 +90,12 @@ export const novaNotaSchema = z.object({
   title: tituloSchema.default(""),
   /** Posição entre as irmãs; omitida = vai para o fim. */
   position: z.number().finite().optional(),
+  /* Página criada sem internet: o aparelho já escolheu o id e pode ter conteúdo. */
+  id: idSchema.optional(),
+  icon: iconeSchema.optional(),
+  blocks: documentoSchema.optional(),
+  visible_to_client: z.boolean().optional(),
+  kind: z.literal("inbox").nullable().optional(),
 });
 
 /** Editar: qualquer subconjunto. `cascade` só vale com `visible_to_client`. */
@@ -103,9 +109,13 @@ export const edicaoDeNotaSchema = z
     position: z.number().finite(),
     visible_to_client: z.boolean(),
     cascade: z.boolean(),
+    /** Lixeira (instante) ou restaurar (nulo), usado pela sincronização do aparelho. */
+    deleted_at: z.string().datetime({ offset: true }).nullable(),
+    /** O `updated_at` que quem edita conhece: se a página mudou desde então, recusa (409). */
+    base: z.string().datetime({ offset: true }),
   })
   .partial()
-  .refine((v) => Object.keys(v).length > 0, { message: "Nada para alterar." });
+  .refine((v) => Object.keys(v).some((k) => k !== "base"), { message: "Nada para alterar." });
 
 export const idDeNotaSchema = idSchema;
 

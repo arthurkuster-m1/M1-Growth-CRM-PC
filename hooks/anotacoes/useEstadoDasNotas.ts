@@ -3,7 +3,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useAnotacoesLocais } from "@/hooks/anotacoes/useAnotacoesLocais";
+import type { PreferenciaPendente } from "@/lib/anotacoes/local/armazem";
 import { apiClient } from "@/lib/api/client";
 
 const CHAVE = ["anotacoes", "estado"] as const;
@@ -14,66 +15,86 @@ interface Estado {
   favoritas: string[];
   recentes: string[];
 }
+const VAZIO: Estado = { inicio: null, favoritas: [], recentes: [] };
 
-/** O que é só DESTA pessoa: as páginas favoritas e as abertas há pouco. */
+/**
+ * O que é só DESTA pessoa: favoritas, abertas há pouco e a fixada no Início. Funciona sem internet:
+ * a lista fica no aparelho e as mudanças entram numa fila que sobe sozinha.
+ */
 export function useEstadoDasNotas() {
   const queryClient = useQueryClient();
+  const base = useAnotacoesLocais();
   const consulta = useQuery({
     queryKey: CHAVE,
-    queryFn: async () => {
-      const r = await apiClient.get<{ data: Estado }>("/api/v1/anotacoes/estado");
-      return r.data;
+    enabled: base !== null,
+    networkMode: "always",
+    queryFn: async (): Promise<Estado> => {
+      const armazem = base!.armazem;
+      const guardado = armazem.lerMeta<Estado>("estado");
+      // com mudança na fila, a lista do aparelho é a mais nova
+      const fila = armazem.lerMeta<PreferenciaPendente[]>("preferencias") ?? [];
+      if (guardado && fila.length > 0) return guardado;
+      try {
+        const r = await apiClient.get<{ data: Estado }>("/api/v1/anotacoes/estado");
+        armazem.gravarMeta("estado", r.data);
+        return r.data;
+      } catch {
+        return guardado ?? VAZIO;
+      }
     },
     staleTime: 30_000,
   });
 
-  const favoritar = useCallback(
-    async (id: string, favorita: boolean) => {
-      const antes = queryClient.getQueryData<Estado>(CHAVE);
-      queryClient.setQueryData<Estado>(CHAVE, (e) =>
-        e
-          ? {
-              ...e,
-              favoritas: favorita
-                ? [...e.favoritas.filter((x) => x !== id), id]
-                : e.favoritas.filter((x) => x !== id),
-            }
-          : e,
-      );
-      try {
-        await apiClient.put(`/api/v1/anotacoes/${id}/estado`, { favorite: favorita });
-      } catch (erro) {
-        queryClient.setQueryData(CHAVE, antes);
-        showApiError(erro);
-      }
+  /** Muda na hora, guarda no aparelho e põe na fila de envio. */
+  const mudar = useCallback(
+    async (fn: (e: Estado) => Estado, pendencia: PreferenciaPendente) => {
+      const armazem = base?.armazem;
+      const antes = queryClient.getQueryData<Estado>(CHAVE) ?? armazem?.lerMeta<Estado>("estado");
+      const novo = fn(antes ?? VAZIO);
+      queryClient.setQueryData<Estado>(CHAVE, novo);
+      if (!armazem) return;
+      armazem.gravarMeta("estado", novo);
+      armazem.gravarMeta("preferencias", [
+        ...(armazem.lerMeta<PreferenciaPendente[]>("preferencias") ?? []),
+        pendencia,
+      ]);
+      await base.sync.sincronizar();
     },
-    [queryClient],
+    [base, queryClient],
   );
 
-  /** Anota que a página foi aberta agora (a lista de recentes sobe na hora; o servidor guarda em silêncio). */
+  const favoritar = useCallback(
+    (id: string, favorita: boolean) =>
+      mudar(
+        (e) => ({
+          ...e,
+          favoritas: favorita
+            ? [...e.favoritas.filter((x) => x !== id), id]
+            : e.favoritas.filter((x) => x !== id),
+        }),
+        { id, corpo: { favorite: favorita } },
+      ),
+    [mudar],
+  );
+
+  /** Anota que a página foi aberta agora (a lista de recentes sobe na hora). */
   const registrarAbertura = useCallback(
     (id: string) => {
-      queryClient.setQueryData<Estado>(CHAVE, (e) =>
-        e ? { ...e, recentes: [id, ...e.recentes.filter((x) => x !== id)].slice(0, 8) } : e,
+      void mudar(
+        (e) => ({ ...e, recentes: [id, ...e.recentes.filter((x) => x !== id)].slice(0, 8) }),
+        {
+          id,
+          corpo: { opened: true },
+        },
       );
-      void apiClient.put(`/api/v1/anotacoes/${id}/estado`, { opened: true }).catch(() => undefined);
     },
-    [queryClient],
+    [mudar],
   );
 
   /** Fixa a página no Início: a escolhida por último é a que fica. */
   const fixarNoInicio = useCallback(
-    async (id: string) => {
-      const antes = queryClient.getQueryData<Estado>(CHAVE);
-      queryClient.setQueryData<Estado>(CHAVE, (e) => (e ? { ...e, inicio: id } : e));
-      try {
-        await apiClient.put(`/api/v1/anotacoes/${id}/estado`, { home: true });
-      } catch (erro) {
-        queryClient.setQueryData(CHAVE, antes);
-        showApiError(erro);
-      }
-    },
-    [queryClient],
+    (id: string) => mudar((e) => ({ ...e, inicio: id }), { id, corpo: { home: true } }),
+    [mudar],
   );
 
   return {

@@ -93,6 +93,9 @@ export function AuthProvider({
       refreshing,
       signOut: async () => {
         resetRealtimeAuthentication();
+        // As anotações guardadas no aparelho saem junto (o que não subiu ainda fica).
+        const { limparDadosOffline } = await import("@/lib/anotacoes/local/dispositivo");
+        await limparDadosOffline(user.id);
         const { signOut } = await import("@/app/actions/auth/signOut");
         await signOut();
       },
@@ -115,6 +118,11 @@ export function useAuth(): AuthCtx {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   return ctx;
+}
+
+/** Como `useAuth`, mas devolve `null` fora do provedor (telas soltas e testes). */
+export function useAuthOpcional(): AuthCtx | null {
+  return useContext(Ctx);
 }
 
 export function useUser(): AuthUser {

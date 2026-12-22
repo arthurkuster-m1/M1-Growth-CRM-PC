@@ -68,6 +68,14 @@ hoje pode ser perdido (mesmo assim, o que dá para converter é convertido).
   `<body>`: ponha a classe dele nesse arquivo e no fim de `app/anotacoes-editor.css`.
 - **Colar markdown** (`components/anotacoes/ColarMarkdown.ts`) vale em todos os editores.
 
-## O que ficou para depois
-- **Ficaram de fora** (existem na Família): grafo de ligações entre páginas, uso sem internet e
-  limpeza de arquivos sem uso.
+## Uso sem internet (22/12/2026, feito)
+Mesmo desenho da Família: a tela lê e grava num armazém do aparelho (`lib/anotacoes/local/`,
+IndexedDB, um banco por pessoa e empresa) e o sincronizador leva à API. Conflito é visto pelo
+`updated_at` (`base` no PATCH → 409 `conflito`); texto mexido nos dois lados vira página-cópia.
+O app abre sem internet pelo `public/notify-sw.js` (o único service worker): `/app` e as telas de
+Anotações saem da cópia; `/app/*` restante mostra um cartão "Sem internet". Sair da conta apaga a
+cópia (menos o que ainda não subiu); acesso de suporte não guarda nada no aparelho.
+Sem migration. **Precisa de internet:** anexar arquivo novo e abrir imagem nunca vista no aparelho.
+
+## Não serão feitos (decisão do Arthur, 22/12/2026)
+Grafo de ligações entre páginas e limpeza de arquivos sem uso.
