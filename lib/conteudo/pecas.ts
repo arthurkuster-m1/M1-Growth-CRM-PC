@@ -244,6 +244,11 @@ const campos = {
   origem: z.enum(ORIGENS).nullable(),
   prioridade: z.enum(PRIORIDADES).nullable(),
   data_prevista: dia.nullable(),
+  /** A hora de postar (0733), "HH:MM" no fuso da empresa. */
+  hora_prevista: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable(),
   /** O documento do editor de anotações. Os blocos do formato antigo também entram, convertidos. */
   blocos: documentoOuBlocosSchema,
   legenda: textoOuNada(10_000),

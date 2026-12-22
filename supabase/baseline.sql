@@ -62414,3 +62414,12 @@ notify pgrst, 'reload schema';
 -- 0732 — NOTAS DA CAMPANHA MAIORES: o teto novo (200.000) já está nas constraints
 -- `demand_campaigns_texts_check` e `demand_campaign_notes_body_check`, no bloco delas, acima.
 -- Reaplicar aqui o teto antigo falharia numa instalação que já tem nota maior.
+
+-- manifest: **Hora de postar (0733).** `conteudo_pecas.hora_prevista` guarda a hora marcada para publicar a peça, no fuso da empresa. Aditiva e idempotente; sem ela as peças e a tela Para postar abrem, só não guardam a hora.
+
+-- 0733 — HORA DE POSTAR
+
+alter table public.conteudo_pecas
+  add column if not exists hora_prevista time;
+
+notify pgrst, 'reload schema';

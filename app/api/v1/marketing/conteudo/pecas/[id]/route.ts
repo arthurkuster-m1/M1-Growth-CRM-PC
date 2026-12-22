@@ -65,9 +65,19 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
         .eq("id", id)
         .maybeSingle()
     : { data: null };
+  // Também à parte: sem a 0733 só a hora falta.
+  const { data: agenda } = a.podeEditar
+    ? await a.supabase
+        .from("conteudo_pecas")
+        .select("hora_prevista")
+        .eq("organization_id", a.orgId)
+        .eq("id", id)
+        .maybeSingle()
+    : { data: null };
   return ok(
     {
       peca,
+      hora_prevista: agenda?.hora_prevista?.slice(0, 5) ?? null,
       etapas: lerEtapas(andamento?.etapas),
       legenda_limite: andamento?.legenda_limite ?? null,
       gancho_id: usado?.gancho_id ?? null,

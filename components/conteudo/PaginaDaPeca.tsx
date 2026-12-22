@@ -232,7 +232,7 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   const { peca, gancho_id, historico, org_id } = dados;
   const { linhas, canais, pecas } = usePecas();
   const { editar, mudarStatus, trocarStatus, apagar, trocarGancho, marcar } = useAcoesDasPecas();
-  const { etapas, legenda_limite } = dados;
+  const { etapas, legenda_limite, hora_prevista } = dados;
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
@@ -401,6 +401,20 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 const nova = e.target.value || null;
                 if (nova !== peca.data_prevista && !e.target.validity.badInput)
                   mudarCampo({ data_prevista: nova });
+              }}
+              className={CAMPO}
+            />
+          </Campo>
+          <Campo rotulo="Hora de postar">
+            <input
+              type="time"
+              key={hora_prevista ?? "sem-hora"}
+              defaultValue={hora_prevista ?? ""}
+              aria-label="Hora de postar"
+              onBlur={(e) => {
+                const nova = e.target.value || null;
+                if (nova !== hora_prevista && !e.target.validity.badInput)
+                  void marcar(peca.id, { hora_prevista: nova });
               }}
               className={CAMPO}
             />

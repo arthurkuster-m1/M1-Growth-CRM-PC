@@ -43,6 +43,7 @@ export interface DadosDaPeca {
   /** As marcas de pronto/feito e o limite da legenda (só para a agência). */
   etapas: EtapasDaPeca;
   legenda_limite: number | null;
+  hora_prevista: string | null;
   historico: RegistroDaPeca[];
   pode_editar: boolean;
   org_id: string;
@@ -241,7 +242,11 @@ export function useAcoesDasPecas() {
     /** Os "pronto/feito" de cada bloco e o limite da legenda. */
     marcar: async (
       id: string,
-      patch: { etapas?: EtapasDaPeca; legenda_limite?: number | null },
+      patch: {
+        etapas?: EtapasDaPeca;
+        legenda_limite?: number | null;
+        hora_prevista?: string | null;
+      },
     ): Promise<void> => {
       const gravarMarcas = async (novo: typeof patch) => {
         await qc.cancelQueries({ queryKey: ["conteudo"] });
