@@ -17,7 +17,7 @@ import {
 } from "@/lib/conteudo/pecas";
 import { faltaMigration } from "@/lib/financas/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
 import { MODULO_DO_PLAYBOOK } from "@/lib/marketing/modulos";
 import { dataIsoNoFuso, fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -42,6 +42,7 @@ export async function autorizarConteudo(papel: "viewer" | "manager", escrita: bo
     ok: true as const,
     requestId,
     t,
+    usuario: authz.user,
     userId: authz.user.id,
     autor: (authz.user.full_name ?? "").slice(0, 200),
     orgId: outro ? outro.orgId : authz.org.orgId,
@@ -69,7 +70,7 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722 e 0725 a 0728)."),
+      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722 e 0725 a 0730)."),
       503,
       { requestId: a.requestId },
     );
@@ -131,12 +132,20 @@ export async function pecasEmAjusteParaOCliente(
   return { pecas, erro: null };
 }
 
+/**
+ * O banco para LER peças e configurações. O cliente não lê essas tabelas direto (RLS da 0728): elas
+ * trazem anotações e campos internos. O servidor lê por ele, e quem chama filtra a empresa já
+ * conferida e os status visíveis, e entrega só a versão do cliente.
+ */
+export const leituraDoConteudo = (a: AcessoAoConteudo): AcessoAoConteudo["supabase"] =>
+  a.podeEditar ? a.supabase : (createAdminClient() as never);
+
 /** Uma peça, do jeito que quem pede pode vê-la; `null` quando não existe (ou não é para ele). */
 export async function carregarPeca(
   a: AcessoAoConteudo,
   id: string,
 ): Promise<{ peca: Peca | null; erro: { code?: string; message?: string } | null }> {
-  let consulta = a.supabase
+  let consulta = leituraDoConteudo(a)
     .from("conteudo_pecas")
     .select(COLUNAS_DA_PECA)
     .eq("organization_id", a.orgId)
@@ -157,7 +166,7 @@ export async function carregarConfig(a: AcessoAoConteudo): Promise<{
   config: ConfigDoConteudo;
   erro: { code?: string; message?: string } | null;
 }> {
-  const { data, error } = await a.supabase
+  const { data, error } = await leituraDoConteudo(a)
     .from("conteudo_config")
     .select("canais, instrucoes_padrao")
     .eq("organization_id", a.orgId)
@@ -207,7 +216,7 @@ export async function guardarLinhaDaPeca(a: AcessoAoConteudo, nome: string | nul
 }
 
 /** O Playbook em forma de texto, de antes da 0726 (o rascunho ou, sem ele, o publicado). */
-export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco[]> {
+export async function playbookAntigo(a: AcessoAoConteudo): Promise<Documento> {
   const { data: pagina } = await a.supabase
     .from("marketing_pages")
     .select("id, published_blocks")
@@ -221,5 +230,5 @@ export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco
     .eq("organization_id", a.orgId)
     .eq("page_id", pagina.id)
     .maybeSingle();
-  return lerBlocos(rascunho?.blocks ?? pagina.published_blocks);
+  return lerDocumento(rascunho?.blocks ?? pagina.published_blocks);
 }

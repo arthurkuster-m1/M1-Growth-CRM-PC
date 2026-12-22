@@ -11,9 +11,9 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerDocumento } from "@/lib/anotacoes/documento";
 import { lerChaveDePagina } from "@/lib/marketing/modulos";
-import { ofertaDosBlocos } from "@/lib/marketing/oferta";
+import { ofertaDoDocumento } from "@/lib/marketing/blocos-no-documento";
 import { textoDeProdutos } from "@/lib/marketing/produtos-colagem";
 import { createClient } from "@/lib/supabase/server";
 
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const itens = corpo.data.keys.flatMap((k) => {
     const l = porChave.get(k);
     if (!l) return [];
-    const oferta = ofertaDosBlocos(lerBlocos(doRascunho.get(l.id) ?? l.published_blocks));
+    const oferta = ofertaDoDocumento(lerDocumento(doRascunho.get(l.id) ?? l.published_blocks));
     return oferta ? [{ titulo: l.title, oferta }] : [];
   });
   if (itens.length === 0) {

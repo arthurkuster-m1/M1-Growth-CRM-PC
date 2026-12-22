@@ -8,10 +8,10 @@ import { type NextRequest } from "next/server";
 import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerDocumento } from "@/lib/anotacoes/documento";
 import { cartaoDaOferta } from "@/lib/marketing/cartao-da-oferta";
 import { marcaDaOrg } from "@/lib/marketing/marca-da-org";
-import { ofertaDosBlocos } from "@/lib/marketing/oferta";
+import { ofertaDoDocumento } from "@/lib/marketing/blocos-no-documento";
 import { lerChaveDePagina } from "@/lib/marketing/modulos";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,10 +50,10 @@ export async function GET(
     .select("blocks")
     .eq("page_id", linha.id)
     .maybeSingle();
-  const blocos = lerBlocos(
+  const blocos = lerDocumento(
     (rascunho as { blocks: unknown } | null)?.blocks ?? linha.published_blocks,
   );
-  const oferta = ofertaDosBlocos(blocos);
+  const oferta = ofertaDoDocumento(blocos);
   if (!oferta) return fail("not_found", t("Página não encontrada."), 404, { requestId });
 
   const marca = await marcaDaOrg(authz.org.orgId);

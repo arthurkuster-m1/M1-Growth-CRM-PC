@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
-import type { Bloco } from "@/lib/marketing/blocos";
+import { mesmoDocumento, type Documento } from "@/lib/anotacoes/documento";
 import type { PaginaDeMarketing } from "@/lib/marketing/paginas";
 
 const ESPERA_PARA_SALVAR_MS = 900;
@@ -34,9 +34,10 @@ export function usePaginaDeMarketing(chave: string) {
     staleTime: 15_000,
   });
 
-  const [edicao, setEdicao] = useState<Bloco[] | null>(null);
+  const [edicao, setEdicao] = useState<Documento | null>(null);
   const [estado, setEstado] = useState<EstadoDoSalvamento>("salvo");
-  const pendente = useRef<Bloco[] | null>(null);
+  const pendente = useRef<Documento | null>(null);
+  const editou = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const gravar = useCallback(async (): Promise<boolean> => {
@@ -64,7 +65,13 @@ export function usePaginaDeMarketing(chave: string) {
   }, [rota, queryClient]);
 
   const editar = useCallback(
-    (blocos: Bloco[]) => {
+    (blocos: Documento) => {
+      // O editor arruma a página ao abrir (linha vazia no fim): isso não é edição, não grava nada.
+      if (!editou.current) {
+        const p = queryClient.getQueryData<PaginaDeMarketing>(["marketing-page", chave]);
+        if (mesmoDocumento(p?.draft?.blocks ?? p?.published_blocks ?? [], blocos)) return;
+        editou.current = true;
+      }
       setEdicao(blocos);
       pendente.current = blocos;
       setEstado("pendente");
@@ -74,7 +81,7 @@ export function usePaginaDeMarketing(chave: string) {
         void gravar();
       }, ESPERA_PARA_SALVAR_MS);
     },
-    [gravar],
+    [gravar, queryClient, chave],
   );
 
   // Saiu da tela com edição pendente: grava agora.
@@ -90,7 +97,7 @@ export function usePaginaDeMarketing(chave: string) {
 
   const pagina = consulta.data;
   // O que aparece no editor: o que a pessoa está digitando, senão o rascunho salvo, senão o publicado.
-  const blocos: Bloco[] = edicao ?? pagina?.draft?.blocks ?? pagina?.published_blocks ?? [];
+  const blocos: Documento = edicao ?? pagina?.draft?.blocks ?? pagina?.published_blocks ?? [];
 
   async function publicar(): Promise<boolean> {
     if (temporizador.current) {

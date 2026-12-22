@@ -13,7 +13,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 import {
   COLUNAS_DO_RETRATO,
   MAXIMO_DE_RETRATOS,
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest, ctx: Contexto): Promise<Response> {
     );
   }
 
-  const blocos = lerBlocos(linha.published_blocks);
+  const blocos = lerPublicado(linha.published_blocks);
   const { data: criado, error } = await supabase
     .from("marketing_page_snapshots")
     .insert({

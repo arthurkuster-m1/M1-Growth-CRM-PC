@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 
-import type { RotulosDosBlocos } from "@/components/marketing/BlocosRender";
 import { HistoricoDaPagina } from "@/components/marketing/HistoricoDaPagina";
 import { useT } from "@/hooks/i18n/useT";
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import type { VersaoDaPagina } from "@/lib/marketing/historico";
 import { ClockCounterClockwise } from "@/lib/ui/icons";
 
@@ -13,11 +13,11 @@ import { ClockCounterClockwise } from "@/lib/ui/icons";
 export function HistoricoPublico({
   versoes,
   atual,
-  rotulos,
+  lugar,
 }: {
   versoes: VersaoDaPagina[];
-  atual: Bloco[];
-  rotulos: RotulosDosBlocos;
+  atual: Documento;
+  lugar: LugarDosArquivos;
 }) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
@@ -37,7 +37,7 @@ export function HistoricoPublico({
         aoFechar={() => setAberto(false)}
         versoes={versoes}
         atual={atual}
-        rotulos={rotulos}
+        lugar={lugar}
       />
     </>
   );

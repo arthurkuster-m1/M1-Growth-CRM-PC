@@ -5,8 +5,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { textoDaPagina } from "@/lib/marketing/texto-estruturado";
-import type { Bloco } from "@/lib/marketing/blocos";
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 
 import { dados, ler } from "./coletar-sinais";
 import type {
@@ -49,7 +49,7 @@ export function lerPaginasDoDossie(
     return linhas.map((l) => {
       let texto = "";
       try {
-        texto = textoDaPagina(l.published_blocks as Bloco[]).texto;
+        texto = documentoEmTexto(lerPublicado(l.published_blocks)).texto;
       } catch {
         texto = "(não foi possível converter esta página em texto)";
       }

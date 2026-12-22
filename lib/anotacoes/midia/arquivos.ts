@@ -1,6 +1,10 @@
 import { NOME_DE_ARQUIVO_DE_NOTA, TAMANHO_MAXIMO_DO_ARQUIVO } from "@/lib/anotacoes/midia/regras";
 import { cabecalhosDoEnvio } from "@/lib/api/cabecalhos-do-envio";
-import { BASE_DAS_IMAGENS_DO_PAINEL, nomeDeImagemValido } from "@/lib/marketing/imagens";
+import {
+  baseDasImagensDoLink,
+  BASE_DAS_IMAGENS_DO_PAINEL,
+  nomeDeImagemValido,
+} from "@/lib/marketing/imagens";
 
 /**
  * Os arquivos das páginas (imagens e documentos), com a MESMA forma de uso do app da Família
@@ -28,6 +32,13 @@ export const LUGAR_DA_AGENDA: LugarDosArquivos = {
   ...LUGAR_DAS_NOTAS,
   envio: "/api/v1/agenda/arquivos",
 };
+
+/** O link público (`/p/<token>`): só leitura, e só do que as páginas do link mostram. */
+export const lugarDoLink = (token: string): LugarDosArquivos => ({
+  envio: "",
+  base: `/p/${token}/arq/`,
+  baseDasImagens: baseDasImagensDoLink(token),
+});
 
 /** O endereço que o navegador mostra; nulo se o nome não é de um arquivo nosso. */
 export function enderecoDoArquivo(path: string, lugar = LUGAR_DAS_NOTAS): string | null {

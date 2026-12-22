@@ -186,5 +186,7 @@ export function semLinhasVaziasNoFim(documento: readonly NoDoDocumento[]): NoDoD
   while (fim > 0 && documento[fim - 1]!.type === "paragraph" && !(documento[fim - 1]!.content?.length)) fim--;
   return documento.slice(0, fim);
 }
-/** Os dois documentos dizem a mesma coisa? (ignora as linhas vazias do fim) */
-export const mesmoDocumento = (a: readonly NoDoDocumento[], b: readonly NoDoDocumento[]): boolean => JSON.stringify(semLinhasVaziasNoFim(a)) === JSON.stringify(semLinhasVaziasNoFim(b));
+/** O banco devolve os campos de cada nó em outra ordem: aqui eles saem sempre na mesma. */
+const emOrdem = (_: string, v: unknown): unknown => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+/** Os dois documentos dizem a mesma coisa? (ignora as linhas vazias do fim e a ordem dos campos) */
+export const mesmoDocumento = (a: readonly NoDoDocumento[], b: readonly NoDoDocumento[]): boolean => JSON.stringify(semLinhasVaziasNoFim(a), emOrdem) === JSON.stringify(semLinhasVaziasNoFim(b), emOrdem);

@@ -61677,18 +61677,15 @@ alter table public.conteudo_pecas_historico enable row level security;
 alter table public.conteudo_resultados enable row level security;
 alter table public.conteudo_config enable row level security;
 
--- Gerente ou acima (a agência) lê tudo; os demais, só o que já foi enviado. "Ajuste pedido" fica de
--- fora: a peça está sendo mexida, e o cliente vê a versão enviada, que está no histórico.
+-- Só gerente ou acima (a agência) lê a peça crua, que leva as anotações internas (0728). Para o
+-- cliente quem lê é o servidor, que entrega só o que já foi enviado, sem as anotações.
 drop policy if exists conteudo_pecas_select on public.conteudo_pecas;
 create policy conteudo_pecas_select on public.conteudo_pecas for select to authenticated
   using (
     public.fn_is_platform_admin()
     or (
       organization_id in (select public.fn_user_org_ids())
-      and (
-        status in ('em_revisao', 'aprovado', 'no_ar', 'pausado', 'validado')
-        or public.fn_role_at_least(organization_id, 'manager')
-      )
+      and public.fn_role_at_least(organization_id, 'manager')
     )
   );
 
@@ -61718,7 +61715,7 @@ create policy conteudo_pecas_historico_select on public.conteudo_pecas_historico
     or public.fn_is_platform_admin()
   );
 
--- Resultados e configurações: a empresa lê, a agência escreve.
+-- Resultados: a empresa lê, a agência escreve. Configurações: só a agência (0728).
 drop policy if exists conteudo_resultados_select on public.conteudo_resultados;
 create policy conteudo_resultados_select on public.conteudo_resultados for select to authenticated
   using (
@@ -61745,8 +61742,11 @@ create policy conteudo_resultados_write on public.conteudo_resultados for all to
 drop policy if exists conteudo_config_select on public.conteudo_config;
 create policy conteudo_config_select on public.conteudo_config for select to authenticated
   using (
-    organization_id in (select public.fn_user_org_ids())
-    or public.fn_is_platform_admin()
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
   );
 drop policy if exists conteudo_config_write on public.conteudo_config;
 create policy conteudo_config_write on public.conteudo_config for all to authenticated
@@ -62230,9 +62230,74 @@ grant all on public.conteudo_planos to service_role;
 
 notify pgrst, 'reload schema';
 
--- manifest: **Posts reais das redes ligados às peças de conteúdo (0728).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
+-- 0728 — A PEÇA CRUA É SÓ DA AGÊNCIA: as policies de leitura de `conteudo_pecas` e `conteudo_config`
+-- já nascem fechadas no bloco delas, acima. Repetir aqui reabriria a leitura a cada atualização.
 
--- 0728 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
+-- 0729 — MODELOS DE ROTEIRO DA AGÊNCIA
+
+create table if not exists public.conteudo_modelos_de_roteiro (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  nome text not null,
+  descricao text,
+  -- o documento do editor de anotações
+  blocos jsonb not null default '[]'::jsonb,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+
+  constraint conteudo_modelos_de_roteiro_nome_check check (length(btrim(nome)) between 1 and 120),
+  constraint conteudo_modelos_de_roteiro_descricao_check check (length(coalesce(descricao, '')) <= 500),
+  constraint conteudo_modelos_de_roteiro_blocos_check
+    check (jsonb_typeof(blocos) = 'array' and pg_column_size(blocos) <= 400000)
+);
+create index if not exists conteudo_modelos_de_roteiro_org_idx
+  on public.conteudo_modelos_de_roteiro (organization_id, created_at);
+
+drop trigger if exists trg_conteudo_modelos_de_roteiro_updated_at on public.conteudo_modelos_de_roteiro;
+create trigger trg_conteudo_modelos_de_roteiro_updated_at
+  before update on public.conteudo_modelos_de_roteiro
+  for each row execute function public.fn_set_updated_at();
+
+alter table public.conteudo_modelos_de_roteiro enable row level security;
+
+drop policy if exists conteudo_modelos_de_roteiro_select on public.conteudo_modelos_de_roteiro;
+create policy conteudo_modelos_de_roteiro_select on public.conteudo_modelos_de_roteiro
+  for select to authenticated
+  using (
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  );
+drop policy if exists conteudo_modelos_de_roteiro_write on public.conteudo_modelos_de_roteiro;
+create policy conteudo_modelos_de_roteiro_write on public.conteudo_modelos_de_roteiro
+  for all to authenticated
+  using (
+    public.fn_is_platform_admin_full()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  )
+  with check (
+    public.fn_is_platform_admin_full()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
+  );
+
+revoke all on public.conteudo_modelos_de_roteiro from anon, authenticated;
+grant select, insert, update, delete on public.conteudo_modelos_de_roteiro to authenticated;
+grant all on public.conteudo_modelos_de_roteiro to service_role;
+
+notify pgrst, 'reload schema';
+
+-- manifest: **Posts reais das redes ligados às peças de conteúdo (0730).** `conteudo_contas` guarda a conta do Instagram ou o canal do YouTube da empresa com a chave CIFRADA (sem nenhuma política nem permissão para o navegador: só o servidor lê). `conteudo_posts` guarda cada post publicado, com os números de agora e as fotos de 24 h e de 7 dias, e a peça a que ele está ligado (apagar a peça só desfaz a ligação). `conteudo_resultados` ganha `visualizacoes` e `automatico` (o número veio da rede, não foi digitado). RLS: só gerente ou acima lê os posts; quem grava é o servidor. Aditiva e idempotente.
+
+-- 0730 — POSTS REAIS: CONTAS DAS REDES, POSTS PUBLICADOS E NÚMEROS AUTOMÁTICOS
 
 create table if not exists public.conteudo_contas (
   id uuid primary key default gen_random_uuid(),

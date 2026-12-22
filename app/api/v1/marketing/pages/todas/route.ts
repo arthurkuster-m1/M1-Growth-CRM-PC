@@ -8,7 +8,8 @@ import { type NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { emBranco, mesmoDocumento } from "@/lib/anotacoes/documento";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 import { lerChaveDePagina } from "@/lib/marketing/modulos";
 import type { EstadoDePublicacao, PaginaParaPublicar } from "@/lib/marketing/paginas";
 import { createClient } from "@/lib/supabase/server";
@@ -51,7 +52,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   const porPagina = new Map(
     ((rascunhos ?? []) as Array<{ page_id: string; blocks: unknown }>).map((r) => [
       r.page_id,
-      lerBlocos(r.blocks),
+      lerPublicado(r.blocks),
     ]),
   );
 
@@ -60,12 +61,12 @@ export async function GET(_req: NextRequest): Promise<Response> {
     const chave = lerChaveDePagina(l.module_key);
     if (!chave) continue;
     const rascunho = porPagina.get(l.id) ?? [];
-    const publicado = l.published_blocks === null ? null : lerBlocos(l.published_blocks);
+    const publicado = l.published_blocks === null ? null : lerPublicado(l.published_blocks);
     let estado: EstadoDePublicacao;
     if (publicado !== null) {
-      estado = JSON.stringify(publicado) === JSON.stringify(rascunho) ? "publicada" : "alteracoes";
+      estado = mesmoDocumento(publicado, rascunho) ? "publicada" : "alteracoes";
     } else {
-      estado = rascunho.length > 0 ? "rascunho" : "vazia";
+      estado = !emBranco(rascunho) ? "rascunho" : "vazia";
     }
     resposta.push({
       key: l.module_key,

@@ -1,3 +1,4 @@
+import { emBranco } from "@/lib/anotacoes/documento";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
@@ -52,13 +53,13 @@ export default async function PainelPublicoPage({
   const publicados = new Set(
     paginas
       .filter(
-        (p) => p.blocos.length > 0 && !MODULOS_DE_CONTEUDO.some((m) => m.chave === p.module_key),
+        (p) => !emBranco(p.blocos) && !MODULOS_DE_CONTEUDO.some((m) => m.chave === p.module_key),
       )
       .map((p) => p.module_key),
   );
   // As estratégias de marketing publicadas: subpáginas criadas sob medida (não há módulo fixo).
   const estrategias = paginas.filter(
-    (p) => p.module_key.startsWith("estrategia-de-marketing--") && p.blocos.length > 0,
+    (p) => p.module_key.startsWith("estrategia-de-marketing--") && !emBranco(p.blocos),
   );
 
   return (

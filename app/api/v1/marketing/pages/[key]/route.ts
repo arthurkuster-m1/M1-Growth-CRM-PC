@@ -15,7 +15,8 @@ import { lerChaveDePagina } from "@/lib/marketing/modulos";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerDocumento } from "@/lib/anotacoes/documento";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 import {
   COLUNAS_DA_PAGINA,
   chaveDePaginaSchema,
@@ -68,7 +69,7 @@ export async function GET(_req: NextRequest, ctx: Contexto): Promise<Response> {
       .eq("page_id", linha.id)
       .maybeSingle();
     const r = d as { blocks: unknown; updated_at: string } | null;
-    if (r) rascunho = { blocks: lerBlocos(r.blocks), updated_at: r.updated_at };
+    if (r) rascunho = { blocks: lerDocumento(r.blocks), updated_at: r.updated_at };
   }
 
   const podeEditar =
@@ -77,7 +78,7 @@ export async function GET(_req: NextRequest, ctx: Contexto): Promise<Response> {
   const resposta: PaginaDeMarketing = {
     module_key: chave.data,
     title: linha?.title ?? "",
-    published_blocks: linha?.published_blocks == null ? null : lerBlocos(linha.published_blocks),
+    published_blocks: linha?.published_blocks == null ? null : lerPublicado(linha.published_blocks),
     published_at: linha?.published_at ?? null,
     draft: rascunho,
     pode_editar: podeEditar,

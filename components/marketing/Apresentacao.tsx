@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { BlocosRender, type RotulosDosBlocos } from "@/components/marketing/BlocosRender";
+import { LeituraDaPagina } from "@/components/marketing/LeituraDaPagina";
 import { Capa } from "@/components/marketing/Capa";
 import { useT } from "@/hooks/i18n/useT";
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import type { TomDaCapa } from "@/lib/marketing/modulos";
 import { slidesDaPagina } from "@/lib/marketing/slides";
 import { CaretLeft, CaretRight, X } from "@/lib/ui/icons";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
  * A APRESENTAÇÃO: a página em tela cheia, slide a slide.
  *
  * Setas do teclado (← →, espaço, Home/End) e Esc para sair; no celular, deslizar o dedo para o
- * lado ou tocar nas setas. Os slides vêm da MESMA lista de blocos da página (`slidesDaPagina`):
+ * lado ou tocar nas setas. Os slides vêm do MESMO documento da página (`slidesDaPagina`):
  * não há um segundo conteúdo para manter. Sem estado fora daqui — quem abre decide quando fechar.
  */
 export function Apresentacao({
@@ -25,7 +26,7 @@ export function Apresentacao({
   tom,
   icone,
   blocos,
-  rotulos,
+  lugar,
   aoFechar,
 }: {
   titulo: string;
@@ -33,12 +34,12 @@ export function Apresentacao({
   superior: string;
   tom: TomDaCapa;
   icone: React.ReactNode;
-  blocos: readonly Bloco[];
-  rotulos: RotulosDosBlocos;
+  blocos: Documento;
+  lugar: LugarDosArquivos;
   aoFechar: () => void;
 }) {
   const t = useT();
-  const slides = slidesDaPagina(blocos);
+  const slides = useMemo(() => slidesDaPagina(blocos), [blocos]);
   const [indice, setIndice] = useState(0);
   const inicioDoToque = useRef<number | null>(null);
   const raiz = useRef<HTMLDivElement>(null);
@@ -124,23 +125,7 @@ export function Apresentacao({
           </Capa>
         ) : (
           <div className="m-auto w-full max-w-5xl py-2">
-            <BlocosRender
-              escala="slide"
-              rotulos={rotulos}
-              blocos={
-                slide.titulo
-                  ? [
-                      {
-                        id: `${slide.chave}-t`,
-                        tipo: "titulo",
-                        nivel: slide.nivel ?? 1,
-                        texto: slide.titulo,
-                      },
-                      ...slide.blocos,
-                    ]
-                  : slide.blocos
-              }
-            />
+            <LeituraDaPagina documento={slide.nos} lugar={lugar} slide />
           </div>
         )}
       </main>

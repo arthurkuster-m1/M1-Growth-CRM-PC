@@ -23,6 +23,7 @@ export function EditorDeTexto({
   lugar,
   envioDasImagens = "/api/v1/marketing/imagens",
   comAnotacao,
+  soTexto,
   aoControle,
 }: {
   inicial: Documento;
@@ -32,6 +33,8 @@ export function EditorDeTexto({
   /** As imagens de dentro dos blocos do CRM (oferta, antes e depois…) têm envio próprio. */
   envioDasImagens?: string;
   comAnotacao?: boolean;
+  /** Sem os ícones de selecionar e localizar no canto: o texto usa a largura toda. */
+  soTexto?: boolean;
   aoControle?: (controle: ControleDoEditor) => void;
 }) {
   const imagens = useMemo(
@@ -53,6 +56,7 @@ export function EditorDeTexto({
         compacto
         semPaginas
         comAnotacao={comAnotacao}
+        aoFerramentas={soTexto ? nada : undefined}
         lugar={lugar}
         aoControle={aoControle}
       />

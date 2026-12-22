@@ -13,8 +13,10 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
-import { ofertaDosBlocos, precoEmCentavos, precoEmTexto } from "@/lib/marketing/oferta";
+import { lerDocumento } from "@/lib/anotacoes/documento";
+import { ofertaDoDocumento } from "@/lib/marketing/blocos-no-documento";
+import { precoEmCentavos, precoEmTexto } from "@/lib/marketing/oferta";
+import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
 import { modeloDoModulo } from "@/lib/marketing/modelos";
 import { chaveDeSubpagina, lerChaveDePagina, tiposDeSubpagina } from "@/lib/marketing/modulos";
 import { novaSubpaginaSchema, type ResumoDeSubpagina } from "@/lib/marketing/paginas";
@@ -88,7 +90,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     let oferta: ResumoDeSubpagina["oferta"];
     if (modulo === "produtos-e-ofertas") {
       const fonte = podeEditar ? (rascunhos.get(l.id) ?? l.published_blocks) : l.published_blocks;
-      const o = ofertaDosBlocos(lerBlocos(fonte));
+      const o = ofertaDoDocumento(lerDocumento(fonte));
       if (o) {
         oferta = {
           etapa: o.etapa,
@@ -165,7 +167,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { error: erroDoRascunho } = await supabase.from("marketing_page_drafts").insert({
     page_id: id,
     organization_id: authz.org.orgId,
-    blocks: modeloDoModulo(chave, () => randomUUID().slice(0, 12)),
+    blocks: nosDosBlocos(modeloDoModulo(chave, () => randomUUID().slice(0, 12))),
     updated_by: authz.user.id,
   });
   if (erroDoRascunho) {

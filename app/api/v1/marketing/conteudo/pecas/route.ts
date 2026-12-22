@@ -24,6 +24,7 @@ import {
   dadosInvalidos,
   erroDoConteudo,
   guardarLinhaDaPeca,
+  leituraDoConteudo,
   nomesDasLinhas,
   pecasEmAjusteParaOCliente,
 } from "@/lib/conteudo/servidor";
@@ -39,7 +40,7 @@ export async function GET(): Promise<Response> {
   if (!a.ok) return a.response;
   let pecas: PecaResumida[] = [];
   for (let i = 0; i < MAXIMO_DE_PAGINAS; i++) {
-    let consulta = a.supabase
+    let consulta = leituraDoConteudo(a)
       .from("conteudo_pecas")
       .select(COLUNAS_RESUMIDAS)
       .eq("organization_id", a.orgId);

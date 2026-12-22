@@ -40,11 +40,7 @@ export default async function AnotacoesDoPlaybookPage() {
         <CaretLeft size={16} aria-hidden />
         Playbook
       </Link>
-      <PaginaDoModulo
-        {...capa}
-        chave={modulo.chave}
-        rotulos={{ antes: t("Antes"), depois: t("Depois"), abrirLink: t("Abrir link") }}
-      />
+      <PaginaDoModulo {...capa} chave={modulo.chave} />
     </PaginaDeMarketing>
   );
 }

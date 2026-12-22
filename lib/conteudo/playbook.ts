@@ -14,7 +14,8 @@ import {
   type CanalDaPeca,
   type FormatoDaPeca,
 } from "@/lib/conteudo/pecas";
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 export const OBJETIVOS = ["atrair", "aquecer", "vender"] as const;
@@ -240,8 +241,15 @@ export function tabelasDoTexto(texto: string): TabelaLida[] {
   return tabelas;
 }
 
-export const tabelasDosBlocos = (blocos: readonly Bloco[]): TabelaLida[] =>
-  blocos.flatMap((b) => (b.tipo === "tabela" ? [{ colunas: b.colunas, linhas: b.linhas }] : []));
+/** As tabelas de uma página do editor: a primeira linha dá os nomes das colunas. */
+export const tabelasDoDocumento = (documento: Documento): TabelaLida[] =>
+  documento.flatMap((n) => {
+    if (n.type !== "table") return n.content ? tabelasDoDocumento(n.content) : [];
+    const [colunas = [], ...linhas] = (n.content ?? []).map((linha) =>
+      (linha.content ?? []).map((celula) => documentoEmTexto(celula.content ?? []).texto.trim()),
+    );
+    return [{ colunas, linhas }];
+  });
 
 /** Quais opções o texto cita: "Reels não" → nada; "Vídeo curto, carrossel" → as duas. */
 function citadas<T extends string>(opcoes: readonly { id: T; rotulo: string }[], texto: string) {

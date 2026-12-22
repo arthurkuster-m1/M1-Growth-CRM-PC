@@ -6,40 +6,23 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
-import { MAXIMO_DE_BLOCOS, type Bloco } from "@/lib/marketing/blocos";
-import { lerTextoDaPagina, TEXTO_DE_EXEMPLO, textoDaPagina } from "@/lib/marketing/texto-estruturado";
+import type { Bloco } from "@/lib/marketing/blocos";
+import { lerTextoDaPagina, TEXTO_DE_EXEMPLO } from "@/lib/marketing/texto-estruturado";
 import { cn } from "@/lib/utils";
 
-interface Props {
-  blocos: Bloco[];
-  aoMudar: (blocos: Bloco[]) => void;
-  novoId: () => string;
-}
 type Modo = "adicionar" | "substituir";
 
 const BOTAO =
-  "inline-flex h-9 items-center justify-center rounded-xl border border-border bg-card px-3 text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary";
+  "inline-flex h-11 items-center justify-center rounded-xl border border-border bg-card px-3 text-sm sm:h-9 sm:text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary";
 
 /**
  * IMPORTAR DE TEXTO: escrever (ou colar) a página inteira de uma vez, num texto simples, em vez de
  * preencher bloco por bloco. O formato está em `lib/marketing/texto-estruturado.ts`. O caminho de
  * volta ("Copiar a página como texto") deixa editar fora do app e colar de novo.
  *
- * Tudo ou nada: com qualquer problema nada é importado, e cada problema mostra a linha.
+ * Tudo ou nada: com qualquer problema nada é importado, e cada problema mostra a linha. Entrega os
+ * blocos lidos; quem chama os converte para o formato em que guarda a página.
  */
-export function ImportarDeTexto({ blocos, aoMudar, novoId }: Props) {
-  return (
-    <ImportarTexto
-      quantos={blocos.length}
-      limite={MAXIMO_DE_BLOCOS}
-      novoId={novoId}
-      emTexto={() => textoDaPagina(blocos)}
-      aoImportar={(novos, modo) => aoMudar(modo === "substituir" ? novos : [...blocos, ...novos])}
-    />
-  );
-}
-
-/** A mesma janela, para quem guarda a página em outro formato: recebe só os blocos lidos do texto. */
 export function ImportarTexto({
   quantos,
   limite,
@@ -93,7 +76,7 @@ export function ImportarTexto({
 
   return (
     <>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap gap-2">
         <button type="button" className={BOTAO} onClick={() => setAberto(true)}>
           {t("Importar de texto")}
         </button>
@@ -168,7 +151,7 @@ export function ImportarTexto({
               type="button"
               disabled={!pode}
               onClick={importar}
-              className="inline-flex h-9 items-center rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-50"
+              className="inline-flex h-11 items-center rounded-xl bg-primary sm:h-9 px-4 text-sm font-medium text-white disabled:opacity-50"
             >
               {t("Importar")}
             </button>

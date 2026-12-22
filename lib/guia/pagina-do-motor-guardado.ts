@@ -4,6 +4,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { rascunhoTemConteudo } from "./estudo-em-blocos";
 import type { MotorId } from "./trilha";
 import {
   blocosDoMotor,
@@ -32,7 +33,7 @@ export async function prepararPaginaDoMotor(
       .eq("page_id", e.id)
       .maybeSingle();
     const blocos = (rascunho as { blocks: unknown } | null)?.blocks;
-    if (Array.isArray(blocos) && blocos.length > 0) return { chave, criada: false };
+    if (rascunhoTemConteudo(blocos)) return { chave, criada: false };
   }
   const { data: pagina, error } = await supabase
     .from("marketing_pages")

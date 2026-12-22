@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A PÁGINA DE UM MÓDULO, de ponta a ponta com a API simulada:
  *  - o CLIENTE só vê o publicado (nunca o rascunho, nunca os controles de edição);
@@ -8,7 +9,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento, NoDoDocumento } from "@/lib/anotacoes/documento";
 import type { PaginaDeMarketing } from "@/lib/marketing/paginas";
 
 vi.mock("@/lib/api/client", () => ({
@@ -18,17 +19,25 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), warning: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 
+// O editor de verdade, sem a espera do carregamento.
+vi.mock("@/components/anotacoes/EditorDeNotasCarregavel", async () => ({
+  EditorDeNotasCarregavel: (await import("@/components/anotacoes/EditorDeNotas")).default,
+}));
+
 import { apiClient } from "@/lib/api/client";
 import { PaginaDoModulo } from "./PaginaDoModulo";
 
-const PUBLICADO: Bloco[] = [
-  { id: "a", tipo: "titulo", nivel: 1, texto: "A persona" },
-  { id: "b", tipo: "texto", texto: "Ana, 34 anos, dona de clínica." },
+const texto = (t: string) => ({ type: "paragraph", content: [{ type: "text", text: t }] });
+const PUBLICADO: Documento = [
+  { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "A persona" }] },
+  texto("Ana, 34 anos, dona de clínica."),
 ];
-const RASCUNHO: Bloco[] = [
-  ...PUBLICADO,
-  { id: "c", tipo: "texto", texto: "RASCUNHO AINDA SECRETO" },
-];
+const RASCUNHO: Documento = [...PUBLICADO, texto("RASCUNHO AINDA SECRETO")];
+const ANOTACAO: NoDoDocumento = {
+  type: "callout",
+  attrs: { icone: "📝", interna: true },
+  content: [texto("SÓ PARA A AGÊNCIA")],
+};
 
 function pagina(sobre: Partial<PaginaDeMarketing>): PaginaDeMarketing {
   return {
@@ -42,18 +51,17 @@ function pagina(sobre: Partial<PaginaDeMarketing>): PaginaDeMarketing {
   };
 }
 
-function montar() {
+function montar(chave = "estudo-de-persona") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <PaginaDoModulo
-        chave="estudo-de-persona"
+        chave={chave}
         titulo="Estudo de persona"
         descricao="Quem é o cliente ideal"
         superior="02 | Mercado e Oferta"
         tom="purple"
         icone={<span />}
-        rotulos={{ antes: "Antes", depois: "Depois", abrirLink: "Abrir link" }}
       />
     </QueryClientProvider>,
   );
@@ -73,7 +81,7 @@ describe("página do módulo — o cliente (só lê)", () => {
     montar();
     expect(await screen.findByText("Ana, 34 anos, dona de clínica.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publicar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Adicionar bloco" })).toBeNull();
+    expect(document.querySelector('[contenteditable="true"]')).toBeNull();
     expect(screen.queryByText("RASCUNHO AINDA SECRETO")).toBeNull();
     expect(screen.getByRole("button", { name: "Apresentar" })).toBeTruthy();
   });
@@ -121,22 +129,24 @@ describe("página do módulo — a agência (edita)", () => {
         draft: { blocks: PUBLICADO, updated_at: "x" },
       }),
     );
-    montar();
+    montar("mapeamento-do-funil");
     // Página publicada abre em "Ver página": a agência clica em Editar para mexer.
     await userEvent.click(await screen.findByRole("button", { name: "Editar" }));
-    // A página já aparece como o cliente a vê: dois cliques no bloco abrem a caixa de edição.
-    await userEvent.dblClick(await screen.findByRole("group", { name: "Texto 2" }));
-    const campo = await screen.findByDisplayValue("Ana, 34 anos, dona de clínica.");
-    await userEvent.clear(campo);
-    await userEvent.type(campo, "Nova ideia");
+    // Abrir o editor não é edição: nada é gravado.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+    expect(apiClient.put).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Pôr o modelo no fim" }));
     expect(apiClient.put).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1200);
     });
     await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
     const [url, corpo] = vi.mocked(apiClient.put).mock.calls[0]!;
-    expect(url).toBe("/api/v1/marketing/pages/estudo-de-persona/draft");
-    expect(JSON.stringify(corpo)).toContain("Nova ideia");
+    expect(url).toBe("/api/v1/marketing/pages/mapeamento-do-funil/draft");
+    expect((corpo as { blocks: Documento }).blocks.length).toBeGreaterThan(PUBLICADO.length + 1);
+    expect(JSON.stringify(corpo)).toContain("Ana, 34 anos");
     vi.useRealTimers();
   });
 
@@ -193,14 +203,35 @@ describe("página do módulo — a agência (edita)", () => {
     );
   });
 
-  it("página em branco: oferece o modelo básico, que cria blocos editáveis", async () => {
+  it("página em branco: oferece o modelo da página, que entra no editor pronto para escrever", async () => {
     simular(pagina({ pode_editar: true }));
-    montar();
+    montar("mapeamento-do-funil");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Começar com um modelo básico" }),
+      await screen.findByRole("button", { name: "Começar com o modelo desta página" }),
     );
-    expect(await screen.findAllByRole("group", { name: /^Título 1$/ })).not.toHaveLength(0);
-    expect(screen.getAllByRole("group", { name: /^Texto \d+$/ }).length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(document.querySelectorAll('[contenteditable="true"] h1, h2').length).toBeGreaterThan(
+        0,
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Pôr o modelo no fim" })).toBeTruthy();
+  });
+
+  it("a anotação interna não é alteração a publicar, nem aparece em Ver página", async () => {
+    simular(
+      pagina({
+        pode_editar: true,
+        // O banco devolve os campos de cada nó em outra ordem: continua sendo a mesma página.
+        published_blocks: PUBLICADO.map(({ type, ...n }) => ({ ...n, type })),
+        draft: { blocks: [...PUBLICADO, ANOTACAO], updated_at: "x" },
+      }),
+    );
+    montar();
+    expect(await screen.findByText("Publicada")).toBeTruthy();
+    expect(await screen.findByText("Ana, 34 anos, dona de clínica.")).toBeTruthy();
+    expect(screen.queryByText("SÓ PARA A AGÊNCIA")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(await screen.findByText("SÓ PARA A AGÊNCIA")).toBeTruthy();
   });
 
   it("'Apresentar' abre a tela cheia, a seta avança e Esc fecha", async () => {

@@ -9,14 +9,7 @@ import {
   lerBlocos,
   type Bloco,
 } from "@/lib/marketing/blocos";
-import { BLOCOS_POR_SLIDE, slidesDaPagina } from "@/lib/marketing/slides";
 
-const t = (id: string, nivel: 1 | 2, texto: string): Bloco => ({
-  id,
-  tipo: "titulo",
-  nivel,
-  texto,
-});
 const tx = (id: string, texto = "x"): Bloco => ({ id, tipo: "texto", texto });
 
 describe("blocos", () => {
@@ -62,56 +55,6 @@ describe("blocos", () => {
     expect(lido.map((b) => b.id)).toEqual(["a", "c"]);
     expect(lerBlocos("lixo")).toEqual([]);
     expect(lerBlocos(null)).toEqual([]);
-  });
-});
-
-describe("slidesDaPagina", () => {
-  it("sem blocos: só a capa", () => {
-    expect(slidesDaPagina([]).map((s) => s.tipo)).toEqual(["capa"]);
-  });
-
-  it("cada título e cada subtítulo (nível 2) abre o seu slide", () => {
-    const slides = slidesDaPagina([
-      t("1", 1, "Persona"),
-      tx("2"),
-      t("3", 2, "Dores"),
-      tx("4"),
-      t("5", 1, "Concorrência"),
-      tx("6"),
-    ]);
-    expect(slides.map((s) => s.titulo)).toEqual([null, "Persona", "Dores", "Concorrência"]);
-    expect(slides[1]!.blocos.map((b) => b.id)).toEqual(["2"]);
-    expect(slides[2]!.nivel).toBe(2);
-    expect(slides[2]!.blocos.map((b) => b.id)).toEqual(["4"]);
-  });
-
-  it("blocos antes do primeiro título formam um slide sem título", () => {
-    const slides = slidesDaPagina([tx("a"), t("b", 1, "Depois")]);
-    expect(slides.map((s) => s.titulo)).toEqual([null, null, "Depois"]);
-    expect(slides[1]!.blocos.map((b) => b.id)).toEqual(["a"]);
-  });
-
-  it("slide cheio continua no seguinte (slide não rola)", () => {
-    const blocos = [
-      t("t", 1, "Longo"),
-      ...Array.from({ length: BLOCOS_POR_SLIDE + 2 }, (_, i) => tx(`x${i}`)),
-    ];
-    const slides = slidesDaPagina(blocos);
-    expect(slides).toHaveLength(3);
-    expect(slides[1]!.blocos).toHaveLength(BLOCOS_POR_SLIDE);
-    expect(slides[2]!.titulo).toBeNull();
-    expect(slides[2]!.blocos).toHaveLength(2);
-  });
-
-  it("o separador quebra o slide e não aparece", () => {
-    const slides = slidesDaPagina([tx("a"), { id: "s", tipo: "separador" }, tx("b")]);
-    expect(slides).toHaveLength(3);
-    expect(slides.flatMap((s) => s.blocos).some((b) => b.tipo === "separador")).toBe(false);
-  });
-
-  it("título sozinho é um slide válido (abertura de seção)", () => {
-    const slides = slidesDaPagina([t("1", 1, "Seção"), t("2", 1, "Outra"), tx("3")]);
-    expect(slides.map((s) => s.titulo)).toEqual([null, "Seção", "Outra"]);
   });
 });
 
@@ -311,26 +254,6 @@ describe("oferta vira linha do catálogo", () => {
     expect(l.nome).toBe("Assessoria M1");
     expect(l.descricao).toContain("OFERTA: Assessoria M1");
     expect(l.preco_cents).toBe(150050);
-  });
-});
-
-describe("slides com blocos grandes", () => {
-  it("oferta e tabela ficam sozinhas no slide, e o seguinte abre outro", async () => {
-    const { blocoEmBranco } = await import("@/lib/marketing/blocos");
-    const t: Bloco = { id: "t", tipo: "titulo", nivel: 1, texto: "Oferta" };
-    const slides = slidesDaPagina([
-      t,
-      blocoEmBranco("oferta", "o"),
-      { id: "x", tipo: "texto", texto: "depois" },
-      blocoEmBranco("tabela", "tb"),
-    ]);
-    const conteudo = slides.filter((s) => s.tipo === "conteudo");
-    expect(conteudo.map((s) => s.blocos.map((b) => b.tipo))).toEqual([
-      ["oferta"],
-      ["texto"],
-      ["tabela"],
-    ]);
-    expect(conteudo[0]?.titulo).toBe("Oferta");
   });
 });
 

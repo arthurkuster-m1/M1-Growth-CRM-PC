@@ -24,10 +24,16 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
-import { BUCKET_DE_IMAGENS, caminhoDaImagem } from "@/lib/marketing/imagens";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
+import { NOME_DE_ARQUIVO_DE_NOTA } from "@/lib/anotacoes/midia/regras";
+import { BUCKET_DAS_NOTAS } from "@/lib/anotacoes/midia/servidor";
+import {
+  arquivosDoDocumento,
+  mudarOfertas,
+  ofertaDoDocumento,
+} from "@/lib/marketing/blocos-no-documento";
+import { BUCKET_DE_IMAGENS, caminhoDaImagem, nomeDeImagemValido } from "@/lib/marketing/imagens";
 import { chaveDeSubpagina, lerChaveDePagina } from "@/lib/marketing/modulos";
-import { ofertaDosBlocos } from "@/lib/marketing/oferta";
 import { nomeDaCopia } from "@/lib/marketing/produtos-colagem";
 import { semAcento } from "@/lib/marketing/produtos-csv";
 import { sincronizarOfertas } from "@/lib/marketing/sincronizar-ofertas";
@@ -60,7 +66,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 
 interface Item {
   titulo: string;
-  blocos: Bloco[];
+  blocos: Documento;
   janela: number | null;
 }
 
@@ -74,23 +80,28 @@ interface ResultadoDoDestino {
   erro: string | null;
 }
 
-/** Copia os arquivos de imagem do produto para a pasta do cliente de destino; devolve os que existem lá. */
-async function levarImagens(blocos: Bloco[], deOrg: string, paraOrg: string): Promise<Bloco[]> {
-  const storage = createAdminClient().storage.from(BUCKET_DE_IMAGENS);
-  return Promise.all(
-    blocos.map(async (b) => {
-      if (b.tipo !== "oferta" || !b.imagens?.length) return b;
-      const levadas: string[] = [];
-      for (const nome of b.imagens) {
-        const { error } = await storage.copy(
-          caminhoDaImagem(deOrg, nome),
-          caminhoDaImagem(paraOrg, nome),
-        );
-        // "Já existe" também serve: o mesmo arquivo já foi levado numa cópia anterior.
-        if (!error || /exist|duplicate/i.test(error.message)) levadas.push(nome);
-      }
-      return { ...b, imagens: levadas };
-    }),
+/** Copia os arquivos da página para a pasta do cliente de destino. Da oferta saem as imagens que não foram. */
+async function levarArquivos(
+  pagina: Documento,
+  deOrg: string,
+  paraOrg: string,
+): Promise<Documento> {
+  const { storage } = createAdminClient();
+  const ficaram = new Set<string>();
+  for (const nome of arquivosDoDocumento(pagina)) {
+    const daNota = NOME_DE_ARQUIVO_DE_NOTA.test(nome);
+    if (!daNota && !nomeDeImagemValido(nome)) continue;
+    const { error } = await storage
+      .from(daNota ? BUCKET_DAS_NOTAS : BUCKET_DE_IMAGENS)
+      .copy(caminhoDaImagem(deOrg, nome), caminhoDaImagem(paraOrg, nome));
+    // "Já existe" também serve: o mesmo arquivo já foi levado numa cópia anterior.
+    if (error && !/exist|duplicate/i.test(error.message)) ficaram.add(nome);
+  }
+  if (ficaram.size === 0) return pagina;
+  return (
+    mudarOfertas(pagina, (o) =>
+      o.imagens ? { ...o, imagens: o.imagens.filter((n) => !ficaram.has(n)) } : o,
+    ) ?? pagina
   );
 }
 
@@ -145,8 +156,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const itens: Item[] = keys.flatMap((k) => {
     const l = porChave.get(k);
     if (!l) return [];
-    const blocos = lerBlocos(doRascunho.get(l.id) ?? l.published_blocks);
-    if (!ofertaDosBlocos(blocos)) return [];
+    const blocos = lerDocumento(doRascunho.get(l.id) ?? l.published_blocks);
+    if (!ofertaDoDocumento(blocos)) return [];
     return [{ titulo: l.title, blocos, janela: l.janela_ativo_meses }];
   });
   if (itens.length === 0) {
@@ -209,8 +220,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     const emUso = new Set(lista.map((p) => semAcento(p.title)));
     let posicao = lista.reduce((m, p) => Math.max(m, p.sort_order), -1) + 1;
 
-    const novas: Array<{ chave: string; titulo: string; blocos: Bloco[]; janela: number | null }> =
-      [];
+    const novas: Array<{
+      chave: string;
+      titulo: string;
+      blocos: Documento;
+      janela: number | null;
+    }> = [];
     for (const item of itens) {
       const titulo = alvo.mesmo ? nomeDaCopia(item.titulo, emUso) : item.titulo;
       if (emUso.has(semAcento(titulo))) {
@@ -221,7 +236,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       novas.push({
         chave: chaveDeSubpagina(MODULO, "oferta", novoId()),
         titulo,
-        blocos: alvo.mesmo ? item.blocos : await levarImagens(item.blocos, orgId, alvo.id),
+        blocos: alvo.mesmo ? item.blocos : await levarArquivos(item.blocos, orgId, alvo.id),
         janela: item.janela,
       });
     }
