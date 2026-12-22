@@ -87,6 +87,23 @@ const USD_PER_MTOK: Record<string, Preco> = {
   'gpt-5.4-nano': { input: 0.2, output: 1.25, cacheRead: 0.02, cacheWrite5m: 0.2, cacheWrite1h: 0.2 },
   'gpt-5.4-pro': { input: 30, output: 180, cacheRead: 30, cacheWrite5m: 30, cacheWrite1h: 30 },
 
+  // Google (Gemini API, faixa Standard paga), conferida em 22/12/2026 em
+  // ai.google.dev/gemini-api/docs/pricing. Cache de leitura = 0.1× a entrada; o cache implícito
+  // não cobra gravação, então 5m e 1h repetem a entrada. O token de raciocínio já vem somado em
+  // `outputTokens` (o SDK soma `thoughtsTokenCount`) e é cobrado como saída, como o Google faz.
+  // gemini-3.8-flash: US$ 0,75/3,75 até 31/12/2026 e 1,50/7,50 a partir de 01/01/2027; fica o de
+  // 2027, que erra para MAIS até lá (teto dispara cedo) e nunca para menos.
+  // Fora da tabela: a faixa acima de 200 mil tokens dos modelos Pro.
+  'gemini-3.8-flash': { input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite5m: 1.5, cacheWrite1h: 1.5 },
+  'gemini-3.5-flash': { input: 1.5, output: 9, cacheRead: 0.15, cacheWrite5m: 1.5, cacheWrite1h: 1.5 },
+  'gemini-3.5-flash-lite': { input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite5m: 0.3, cacheWrite1h: 0.3 },
+  'gemini-3.1-pro-preview': { input: 2, output: 12, cacheRead: 0.2, cacheWrite5m: 2, cacheWrite1h: 2 },
+  // Descontinuados pelo Google: ficam para quem ainda os tem gravados num agente.
+  'gemini-2.5-pro': { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite5m: 1.25, cacheWrite1h: 1.25 },
+  'gemini-2.5-flash': { input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite5m: 0.3, cacheWrite1h: 0.3 },
+  'gemini-2.5-flash-lite': { input: 0.1, output: 0.4, cacheRead: 0.01, cacheWrite5m: 0.1, cacheWrite1h: 0.1 },
+  'gemini-2.0-flash': { input: 0.1, output: 0.4, cacheRead: 0.1, cacheWrite5m: 0.1, cacheWrite1h: 0.1 },
+
   // Jev (TypeSafe AI), a versão FIXADA em lib/ai/decisao/cliente.ts. Fonte:
   // docs.typesafe.ai/models.md, conferida em 23/09/2026 — "Charged per input
   // token. Output tokens are free." A API devolve output_tokens > 0 mesmo assim:

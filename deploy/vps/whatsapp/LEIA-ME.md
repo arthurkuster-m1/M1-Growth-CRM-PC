@@ -87,7 +87,8 @@ Serviço `deploy/vps/m1-worker.service` (`systemctl status m1-worker`; log: `jou
 (reconcilia o status do banco com o do WAHA, **reinicia sozinho sessão `STOPPED`**, reenvia mensagens `queued` de origem ai/automation/system),
 saúde dos números (a cada 5 min) e a ponte de chamadas.
 
-**IA continua desligada, por três razões independentes:** (1) `M1_IA_SUSPENSA` só esconde as telas de IA, **não** para o worker; (2) o
+**Situação quando foi ligado (as telas de IA foram reativadas em 22/12/2026).** A IA não respondia por três razões independentes: (1) as telas estavam
+escondidas, o que **não** para o worker; (2) o
 sistema tem **0 agentes, 0 chaves de IA no banco, 0 roteadores e 0 chaves de IA no ambiente**, e sem isso nenhuma chamada é possível:
 ao ligar, os 12 eventos `ai_agent.dispatch_requested` pendentes foram todos tratados como "nenhum agente publicado para a sessão — turno
 pulado (sem gasto)"; (3) conferir a qualquer momento: `select count(*) from ai_invocations` e `ai_agent_runs` devem ser 0.
