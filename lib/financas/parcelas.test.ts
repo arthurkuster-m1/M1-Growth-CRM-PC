@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gerarParcelas, totalDasParcelas } from "./parcelas";
+import { gerarParcelas, dividirCompra, restanteDaDivisao, totalDasParcelas } from "./parcelas";
 
 describe("gerarParcelas", () => {
   it("R$ 1.000 em 5 vira 5 × R$ 200, uma por fatura seguinte", () => {
@@ -82,5 +82,37 @@ describe("gerarParcelas", () => {
         valor_cents: 0,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("dividirCompra (uma compra, várias categorias)", () => {
+  const partes = [
+    { categoryId: "esposa", valor_cents: 20000 },
+    { categoryId: "joao", valor_cents: 10000 },
+    { categoryId: "eu", valor_cents: 10000 },
+  ];
+  it("R$ 400 em 3×: cada categoria ganha as suas 3 parcelas, e cada parte fecha exata", () => {
+    const l = dividirCompra({ data: "2026-11-30", faturaInicial: "2026-12", n: 3, partes });
+    expect(l).toHaveLength(9);
+    const soma = (c: string) =>
+      l.filter((x) => x.categoryId === c).reduce((s, x) => s + x.parcela.valor_cents, 0);
+    expect([soma("esposa"), soma("joao"), soma("eu")]).toEqual([20000, 10000, 10000]);
+    expect(l.filter((x) => x.categoryId === "esposa").map((x) => x.parcela.valor_cents)).toEqual([
+      6667, 6667, 6666,
+    ]);
+    expect(l.filter((x) => x.categoryId === "joao").map((x) => x.parcela.fatura)).toEqual([
+      "2026-12",
+      "2027-01",
+      "2027-02",
+    ]);
+  });
+  it("à vista dividida: uma linha por categoria", () => {
+    const l = dividirCompra({ data: "2026-11-30", faturaInicial: "2026-12", n: 1, partes });
+    expect(l.map((x) => x.parcela.valor_cents)).toEqual([20000, 10000, 10000]);
+  });
+  it("restante da divisão", () => {
+    expect(restanteDaDivisao(40000, partes)).toBe(0);
+    expect(restanteDaDivisao(40000, partes.slice(0, 2))).toBe(10000);
+    expect(restanteDaDivisao(30000, partes)).toBe(-10000);
   });
 });

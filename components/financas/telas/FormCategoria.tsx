@@ -18,6 +18,7 @@ import {
   criarCategoria,
   criarGrupo,
   excluirCategoria,
+  tipoDoGrupo,
   usosDaCategoria,
   useFinancas,
   type Categoria,
@@ -117,8 +118,15 @@ export function FormCategoria({
 
   const opcoesGrupo = useMemo(() => {
     const base = grupos.filter((g) => !g.sistema);
-    return [...base, ...criados.filter((c) => !base.some((g) => g.id === c.id))].sort(porOrdem);
-  }, [grupos, criados]);
+    return [...base, ...criados.filter((c) => !base.some((g) => g.id === c.id))]
+      .filter((g) => tipoDoGrupo(g, categorias) === tipo || g.id === grupoId)
+      .sort(porOrdem);
+  }, [grupos, criados, categorias, tipo, grupoId]);
+  const trocarTipo = (t: "saida" | "entrada") => {
+    setTipo(t);
+    const g = [...grupos, ...criados].find((x) => x.id === grupoId);
+    if (g && tipoDoGrupo(g, categorias) !== t) setGrupoId(""); // o grupo escolhido era do outro tipo
+  };
 
   async function criarGrupoAqui() {
     if (!nomeGrupo.trim()) return setErro("Dê um nome ao grupo.");
@@ -127,6 +135,7 @@ export function FormCategoria({
       const g = await criarGrupo(
         nomeGrupo,
         Math.max(0, ...grupos.map((x) => x.ordem), ...criados.map((x) => x.ordem)) + 10,
+        tipo,
       );
       setCriados((c) => [...c, g]);
       setGrupoId(g.id);
@@ -144,7 +153,7 @@ export function FormCategoria({
     setOcupado(true);
     setErro(null);
     try {
-      // a meta de ganho do mês só existe para entrada; o orçamento de gastos é o teto do mês, não é por categoria
+      // a meta de ganho do mês só existe para entrada; o orçamento de cada gasto fica na aba "Orçamento" do Ano
       const dados = {
         nome: nome.trim(),
         group_id: grupoId || null,
@@ -179,7 +188,7 @@ export function FormCategoria({
         <Segmented
           block
           value={tipo}
-          onChange={setTipo}
+          onChange={trocarTipo}
           options={[
             { value: "saida", label: "Saída" },
             { value: "entrada", label: "Entrada" },
@@ -267,20 +276,12 @@ export function FormCategoria({
           <ValorInput value={mensal} onChange={setMensal} />
         </Field>
       )}
-      {tipo === "saida" && (
-        <p className="t-caption t-muted" style={{ margin: 0 }}>
-          O orçamento de gastos é o teto do mês (na Visão do mês), não é por categoria.
-        </p>
+      {categoria && (
+        <div className="fi-row fi-row--between fi-form-cat__rodape">
+          <span className="t-body-sm">Ativa</span>
+          <Switch label="Categoria ativa" checked={ativa} onChange={setAtiva} />
+        </div>
       )}
-      <div className="fi-row fi-row--between fi-form-cat__rodape">
-        <span />
-        {categoria && (
-          <div className="fi-row">
-            <span className="t-body-sm">Ativa</span>
-            <Switch label="Categoria ativa" checked={ativa} onChange={setAtiva} />
-          </div>
-        )}
-      </div>
       {erro && (
         <p className="fi-error-text" role="alert">
           {erro}

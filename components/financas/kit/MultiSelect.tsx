@@ -16,25 +16,45 @@ export function MultiSelect({
   onChange,
   grupos,
   todas = "Todas as categorias",
+  caixas,
+  mostrarTodos,
   className,
+  larguraLista,
+  quebrar,
   ...aria
 }: {
   values: string[];
   onChange: (v: string[]) => void;
   grupos: GrupoOpcoes[];
   todas?: string;
+  /** marcas de caixinha (checkbox) em cada opção */ caixas?: boolean;
+  /** o campo lista TODAS as marcadas e cresce para caber */ mostrarTodos?: boolean;
   className?: string;
+  /** largura da lista aberta, em px (padrão: a do campo) */ larguraLista?: number;
+  /** os nomes longos quebram em linhas em vez de ser cortados com "…" */ quebrar?: boolean;
   "aria-label"?: string;
 }) {
   const uid = useId();
   const gatilho = useRef<HTMLButtonElement>(null);
-  const { ref: lista, aberto, setAberto } = usePopover(gatilho, { alturaMax: 360 });
+  const {
+    ref: lista,
+    aberto,
+    setAberto,
+  } = usePopover(gatilho, {
+    alturaMax: 360,
+    largura: larguraLista
+      ? Math.min(
+          larguraLista,
+          typeof window === "undefined" ? larguraLista : window.innerWidth - 16,
+        )
+      : undefined,
+  });
   const nomes = new Map(grupos.flatMap((g) => g.opcoes.map((o) => [o.value, o.label] as const)));
   const marcados = values.filter((v) => nomes.has(v));
   const texto =
     marcados.length === 0
       ? todas
-      : marcados.length <= 2
+      : mostrarTodos || marcados.length <= 2
         ? marcados.map((v) => nomes.get(v)).join(", ")
         : `${marcados.length} categorias`;
   const alternar = (v: string) =>
@@ -44,7 +64,12 @@ export function MultiSelect({
       <button
         ref={gatilho}
         type="button"
-        className={cx("fi-selectbox", aberto && "is-open", className)}
+        className={cx(
+          "fi-selectbox",
+          aberto && "is-open",
+          mostrarTodos && "fi-selectbox--cresce",
+          className,
+        )}
         aria-haspopup="listbox"
         aria-expanded={aberto}
         aria-controls={`${uid}-lb`}
@@ -66,7 +91,7 @@ export function MultiSelect({
         role="listbox"
         aria-multiselectable="true"
         tabIndex={-1}
-        className="fi-pop fi-pop--lista"
+        className={cx("fi-pop fi-pop--lista", quebrar && "fi-pop--quebra")}
         onKeyDown={(e) => {
           if (e.key === "Escape") setAberto(false);
         }}
@@ -85,7 +110,7 @@ export function MultiSelect({
           }}
         >
           <span>{todas}</span>
-          {marcados.length === 0 && <Check size={16} weight="bold" aria-hidden />}
+          {!caixas && marcados.length === 0 && <Check size={16} weight="bold" aria-hidden />}
         </div>
         {grupos.map((g) => (
           <div key={g.label} role="group" aria-label={g.label}>
@@ -108,8 +133,18 @@ export function MultiSelect({
                   }
                 }}
               >
+                {caixas && (
+                  <span
+                    className={cx("fi-pop__caixa", marcados.includes(o.value) && "is-on")}
+                    aria-hidden
+                  >
+                    {marcados.includes(o.value) && <Check size={12} weight="bold" />}
+                  </span>
+                )}
                 <span>{o.label}</span>
-                {marcados.includes(o.value) && <Check size={16} weight="bold" aria-hidden />}
+                {!caixas && marcados.includes(o.value) && (
+                  <Check size={16} weight="bold" aria-hidden />
+                )}
               </div>
             ))}
           </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Categoria, Conta, Lancamento } from "./tipos";
 import {
   itensDoHistorico,
+  itensDoPeriodo,
   listaDeMeses,
   mediaJanela,
   mediaMensal,
@@ -186,4 +187,20 @@ describe("mediaJanela", () => {
   });
   it("sem nenhum movimento → null", () =>
     expect(mediaJanela([L("2026-10", 0, 0)], "2026-11")).toBeNull());
+});
+
+describe("itensDoPeriodo (tabela de lançamentos por período)", () => {
+  it("separa saídas e entradas, tira transferência e Sistema, e põe o mais novo primeiro", () => {
+    const ls = [
+      lan({ data: "2026-01-05", category_id: "Mercado", valor_cents: 10_00 }),
+      lan({ data: "2026-03-05", category_id: "Mercado", valor_cents: 20_00 }),
+      lan({ data: "2026-02-05", tipo: "entrada", category_id: "Salário", valor_cents: 500_00 }),
+      lan({ data: "2026-02-06", category_id: "Ajuste", valor_cents: 1_00 }),
+      lan({ data: "2026-02-07", tipo: "transferencia", valor_cents: 9_00 }),
+    ];
+    const r = itensDoPeriodo({ ...base, lancamentos: ls });
+    expect(r.itensSaida.map((i) => i.l.data)).toEqual(["2026-03-05", "2026-01-05"]);
+    expect(r.itensEntrada).toHaveLength(1);
+    expect(r.categoriasSaida.map((c) => [c.nome, c.total])).toEqual([["Mercado", 30_00]]);
+  });
 });

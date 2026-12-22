@@ -6,7 +6,9 @@ import { audit } from "@/lib/audit";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
   COLUNAS_DO_GRUPO,
+  COLUNAS_DO_GRUPO_0720,
   autorizarFinancas,
+  comColunasNovas,
   lerCorpo,
   respostaDeErroDoBanco,
 } from "@/lib/financas/servidor";
@@ -23,16 +25,26 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { supabase, orgId, requestId } = a.ctx;
   const corpo = await lerCorpo(req, novoGrupoSchema, requestId);
   if (!corpo.ok) return corpo.response;
-  const { data, error } = await supabase
-    .from("fin_category_groups")
-    .insert({ ...corpo.dados, organization_id: orgId })
-    .select(COLUNAS_DO_GRUPO)
-    .single();
+  const { tipo, ...resto } = corpo.dados;
+  const { data, error } = await comColunasNovas(
+    COLUNAS_DO_GRUPO_0720,
+    COLUNAS_DO_GRUPO,
+    (colunas) =>
+      supabase
+        .from("fin_category_groups")
+        .insert({
+          ...resto,
+          ...(tipo && colunas === COLUNAS_DO_GRUPO_0720 ? { tipo } : {}),
+          organization_id: orgId,
+        })
+        .select(colunas)
+        .single(),
+  );
   if (error) return respostaDeErroDoBanco(error, requestId, "grupos.criar");
   await audit({
     action: "financas.grupo_criado",
     resourceType: "fin_category_group",
-    resourceId: data.id as string,
+    resourceId: (data as unknown as { id: string }).id,
     requestId,
   });
   return ok(data, { requestId, status: 201 });

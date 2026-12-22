@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CalendarBlank,
   CaretDoubleLeft,
@@ -54,8 +54,10 @@ export function DateField({
   disabled,
   className,
   botaoForaDoTab,
+  rotulo,
   ...aria
 }: Comum & {
+  /** modo compacto: em vez do campo, só um botão com este texto que abre o mesmo calendário */ rotulo?: ReactNode;
   value: string;
   onChange: (e: Alteracao) => void;
   /** o botão do calendário não entra na ordem do Tab (tabelas editáveis: Tab vai direto ao campo seguinte; Alt+↓ ainda abre o calendário) */ botaoForaDoTab?: boolean;
@@ -174,53 +176,69 @@ export function DateField({
   const hoje = hojeISO();
   return (
     <>
-      <div
-        ref={caixa}
-        className={cx("fi-datefield", aberto && "is-open", className)}
-        aria-invalid={aria["aria-invalid"]}
-      >
-        <input
-          ref={campo}
-          id={id}
-          type="text"
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="dd/mm/aaaa"
-          maxLength={10}
-          disabled={disabled}
-          data-value={value}
-          value={texto}
-          aria-label={aria["aria-label"]}
-          aria-describedby={aria["aria-describedby"]}
+      {rotulo !== undefined ? (
+        <span ref={caixa} className="fi-datefield-compacto">
+          <button
+            type="button"
+            className={cx("fi-datefield-compacto__btn", className)}
+            aria-label={aria["aria-label"]}
+            aria-haspopup="dialog"
+            aria-expanded={aberto}
+            disabled={disabled}
+            onClick={() => (aberto ? fechar(false) : abrir())}
+          >
+            {rotulo}
+          </button>
+        </span>
+      ) : (
+        <div
+          ref={caixa}
+          className={cx("fi-datefield", aberto && "is-open", className)}
           aria-invalid={aria["aria-invalid"]}
-          onFocus={() => {
-            focado.current = true;
-          }}
-          onBlur={() => {
-            focado.current = false;
-            setTexto(isoParaBR(value));
-          }}
-          onChange={(e) => aoDigitar(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" && e.altKey) {
-              e.preventDefault();
-              abrir();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="fi-datefield__btn"
-          tabIndex={botaoForaDoTab ? -1 : undefined}
-          aria-label="Abrir calendário"
-          aria-haspopup="dialog"
-          aria-expanded={aberto}
-          disabled={disabled}
-          onClick={() => (aberto ? fechar(false) : abrir())}
         >
-          <CalendarBlank size={20} />
-        </button>
-      </div>
+          <input
+            ref={campo}
+            id={id}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="dd/mm/aaaa"
+            maxLength={10}
+            disabled={disabled}
+            data-value={value}
+            value={texto}
+            aria-label={aria["aria-label"]}
+            aria-describedby={aria["aria-describedby"]}
+            aria-invalid={aria["aria-invalid"]}
+            onFocus={() => {
+              focado.current = true;
+            }}
+            onBlur={() => {
+              focado.current = false;
+              setTexto(isoParaBR(value));
+            }}
+            onChange={(e) => aoDigitar(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" && e.altKey) {
+                e.preventDefault();
+                abrir();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="fi-datefield__btn"
+            tabIndex={botaoForaDoTab ? -1 : undefined}
+            aria-label="Abrir calendário"
+            aria-haspopup="dialog"
+            aria-expanded={aberto}
+            disabled={disabled}
+            onClick={() => (aberto ? fechar(false) : abrir())}
+          >
+            <CalendarBlank size={20} />
+          </button>
+        </div>
+      )}
       <div
         ref={pop}
         popover="auto"
@@ -545,10 +563,12 @@ export function NavegadorDeMes({
   value,
   onChange,
   rotulo = "Mês",
+  compacto = false,
 }: {
   value: string;
   onChange: (mes: string) => void;
   rotulo?: string;
+  /** celular: título com 3 letras ("dez 2026") e botões mais estreitos */ compacto?: boolean;
 }) {
   const gatilho = useRef<HTMLButtonElement>(null);
   const { ref: pop, aberto, setAberto } = usePopover(gatilho, { largura: 288 });
@@ -560,6 +580,7 @@ export function NavegadorDeMes({
   const mover = (n: number) => onChange(somarMeses(`${value}-01`, n).slice(0, 7));
   const hojeMes = hojeISO().slice(0, 7);
   const titulo = tituloDoMes(ano0, mes0);
+  const tituloCurto = `${MESES_CURTOS[mes0]!.toLowerCase()} ${ano0}`;
   const inicioAnos = ano - 5 + bloco * 12;
 
   useEffect(() => {
@@ -593,7 +614,11 @@ export function NavegadorDeMes({
 
   return (
     <>
-      <div className="fi-monthnav" role="group" aria-label={rotulo}>
+      <div
+        className={cx("fi-monthnav", compacto && "fi-monthnav--compacto")}
+        role="group"
+        aria-label={rotulo}
+      >
         <button
           type="button"
           className="fi-monthnav__btn"
@@ -620,7 +645,7 @@ export function NavegadorDeMes({
           aria-label={`${titulo}. Escolher mês e ano`}
           onClick={() => (aberto ? setAberto(false) : abrir())}
         >
-          {titulo}
+          {compacto ? tituloCurto : titulo}
         </button>
         <button
           type="button"
@@ -752,5 +777,44 @@ export function NavegadorDeMes({
         </div>
       </div>
     </>
+  );
+}
+
+/** Navegação de ANO no mesmo desenho do navegador de mês: ‹ 2026 › (um clique avança ou volta um ano). */
+export function NavegadorDeAno({
+  value,
+  onChange,
+  rotulo = "Ano",
+  compacto = false,
+}: {
+  value: number;
+  onChange: (ano: number) => void;
+  rotulo?: string;
+  compacto?: boolean;
+}) {
+  return (
+    <div
+      className={cx("fi-monthnav", "fi-monthnav--ano", compacto && "fi-monthnav--compacto")}
+      role="group"
+      aria-label={rotulo}
+    >
+      <button
+        type="button"
+        className="fi-monthnav__btn"
+        aria-label="Ano anterior"
+        onClick={() => onChange(value - 1)}
+      >
+        <CaretLeft size={20} weight="bold" />
+      </button>
+      <span aria-live="polite">{value}</span>
+      <button
+        type="button"
+        className="fi-monthnav__btn"
+        aria-label="Próximo ano"
+        onClick={() => onChange(value + 1)}
+      >
+        <CaretRight size={20} weight="bold" />
+      </button>
+    </div>
   );
 }

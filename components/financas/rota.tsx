@@ -10,7 +10,12 @@ import { useCallback, type ComponentProps } from "react";
  * escrevendo caminhos como `/financas/mes`; aqui eles viram `/app/financas/mes`.
  */
 export const caminhoDasFinancas = (para: string) =>
-  para.startsWith("/financas") ? `/app${para}` : para;
+  para.startsWith("/financas")
+    ? `/app${para
+        // dois nomes que mudam de um app para o outro
+        .replace(/^\/financas\/config(?=$|[?#])/, "/financas/configuracoes")
+        .replace(/^\/financas\/geral(?=$|[?#])/, "/financas")}`
+    : para;
 
 export function Link({
   to,

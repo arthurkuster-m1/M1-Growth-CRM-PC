@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -18,9 +18,13 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import type { Modifier } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { DotsSixVertical } from "@/lib/ui/icons";
 import { cx } from "./cx";
+
+/** Arrasto só na vertical (o mesmo do pacote `@dnd-kit/modifiers`, que o CRM não tem). */
+const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 /**
  * Reordenar por clique e arraste. A ALÇA (⋮⋮) é quem arrasta — o resto da linha continua clicável e a página rola normalmente
@@ -44,9 +48,11 @@ export function OrdenavelRaiz({
   children,
   onSoltar,
   grade,
+  livre,
 }: {
   children: ReactNode;
   grade?: boolean;
+  /** contexto cujos itens se movem em qualquer direção (os demais seguem só na vertical) */ livre?: string;
   onSoltar: (contexto: string, idAtivo: string, idSobre: string) => void;
 }) {
   const sensores = useSensors(
@@ -70,7 +76,18 @@ export function OrdenavelRaiz({
           ),
         })
       }
-      modifiers={grade ? [] : [({ transform }) => ({ ...transform, x: 0 })]}
+      modifiers={
+        grade
+          ? []
+          : [
+              livre
+                ? (((a) =>
+                    a.active?.data.current?.contexto === livre
+                      ? a.transform
+                      : restrictToVerticalAxis(a)) as Modifier)
+                : restrictToVerticalAxis,
+            ]
+      }
       accessibility={ACESSIBILIDADE}
       onDragEnd={fim}
     >
@@ -104,6 +121,7 @@ export function ItemOrdenavel({
   nome,
   as: Tag = "li",
   className,
+  style,
   children,
   ...resto
 }: {
@@ -113,6 +131,8 @@ export function ItemOrdenavel({
   as?: "li" | "div" | "tr" | "tbody";
   className?: string;
   /** reservado: o item não tem alça própria */ semAlca?: boolean;
+  style?: CSSProperties;
+  "aria-label"?: string;
   "data-testid"?: string;
   children: (p: { alca: ReactNode; arrastando: boolean }) => ReactNode;
 }) {
@@ -140,7 +160,8 @@ export function ItemOrdenavel({
   return (
     <Tag
       ref={setNodeRef as never}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{ ...style, transform: CSS.Translate.toString(transform), transition }}
+      aria-label={resto["aria-label"]}
       className={cx(className, isDragging && "is-arrastando")}
       data-testid={resto["data-testid"]}
     >

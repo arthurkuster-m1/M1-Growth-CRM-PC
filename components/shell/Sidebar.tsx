@@ -34,7 +34,8 @@ import { VersionFooter } from "@/components/shell/VersionFooter";
 import { LogotipoDoProduto, SimboloDoProduto } from "@/components/branding/MarcaDoProduto";
 import { marcaEhADoProduto } from "@/lib/branding";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
-import { GRUPO_NO_RODAPE, sidebarGroups } from "@/lib/navigation/registry";
+import { MENU_DAS_FINANCAS, RAIZ_DAS_FINANCAS } from "@/lib/navigation/menu-das-financas";
+import { GRUPO_NO_RODAPE, searchable, sidebarGroups } from "@/lib/navigation/registry";
 
 const CHAVE_GRUPOS_FECHADOS = "sidebar-grupos-fechados";
 
@@ -45,7 +46,12 @@ const ICONE_DO_GRUPO: Record<string, typeof Kanban> = {
   ia: Robot,
   canais: PlugsConnected,
   organizacao: Buildings,
+  financeiro: CurrencyDollar,
 };
+
+/** A Visão geral das Finanças é a raiz das outras telas: só fica marcada nela mesma. */
+const itemEstaAtivo = (href: string, pathname: string) =>
+  pathname === href || (href !== RAIZ_DAS_FINANCAS && pathname.startsWith(href + "/"));
 
 interface SidebarContentProps {
   collapsed: boolean;
@@ -158,7 +164,7 @@ export function SidebarContent({
   // O CRM não é mais um grupo com toggle: a página CRM (Clientes) vem solta, logo abaixo de Início,
   // e o que sobrou do grupo só é alcançado pelo ⌘K.
   // Dois toggles: Marketing (sem Automações) e Atendimento (Inbox, Agenda, CRM e Automações juntos).
-  // Os demais destinos — Agentes de IA, Conexões e Financeiro — são cabeçalhos em negrito que levam
+  // Os demais destinos — Agentes de IA, Conexões e Anotações — são cabeçalhos em negrito que levam
   // direto à página, sem abrir (mesmo desenho do cabeçalho de um toggle, sem a seta).
   const itemDe = (href: string) => todos.flatMap(({ items }) => items).find((i) => i.href === href);
   const marketing = todos.find((g) => g.group.id === "marketing");
@@ -185,6 +191,25 @@ export function SidebarContent({
         ]
       : []),
   ];
+  // Financeiro: um toggle com as telas das Finanças, na ordem do app da família. Fica depois de Conexões
+  // (é desenhado lá embaixo), mas abre, fecha e lembra o estado como os outros grupos.
+  const financeiro = searchable(
+    user.is_platform_admin && !user.support,
+    activeOrg?.role ?? null,
+    activeOrg?.interface_settings,
+    activeOrg?.modulos_ligados ?? [],
+    activeOrg?.capacidades_ligadas ?? [],
+  ).some((d) => d.href === RAIZ_DAS_FINANCAS)
+    ? {
+        // "financeiro" não é um grupo do catálogo (lá as Finanças são só uma porta): o id só serve ao menu
+        group: {
+          id: "financeiro",
+          label: "Financeiro",
+        } as unknown as (typeof todos)[number]["group"],
+        items: MENU_DAS_FINANCAS as (typeof todos)[number]["items"],
+      }
+    : null;
+  const todosOsGrupos = financeiro ? [...grupos, financeiro] : grupos;
   // Conexões é a última porta solta do menu (abaixo dos grupos); Webhooks vive dentro dela.
   const temConexoes = todos.some(({ items }) => items.some((i) => i.href === "/app/connections"));
   const temIA = todos.some((g) => g.group.id === "ia");
@@ -199,11 +224,11 @@ export function SidebarContent({
    */
   // Visual M1: sem preferência salva, só o grupo da tela atual começa aberto. É o que
   // deixa o menu curto e leve (e cabendo na dobra) com o espaçamento mais generoso.
-  const grupoAtivo = grupos.find(({ items }) =>
-    items.some((item) => pathname === item.href || pathname.startsWith(item.href + "/")),
+  const grupoAtivo = todosOsGrupos.find(({ items }) =>
+    items.some((item) => itemEstaAtivo(item.href, pathname)),
   )?.group.id;
   const [gruposFechados, setGruposFechados] = useState<Set<string>>(
-    () => new Set(grupos.map((g) => g.group.id).filter((id) => id !== grupoAtivo)),
+    () => new Set(todosOsGrupos.map((g) => g.group.id).filter((id) => id !== grupoAtivo)),
   );
   useEffect(() => {
     try {
@@ -278,6 +303,120 @@ export function SidebarContent({
   // Só quando NINGUÉM — nem a instalação, nem a organização — pôs marca própria:
   // é a condição de `lib/branding.ts`, avaliada sobre o que a barra vai mostrar.
   const marcaDoProduto = marcaEhADoProduto({ name: nome, logoUrl: logo ?? null });
+
+  const desenharGrupo = ({ group, items }: (typeof grupos)[number]) => {
+    const tituloId = `nav-grupo-${group.id}`;
+    // Recolhido o sidebar inteiro (rail de 64px), o grupo sempre mostra
+    // seus itens — não há onde desenhar cabeçalho nem seta para fechá-lo.
+    const aberto = collapsed || !gruposFechados.has(group.id);
+    return (
+      <div key={group.id} className="space-y-1">
+        {/* Colapsado, o sidebar tem 64px: seis rótulos ali seriam ilegíveis.
+                  Vira um filete separador, que preserva o agrupamento sem texto. */}
+        {collapsed ? (
+          <div aria-hidden className="mx-2 border-t first:hidden" />
+        ) : (
+          <h2 id={tituloId}>
+            <button
+              type="button"
+              onClick={() => toggleGrupo(group.id)}
+              aria-expanded={aberto}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:bg-card/60 hover:text-foreground"
+            >
+              <span className="flex items-center gap-2.5">
+                <span
+                  aria-hidden
+                  className="grid h-6 w-6 place-items-center rounded-lg bg-accent-soft text-primary"
+                >
+                  {(() => {
+                    const IconeDoGrupo = ICONE_DO_GRUPO[group.id] ?? Kanban;
+                    return <IconeDoGrupo size={14} weight="fill" />;
+                  })()}
+                </span>
+                {t(group.label)}
+              </span>
+              <CaretDown
+                size={12}
+                weight="bold"
+                className={cn(
+                  "shrink-0 text-text-subtle transition-transform",
+                  !aberto && "-rotate-90",
+                )}
+                aria-hidden
+              />
+            </button>
+          </h2>
+        )}
+        {aberto && (
+          <ul
+            aria-labelledby={collapsed ? undefined : tituloId}
+            aria-label={collapsed ? t(group.label) : undefined}
+            className="space-y-1"
+          >
+            {items.map((item) => {
+              const isActive = itemEstaAtivo(item.href, pathname);
+              const Icon = item.icon;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    title={collapsed ? t(item.label) : undefined}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={onNavigate}
+                    className={cn(
+                      "relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-colors",
+                      isActive
+                        ? "bg-deep font-bold text-deep-foreground shadow-sm before:absolute before:top-1/2 before:left-0 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-accent-200"
+                        : "font-medium text-foreground hover:bg-surface-elevated",
+                      collapsed && "justify-center px-2",
+                    )}
+                  >
+                    <Icon
+                      size={18}
+                      weight={isActive ? "fill" : "regular"}
+                      className={isActive ? "text-deep-foreground" : undefined}
+                      aria-hidden
+                    />
+                    {!collapsed && <span className="truncate">{t(item.label)}</span>}
+                    {!collapsed && ehEmBreve(item.href) ? (
+                      <EmBreveTag texto={t("Em breve")} className="ml-auto" />
+                    ) : null}
+                    {item.healthDot && (
+                      <ConnectionHealthDot
+                        className={cn(collapsed ? "absolute top-1.5 right-1.5" : "ml-auto")}
+                      />
+                    )}
+                    {item.contador === "casos" && <ContadorDeCasos compacto={collapsed} />}
+                    {item.contador === "fila" && <ContadorDaFila compacto={collapsed} />}
+                  </Link>
+                </li>
+              );
+            })}
+            {group.hub && (
+              <li>
+                <Link
+                  href={group.hub.href}
+                  title={collapsed ? t(group.hub.label) : undefined}
+                  aria-current={pathname === group.hub.href ? "page" : undefined}
+                  onClick={onNavigate}
+                  className={cn(
+                    "relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-colors",
+                    pathname === group.hub.href
+                      ? "bg-deep font-bold text-deep-foreground shadow-sm before:absolute before:top-1/2 before:left-0 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-accent-200"
+                      : "font-medium text-foreground hover:bg-surface-elevated",
+                    collapsed && "justify-center px-2",
+                  )}
+                >
+                  <ArrowRight size={18} aria-hidden />
+                  {!collapsed && <span className="truncate">{t(group.hub.label)}</span>}
+                </Link>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -416,125 +555,8 @@ export function SidebarContent({
                 );
               })}
             </div>
-            {grupos.map(({ group, items }) => {
-              const tituloId = `nav-grupo-${group.id}`;
-              // Recolhido o sidebar inteiro (rail de 64px), o grupo sempre mostra
-              // seus itens — não há onde desenhar cabeçalho nem seta para fechá-lo.
-              const aberto = collapsed || !gruposFechados.has(group.id);
-              return (
-                <div key={group.id} className="space-y-1">
-                  {/* Colapsado, o sidebar tem 64px: seis rótulos ali seriam ilegíveis.
-                  Vira um filete separador, que preserva o agrupamento sem texto. */}
-                  {collapsed ? (
-                    <div aria-hidden className="mx-2 border-t first:hidden" />
-                  ) : (
-                    <h2 id={tituloId}>
-                      <button
-                        type="button"
-                        onClick={() => toggleGrupo(group.id)}
-                        aria-expanded={aberto}
-                        className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:bg-card/60 hover:text-foreground"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <span
-                            aria-hidden
-                            className="grid h-6 w-6 place-items-center rounded-lg bg-accent-soft text-primary"
-                          >
-                            {(() => {
-                              const IconeDoGrupo = ICONE_DO_GRUPO[group.id] ?? Kanban;
-                              return <IconeDoGrupo size={14} weight="fill" />;
-                            })()}
-                          </span>
-                          {t(group.label)}
-                        </span>
-                        <CaretDown
-                          size={12}
-                          weight="bold"
-                          className={cn(
-                            "shrink-0 text-text-subtle transition-transform",
-                            !aberto && "-rotate-90",
-                          )}
-                          aria-hidden
-                        />
-                      </button>
-                    </h2>
-                  )}
-                  {aberto && (
-                    <ul
-                      aria-labelledby={collapsed ? undefined : tituloId}
-                      aria-label={collapsed ? t(group.label) : undefined}
-                      className="space-y-1"
-                    >
-                      {items.map((item) => {
-                        const isActive =
-                          pathname === item.href || pathname.startsWith(item.href + "/");
-                        const Icon = item.icon;
-                        return (
-                          <li key={item.href}>
-                            <Link
-                              href={item.href}
-                              title={collapsed ? t(item.label) : undefined}
-                              aria-current={isActive ? "page" : undefined}
-                              onClick={onNavigate}
-                              className={cn(
-                                "relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-colors",
-                                isActive
-                                  ? "bg-deep font-bold text-deep-foreground shadow-sm before:absolute before:top-1/2 before:left-0 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-accent-200"
-                                  : "font-medium text-foreground hover:bg-surface-elevated",
-                                collapsed && "justify-center px-2",
-                              )}
-                            >
-                              <Icon
-                                size={18}
-                                weight={isActive ? "fill" : "regular"}
-                                className={isActive ? "text-deep-foreground" : undefined}
-                                aria-hidden
-                              />
-                              {!collapsed && <span className="truncate">{t(item.label)}</span>}
-                              {!collapsed && ehEmBreve(item.href) ? (
-                                <EmBreveTag texto={t("Em breve")} className="ml-auto" />
-                              ) : null}
-                              {item.healthDot && (
-                                <ConnectionHealthDot
-                                  className={cn(
-                                    collapsed ? "absolute top-1.5 right-1.5" : "ml-auto",
-                                  )}
-                                />
-                              )}
-                              {item.contador === "casos" && (
-                                <ContadorDeCasos compacto={collapsed} />
-                              )}
-                              {item.contador === "fila" && <ContadorDaFila compacto={collapsed} />}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                      {group.hub && (
-                        <li>
-                          <Link
-                            href={group.hub.href}
-                            title={collapsed ? t(group.hub.label) : undefined}
-                            aria-current={pathname === group.hub.href ? "page" : undefined}
-                            onClick={onNavigate}
-                            className={cn(
-                              "relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition-colors",
-                              pathname === group.hub.href
-                                ? "bg-deep font-bold text-deep-foreground shadow-sm before:absolute before:top-1/2 before:left-0 before:h-5 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-accent-200"
-                                : "font-medium text-foreground hover:bg-surface-elevated",
-                              collapsed && "justify-center px-2",
-                            )}
-                          >
-                            <ArrowRight size={18} aria-hidden />
-                            {!collapsed && <span className="truncate">{t(group.hub.label)}</span>}
-                          </Link>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-            {/* Agentes de IA, Conexões e Financeiro: cabeçalho em negrito, no desenho do título de um
+            {grupos.map(desenharGrupo)}
+            {/* Agentes de IA, Conexões e Anotações: cabeçalho em negrito, no desenho do título de um
             toggle (azulejo + rótulo), mas que leva direto à página — sem seta e sem abrir. */}
             {[
               temIA || IA_SUSPENSA
@@ -553,12 +575,7 @@ export function SidebarContent({
                     extra: "saude" as const,
                   }
                 : null,
-              {
-                href: "/app/financas",
-                rotulo: t("Financeiro"),
-                Icone: CurrencyDollar,
-                extra: null,
-              },
+              financeiro ? { grupo: financeiro } : null,
               {
                 href: "/app/anotacoes",
                 rotulo: t("Anotações"),
@@ -567,6 +584,7 @@ export function SidebarContent({
               },
             ].map((d) => {
               if (!d) return null;
+              if ("grupo" in d && d.grupo) return desenharGrupo(d.grupo);
               const { href, rotulo, Icone, extra } = d;
               const ativo = pathname === href || pathname.startsWith(href + "/");
               return (

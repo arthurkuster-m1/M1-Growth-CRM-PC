@@ -1,5 +1,6 @@
 "use client";
 
+import { ehCtrlEnter } from "../kit/cx";
 import { useState } from "react";
 import { dataBR, faturaPadrao, hoje } from "@/lib/financas/formato";
 import { OpcoesContas, SeletorFatura } from "./comuns";
@@ -124,16 +125,9 @@ function Formulario({
     );
   }
 
-  // Enter em qualquer campo de texto salva (a lista de categoria e a de contas usam o Enter para escolher a opção)
+  // Ctrl+Enter salva e fecha (o Enter puro fica para escolher a opção nas listas de categoria e de contas)
   const aoTeclar = (e: React.KeyboardEvent) => {
-    if (
-      e.key !== "Enter" ||
-      e.defaultPrevented ||
-      e.shiftKey ||
-      ocupado ||
-      !(e.target instanceof HTMLInputElement)
-    )
-      return;
+    if (!ehCtrlEnter(e) || ocupado) return;
     e.preventDefault();
     salvar();
   };

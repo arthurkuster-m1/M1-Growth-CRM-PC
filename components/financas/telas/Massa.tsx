@@ -3,8 +3,6 @@
 import { CriarCategoriaSheet } from "./FormCategoria";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@/components/financas/rota";
-import { somarDias } from "@/components/financas/kit/calendario";
-import { lerTabela } from "@/lib/financas/csv";
 import {
   DataSheetGrid,
   createTextColumn,
@@ -12,19 +10,11 @@ import {
   textColumn,
   type DataSheetGridRef,
 } from "react-datasheet-grid";
-import { ListaCell, OpcoesCelulas } from "@/components/financas/kit/ListaCelula";
+import { ListaCell, OpcoesCelulas } from "@/components/financas/kit";
+import { CelulaTexto } from "@/components/financas/kit/CelulaTexto";
+import { somarDias } from "@/components/financas/kit/calendario";
 import "react-datasheet-grid/dist/style.css";
-import {
-  ArrowsClockwise,
-  Bank,
-  CheckCircle,
-  FileCsv,
-  Minus,
-  Plus,
-  Table,
-  Warning,
-  XCircle,
-} from "@/lib/ui/icons";
+import { ArrowsClockwise, Bank, CheckCircle, Minus, Plus, Warning, XCircle } from "@/lib/ui/icons";
 import {
   Badge,
   Button,
@@ -33,8 +23,6 @@ import {
   MonthField,
   Segmented,
   Select,
-  Sheet,
-  Textarea,
   brl,
   useToast,
   type OpcaoBusca,
@@ -122,16 +110,28 @@ const COLUNA_STATUS = {
 };
 
 /* ───── Células com lista: mostram as opções que já existem, para não escrever errado ───── */
-type CampoLista = "conta" | "categoria" | "tipo" | "destino" | "fatura" | "situacao";
+type CampoLista = "conta" | "categoria" | "tipo" | "destino" | "fatura" | "situacao" | "modo";
 
 /** Coluna de texto da planilha. A biblioteca usa null para célula vazia; nossas linhas usam undefined — o cast só concilia os dois. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const coluna = (key: CampoLinha, title: string, minWidth: number, maxWidth?: number) =>
+const coluna = (
+  key: CampoLinha,
+  title: string,
+  minWidth: number,
+  maxWidth?: number,
+  valor = false,
+) =>
   keyColumn<LinhaCrua, any>(key, {
-    ...(textColumn as any),
+    component: CelulaTexto,
+    columnData: { valor },
     title,
     minWidth,
     ...(maxWidth ? { maxWidth } : {}),
+    deleteValue: () => null,
+    copyValue: ({ rowData }: { rowData: string | null | undefined }) => rowData ?? "",
+    pasteValue: ({ value }: { value: string }) => value.trim() || null,
+    isCellEmpty: ({ rowData }: { rowData: string | null | undefined }) =>
+      rowData == null || rowData === "",
   });
 const colunaLista = (key: CampoLista, title: string, minWidth: number, maxWidth?: number) =>
   keyColumn<LinhaCrua, any>(key, {
@@ -143,25 +143,15 @@ const colunaLista = (key: CampoLista, title: string, minWidth: number, maxWidth?
     minWidth,
     ...(maxWidth ? { maxWidth } : {}),
   });
-/** Valor: aceita conta como no Excel ("=16+105,80"); ao sair da célula (Enter, Tab ou clique fora) vira o resultado ("121,80"). */
-const colunaValor = () =>
-  keyColumn<LinhaCrua, any>("valor", {
-    ...(createTextColumn({
-      continuousUpdates: false,
-      parseUserInput: (v: string) => {
-        if (!v.trim().startsWith("=")) return v;
-        const r = calcularExpressao(v);
-        return r === null || r < 0 ? v : centavosParaCampo(Math.round(r * 100)) || "0";
-      },
-    }) as any),
-    title: "Valor",
-    minWidth: 110,
-  });
+/** Valor: só números (a vírgula entra sozinha: 12180 → 121,80), "-" para negativo; aceita conta como no Excel ("=16+105,80") e resolve ao sair da célula. */
+const colunaValor = () => coluna("valor", "Valor", 110, undefined, true);
 const COLUNAS: any[] = [
   coluna("data", "Data", 88, 100),
   colunaLista("conta", "Conta / Cartão", 130),
   colunaLista("categoria", "Categoria", 140),
   colunaValor(),
+  coluna("parcelas", "Parcelas", 84, 100),
+  colunaLista("modo", "Valor é", 100, 120),
   coluna("nota", "Anotação", 150),
   colunaLista("tipo", "Tipo", 100, 120),
   colunaLista("destino", "Destino (transf.)", 130),
@@ -172,15 +162,6 @@ const COLUNAS: any[] = [
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 type CampoAplicavel = "conta" | "fatura" | "situacao" | "tipo" | "categoria";
-
-async function lerTexto(arquivo: File): Promise<string> {
-  const buf = await arquivo.arrayBuffer();
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, "");
-  } catch {
-    return new TextDecoder("windows-1252").decode(buf);
-  } // CSV do Excel em português costuma vir assim
-}
 
 export function Massa() {
   const { contas, categorias, recarregar } = useFinancas();
@@ -196,14 +177,11 @@ export function Massa() {
   const [alvo, setAlvo] = useState<"selecionadas" | "todas">("todas");
   const [campo, setCampo] = useState<CampoAplicavel>("conta");
   const [valorAplicar, setValorAplicar] = useState("");
-  const [colando, setColando] = useState(false);
-  const [textoColado, setTextoColado] = useState("");
   const [info, setInfo] = useState<Map<number, Info>>(new Map());
   const [importando, setImportando] = useState(false);
   const [relatorio, setRelatorio] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [limpar, setLimpar] = useState(false);
-  const arquivoRef = useRef<HTMLInputElement>(null);
 
   const anoRef = Number(mesRef.slice(0, 4)) || new Date().getFullYear();
   const contasUteis = useMemo(() => contas.filter((c) => c.ativa && c.tipo !== "bem"), [contas]);
@@ -227,6 +205,7 @@ export function Massa() {
     )
     .join("¦");
   const hashesRef = useRef<Map<number, string>>(new Map());
+  const extrasHashRef = useRef<Map<number, string[]>>(new Map()); // parcelas 2…n de uma compra parcelada (hash derivado do da linha)
   useEffect(() => {
     let vivo = true;
     const t = setTimeout(async () => {
@@ -244,12 +223,21 @@ export function Massa() {
         );
       const novo = new Map<number, Info>();
       hashesRef.current = new Map();
+      extrasHashRef.current = new Map();
       try {
         if (oks.length) {
           const hashes = await Promise.all(
             chavesComOcorrencia(oks.map((x) => x.r.chave)).map(sha256Hex),
           );
           oks.forEach((x, k) => hashesRef.current.set(x.i, hashes[k]!));
+          for (const [k, x] of oks.entries())
+            if (x.r.extras?.length)
+              extrasHashRef.current.set(
+                x.i,
+                await Promise.all(
+                  x.r.extras.map((_, n) => sha256Hex(`${hashes[k]}|parcela${n + 2}`)),
+                ),
+              );
           const datas = oks.map((x) => x.r.lancamento.data).sort();
           const existentes = await listarParaImportacao(
             datas[0]!,
@@ -343,20 +331,6 @@ export function Massa() {
     [toast],
   );
 
-  async function aoEscolherArquivo(e: React.ChangeEvent<HTMLInputElement>) {
-    const arq = e.target.files?.[0];
-    e.target.value = "";
-    if (!arq) return;
-    try {
-      const txt = await lerTexto(arq);
-      adicionarMatriz(lerTabela(txt));
-    } catch {
-      setErro(
-        "Não consegui ler esse arquivo. Use CSV ou TXT separado por vírgula, ponto e vírgula ou tab.",
-      );
-    }
-  }
-
   const opcoesGrade = useMemo<Record<CampoLista, OpcaoBusca[]>>(() => {
     const contasOp = contasUteis.map((c) => ({
       value: c.nome,
@@ -384,6 +358,10 @@ export function Massa() {
         { value: "entrada", label: "Entrada" },
         { value: "transferência", label: "Transferência" },
       ],
+      modo: [
+        { value: "total", label: "Total" },
+        { value: "parcela", label: "Parcela" },
+      ],
       fatura: meses,
       situacao: [
         { value: "pago", label: "Pago" },
@@ -403,7 +381,7 @@ export function Massa() {
       case "categoria":
         return categorias
           .filter((c) => c.ativa && c.grupo !== "Sistema")
-          .map((c) => ({ v: c.nome, l: `${c.nome}${c.tipo === "entrada" ? " (entrada)" : ""}` }));
+          .map((c) => ({ v: c.nome, l: `${c.nome} ${c.tipo === "entrada" ? "(entrada)" : ""}` }));
       case "situacao":
         return [
           { v: "pago", l: "Pago" },
@@ -484,6 +462,10 @@ export function Massa() {
           const h = hashesRef.current.get(i);
           if (h) {
             lancamentos.push({ ...r.lancamento, import_hash: h });
+            (r.extras ?? []).forEach((e, n) => {
+              const he = extrasHashRef.current.get(i)?.[n];
+              if (he) lancamentos.push({ ...e, import_hash: he });
+            });
             indices.add(i);
           }
         }
@@ -570,8 +552,11 @@ export function Massa() {
         lan.tipo === "transferencia"
           ? `transferência em ${mesCurto(mesCai)} (não conta como entrada nem saída)`
           : `cai em ${mesCurto(mesCai)}${cartao ? ` (fatura${paga ? `, paga em ${dataBR(paga, true)}` : ""})` : ""}`;
-      if (r.avisos.length) return { tom: "aviso", texto: `${r.avisos[0]} · ${onde}` };
-      return { tom: "ok", texto: `Pronta · ${onde}` };
+      const parc = lan.parcela_total
+        ? `${lan.parcela_total}× de ${brl(lan.valor_cents)} ${r.extras?.length && r.extras.some((e) => e.valor_cents !== lan.valor_cents) ? "(centavos nas primeiras)" : ""} · `
+        : "";
+      if (r.avisos.length) return { tom: "aviso", texto: `${r.avisos[0]} · ${parc}${onde}` };
+      return { tom: "ok", texto: `Pronta · ${parc}${onde}` };
     },
     [resultados, info, contas],
   );
@@ -602,40 +587,6 @@ export function Massa() {
   return (
     <OpcoesCelulas.Provider value={opcoesGrade}>
       <div className="fi-stack">
-        <div className="fi-row fi-row--between fi-row--wrap">
-          <p className="t-body t-muted" style={{ flex: 1, minWidth: 240 }}>
-            Cole da planilha (Ctrl+V) ou digite. Nas colunas de{" "}
-            <strong>Conta, Categoria, Tipo, Fatura e Situação</strong> aparece a lista do que já
-            existe. Copie uma célula (Ctrl+C), selecione as de baixo e cole (Ctrl+V) para repetir.
-            Só grava quando você clicar em Importar.
-          </p>
-          <div className="fi-row fi-row--wrap">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setColando(true)}
-              icon={<Table size={16} />}
-            >
-              Colar da planilha
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => arquivoRef.current?.click()}
-              icon={<FileCsv size={16} />}
-            >
-              Importar CSV
-            </Button>
-            <input
-              ref={arquivoRef}
-              type="file"
-              accept=".csv,.tsv,.txt,text/csv,text/plain"
-              hidden
-              aria-label="Arquivo CSV"
-              onChange={(e) => void aoEscolherArquivo(e)}
-            />
-          </div>
-        </div>
         <Card className="fi-stack">
           <div className="fi-massa__barra">
             <div className="fi-field">
@@ -812,10 +763,11 @@ export function Massa() {
               </Badge>
             )}
           </div>
-          <div className="fi-row fi-row--wrap">
+          <div className="fi-massa__acoes">
             <Button
               variant="secondary"
               size="sm"
+              block
               onClick={() => setLinhas((l) => [...l, ...vazias(5)])}
               icon={<Plus size={16} weight="bold" />}
             >
@@ -825,6 +777,7 @@ export function Massa() {
               <Button
                 variant="danger"
                 size="sm"
+                block
                 onClick={() => {
                   setLinhas(vazias(LINHAS_INICIAIS));
                   setLimpar(false);
@@ -837,12 +790,14 @@ export function Massa() {
                 Confirmar: limpar tabela
               </Button>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setLimpar(true)}>
+              <Button variant="secondary" size="sm" block onClick={() => setLimpar(true)}>
                 Limpar tabela
               </Button>
             )}
             <Button
               size="lg"
+              block
+              className="fi-massa__importar"
               loading={importando}
               disabled={totalLinhasValidas === 0}
               onClick={() => void importar()}
@@ -895,39 +850,7 @@ export function Massa() {
             </Link>
           </Card>
         )}
-        <p className="t-caption t-muted">
-          Dica: arraste o quadradinho do canto da seleção para preencher várias células de uma vez.
-          A tabela rola para o lado (no celular também); para colar muitas linhas, o computador é
-          mais confortável.
-        </p>
 
-        <Sheet open={colando} onClose={() => setColando(false)} title="Colar da planilha">
-          <p className="t-body-sm t-muted">
-            Copie as linhas na planilha (pode incluir o cabeçalho: se ele disser "Entradas" ou
-            "Saídas", o tipo é reconhecido) e cole abaixo.
-          </p>
-          <Textarea
-            aria-label="Texto colado"
-            rows={10}
-            value={textoColado}
-            onChange={(e) => setTextoColado(e.target.value)}
-            placeholder={
-              "Data\tC\tSaídas\tValor\tNota\n01/10\tAK\tSaúde\tR$ 536,24\tBike Ergométrica"
-            }
-          />
-          <Button
-            size="lg"
-            block
-            disabled={!textoColado.trim()}
-            onClick={() => {
-              adicionarMatriz(lerTabela(textoColado, "\t"));
-              setTextoColado("");
-              setColando(false);
-            }}
-          >
-            Adicionar à tabela
-          </Button>
-        </Sheet>
         <CriarCategoriaSheet
           aberto={criandoCat !== null}
           nome={criandoCat?.nome ?? ""}

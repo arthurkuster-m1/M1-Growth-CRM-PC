@@ -2,7 +2,10 @@
 
 import {
   forwardRef,
+  useState,
+  useEffect,
   useId,
+  useRef,
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
@@ -11,6 +14,14 @@ import {
 } from "react";
 import { cx } from "./cx";
 import { centavosParaCampo, digitosParaCentavos } from "@/lib/financas/formato";
+import {
+  contaDoValor,
+  descricaoDaConta,
+  fecharConta,
+  operar,
+  totalDaConta,
+  type Conta,
+} from "@/lib/financas/conta";
 
 /** Rótulo + campo + dica/erro, ligados por id (leitor de tela lê tudo junto). */
 export function Field({
@@ -54,11 +65,34 @@ export const Input = forwardRef<
   );
 });
 
+/** `autoAjuste`: a caixa abre do tamanho do texto e acompanha o que é digitado; o redimensionar manual continua valendo. */
 export const Textarea = forwardRef<
   HTMLTextAreaElement,
-  TextareaHTMLAttributes<HTMLTextAreaElement>
->(function Textarea({ className, ...p }, ref) {
-  return <textarea ref={ref} className={cx("fi-textarea", className)} {...p} />;
+  TextareaHTMLAttributes<HTMLTextAreaElement> & { autoAjuste?: boolean }
+>(function Textarea({ className, autoAjuste, ...p }, ref) {
+  const interno = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = interno.current;
+    if (!autoAjuste || !el) return;
+    const ajustar = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [autoAjuste, p.value]);
+  return (
+    <textarea
+      ref={(el) => {
+        interno.current = el;
+        if (typeof ref === "function") ref(el);
+        else if (ref) ref.current = el;
+      }}
+      className={cx("fi-textarea", className)}
+      {...p}
+    />
+  );
 });
 
 export function Switch({
@@ -87,14 +121,16 @@ export function Segmented<T extends string>({
   value,
   onChange,
   block,
+  className,
 }: {
   options: { value: T; label: ReactNode }[];
   value: T;
   onChange: (v: T) => void;
   block?: boolean;
+  className?: string;
 }) {
   return (
-    <div className={cx("fi-segmented", block && "fi-segmented--block")} role="group">
+    <div className={cx("fi-segmented", block && "fi-segmented--block", className)} role="group">
       {options.map((o) => (
         <button
           key={o.value}
@@ -135,24 +171,120 @@ export function Chips<T extends string>({
   );
 }
 
-/** Campo de dinheiro estilo banco: digita só números e as 2 últimas casas são os centavos (4590 → 45,90). Valor em centavos. */
+/** Campo de dinheiro estilo banco: digita só números e as 2 últimas casas são os centavos (4590 → 45,90). Valor em centavos.
+ *  Com `permitirNegativo`, digitar "-" (ou "−") inverte o sinal: -4590 → "-45,90" (reembolso, estorno). */
 export const ValorInput = forwardRef<
   HTMLInputElement,
-  { value: number; onChange: (centavos: number) => void } & Omit<
+  { value: number; onChange: (centavos: number) => void; permitirNegativo?: boolean } & Omit<
     InputHTMLAttributes<HTMLInputElement>,
     "value" | "onChange" | "type"
   >
->(function ValorInput({ value, onChange, className, ...p }, ref) {
+>(function ValorInput({ value, onChange, permitirNegativo, className, ...p }, ref) {
+  const [neg, setNeg] = useState(value < 0);
+  const negativo = permitirNegativo && (value < 0 || (value === 0 && neg));
+  const texto = (negativo ? "-" : "") + centavosParaCampo(Math.abs(value));
   return (
     <input
       ref={ref}
       className={cx("fi-input", "fi-input--money", className)}
-      inputMode="numeric"
+      inputMode={permitirNegativo ? "text" : "numeric"}
       autoComplete="off"
       placeholder="0,00"
-      value={centavosParaCampo(value)}
-      onChange={(e) => onChange(digitosParaCentavos(e.target.value))}
+      value={texto}
+      onChange={(e) => {
+        const t = e.target.value;
+        const c = digitosParaCentavos(t);
+        if (!permitirNegativo) return onChange(c);
+        const marcou = /[-−–]/.test(t);
+        setNeg(marcou);
+        onChange(marcou ? -c : c);
+      }}
       {...p}
     />
+  );
+});
+
+/** Campo de valor que também faz conta: "+" ou "−" confirmam o número e abrem o próximo; Enter (ou "=") fecha no total.
+ *  O campo mostra o que está sendo digitado; a conta aparece pequena, em cinza, embaixo, com o total. `onChange` recebe sempre o total. */
+export const ValorConta = forwardRef<
+  HTMLInputElement,
+  { value: number; onChange: (centavos: number) => void; permitirNegativo?: boolean } & Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    "value" | "onChange" | "type"
+  >
+>(function ValorConta({ value, onChange, permitirNegativo, className, ...p }, ref) {
+  const [c, setC] = useState<Conta>(() => contaDoValor(value));
+  const fora = (t: number) => (permitirNegativo ? t : Math.max(t, 0));
+  // o pai mudou o valor (zerou depois de lançar, por exemplo): recomeça a conta
+  useEffect(() => {
+    if (fora(totalDaConta(c)) !== value) setC(contaDoValor(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aplicar = (n: Conta) => {
+    setC(n);
+    onChange(fora(totalDaConta(n)));
+  };
+  const prefixo = c.termos.length === 0 && c.neg && permitirNegativo ? "-" : "";
+  const texto = prefixo + centavosParaCampo(c.atual);
+  const desc = descricaoDaConta(c);
+  return (
+    <div className="fi-valorconta">
+      <input
+        ref={ref}
+        className={cx("fi-input", "fi-input--money", className)}
+        inputMode="text"
+        autoComplete="off"
+        placeholder="0,00"
+        value={texto}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === "=") && c.termos.length > 0) {
+            e.preventDefault();
+            aplicar(fecharConta(c));
+          }
+        }}
+        onChange={(e) => {
+          const t = e.target.value;
+          let n: Conta = { ...c, atual: digitosParaCentavos(t) };
+          const sinais = (t.match(/[-−–]/g) ?? []).length,
+            esperados = prefixo ? 1 : 0;
+          if (t.includes("+")) n = operar(n, "+", !!permitirNegativo);
+          else if (sinais > esperados) n = operar(n, "-", !!permitirNegativo);
+          else if (sinais < esperados) n = { ...n, neg: false };
+          aplicar(n);
+        }}
+        {...p}
+      />
+      {(desc || c.atual > 0) && (
+        <div className="fi-valorconta__linha">
+          <span className="fi-valorconta__conta" data-testid="valor-conta">
+            {desc}
+          </span>
+          <span className="fi-valorconta__ops">
+            <button
+              type="button"
+              aria-label="Somar"
+              onClick={() => aplicar(operar(c, "+", !!permitirNegativo))}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Subtrair"
+              onClick={() => aplicar(operar(c, "-", !!permitirNegativo))}
+            >
+              −
+            </button>
+            {c.termos.length > 0 && (
+              <button
+                type="button"
+                aria-label="Fechar a conta"
+                onClick={() => aplicar(fecharConta(c))}
+              >
+                =
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+    </div>
   );
 });

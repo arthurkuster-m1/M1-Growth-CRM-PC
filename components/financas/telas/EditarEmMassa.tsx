@@ -31,11 +31,17 @@ import {
 /** Barra que aparece quando há lançamentos marcados (Lista e Visão do mês). */
 export function BarraSelecao({
   n,
+  soma,
+  soMarcados,
+  onSoMarcados,
   onEditar,
   onLimpar,
   onPagar,
 }: {
   n: number;
+  soma?: number;
+  soMarcados?: boolean;
+  onSoMarcados?: () => void;
   onEditar: () => void;
   onLimpar: () => void;
   onPagar?: () => void;
@@ -50,7 +56,24 @@ export function BarraSelecao({
       <b>
         {n} {n === 1 ? "selecionado" : "selecionados"}
       </b>
-      <Button size="sm" onClick={onEditar} disabled={n === 0} icon={<PencilSimple size={16} />}>
+      {soma !== undefined && n > 0 && (
+        <span className="t-money" data-testid="soma-selecionados">
+          Soma {brl(soma)}
+        </span>
+      )}
+      {onSoMarcados && (
+        <Button
+          size="sm"
+          variant={soMarcados ? "primary" : "secondary"}
+          disabled={n === 0}
+          onClick={onSoMarcados}
+          aria-pressed={soMarcados}
+          data-testid="so-selecionados"
+        >
+          Só selecionados
+        </Button>
+      )}
+      <Button size="sm" icon={<PencilSimple size={16} />} disabled={n === 0} onClick={onEditar}>
         Editar selecionados
       </Button>
       {onPagar && (

@@ -49,6 +49,7 @@ export const faltaMigration = (e: ErroDoBanco | null | undefined) =>
   !!e &&
   (e.code === "42P01" ||
     e.code === "PGRST205" ||
+    e.code === "PGRST202" ||
     (e.code !== "23514" && /schema cache|does not exist/i.test(e.message ?? "")));
 
 /** Erro do banco → a resposta que diz O QUE FAZER (e não o texto cru do Postgres). */
@@ -60,7 +61,7 @@ export function respostaDeErroDoBanco(
   if (faltaMigration(erro)) {
     return fail(
       "financas_sem_migration",
-      "O banco ainda não recebeu a atualização das Finanças (migration 0700). Peça para aplicá-la na VPS.",
+      "O banco ainda não recebeu a atualização das Finanças (migrations 0700 e 0720). Peça para aplicá-la na VPS.",
       503,
       { requestId },
     );
@@ -129,11 +130,43 @@ export async function lerTodas<T>(
   }
 }
 
+/**
+ * Lê (ou grava devolvendo) com as colunas da 0720; se o banco ainda não as tem, refaz com as de antes.
+ * A migration é aplicada à mão na VPS DEPOIS do deploy: entre um e outro, as telas seguem funcionando.
+ * Refazer é seguro numa gravação: "coluna não existe" recusa o comando inteiro, nada foi gravado.
+ */
+export async function comColunasNovas<R extends { error: ErroDoBanco | null }>(
+  novas: string,
+  antigas: string,
+  rodar: (colunas: string) => PromiseLike<R>,
+): Promise<R> {
+  const r = await rodar(novas);
+  if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) return rodar(antigas);
+  return r;
+}
+
+/** O mês de hoje ("AAAA-MM") no fuso do Brasil: o servidor roda em UTC. */
+export const mesDeHojeNoBrasil = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  })
+    .format(new Date())
+    .slice(0, 7);
+
 /** As colunas de um lançamento que o app lê (as mesmas em todas as rotas). */
 export const COLUNAS_DO_LANCAMENTO =
   "id,data,valor_cents,tipo,status,nota,category_id,account_id,account_destino_id,fatura_mes,parcela_atual,parcela_total,created_by,created_at,origem,ref_externa";
+export const COLUNAS_DO_LANCAMENTO_0720 = `${COLUNAS_DO_LANCAMENTO},reserva_id,recurring_id`;
 export const COLUNAS_DA_CONTA =
   "id,nome,tipo,ativa,ordem,rendimento_pct,rendimento_base,dia_fechamento,dia_vencimento,conta_pagamento_id";
 export const COLUNAS_DA_CATEGORIA =
   "id,nome,group_id,cor,tipo,orcamento_mensal_cents,ativa,ordem,sistema";
 export const COLUNAS_DO_GRUPO = "id,nome,ordem,sistema";
+export const COLUNAS_DO_GRUPO_0720 = `${COLUNAS_DO_GRUPO},tipo`;
+export const COLUNAS_DO_RECORRENTE =
+  "id,descricao,valor_cents,tipo,category_id,account_id,dia_do_mes,ativo,inicio_mes,gerado_ate";
+export const COLUNAS_DA_RESERVA =
+  "id,nome,valor_cents,category_id,categorias_abatem,account_id,ativa";
+export const COLUNAS_DO_PLANO_DE_RENDA = "id,nome,valor_cents,status,ordem";

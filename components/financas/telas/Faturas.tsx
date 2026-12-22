@@ -136,7 +136,9 @@ export function Faturas() {
   if (cartoes.length === 0 || !cartao) {
     return (
       <Page wide>
-        <h1 className="t-display">Faturas</h1>
+        <div className="fi-capa">
+          <h1 className="t-display">Faturas</h1>
+        </div>
         <Card>
           <EmptyState
             icon={<CreditCard size={30} />}
@@ -167,8 +169,8 @@ export function Faturas() {
   const somaVistos = pagos
     .filter((l) => vistos.has(l.id))
     .reduce((a, l) => a + (l.tipo === "saida" ? l.valor_cents : -l.valor_cents), 0);
-  // busca (só no modo conferência): por valor, anotação, categoria ou data. Filtra só a lista; as marcas (vistos) não dependem dela
-  const termos = conferindo ? semAcento(busca).split(/\s+/).filter(Boolean) : [];
+  // busca (sempre à mão, também fora do modo conferência): por valor, anotação, categoria ou data. Filtra só a lista; as marcas (vistos) não dependem dela
+  const termos = semAcento(busca).split(/\s+/).filter(Boolean);
   const textoDe = (l: Lancamento) =>
     semAcento(
       [
@@ -193,7 +195,6 @@ export function Faturas() {
   const alternarConferindo = () => {
     setConferindo((c) => !c);
     setVistos(new Set());
-    setBusca("");
   };
   const alternarVisto = (id: string) =>
     setVistos((v) => {
@@ -226,22 +227,24 @@ export function Faturas() {
 
   return (
     <Page wide>
-      <h1 className="t-display">Faturas</h1>
-      <div
-        className="fi-row fi-row--wrap seletores-topo"
-        style={{ alignItems: "flex-end" }}
-        data-testid="seletores-faturas"
-      >
-        <NavegadorDeMes rotulo="Fatura" value={mes} onChange={(m) => ir({ mes: m })} />
-        <Field label="Cartão">
-          <Select value={cartao.id} onChange={(e) => ir({ cartao: e.target.value })}>
-            {cartoes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <div className="titulo-com-seletor fi-capa">
+        <h1 className="t-display">Faturas</h1>
+        <div
+          className="fi-row fi-row--wrap seletores-topo"
+          style={{ alignItems: "flex-end" }}
+          data-testid="seletores-faturas"
+        >
+          <NavegadorDeMes rotulo="Fatura" value={mes} onChange={(m) => ir({ mes: m })} />
+          <Field label="Cartão">
+            <Select value={cartao.id} onChange={(e) => ir({ cartao: e.target.value })}>
+              {cartoes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
       </div>
       <p
         className="t-body-sm"
@@ -283,7 +286,7 @@ export function Faturas() {
                     {f.jaPaga > 0 ? ` · já pago ${brl(f.jaPaga)}` : ""}
                   </span>
                 </button>
-                <b className={`t-money${f.vencida ? "is-vencida" : ""}`}>{brl(f.restante)}</b>
+                <b className={`t-money ${f.vencida ? "is-vencida" : ""}`}>{brl(f.restante)}</b>
                 <Button size="sm" onClick={() => setPagando(f)}>
                   Pagar fatura
                 </Button>
@@ -427,33 +430,31 @@ export function Faturas() {
               )}
             </Card>
           )}
-          {conferindo && (
-            <div className="mes-busca" style={{ width: "100%" }}>
-              <MagnifyingGlass size={16} aria-hidden />
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar valor, anotação, categoria ou data…"
-                aria-label="Buscar nos lançamentos da fatura"
-                data-testid="busca-conferencia"
-              />
-              {busca && (
-                <button
-                  type="button"
-                  className="mes-busca__x"
-                  aria-label="Limpar busca"
-                  onClick={() => setBusca("")}
-                >
-                  <X size={14} weight="bold" />
-                </button>
-              )}
-            </div>
-          )}
+          <div className="mes-busca" style={{ width: "100%" }}>
+            <MagnifyingGlass size={16} aria-hidden />
+            <input
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar valor, anotação, categoria ou data…"
+              aria-label="Buscar nos lançamentos da fatura"
+              data-testid="busca-fatura"
+            />
+            {busca && (
+              <button
+                type="button"
+                className="mes-busca__x"
+                aria-label="Limpar busca"
+                onClick={() => setBusca("")}
+              >
+                <X size={14} weight="bold" />
+              </button>
+            )}
+          </div>
           {termos.length > 0 && (
             <p className="t-body-sm t-muted" data-testid="resultado-busca-conferencia">
               {visiveis.length} {visiveis.length === 1 ? "resultado" : "resultados"} para “
-              {busca.trim()}” · as marcações feitas continuam e somam
+              {busca.trim()}”{conferindo ? " · as marcações feitas continuam e somam" : ""}
             </p>
           )}
           {termos.length > 0 && visiveis.length === 0 && (

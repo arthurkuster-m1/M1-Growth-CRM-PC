@@ -9,9 +9,9 @@ import {
   ListaOrdenavel,
   OrdenavelRaiz,
   Segmented,
+  Select,
   Sheet,
   Input,
-  brl,
   arrayMove,
   useToast,
 } from "@/components/financas/kit";
@@ -20,6 +20,7 @@ import {
   atualizarGrupo,
   criarGrupo,
   excluirGrupo,
+  tipoDoGrupo,
   useFinancas,
   type Categoria,
   type GrupoCategoria,
@@ -28,7 +29,7 @@ import { planejarReordem, porOrdem } from "@/lib/financas/ordem";
 import { FormCategoria, corDaCategoria } from "./FormCategoria";
 
 type Vista = "grupos" | "lista";
-const CHAVE_VISTA = "kuster.fin.cat.vista";
+const CHAVE_VISTA = "m1.financas.categorias.vista";
 function vistaSalva(): Vista {
   try {
     return localStorage.getItem(CHAVE_VISTA) === "lista" ? "lista" : "grupos";
@@ -76,7 +77,7 @@ export function CategoriasAba() {
       dentro: { id: string; ordem: number; nome: string }[];
     if (tipoDeLista === "grp") {
       completa = gruposVisiveis;
-      dentro = gruposDaSecao(tipo === "saida" ? saidas : entradas);
+      dentro = gruposDaSecao(tipo === "saida" ? saidas : entradas, tipo);
     } else {
       completa = usuario.filter((c) => c.tipo === tipo);
       const lista = tipo === "saida" ? saidas : entradas;
@@ -97,21 +98,12 @@ export function CategoriasAba() {
     const gravar = tipoDeLista === "grp" ? atualizarGrupo : atualizarCategoria;
     Promise.all(plano.map((x) => gravar(x.id, { ordem: x.ordem }))).catch(() => recarregar());
   }
-  const gruposDaSecao = (lista: Categoria[]) =>
-    gruposVisiveis.filter((g) => lista.some((c) => c.group_id === g.id));
-
-  // Só categoria de ENTRADA tem número: a meta de ganho do mês. O orçamento de gastos é o teto do mês.
-  const direita = (c: Categoria) => {
-    if (c.tipo !== "entrada") return null;
-    if (!c.orcamento_mensal_cents)
-      return <span className="t-caption t-muted fi-cat-nowrap">sem meta</span>;
-    return (
-      <span className="fi-item__valor">
-        {brl(c.orcamento_mensal_cents)}
-        <span className="t-caption t-muted"> /mês</span>
-      </span>
+  const gruposDaSecao = (lista: Categoria[], tipo?: "saida" | "entrada") =>
+    gruposVisiveis.filter(
+      (g) =>
+        lista.some((c) => c.group_id === g.id) ||
+        (tipo !== undefined && tipoDoGrupo(g, categorias) === tipo),
     );
-  };
 
   const linhas = (
     tipo: "saida" | "entrada",
@@ -146,7 +138,6 @@ export function CategoriasAba() {
                       </span>
                       {sub && <span className="t-body-sm t-muted">{sub}</span>}
                     </span>
-                    <span className="fi-item__lado">{direita(c)}</span>
                   </button>
                 </>
               )}
@@ -170,7 +161,7 @@ export function CategoriasAba() {
         </section>
       );
     }
-    const comCategorias = gruposDaSecao(lista);
+    const comCategorias = gruposDaSecao(lista, tipo);
     const semGrupo = lista.filter(
       (c) => !c.group_id || !gruposVisiveis.some((g) => g.id === c.group_id),
     );
@@ -181,7 +172,6 @@ export function CategoriasAba() {
         <ListaOrdenavel ids={comCategorias.map((g) => `g:${tipo}:${g.id}`)}>
           {comCategorias.map((g) => {
             const doGrupo = lista.filter((c) => c.group_id === g.id);
-            const ativas = doGrupo.filter((c) => c.ativa);
             return (
               <ItemOrdenavel
                 key={g.id}
@@ -197,11 +187,9 @@ export function CategoriasAba() {
                       {alca}
                       <FolderSimple size={18} weight="duotone" aria-hidden />
                       <h3 className="t-h3">{g.nome}</h3>
-                      {tipo === "entrada" && (
-                        <span className="t-caption t-muted fi-grupo-cab__total">
-                          {brl(ativas.reduce((a, c) => a + c.orcamento_mensal_cents, 0))} /mês
-                        </span>
-                      )}
+                      <span className="t-caption t-muted fi-grupo-cab__total">
+                        {doGrupo.length} {doGrupo.length === 1 ? "categoria" : "categorias"}
+                      </span>
                       <button
                         type="button"
                         className="fi-grupo-cab__mais"
@@ -212,7 +200,13 @@ export function CategoriasAba() {
                         <Plus size={18} weight="bold" aria-hidden />
                       </button>
                     </div>
-                    {linhas(tipo, doGrupo, g.id, false)}
+                    {doGrupo.length === 0 ? (
+                      <p className="t-body-sm t-muted cat-vazio">
+                        Grupo vazio: toque no + para criar uma categoria.
+                      </p>
+                    ) : (
+                      linhas(tipo, doGrupo, g.id, false)
+                    )}
                   </div>
                 )}
               </ItemOrdenavel>
@@ -234,25 +228,7 @@ export function CategoriasAba() {
 
   return (
     <>
-      <div className="fi-row fi-row--between fi-row--wrap">
-        <p className="t-body t-muted" style={{ flex: 1, minWidth: 240 }}>
-          Defina as categorias e o grupo de cada uma (o orçamento de gastos é o teto do mês, na
-          Visão do mês; a meta de ganho é por categoria de entrada). Arraste pela alça (⋮⋮) para
-          ordenar: a ordem das categorias é a ordem em que elas aparecem em Lançar (deixe as mais
-          usadas em cima).
-        </p>
-        <div className="fi-row fi-row--wrap">
-          <Button variant="secondary" size="sm" onClick={() => setGerindo(true)}>
-            <FolderSimple size={16} weight="bold" />
-            Grupos
-          </Button>
-          <Button size="sm" onClick={() => setEditando("nova")}>
-            <Plus size={16} weight="bold" />
-            Nova categoria
-          </Button>
-        </div>
-      </div>
-      <div className="fi-row fi-row--between fi-row--wrap">
+      <div className="cat-barra">
         <Segmented
           value={vista}
           onChange={escolherVista}
@@ -261,10 +237,18 @@ export function CategoriasAba() {
             { value: "lista", label: "Lista única" },
           ]}
         />
+        <Button variant="secondary" size="sm" onClick={() => setGerindo(true)}>
+          <FolderSimple size={16} weight="bold" />
+          Grupos
+        </Button>
+        <Button size="sm" onClick={() => setEditando("nova")}>
+          <Plus size={16} weight="bold" />
+          Nova categoria
+        </Button>
       </div>
       <OrdenavelRaiz onSoltar={soltou}>
-        {secao("Saídas", "saida", saidas)}
         {secao("Entradas", "entrada", entradas)}
+        {secao("Saídas", "saida", saidas)}
       </OrdenavelRaiz>
       <Sheet
         open={!!editando}
@@ -338,7 +322,7 @@ export function CategoriasAba() {
         </div>,
         document.body,
       )}
-      <Sheet open={gerindo} onClose={() => setGerindo(false)} title="Grupos de categorias">
+      <Sheet wide open={gerindo} onClose={() => setGerindo(false)} title="Grupos de categorias">
         {gerindo && <GerirGrupos onMudou={recarregar} />}
       </Sheet>
     </>
@@ -350,6 +334,7 @@ function GerirGrupos({ onMudou }: { onMudou: () => void }) {
   const { grupos, categorias } = useFinancas();
   const visiveis = useMemo(() => grupos.filter((g) => !g.sistema).sort(porOrdem), [grupos]);
   const [novo, setNovo] = useState("");
+  const [tipoNovo, setTipoNovo] = useState<"entrada" | "saida">("saida");
   const [erro, setErro] = useState<string | null>(null);
   const toast = useToast();
 
@@ -359,7 +344,7 @@ function GerirGrupos({ onMudou }: { onMudou: () => void }) {
     if (!novo.trim()) return setErro("Dê um nome ao grupo.");
     setErro(null);
     try {
-      await criarGrupo(novo, Math.max(0, ...grupos.map((g) => g.ordem)) + 10);
+      await criarGrupo(novo, Math.max(0, ...grupos.map((g) => g.ordem)) + 10, tipoNovo);
       setNovo("");
       toast("Grupo criado");
       onMudou();
@@ -387,31 +372,46 @@ function GerirGrupos({ onMudou }: { onMudou: () => void }) {
         que aparecem.
       </p>
       {visiveis.length === 0 && <p className="t-body t-muted">Nenhum grupo ainda.</p>}
-      <OrdenavelRaiz onSoltar={soltou}>
-        <ListaOrdenavel ids={visiveis.map((g) => g.id)}>
-          <ul className="fi-list">
-            {visiveis.map((g) => (
-              <ItemOrdenavel
-                key={g.id}
-                id={g.id}
-                contexto="grupos-janela"
-                nome={`o grupo ${g.nome}`}
-                className="fi-grupo-linha"
-              >
-                {({ alca }) => (
-                  <LinhaGrupo
-                    g={g}
-                    alca={alca}
-                    qtd={categorias.filter((c) => c.group_id === g.id).length}
-                    onMudou={onMudou}
-                    onErro={(e) => setErro(traduzir(e))}
-                  />
-                )}
-              </ItemOrdenavel>
-            ))}
-          </ul>
-        </ListaOrdenavel>
-      </OrdenavelRaiz>
+      <div className="fi-grupos-rolagem">
+        <OrdenavelRaiz onSoltar={soltou}>
+          <ListaOrdenavel ids={visiveis.map((g) => g.id)}>
+            <ul className="fi-list fi-grupos-lista">
+              {visiveis.map((g) => (
+                <ItemOrdenavel
+                  key={g.id}
+                  id={g.id}
+                  contexto="grupos-janela"
+                  nome={`o grupo ${g.nome}`}
+                  className="fi-grupo-linha"
+                >
+                  {({ alca }) => (
+                    <LinhaGrupo
+                      g={g}
+                      alca={alca}
+                      qtd={categorias.filter((c) => c.group_id === g.id).length}
+                      tipo={tipoDoGrupo(g, categorias)}
+                      onMudou={onMudou}
+                      onErro={(e) => setErro(traduzir(e))}
+                    />
+                  )}
+                </ItemOrdenavel>
+              ))}
+            </ul>
+          </ListaOrdenavel>
+        </OrdenavelRaiz>
+      </div>
+      <div className="fi-field">
+        <span className="fi-label">Tipo do novo grupo</span>
+        <Segmented
+          block
+          value={tipoNovo}
+          onChange={setTipoNovo}
+          options={[
+            { value: "saida", label: "Saída" },
+            { value: "entrada", label: "Entrada" },
+          ]}
+        />
+      </div>
       <div className="fi-field">
         <span className="fi-label">Novo grupo</span>
         <div className="fi-row">
@@ -443,12 +443,14 @@ function LinhaGrupo({
   g,
   alca,
   qtd,
+  tipo,
   onMudou,
   onErro,
 }: {
   g: GrupoCategoria;
   alca: ReactNode;
   qtd: number;
+  tipo: "entrada" | "saida";
   onMudou: () => void;
   onErro: (e: Error) => void;
 }) {
@@ -489,6 +491,19 @@ function LinhaGrupo({
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
       />
+      <Select
+        aria-label={`Tipo do grupo ${g.nome}`}
+        value={tipo}
+        onChange={(e) => {
+          void atualizarGrupo(g.id, { tipo: e.target.value as "entrada" | "saida" }).then(
+            onMudou,
+            (er: Error) => onErro(er),
+          );
+        }}
+      >
+        <option value="saida">Saída</option>
+        <option value="entrada">Entrada</option>
+      </Select>
       <span className="t-caption t-muted fi-grupo-linha__qtd">
         {qtd} {qtd === 1 ? "categoria" : "categorias"}
       </span>
@@ -514,11 +529,12 @@ function NovoGrupo({ onClose, onCriado }: { onClose: () => void; onCriado: () =>
   const { grupos } = useFinancas();
   const toast = useToast();
   const [nome, setNome] = useState("");
+  const [tipo, setTipo] = useState<"entrada" | "saida">("saida");
   const [erro, setErro] = useState<string | null>(null);
   async function criar() {
     if (!nome.trim()) return setErro("Dê um nome ao grupo.");
     try {
-      await criarGrupo(nome, Math.max(0, ...grupos.map((g) => g.ordem)) + 10);
+      await criarGrupo(nome, Math.max(0, ...grupos.map((g) => g.ordem)) + 10, tipo);
       toast("Grupo criado");
       onCriado();
       onClose();
@@ -529,6 +545,15 @@ function NovoGrupo({ onClose, onCriado }: { onClose: () => void; onCriado: () =>
   }
   return (
     <>
+      <Segmented
+        block
+        value={tipo}
+        onChange={setTipo}
+        options={[
+          { value: "saida", label: "Saída" },
+          { value: "entrada", label: "Entrada" },
+        ]}
+      />
       <div className="fi-field">
         <span className="fi-label">Nome do grupo</span>
         <Input

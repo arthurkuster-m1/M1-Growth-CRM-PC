@@ -1,5 +1,6 @@
 import type { Categoria, Conta, Lancamento } from "./tipos";
 import { mesSeguinte } from "./formato";
+import type { ItemConsumo, ItensDaTabela } from "./mes";
 
 /**
  * Histórico por mês (Visão geral e Visão do ano) — função pura.
@@ -13,6 +14,7 @@ export type ItemHistorico = {
   valor: number;
   previsto: boolean;
   categoriaId: string | null;
+  /** previsto de reserva de gasto: conta nos totais do mês, mas não em categoria nenhuma */ reserva?: boolean;
 };
 export type MesResumo = {
   mes: string;
@@ -54,14 +56,26 @@ export function itensDoHistorico(a: {
     // estorno de cartão (entrada no cartão) abate a saída em vez de virar renda
     const tipo = noCartao ? "saida" : l.tipo;
     const valor = noCartao && l.tipo === "entrada" ? -l.valor_cents : l.valor_cents;
-    out.push({
-      id: l.id,
-      mes,
-      tipo,
-      valor,
-      previsto: l.status === "pendente",
-      categoriaId: l.category_id,
-    });
+    out.push(
+      l.reserva_id
+        ? {
+            id: l.id,
+            mes,
+            tipo,
+            valor,
+            previsto: l.status === "pendente",
+            categoriaId: null,
+            reserva: true,
+          }
+        : {
+            id: l.id,
+            mes,
+            tipo,
+            valor,
+            previsto: l.status === "pendente",
+            categoriaId: l.category_id,
+          },
+    );
   }
   return out;
 }
@@ -95,7 +109,7 @@ export function totaisPorCategoria(
   const cats = new Map(categorias.map((c) => [c.id, c]));
   const m = new Map<string | null, TotalCategoria>();
   for (const i of itens) {
-    if (i.tipo !== tipo) continue;
+    if (i.tipo !== tipo || i.reserva) continue;
     const c = i.categoriaId ? cats.get(i.categoriaId) : undefined;
     const t = m.get(i.categoriaId) ?? {
       categoriaId: i.categoriaId,
@@ -173,5 +187,60 @@ export function mediaJanela(
     resultado: media((l) => l.entradas.pago - l.saidas.pago),
     de: meses[0]!,
     ate: meses[n - 1]!,
+  };
+}
+
+/**
+ * Os lançamentos de um PERÍODO (de `de` até antes de `ate`, em meses "AAAA-MM") no formato da tabela da Visão do mês: mesmas regras do histórico
+ * (cartão pelo mês da fatura, estorno abate, sem transferência, sem Sistema, sem reservas), do mais novo para o mais antigo.
+ */
+export function itensDoPeriodo(a: {
+  contas: Conta[];
+  categorias: Categoria[];
+  lancamentos: Lancamento[];
+  de: string;
+  ate: string;
+}): ItensDaTabela {
+  const porId = new Map(a.lancamentos.map((l) => [l.id, l]));
+  const cartoes = new Set(a.contas.filter((c) => c.tipo === "cartao").map((c) => c.id));
+  const hist = itensDoHistorico(a).filter((i) => !i.reserva);
+  const itens: ItemConsumo[] = hist
+    .flatMap((i) => {
+      const l = porId.get(i.id);
+      return l
+        ? [
+            {
+              l,
+              valor: i.valor,
+              categoriaId: i.categoriaId,
+              cartaoId: l.account_id && cartoes.has(l.account_id) ? l.account_id : null,
+            },
+          ]
+        : [];
+    })
+    .sort((x, y) => y.l.data.localeCompare(x.l.data));
+  const tipoDe = (i: ItemConsumo) => (i.cartaoId ? "saida" : i.l.tipo);
+  const vistos = new Set<string>();
+  const itensTransferencia: ItemConsumo[] = a.lancamentos
+    .filter((l) => {
+      if (
+        l.tipo !== "transferencia" ||
+        l.status === "cancelado" ||
+        vistos.has(l.id) ||
+        l.data.slice(0, 7) < a.de ||
+        l.data.slice(0, 7) >= a.ate
+      )
+        return false;
+      vistos.add(l.id);
+      return true;
+    })
+    .map((l) => ({ l, valor: l.valor_cents, categoriaId: null, cartaoId: null }))
+    .sort((x, y) => y.l.data.localeCompare(x.l.data));
+  return {
+    itensTransferencia,
+    itensSaida: itens.filter((i) => tipoDe(i) === "saida"),
+    itensEntrada: itens.filter((i) => tipoDe(i) === "entrada"),
+    categoriasSaida: totaisPorCategoria(hist, "saida", a.categorias, 1),
+    categoriasEntrada: totaisPorCategoria(hist, "entrada", a.categorias, 1),
   };
 }

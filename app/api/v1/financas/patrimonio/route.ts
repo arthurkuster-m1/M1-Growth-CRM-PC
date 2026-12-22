@@ -1,4 +1,4 @@
-/** GET /api/v1/financas/patrimonio?ate=AAAA-MM&meses=12 — patrimônio no FIM de cada mês (contas e cartões separados). */
+/** GET /api/v1/financas/patrimonio?ate=AAAA-MM&meses=12[&previstos=1] — patrimônio no FIM de cada mês (contas e cartões separados). */
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -22,11 +22,15 @@ export async function GET(req: NextRequest): Promise<Response> {
     .safeParse(p.get("meses") ?? 12);
   if (!ate.success || !meses.success)
     return fail("validation_failed", "Consulta inválida.", 422, { requestId });
-  const { data, error } = await supabase.rpc("fin_patrimonio_mensal", {
-    p_org: orgId,
-    p_ate: `${ate.data}-01`,
-    p_meses: meses.data,
-  });
+  const args = { p_org: orgId, p_ate: `${ate.data}-01`, p_meses: meses.data };
+  const previstos = p.get("previstos") === "1";
+  let { data, error } = await supabase.rpc(
+    "fin_patrimonio_mensal",
+    previstos ? { ...args, p_previstos: true } : args,
+  );
+  // sem a 0720 não há a versão com previstos: vale o patrimônio só com o que já aconteceu
+  if (previstos && (error?.code === "PGRST202" || error?.code === "42883"))
+    ({ data, error } = await supabase.rpc("fin_patrimonio_mensal", args));
   if (error) return respostaDeErroDoBanco(error, requestId, "patrimonio");
   return ok(
     ((data ?? []) as Array<{ mes: string; contas_cents: number; cartoes_cents: number }>).map(

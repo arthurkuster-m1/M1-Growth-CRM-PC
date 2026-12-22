@@ -145,6 +145,10 @@ export {
   ArrowsLeftRight,
   Bank,
   CreditCard,
+  PiggyBank,
+  ListBullets,
+  GearSix,
+  PlusCircle,
   ListMagnifyingGlass,
   WarningCircle,
   FileCsv,
@@ -178,6 +182,7 @@ export {
   Stack,
   // motor de tabelas estilo Notion (components/motor)
   DotsSixVertical,
+  DotsThreeVertical,
   TextAa,
   SlidersHorizontal,
   Hash,

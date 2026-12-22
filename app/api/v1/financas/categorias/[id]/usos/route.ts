@@ -1,4 +1,4 @@
-/** GET /api/v1/financas/categorias/[id]/usos — quantos lançamentos usam a categoria (zero = pode apagar). */
+/** GET /api/v1/financas/categorias/[id]/usos — quantos lançamentos (e recorrentes) usam a categoria (zero = pode apagar). */
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
@@ -23,5 +23,14 @@ export async function GET(
     .eq("organization_id", orgId)
     .eq("category_id", id);
   if (error) return respostaDeErroDoBanco(error, requestId, "categorias.usos");
-  return ok({ usos: count ?? 0 }, { requestId });
+  // recorrente também segura a categoria; sem a 0720 a tabela não existe e a conta segue só com lançamentos
+  const recorrentes = await supabase
+    .from("fin_recurring")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("category_id", id);
+  return ok(
+    { usos: (count ?? 0) + (recorrentes.error ? 0 : (recorrentes.count ?? 0)) },
+    { requestId },
+  );
 }

@@ -153,7 +153,7 @@ export function GraficoEmpilhado({
       <button
         type="button"
         key={lado}
-        className={`ac__barra ac__barra--${lado === "entradas" ? "ent" : "sai"}${sel ? "is-sel" : ""}`}
+        className={`ac__barra ac__barra--${lado === "entradas" ? "ent" : "sai"} ${sel ? "is-sel" : ""}`}
         title={dica}
         style={{ height: total > 0 ? Math.max((total / max) * ALTURA, 3) : 0 }}
         aria-pressed={sel}
@@ -194,7 +194,7 @@ export function GraficoEmpilhado({
                 <div className="ac__base">
                   {mostrarLucro ? (
                     <span
-                      className={`ac__lucro${m.lucro < 0 ? "is-neg" : ""}`}
+                      className={`ac__lucro ${m.lucro < 0 ? "is-neg" : ""}`}
                       title="Lucro do mês: entradas − saídas"
                     >
                       {m.totalEntradas > 0 || m.totalSaidas > 0
@@ -226,8 +226,6 @@ export function GraficoEmpilhado({
           <i className="ac__chip ac__chip--prev" />
           Previsto (listrado)
         </span>
-        {mostrarLucro && <span>Abaixo da linha: lucro do mês</span>}
-        <span>Passe o mouse ou clique numa barra para ver as categorias</span>
       </figcaption>
     </figure>
   );

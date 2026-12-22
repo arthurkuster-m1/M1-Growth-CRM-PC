@@ -14,6 +14,7 @@ import { CaretDown } from "@/lib/ui/icons";
 import { destacar, filtrarOpcoes } from "./busca";
 import { usePopover } from "./popover";
 import type { OpcaoBusca } from "./Combobox";
+import { posicionarCursor } from "./CelulaTexto";
 
 /* ───── Células com lista para tabelas de adição em massa: mostram as opções que já existem enquanto você digita ───── */
 /** Opções por coluna (a chave é a `chave` passada em `columnData`). Envolva a tabela em <OpcoesCelulas.Provider value={...}>. */
@@ -68,8 +69,7 @@ export function ListaCell({
           opcoes.findIndex((o) => o.value === valor),
         ),
       );
-      campo.current?.focus();
-      campo.current?.select();
+      if (campo.current) posicionarCursor(campo.current);
       setAberto(true);
     } else setAberto(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,7 +147,7 @@ export function ListaCell({
                 role="option"
                 data-value={o.value}
                 aria-selected={o.value === valor}
-                className={`fi-pop__opcao${i === ativo ? "is-ativa" : ""}`}
+                className={`fi-pop__opcao ${i === ativo ? "is-ativa" : ""}`}
                 onMouseMove={() => setAtivo(i)}
                 onMouseDown={(e) => {
                   isolar(e);

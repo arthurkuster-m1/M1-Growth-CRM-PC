@@ -24,13 +24,32 @@ export function Badge({
   );
 }
 
-export function Avatar({ nome, size, brand }: { nome: string; size?: "lg"; brand?: boolean }) {
+export function Avatar({
+  nome,
+  size,
+  brand,
+  foto,
+}: {
+  nome: string;
+  size?: "lg" | "xl";
+  brand?: boolean;
+  /** endereço da foto de perfil (sem ela, vale a inicial do nome) */ foto?: string | null;
+}) {
   return (
     <span
-      className={cx("fi-avatar", size === "lg" && "fi-avatar--lg", brand && "fi-avatar--brand")}
+      className={cx(
+        "fi-avatar",
+        size === "lg" && "fi-avatar--lg",
+        size === "xl" && "fi-avatar--xl",
+        brand && "fi-avatar--brand",
+      )}
       aria-hidden
     >
-      {nome.trim().charAt(0).toUpperCase()}
+      {foto ? (
+        <img src={foto} alt="" className="fi-avatar__foto" />
+      ) : (
+        nome.trim().charAt(0).toUpperCase()
+      )}
     </span>
   );
 }

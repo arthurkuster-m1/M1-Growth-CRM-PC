@@ -1,3 +1,4 @@
+import type { Recorrente } from "./recorrentes";
 import type { Categoria, Conta, GrupoCategoria } from "./tipos";
 
 /** Linhas do banco (`fin_*`) → o formato que o cálculo da família consome. Puro: só renomeia e completa. */
@@ -24,4 +25,20 @@ export function mapearCategorias(
     orcamento_anual_cents: 0,
     grupo: c.group_id ? (nomeDe.get(c.group_id) ?? null) : null,
   }));
+}
+
+/** Uma linha de `fin_recurring` no formato do cálculo: meses "AAAA-MM" em vez do dia 1. */
+export function mapearRecorrente(x: Record<string, unknown>): Recorrente {
+  return {
+    id: String(x.id),
+    descricao: String(x.descricao),
+    valor_cents: Number(x.valor_cents),
+    tipo: x.tipo === "entrada" ? "entrada" : "saida",
+    category_id: (x.category_id as string | null) ?? null,
+    account_id: (x.account_id as string | null) ?? null,
+    dia_do_mes: Number(x.dia_do_mes),
+    ativo: x.ativo === true,
+    inicio_mes: String(x.inicio_mes).slice(0, 7),
+    gerado_ate: x.gerado_ate ? String(x.gerado_ate).slice(0, 7) : null,
+  };
 }

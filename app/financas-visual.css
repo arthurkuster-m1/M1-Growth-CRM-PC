@@ -214,14 +214,20 @@
 .fi-sheet::backdrop { background: var(--color-overlay); animation: fi-fade var(--dur-base) var(--ease-in-out) both; }
 .fi-sheet__body { padding: var(--space-5) var(--space-5) calc(var(--space-5) + var(--safe-bottom)); display: grid; gap: var(--space-4); }
 /* a alça é a área de arrastar: 36px de altura para o dedo acertar; a barrinha visível é só o ::before */
+.fi-sheet__cab { display: grid; gap: var(--space-4); }
+.fi-sheet__cab > h2 { margin: 0; }
 .fi-sheet__grip { height: 36px; margin: calc(var(--space-3) * -1) 0 calc(var(--space-2) * -1); display: grid; place-items: center; touch-action: none; cursor: grab; user-select: none; -webkit-tap-highlight-color: transparent; }
 .fi-sheet__grip::before { content: ""; width: 40px; height: 4px; border-radius: var(--radius-full); background: var(--color-border-strong); }
 .fi-sheet__grip:active { cursor: grabbing; }
+/* no celular a faixa inteira (alça + título) é a área de arrastar */
+@media (max-width: 639px) { .fi-sheet__cab { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; padding-bottom: var(--space-1); } }
+.fi-sheet { overscroll-behavior: contain; }
 @media (min-width: 640px) {
   .fi-sheet { margin: auto; max-width: 440px; border-radius: var(--radius-xl); }
   .fi-sheet[open] { animation: fi-pop var(--dur-base) var(--ease-out-slow) both; }
   .fi-sheet__grip { display: none; }
   .fi-sheet--wide { max-width: min(880px, calc(100vw - 48px)); }
+  .fi-sheet--xl { width: min(1180px, calc(100vw - 48px)); max-width: min(1180px, calc(100vw - 48px)); min-height: min(78vh, 880px); max-height: calc(100vh - 40px); }
 }
 
 /* ───── Toast ───── */
@@ -281,7 +287,15 @@
   .fi-topbar, .fi-drawer { display: none; }
   .fi-nav--mobile { display: none; }
   .fi-shell .fi-page { padding-bottom: var(--space-10); padding-top: var(--space-8); }
+  .fi-shell { transition: grid-template-columns var(--dur-base) var(--ease-out-slow); }
+  .fi-shell--recolhido { grid-template-columns: 0 minmax(0, 1fr); }
+  .fi-shell--recolhido .fi-sidebar { overflow: hidden; border-right: 0; visibility: hidden; }
+  .fi-sidebar__recolher { position: absolute; top: 3px; right: 3px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: var(--radius-sm, 4px); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+  .fi-sidebar__recolher:hover, .fi-sidebar__recolher:focus-visible { background: var(--color-surface-elevated); color: var(--color-text); outline: none; }
+  .fi-sidebar__abrir { position: fixed; top: 14px; left: 14px; z-index: 30; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm, 0 1px 3px rgb(0 0 0 / .12)); cursor: pointer; }
+  .fi-sidebar__abrir:hover { border-color: var(--color-accent); color: var(--color-accent); }
 }
+@media (max-width: 899px) { .fi-sidebar__recolher, .fi-sidebar__abrir { display: none; } }
 .fi-side__foot .fi-side__sub { margin-left: 0; width: 100%; }
 
 /* ───── Listas de lançamentos, filtros, navegação de mês ───── */
@@ -334,6 +348,10 @@
 
 /* Seletor segmentado: colunas iguais que podem encolher; em telas estreitas, botões mais enxutos */
 .fi-segmented { grid-auto-columns: minmax(0, 1fr); }
+/* Padrão do app: seletor de opções ocupa a linha inteira, com as opções uniformes e centralizadas (sem sobra em branco). Única exceção: o topo do Meu dia, ao lado do título. */
+.fi-segmented { display: grid; width: 100%; }
+.fi-segmented button { text-align: center; }
+.dia-topo > .fi-segmented { display: inline-grid; width: auto; }
 .fi-segmented button { min-width: 0; }
 @media (max-width: 429px) { .fi-segmented button { padding: 0 6px; font-size: 13px; } }
 
@@ -402,6 +420,8 @@
 .fi-pop__opcao { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 8px 12px; border-radius: var(--radius-md); font-size: 14px; line-height: 20px; cursor: pointer; user-select: none;
   transition: background-color var(--dur-fast) var(--ease-out); }
 .fi-pop__opcao > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-pop--quebra .fi-pop__opcao > span { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.fi-pop--quebra .fi-pop__opcao { min-height: 40px; height: auto; }
 .fi-pop__opcao.is-ativa { background: var(--color-surface-elevated); }
 .fi-pop__opcao[aria-selected="true"] { background: var(--color-accent-soft); color: var(--color-accent); font-weight: 700; }
 .fi-pop__opcao.is-desabilitada { opacity: 0.45; cursor: not-allowed; }
@@ -499,6 +519,8 @@
 .mes-pizza__furo { fill: var(--color-surface); }
 .mes-pizza__total { fill: var(--color-text); font-size: 15px; font-weight: 700; font-family: var(--font-num); }
 .mes-pizza__sub { fill: var(--color-text-muted); font-size: 11px; }
+.mes-pizza__orc { fill: var(--color-text-subtle, var(--color-text-muted)); font-size: 9.5px; font-family: var(--font-num); }
+.mes-pizza__orc.is-passou { fill: var(--color-error-fg); }
 .mes-leg-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1; min-width: 240px; }
 .mes-leg-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch); padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: none; color: var(--color-text); cursor: pointer; font: inherit; text-align: left; }
 .mes-leg-item:hover { background: var(--color-surface-elevated); }
@@ -523,7 +545,7 @@
 .mes-tab .mes-tab__v { text-align: right; white-space: nowrap; }
 .mes-tag { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (max-width: 640px) {
-  .mes-tab--lanc th:nth-child(2), .mes-tab--lanc td:nth-child(2), .mes-tab--lanc th:nth-child(5), .mes-tab--lanc td:nth-child(5) { display: none; }
+  .mes-tab--lanc th.mes-tab__c, .mes-tab--lanc td.mes-tab__c { display: none; }
   .mes-tab__sub { display: block; white-space: normal; }
   .mes-tab--lanc td:nth-child(3) .mes-tag { white-space: normal; }
 }
@@ -605,6 +627,8 @@
 .ger-contas li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-3); align-items: center; padding: 10px 0; }
 .ger-contas li + li { border-top: 1px solid var(--color-border); }
 .ger-contas__nome { display: grid; min-width: 0; }
+.ger-contas__nome--link { color: inherit; text-decoration: none; }
+.ger-contas__nome--link:hover b, .ger-contas__nome--link:focus-visible b { text-decoration: underline; }
 .gr__tabela summary { cursor: pointer; padding: 8px 0; color: var(--color-accent); }
 @media (max-width: 480px) { .ger-contas li { grid-template-columns: minmax(0, 1fr) auto; } .ger-contas li > :last-child { grid-column: 1 / -1; justify-self: start; } }
 
@@ -703,7 +727,9 @@
 .ac__chip--prev { background: repeating-linear-gradient(135deg, var(--color-text-subtle) 0 3px, transparent 3px 6px); }
 .ano-divisao { display: grid; gap: 6px; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-surface-elevated); }
 .ano-divisao ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.ano-divisao li { display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; }
+.ano-divisao li { display: grid; grid-template-columns: minmax(0, 1fr) auto 8.5rem 2.6rem; gap: var(--space-3); align-items: center; }
+.ano-divisao__prev { text-align: left; white-space: nowrap; }
+.ano-divisao__valor, .ano-divisao__pct { text-align: right; white-space: nowrap; }
 .ano-filtro { min-width: 220px; }
 
 /* Detalhe do ano (grupos em toggle) */
@@ -1007,17 +1033,425 @@
 .mes-tab th.mes-tab__s, .mes-tab td.mes-tab__s { white-space: nowrap; }
 .mes-status { display: inline-flex; align-items: center; gap: 6px; }
 
+/* ───── o que veio depois no app da família (só as regras que estas telas usam) ───── */
+/* ===== Barra de atalhos no pé do celular (um toque até a ação) ===== */
+@media (max-width: 899px) {
+  .fi-page { padding-bottom: calc(176px + var(--safe-bottom)); }
+}
+
+/* Visão do ano: total do gráfico mensal */
+.ano-total-grafico { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-surface-elevated); }
+
+/* Tabelas do ano: alça de arrastar e caixa de seleção só aparecem no hover (ou foco) e quando marcada — como no Notion.
+   Sem mouse (celular) continuam visíveis. */
+@media (hover: hover) {
+  .ano-tab .fi-alca, .ano-tab__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+  .ano-tab tr:hover .fi-alca, .ano-tab tr:hover .ano-tab__check, .ano-tab tr:focus-within .fi-alca, .ano-tab tr:focus-within .ano-tab__check, .ano-tab .fi-alca:focus-visible, .ano-tab__check:focus-visible, .ano-tab__celula:has(.ano-tab__check:checked) .fi-alca, .ano-tab__check:checked, .ano-tab tr[aria-pressed="true"] .fi-alca { opacity: 1; }
+}
+/* topo do Meu dia: título à esquerda e Ontem/Hoje/Amanhã à direita, sempre na mesma linha (nunca quebra para baixo) */
+.dia-hora { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* Relógio do TimeField */
+.fi-relogio { padding: 12px; }
+.fi-relogio__topo { display: flex; justify-content: center; align-items: center; gap: 4px; margin-bottom: 8px; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fi-relogio__topo button { border: 0; background: transparent; color: var(--color-text-muted); font: inherit; padding: 2px 10px; border-radius: var(--radius-md); cursor: pointer; }
+.fi-relogio__topo button[aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-accent); }
+.fi-relogio__mostrador { position: relative; width: 240px; max-width: 100%; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; background: var(--color-surface-elevated); }
+.fi-relogio__num { position: absolute; transform: translate(-50%, -50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--color-text); font-size: 15px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.fi-relogio__num--dentro { width: 30px; height: 30px; font-size: 12px; color: var(--color-text-muted); }
+.fi-relogio__num:hover { background: var(--color-accent-soft); }
+.fi-relogio__num[aria-pressed="true"] { background: var(--color-accent); color: var(--color-accent-fg); font-weight: 700; }
+
+/* Metas: página mais larga e filtro de áreas numa linha só (rola de lado se não couber) */
+.dia-filtro-linha { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.dia-filtro-linha .mes-chip { flex: none; white-space: nowrap; }
+.dia-filtro-linha .mes-chip[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-fg); }
+
+/* o nome de cada item da barra azul cabe numa linha só */
+.fi-nav button, .fi-nav a { white-space: nowrap; }
+
+/* Barra do teto (Visão geral): vermelho = consumido, verde = livre; os valores ficam escritos dentro */
+.teto-barra { position: relative; min-height: 44px; margin-top: 8px; border-radius: var(--radius-md, 10px); background: var(--color-success); overflow: hidden; }
+.teto-barra__usado { position: absolute; inset: 0 auto 0 0; background: var(--color-error); transition: width var(--dur-fast) var(--ease-out); }
+.teto-barra__txt { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 44px; padding: 4px 10px; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.25; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+
+/* os outros aplicativos (Mercado, Jogos, Viagens) como blocos da Início */
+.fi-avatar { overflow: hidden; }
+.fi-avatar__foto { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fi-avatar--xl { width: 96px; height: 96px; font-size: 38px; }
+/* Meu perfil */
+.fi-sheet__linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fi-sheet__linha > h2 { flex: 1; min-width: 0; }
+.fi-sheet__acao { flex: none; display: inline-flex; }
+
+/* orçamento por categoria (Visão do ano) e lista de orçamentos do mês */
+.orc-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.orc-lista li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
+.orc-lista__nome { font-weight: 700; }
+.orc-lista__barra { grid-column: 1 / -1; height: 6px; }
+
+/* orçamento: lápis pequeno em cinza, sob o valor */
+.orc-edit { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; padding: 0 2px; margin: 0; font: inherit; font-size: 10.5px; line-height: 1.2; color: var(--color-text-subtle, var(--color-text-muted)); cursor: pointer; border-radius: var(--radius-sm, 4px); white-space: nowrap; }
+.orc-edit:hover, .orc-edit:focus-visible { color: var(--color-accent); background: var(--color-accent-soft); outline: none; }
+.ano-tab td .orc-edit { display: flex; margin-left: auto; }
+.orc-inline { min-height: 26px; width: 104px; padding: 0 6px; font-size: 12px; text-align: right; }
+.orc-linha-mes { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 0; }
+.orc-linha-mes .orc-edit { font-size: 12px; }
+/* tabela do ano: linhas mais finas e tudo mais encostado à esquerda */
+.ano-tab td, .ano-tab th { padding: 8px 8px; }
+.ano-tab .ano-tab__nome { min-width: 0; max-width: 260px; padding-left: 4px; }
+.ano-tab__celula { gap: 6px; }
+.ano-tab__check { width: 14px; height: 14px; opacity: 1 !important; }
+.ano-tab__txt { line-height: 1.25; }
+.ano-tab__txt .t-caption { font-size: 10.5px; line-height: 1.2; }
+.ano-tab .ano-prev { display: block; font-size: 10px; line-height: 1.2; }
+@media (max-width: 640px) { .ano-tab .ano-tab__nome { min-width: 120px; max-width: 140px; width: 130px; } .ano-tab td, .ano-tab th { padding: 4px 4px; } }
+
+/* Visão do ano: página na largura toda; tabelas como planilha (colunas arrastáveis, linhas de divisão, linhas mais altas) */
+.fi-page.ano-pagina-larga { max-width: none; }
+.ano-tab--fixa { table-layout: fixed; min-width: 100%; }
+.ano-tab--fixa td, .ano-tab--fixa th { overflow: hidden; text-overflow: ellipsis; padding: 9px 10px; border-right: 1px solid var(--color-border); }
+.ano-tab--fixa td:last-child, .ano-tab--fixa th:last-child { border-right: 0; }
+.ano-tab--fixa thead th { position: relative; }
+.ano-tab--fixa thead th:first-child { position: sticky; }
+.ano-tab--fixa .ano-tab__nome { max-width: none; min-width: 0; }
+.ano-tab--fixa .ano-tab__txt { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.ano-tab--fixa .ano-tab__txt b { overflow: hidden; text-overflow: ellipsis; }
+.ano-tab--fixa .ano-tab__txt .t-caption { flex: none; }
+.col-alca { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 4; touch-action: none; }
+.col-alca::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 4px; width: 1px; background: transparent; }
+.col-alca:hover::after, .col-alca:active::after { background: var(--color-accent); width: 2px; left: 3px; }
+@media (max-width: 640px) {
+  .ano-tab--fixa .ano-tab__nome { width: auto; min-width: 0; max-width: none; }
+  .ano-tab--fixa td, .ano-tab--fixa th { padding: 8px 6px; }
+}
+
+/* tabela do ano: cabeçalho e primeira coluna fixos (a área rola por dentro; o cabeçalho fica no topo dela) */
+.ano-tab__rolagem { overflow: auto; max-height: calc(100dvh - 96px); }
+.ano-tab--fixa thead th { position: sticky; top: 0; z-index: 3; background: var(--color-surface); box-shadow: 0 1px 0 var(--color-border-strong); }
+.ano-tab--fixa thead th:first-child { left: 0; z-index: 5; }
+.ano-tab--fixa tfoot th { position: sticky; bottom: 0; z-index: 3; background: var(--color-surface); }
+.ano-tab--fixa tfoot th:first-child { left: 0; z-index: 5; }
+.ano-tab__soma td { border-top: 0; }
+
+/* barra dos cartões, no sentido do ganho: verde = ganho, vermelho = falta */
+.teto-barra--ganho { background: var(--color-error); }
+.teto-barra--ganho .teto-barra__usado { background: var(--color-success); }
+
+/* Visão geral: os quatro cartões com a barra no mesmo lugar (a barra desce para o pé do cartão) */
+.ger-cartoes > .fi-card { display: flex; flex-direction: column; }
+.ger-cartoes .fi-stat { flex: 1; grid-template-rows: auto auto auto 1fr; align-content: start; }
+.ger-cartoes .teto-barra { align-self: end; width: 100%; margin-top: 8px; }
+.ger-cartoes .fi-stat > .t-caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ger-cartoes .fi-stat > span:empty { display: none; }
+/* cada tarefa numa linha só: círculo · título · "há N dias" (toca para mudar a data) · alça */
+.fi-datefield-compacto { display: inline-flex; }
+.fi-datefield-compacto__btn { min-width: 72px; text-align: center; border: 0; background: var(--color-surface-elevated); color: var(--color-text-muted); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; padding: 6px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.fi-datefield-compacto__btn:hover { background: var(--color-accent-soft); color: var(--color-accent); }
+.fi-datefield-compacto__btn:focus-visible { outline: 2px solid var(--color-accent-ring); outline-offset: 1px; }
+.fi-datefield-compacto__btn.is-atrasada { background: color-mix(in srgb, var(--color-error-fg, #c0392b) 10%, transparent); color: var(--color-error-fg, #c0392b); }
+
+/* Lançar em massa: 5 linhas · Limpar tabela · Importar ocupam a linha inteira, iguais e centralizados */
+.fi-massa__acoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); width: 100%; flex: 1 1 100%; }
+.fi-massa__importar { grid-column: 1 / -1; }
+.fi-massa__acoes .fi-btn { justify-content: center; text-align: center; white-space: normal; }
+
+/* ───── Lançamentos do mês: topo enxuto e linhas de no máximo 2 linhas ───── */
+.mes-topo { flex-wrap: nowrap; align-items: center; }
+.mes-topo h2 { min-width: 0; }
+.mes-filtros { padding-bottom: 0; }
+.mes-menu:popover-open { display: grid; gap: 2px; padding: 6px; }
+.mes-menu { gap: 2px; padding: 6px; }
+.mes-menu__item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; white-space: nowrap; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.mes-menu__item:hover, .mes-menu__item:focus-visible { background: var(--color-accent-soft); color: var(--color-accent); outline: none; }
+.mes-menu__item[aria-pressed="true"] { color: var(--color-accent); }
+@media (max-width: 640px) {
+  /* só Data · Categoria (com nota embaixo, 1 linha) · Valor · situação; sem a coluna de nota, para o valor nunca ser cortado */
+  .mes-tab--lanc td { padding: 10px 8px; vertical-align: middle; }
+  .mes-tab--lanc td:nth-child(3) { width: 100%; max-width: 0; }
+  .mes-tab--lanc td:nth-child(3) .mes-tag { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mes-tab--lanc td:nth-child(3) .mes-dot { display: inline-block; margin-right: 8px; vertical-align: middle; }
+  .mes-tab--lanc .mes-tab__sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; }
+}
+
+/* Visão do mês: card de Entradas (verde) e de Gastos (vermelho) com o total grande e a informação de apoio em cinza pequeno */
+.mes-hero .mes-hero__valor--gasto, .mes-hero[data-nivel] .mes-hero__valor--gasto { color: var(--color-error-fg); }
+.mes-hero__sub { margin: -2px 0 0; }
+
+/* Lançar em massa: folga no fim da página para o menu flutuante nunca cobrir o botão Importar (dá para rolar até ele ficar livre) */
+.fi-massa__acoes { margin-bottom: calc(120px + var(--safe-bottom)); scroll-margin-bottom: calc(120px + var(--safe-bottom)); }
+
+/* Pílula de porcentagem no canto do card (Resultado do mês / Previsão de patrimônio) */
+.mes-stat-pct { position: relative; }
+.mes-pct { position: absolute; top: 50%; right: 20px; transform: translateY(-50%); padding: 3px 11px; border-radius: var(--radius-full); font-size: 14.4px; font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
+.mes-pct.is-pos { background: var(--color-success-bg); color: var(--color-success-fg); }
+.mes-pct.is-neg { background: var(--color-error-bg); color: var(--color-error-fg); }
+
+/* Despesas do mês: Todos · Previstos · Pagos · funil sempre visíveis na mesma linha (sem rolar para o lado) */
+.mes-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mes-filtros .mes-chip { flex: none; white-space: nowrap; }
+.mes-chip--icone { padding-inline: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.mes-filtros__n { font-size: 12px; font-weight: 700; }
+@media (max-width: 420px) { .mes-filtros { gap: 6px; } .mes-filtros .mes-chip { padding-inline: 12px; } }
+
+/* Anotação: coluna própria, a última da tabela (uma linha só, cortada com "…"; o texto inteiro aparece ao tocar no lançamento) */
+.mes-tab--lanc td.mes-tab__n { min-width: 160px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mes-tab--lanc th.mes-tab__n { min-width: 160px; }
+.ano-teto.is-meta-ok { color: var(--color-success-fg); border-color: var(--color-success-fg); }
+
+/* Resumo abaixo do gráfico do ano: cada informação em uma linha (nome à esquerda, valor à direita) */
+.ano-total-grafico { display: grid; gap: 6px; }
+.ano-total-grafico p { margin: 0; }
+.ano-total-grafico__tit { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--color-border); }
+.ano-total-grafico__linha { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+
+/* ───── Visão do ano: tabelas mais legíveis, linhas uniformes, sem coluna fixa e rolando de ponta a ponta do cartão ───── */
+.ano-pagina-larga .mes-tab--compacta, .ano-pagina-larga .ano-tab { font-size: 15px; line-height: 22px; }
+.ano-pagina-larga .mes-tab--compacta .t-money { font-size: 15px; }
+.ano-pagina-larga .mes-tab--compacta th { font-size: 12.5px; letter-spacing: .04em; white-space: nowrap; }
+.ano-pagina-larga .mes-tab--compacta td { white-space: nowrap; padding: 13px 12px; }
+.ano-pagina-larga .mes-tab--compacta th { padding: 12px 12px; }
+.ano-pagina-larga .ano-tab--fixa td, .ano-pagina-larga .ano-tab--fixa th { padding-left: 12px; padding-right: 12px; }
+.ano-pagina-larga .ano-prev { display: none; }
+.ano-pagina-larga .ano-teto { font-size: 13px; padding: 3px 10px; margin-top: 0; white-space: nowrap; }
+.ano-pagina-larga .ano-teto svg { display: inline; }
+.ano-pagina-larga .mes-tab--compacta .mes-tab__rs { display: inline; }
+.ano-pagina-larga .is-passou { color: var(--color-error-fg); }
+/* nome da categoria numa linha só (o grupo vai para a mesma linha, cortado) */
+.ano-pagina-larga .ano-tab__txt { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ano-pagina-larga .ano-tab__txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.ano-pagina-larga .ano-tab__txt .t-caption { font-size: 12px; flex: none; }
+/* primeira coluna solta (não fica fixa à esquerda) em qualquer tela */
+.ano-pagina-larga .ano-tab .ano-tab__nome, .ano-pagina-larga .ano-tab tfoot th:first-child { position: static; box-shadow: none; width: auto; min-width: 0; max-width: none; }
+.ano-pagina-larga .ano-tab--fixa thead th:first-child { left: auto; box-shadow: 0 1px 0 var(--color-border-strong); z-index: 3; }
+.ano-pagina-larga .ano-tab--fixa tfoot th:first-child { left: auto; z-index: 3; }
+.ano-pagina-larga .ano-tab--fixa .ano-tab__nome { min-width: 0; }
+/* rolagem de ponta a ponta do cartão: sem margem nos lados */
+.ano-pagina-larga .mes-tab__rolagem { margin-inline: calc(var(--space-5) * -1); padding-inline: var(--space-5); }
+.ano-pagina-larga .ano-tab--fixa td:first-child, .ano-pagina-larga .ano-tab--fixa th:first-child { padding-left: 0; }
+
+/* Bolinha "i" amarela e janelinha de detalhes */
+.mes-leg-li{display:flex;align-items:center;gap:var(--space-2)}
+.mes-leg-li>.mes-leg-item{flex:1;min-width:0}
+.info-pop{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border:0;background:transparent;color:var(--color-warning);border-radius:50%;cursor:pointer;padding:0}
+.info-pop:hover,.info-pop[aria-expanded="true"]{background:var(--color-warning-bg)}
+.info-pop__caixa{padding:var(--space-3);margin:0}
+.info-pop__caixa:popover-open{display:grid;gap:var(--space-2)}
+.info-pop__caixa p{margin:0}
+.mes-menu__ok{margin-left:auto;color:var(--color-primary,currentColor)}
+.ano-tab__barra{align-items:center}
+
+/* Finanças: as colunas crescem até caber o valor inteiro (sem "…"); a largura arrastada vale como mínimo */
+.ano-tab.ano-tab--fixa { table-layout: auto; }
+.ano-tab--fixa td, .ano-tab--fixa th { overflow: visible; text-overflow: clip; white-space: nowrap; }
+.ano-tab--fixa .ano-tab__txt, .ano-tab--fixa .ano-tab__txt b, .ano-pagina-larga .ano-tab__txt, .ano-pagina-larga .ano-tab__txt b { overflow: visible; text-overflow: clip; }
+.mes-tab td.t-money, .mes-tab .t-money, .mes-tab .mes-tab__v { overflow: visible; text-overflow: clip; white-space: nowrap; }
+/* comparação do ano: tabela solta (primeira coluna não fica fixa) e dentro do quadro, rolando junto */
+.ano-comp .mes-tab__rolagem { margin-inline: 0; padding-inline: 0; }
+.ano-tab.ano-tab--comp { table-layout: auto; width: max-content; min-width: 100%; }
+.ano-tab.ano-tab--comp td, .ano-tab.ano-tab--comp th { white-space: nowrap; overflow: visible; }
+.ano-tab.ano-tab--comp .ano-tab__nome, .ano-tab.ano-tab--comp thead th:first-child { position: static; box-shadow: none; width: auto; min-width: 0; max-width: none; padding-left: 8px; }
+
+/* Tabelas do ano: ⋯ no canto superior direito, na linha do título */
+.ano-tab__topo { align-items: center; flex-wrap: nowrap; }
+.ano-tab__topo .t-h3 { margin: 0; }
+.ano-tab__topo .fi-btn--icon { margin-right: -8px; }
+
+/* ───── Nutrição · tabela de alimentos (rola só dentro do próprio bloco; a primeira coluna fica fixa) ───── */
+.fi-chip[data-parcial="1"] { border-style: dashed; border-color: var(--color-accent); color: var(--color-accent); }
+
+/* Barra do gasto: o que já foi gasto em vermelho, o previsto em vermelho tracejado e o que ainda está livre em verde. */
+.mes-bar--gasto, .mes-hero[data-nivel] .mes-bar--gasto { background: var(--color-success); }
+.mes-bar--gasto .mes-bar__pago, .mes-hero[data-nivel] .mes-bar--gasto .mes-bar__pago { background: var(--color-error); }
+.mes-bar--gasto .mes-bar__prev, .mes-hero[data-nivel] .mes-bar--gasto .mes-bar__prev { background: repeating-linear-gradient(135deg, var(--color-error) 0 4px, transparent 4px 8px), var(--color-surface-elevated); opacity: 1; }
+
+.info-pop--vazio{visibility:hidden;pointer-events:none}
+
+/* Título da página e seletor do período na mesma linha (à direita); no celular o seletor desce, em linha cheia */
+.titulo-com-seletor { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2, 8px) var(--space-4, 16px); }
+.titulo-com-seletor > h1 { margin: 0; }
+.titulo-com-seletor > .seletores-topo { margin-left: auto; }
+
+/* Configurações › Categorias: barra de ferramentas numa linha e lista em cartões por grupo */
+.cat-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cat-barra .fi-segmented { width: auto; }
+.cat-barra .fi-segmented button { padding-inline: var(--space-3); min-height: 36px; font-size: var(--text-sm, 14px); }
+.cat-barra .fi-monthnav { min-width: 0; width: auto; gap: 0; }
+.cat-barra .fi-monthnav > span { padding: 0 var(--space-2); min-width: 3.2em; text-align: center; font-weight: 700; }
+.cat-vazio { padding: var(--space-2) var(--space-3); margin: 0; }
+section[aria-label="Saídas"] > .fi-list__title, section[aria-label="Entradas"] > .fi-list__title { font-size: var(--text-lg, 18px); margin-top: var(--space-2); }
+section[aria-label="Entradas"] > .fi-list__title { color: var(--color-success-fg); }
+section[aria-label="Saídas"] > .fi-list__title { color: var(--color-error-fg); }
+.fi-grupo-bloco > [data-testid^="grupo-"] { background: var(--color-surface, #fff); border: 1px solid var(--color-border, #e3e7ef); border-radius: var(--radius-lg, 16px); padding: var(--space-2) var(--space-2) var(--space-1); }
+.fi-grupo-bloco .fi-list { gap: 0; }
+.fi-grupo-bloco .fi-item--cat { border: 0; border-radius: var(--radius-md, 10px); box-shadow: none; background: transparent; }
+.fi-grupo-bloco .fi-item--cat + .fi-item--cat { border-top: 1px solid var(--color-border-subtle, #eef0f5); border-radius: 0; }
+
+/* Configurações › Recorrentes: barra de ações e tabela com cabeçalhos clicáveis */
+.rec-barra { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Lançamentos: título, Lista/Em massa, mês e "Editar vários" na mesma linha (quebra no celular) */
+.lanc-topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.lanc-topo > h1 { margin: 0; }
+.lanc-topo__lista { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
+@media (max-width: 719px) { .lanc-topo > div { flex: 1 1 100%; } .lanc-topo__lista { margin-left: 0; justify-content: space-between; } .lanc-topo .fi-segmented { width: 100%; } }
+
+/* Visão do ano: total no cabeçalho, barra de seleção sobre a 1ª linha */
+.ano-tab__topo { gap: var(--space-3); }
+.ano-tab__topo .ano-resumo { margin-left: auto; }
+.ano-tab__envoltorio { position: relative; }
+.ano-sel { position: absolute; z-index: 5; top: 2px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: 4px 10px; background: var(--color-surface); border: 1px solid var(--color-accent); border-radius: var(--radius-lg, 14px); box-shadow: var(--shadow-sm); }
+.ano-sel .mes-chip[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent, #fff); }
+
+/* contraste: os quadros de macros dentro do cartão escuro */
+.ano-sel--solta { position: fixed; right: auto; z-index: 60; width: max-content; max-width: calc(100vw - 16px); box-shadow: var(--shadow-md, 0 8px 24px rgba(0,0,0,.2)); }
+.ano-sel__alca { display: grid; place-items: center; cursor: grab; touch-action: none; color: var(--color-text-muted); padding: 2px; margin-left: -4px; }
+.ano-sel__alca:active { cursor: grabbing; }
+
+/* Janela "Grupos de categorias": nome legível, tipo com largura fixa; no celular arrasta para o lado em vez de espremer */
+.fi-grupos-rolagem { overflow-x: auto; margin-inline: calc(var(--space-1) * -1); scrollbar-width: thin; }
+.fi-grupos-lista { min-width: 540px; }
+.fi-grupos-lista .fi-grupo-linha { gap: var(--space-2); }
+.fi-grupos-lista .fi-grupo-linha .fi-input { flex: 1 1 200px; min-width: 180px; }
+.fi-grupos-lista .fi-grupo-linha .fi-selectbox, .fi-grupos-lista .fi-grupo-linha select { flex: 0 0 120px; width: 120px; min-width: 120px; }
+.fi-grupos-lista .fi-grupo-linha__qtd { display: inline; flex: 0 0 auto; }
+/* barra de rolagem das janelas: fina e discreta, no padrão do app (sem setinhas) */
+.fi-sheet, .fi-sheet__body, .fi-grupos-rolagem { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+.fi-sheet::-webkit-scrollbar, .fi-grupos-rolagem::-webkit-scrollbar { width: 8px; height: 8px; }
+.fi-sheet::-webkit-scrollbar-button, .fi-grupos-rolagem::-webkit-scrollbar-button { display: none; }
+.fi-sheet::-webkit-scrollbar-thumb, .fi-grupos-rolagem::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: var(--radius-full); }
+.fi-sheet::-webkit-scrollbar-track, .fi-grupos-rolagem::-webkit-scrollbar-track { background: transparent; }
+
+/* Categorias: a barra de ferramentas ocupa a linha toda, com os controles esticados e pouco espaço entre eles */
+.cat-barra { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.2fr; justify-content: stretch; gap: var(--space-2); }
+.cat-barra > * { width: 100%; min-width: 0; justify-content: center; }
+.cat-barra .fi-segmented { display: grid; }
+.cat-barra .fi-monthnav { display: flex; justify-content: space-between; }
+@media (max-width: 719px) { .cat-barra { grid-template-columns: 1fr 1fr; } }
+
+/* Orçamento disponível no topo do "Lançar": compacto, só em saída */
+.orc-mini { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-elevated); }
+.orc-mini__linha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--space-3); align-items: baseline; font-size: var(--font-size-sm, 13px); line-height: 1.25; }
+.orc-mini__topo { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.orc-mini__gasto { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.orc-mini__nome { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.orc-mini__txt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.orc-mini__de { font-weight: 400; color: var(--color-text-muted); }
+.orc-mini__barra { grid-column: 1 / -1; display: flex; height: 5px; border-radius: var(--radius-full); background: var(--color-border); overflow: hidden; }
+.orc-mini__usado { background: var(--color-success); transition: width var(--dur-slow) var(--ease-out); }
+.orc-mini__esta { background: repeating-linear-gradient(135deg, var(--color-success) 0 3px, transparent 3px 6px); transition: width var(--dur-slow) var(--ease-out); }
+.orc-mini__linha[data-nivel="warn"] .orc-mini__usado { background: var(--color-warning); }
+.orc-mini__linha[data-nivel="warn"] .orc-mini__esta { background: repeating-linear-gradient(135deg, var(--color-warning) 0 3px, transparent 3px 6px); }
+.orc-mini__linha[data-nivel="bad"] .orc-mini__usado { background: var(--color-error); }
+.orc-mini__linha[data-nivel="bad"] .orc-mini__esta { background: repeating-linear-gradient(135deg, var(--color-error) 0 3px, transparent 3px 6px); }
+.orc-mini__linha[data-nivel="bad"] .orc-mini__txt { color: var(--color-error); }
+
+/* Campo de valor com conta (+ e −) */
+.fi-valorconta { display: grid; gap: 4px; }
+.fi-valorconta__linha { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 24px; }
+.fi-valorconta__conta { font-size: 11px; line-height: 1.3; color: var(--color-text-muted); font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.fi-valorconta__ops { display: inline-flex; gap: 4px; flex: none; }
+.fi-valorconta__ops button { width: 28px; height: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-sm, 4px); background: var(--color-surface); color: var(--color-text-muted); font-size: 14px; line-height: 1; cursor: pointer; }
+.fi-valorconta__ops button:hover { border-color: var(--color-accent); color: var(--color-accent); }
+.orc-mes { display: grid; gap: 2px var(--space-3); grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-elevated); font-size: var(--font-size-sm, 13px); line-height: 1.3; }
+.orc-mes__titulo { font-weight: 700; }
+.orc-mes__valor { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.orc-mes__sub { grid-column: 1 / -1; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.orc-mes[data-nivel="bad"] .orc-mes__sub b { color: var(--color-error); }
+.orc-mes .orc-mini__barra { margin-top: 4px; }
+
+/* Visão geral: toggles e análise de renda por hora */
+.ger-toggle__cab { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.rh-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.rh-linha { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.orc-novo { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px dashed var(--color-border); border-radius: var(--radius-md); }
+.mes-tab tbody.is-selecionando tr { user-select: none; cursor: pointer; }
+
+/* ───── Confirmações e pedidos de texto (no lugar de confirm/prompt do navegador) ───── */
+.fi-aviso { border: 0; padding: 0; margin: auto; width: min(400px, calc(100vw - 32px)); border-radius: var(--radius-xl); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-lg); }
+.fi-aviso[open] { animation: fi-pop var(--dur-base) var(--ease-out-slow) both; }
+.fi-aviso::backdrop { background: var(--color-overlay); animation: fi-fade var(--dur-base) var(--ease-in-out) both; }
+.fi-aviso__corpo { padding: var(--space-5); display: grid; gap: var(--space-4); }
+.fi-aviso__corpo h2, .fi-aviso__corpo p { margin: 0; }
+.fi-aviso__acoes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+/* Configurações: 6 abas não cabem numa linha no celular — viram 3 por linha, sem se sobrepor nem rolar para o lado */
+@media (max-width: 639px) {
+  .cfg-abas { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; border-radius: var(--radius-xl); }
+  .cfg-abas button { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* botão de linha inteira: texto comprido quebra dentro do botão em vez de sair pelas bordas */
+.fi-btn--block { white-space: normal; text-align: center; min-width: 0; max-width: 100%; line-height: 1.25; padding-block: 8px; }
+
+/* MultiSelect com caixinhas: o campo lista tudo que está marcado e cresce em altura */
+.fi-selectbox--cresce { align-items: flex-start; }
+.fi-selectbox--cresce .fi-selectbox__texto { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.4; }
+.fi-selectbox--cresce .fi-selectbox__seta { margin-top: 3px; }
+.fi-pop__caixa { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; margin-right: 10px; border: 1.5px solid var(--color-border-strong); border-radius: 5px; color: #fff; }
+.fi-pop__caixa.is-on { background: var(--color-accent); border-color: var(--color-accent); }
+.fi-pop__opcao:has(.fi-pop__caixa) { justify-content: flex-start; }
+
+/* barra de seleção flutuante: uma linha, altura fixa, arrastável pela alça */
+.sel-flutua { position: fixed; z-index: 60; display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 0 8px 0 4px; border: 1px solid var(--color-accent); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18); white-space: nowrap; overflow: hidden; max-width: calc(100vw - 8px); }
+.sel-flutua__alca { display: grid; place-items: center; width: 28px; height: 100%; flex: none; border: 0; background: none; color: var(--color-text-muted); cursor: grab; touch-action: none; }
+.sel-flutua__alca:active { cursor: grabbing; }
+.sel-flutua__n { flex: none; font-size: 13px; }
+.sel-flutua__total { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.sel-flutua__btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.sel-flutua__x { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: var(--radius-md); background: none; color: var(--color-text-muted); cursor: pointer; }
+.sel-flutua__x:hover, .sel-flutua__btn:hover { background: var(--color-surface-elevated); }
+
+/* Etiqueta colorida (tag): a cor vem de --cor; no Select, da opção com data-cor */
+.fi-tag { display: inline-block; max-width: 100%; padding: 1px 10px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--cor) 16%, transparent); color: color-mix(in srgb, var(--cor) 78%, var(--color-text)); font-size: 12.5px; font-weight: 650; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+
+/* Filtro de lançamentos: listas com caixas de seleção e rodapé sempre à vista */
+.fl-form { display: grid; gap: var(--space-4); }
+.fl-lista { list-style: none; margin: 0; padding: 4px; display: grid; gap: 0; max-height: 210px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.fl-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; }
+.fl-item:hover { background: var(--color-surface-elevated); }
+.fl-item.is-on { font-weight: 650; }
+.fl-rodape { position: sticky; bottom: 0; display: grid; gap: var(--space-2); margin: 0 calc(-1 * var(--space-5)) calc(-1 * (var(--space-5) + var(--safe-bottom))); padding: var(--space-3) var(--space-5) calc(var(--space-4) + var(--safe-bottom)); background: var(--color-surface); border-top: 1px solid var(--color-border); z-index: 2; }
+
+/* Período dos lançamentos: tipo e navegador de mês lado a lado */
+.lanc-periodo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.lanc-periodo__tipo { flex: 0 0 auto; width: 176px; }
+.lanc-periodo > .fi-monthnav { flex: 0 1 auto; }
+@media (max-width: 719px) { .lanc-topo__lista { justify-content: flex-start; } .lanc-periodo { width: 100%; flex-wrap: nowrap; } .lanc-periodo__tipo { width: 132px; } .lanc-periodo > .fi-monthnav { flex: 1 1 0; min-width: 0; } .lanc-periodo > .fi-monthnav > span { flex: 1; min-width: 0; } }
+.sel-flutua__duas { display: grid; line-height: 1.2; font-size: 12px; }
+.sel-flutua__duas > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-flutua__duas > b { font-size: 13px; }
+
+.fi-monthnav--compacto { gap: 0; padding: 3px; }
+.fi-monthnav--compacto .fi-monthnav__btn { width: 30px; }
+.fi-monthnav--compacto .fi-monthnav__titulo, .fi-monthnav--compacto > span { min-width: 0; padding: 0 4px; white-space: nowrap; }
+.fi-monthnav--ano > span { min-width: 80px; }
+
+.sel-flutua--alta { flex-wrap: wrap; align-content: center; row-gap: 2px; padding-block: 4px; }
+.sel-flutua--alta .sel-flutua__alca { height: 32px; }
+.sel-flutua--alta .sel-flutua__n { flex: 1; min-width: 0; }
+.sel-flutua--alta .sel-flutua__total { order: 9; flex: 1 0 100%; padding-left: 6px; white-space: normal; }
+.sel-flutua--alta .sel-flutua__duas { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.sel-flutua--alta .sel-flutua__duas > span { white-space: normal; }
+
+/* Visão do ano: sem os 12 meses a tabela corre com a página (sem barra de rolagem própria): cabeçalho e Total ficam fixos na tela */
+.ano-tab__rolagem--pagina { overflow: visible; max-height: none; }
+.ano-tab__rolagem--pagina .ano-tab--fixa thead th { top: 60px; }
+.ano-tab__rolagem--pagina .ano-tab--fixa tfoot th { bottom: 0; }
+@media (min-width: 900px) { .ano-tab__rolagem--pagina .ano-tab--fixa thead th { top: 0; } }
+.ano-tab__cat.is-sel > td { background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface)); }
+.ano-tab__cat.is-sel > td.ano-tab__nome { background: color-mix(in srgb, var(--color-accent) 9%, var(--color-surface)); }
 
 /* ───── ajustes do CRM (o resto deste arquivo é o CSS da família, sem mexer) ───── */
 .fi-pilha { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
-/* a barra de abas no lugar do menu lateral da família: pílula à esquerda, "Lançar" à direita */
-.fi-abas { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.fi-abas .fi-segmented { max-width: 100%; overflow-x: auto; }
 .fi-grid--3 { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 700px) { .fi-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* a página mora dentro da casca do CRM: sem a folga de baixo da barra flutuante do celular da família */
 .fi-raiz .fi-page { padding: 0; max-width: none; margin: 0; animation: none; }
 .fi-raiz .fi-page--wide { max-width: 1120px; }
+.fi-raiz .ano-pagina-larga { max-width: none; }
+/* o menu do CRM ocupa a lateral: sem espaço para todas as colunas, a tabela do ano rola dentro do cartão */
+@media (max-width: 1699px) { .fi-raiz .ano-tab__rolagem--pagina { overflow-x: auto; } }
 
 /* cores dos gráficos (categorias): as 10 da família, claras e escuras; o CRM não as tinha */
 .fi-raiz {
@@ -1028,14 +1462,48 @@
   --chart-1: #7e9ed6; --chart-2: #5fb3ac; --chart-3: #d09455; --chart-4: #b894d9; --chart-5: #d9877b;
   --chart-6: #82a077; --chart-7: #7da9bf; --chart-8: #c29c78; --chart-9: #94a3c2; --chart-10: #d68bb8;
 }
-/* celular: as abas das Finanças cabem na tela */
-@media (max-width: 600px) {
-  .fi-abas .fi-segmented { width: 100%; }
-  .fi-abas .fi-segmented button { padding: 0 8px; font-size: 13px; min-height: 40px; }
-}
-
 /* faixa de alerta (cobrança da Meta recusada, pagamento pendente) */
 .fi-faixa { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg, 12px); border: 1px solid transparent; }
 .fi-faixa--erro { background: var(--color-error-bg); color: var(--color-error-fg); border-color: var(--color-error-fg); }
 .fi-faixa__texto { flex: 1; min-width: 0; }
 .fi-faixa__texto strong { display: block; }
+
+/* capa da página: o título e os seletores da família, dentro do bloco colorido do CRM (nada solto no fundo) */
+.fi-raiz .fi-capa { padding: var(--space-3) var(--space-4); border-radius: 24px; color: #fff; background-image: linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 88%, #000) 0%, color-mix(in srgb, var(--color-accent) 78%, #fff) 100%); min-height: 68px; align-items: center; }
+.fi-raiz .fi-capa .t-body-sm { color: inherit; opacity: 0.9; }
+.fi-raiz .fi-capa .fi-field > label, .fi-raiz .fi-capa .fi-label { color: inherit; }
+.fi-raiz .fi-capa .fi-segmented { background: rgba(255, 255, 255, 0.18); }
+.fi-raiz .fi-capa .fi-segmented button:not([aria-pressed="true"]) { color: #fff; }
+.fi-raiz .fi-capa .fi-monthnav { background: var(--color-surface); color: var(--color-text); }
+.fi-raiz .fi-capa .fi-monthnav button { color: var(--color-text); }
+.fi-raiz .fi-capa .fi-input, .fi-raiz .fi-capa .fi-select select { color: var(--color-text); }
+/* barras de botões e títulos de lista: também num bloco */
+.fi-raiz .fi-page > .fi-row:not(.fi-capa), .fi-raiz .fi-page > .cat-barra, .fi-raiz .fi-barra { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); max-width: none; }
+.fi-raiz .fi-page .fi-list__title { justify-self: start; padding: 6px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-surface); }
+.fi-raiz .fi-page > .cat-barra { grid-template-columns: 1.6fr 1fr 1.2fr; } /* sem o navegador de ano da família */
+.fi-raiz .fi-page > .fi-row:has(> button:only-child) { padding: 0; border: 0; background: none; } /* só um botão: não precisa de bloco */
+@media (max-width: 719px) { .fi-raiz .fi-page > .cat-barra { grid-template-columns: 1fr 1fr; } .fi-raiz .fi-page > .cat-barra > .fi-segmented { grid-column: 1 / -1; } }
+@media (max-width: 719px) {
+  /* celular: a capa mostra sempre o título, e o seletor de período cabe dentro dela */
+  .fi-raiz .fi-capa.fi-lancar__topo { display: flex; min-height: 68px; }
+  .fi-raiz .fi-capa.fi-lancar__topo h1 { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
+  .fi-raiz .fi-capa .lanc-periodo { flex-wrap: wrap; }
+  .fi-raiz .fi-capa .lanc-periodo__tipo { width: 100%; }
+  .fi-raiz .fi-capa .lanc-periodo > .fi-monthnav { flex: 1 1 100%; }
+  .fi-raiz .fi-capa .fi-monthnav { justify-content: space-between; }
+  /* planejamento de renda: o nome ganha a linha inteira; valor, situação e excluir vêm embaixo */
+  .fi-raiz .plano, .fi-raiz .plano tbody, .fi-raiz .plano tfoot { display: block; width: 100%; }
+  .fi-raiz .plano tfoot tr { display: flex; justify-content: space-between; }
+  .fi-raiz .plano tfoot tr > * { border: 0; }
+  .fi-raiz .plano thead { display: none; }
+  .fi-raiz .plano tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+  .fi-raiz .plano tbody td { display: block; padding: 0; border: 0; }
+  .fi-raiz .plano tbody td:first-child { grid-column: 1 / -1; }
+  .fi-raiz .plano .plano__sit { min-height: 40px; }
+  .fi-raiz .fi-grupo-cab { flex-wrap: nowrap; }
+  .fi-raiz .fi-grupo-cab > h3 { min-width: 0; }
+  .fi-raiz .fi-grupo-cab__total { white-space: nowrap; flex: none; margin-left: auto; text-align: right; }
+}
+.fi-raiz .rh-linha { background: var(--color-surface); }
+/* avisos soltos (erro ao carregar, dica, lista vazia) também moram num cartão */
+.fi-raiz .fi-page > p { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); }

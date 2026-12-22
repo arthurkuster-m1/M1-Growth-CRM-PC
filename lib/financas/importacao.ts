@@ -1,5 +1,6 @@
 import type { Categoria, Conta, NovoLancamento, TipoLancamento } from "./tipos";
 import { faturaPadrao, mesSeguinte, parseValor } from "./formato";
+import { MAX_PARCELAS, gerarParcelas } from "./parcelas";
 
 /** Uma linha como vem da tabela/CSV: tudo texto, do jeito que a pessoa colou. */
 export type LinhaCrua = {
@@ -12,6 +13,8 @@ export type LinhaCrua = {
   destino?: string;
   fatura?: string;
   situacao?: string;
+  /** compra parcelada: nº de parcelas ("3", "3x") */ parcelas?: string;
+  /** o valor digitado é o "total" da compra ou o de cada "parcela" */ modo?: string;
 };
 export type CampoLinha = keyof LinhaCrua;
 
@@ -32,7 +35,13 @@ export type ResultadoLinha =
       categoriaFaltando?: { nome: string; tipo: "entrada" | "saida" };
     }
   | { estado: "abertura"; conta: Conta; mes: string; cents: number; avisos: string[] }
-  | { estado: "ok"; lancamento: NovoLancamento; avisos: string[]; chave: string };
+  | {
+      estado: "ok";
+      lancamento: NovoLancamento;
+      /** compra parcelada: as parcelas 2…n (a 1ª é `lancamento`) */ extras?: NovoLancamento[];
+      avisos: string[];
+      chave: string;
+    };
 
 export const normalizar = (s: string | null | undefined) =>
   (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -83,6 +92,25 @@ export function parseSituacao(
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 /** "2026-11", "11/2026", "nov/2026", "nov/26", "novembro de 2026", "nov" → "AAAA-MM". */
+/** "3", "3x", "3 parcelas", "10×" → nº de parcelas (1 ou vazio = à vista → null); fora de 2…60 ou ilegível → "invalido". */
+export function parseParcelas(texto: string): number | null | "invalido" {
+  const t = normalizar(texto);
+  if (!t) return null;
+  const m = /^(\d{1,3})\s*(x|×|parcelas?|vezes)?$/.exec(t);
+  if (!m) return "invalido";
+  const n = Number(m[1]);
+  if (n <= 1) return null;
+  return n <= MAX_PARCELAS ? n : "invalido";
+}
+/** "total" (padrão) ou "parcela" (o valor é o de cada parcela). */
+export function parseModoParcela(texto: string): "total" | "parcela" | "invalido" {
+  const t = normalizar(texto);
+  if (!t || t === "total" || t === "compra" || t === "t") return "total";
+  if (t === "parcela" || t === "cada" || t === "por parcela" || t === "p" || t === "parcelas")
+    return "parcela";
+  return "invalido";
+}
+
 export function parseFatura(texto: string, anoRef: number): string | null {
   const t = normalizar(texto)
     .replace(/\s+de\s+/, "/")
@@ -254,9 +282,19 @@ export function validarLinha(l: LinhaCrua, ctx: ContextoImportacao): ResultadoLi
     } else fatura_mes = `${faturaPadrao(data, conta.dia_fechamento, conta.dia_vencimento)}-01`;
   } else if (!vazio(l.fatura) && conta) avisos.push("Fatura ignorada (a conta não é cartão).");
 
+  // compra parcelada (como em Lançar): só saída no cartão
+  const nParc = parseParcelas(l.parcelas ?? "");
+  const modo = parseModoParcela(l.modo ?? "");
+  if (nParc === "invalido")
+    erros.push(`Parcelas inválidas: "${l.parcelas!.trim()}" (de 2 a ${MAX_PARCELAS}).`);
+  if (modo === "invalido")
+    erros.push(`"Valor é" inválido: "${l.modo!.trim()}" (total ou parcela).`);
+  if (typeof nParc === "number" && conta && (conta.tipo !== "cartao" || tipoFinal !== "saida"))
+    erros.push("Parcelar só vale para compra (saída) no cartão.");
+
   if (erros.length || !data || !conta) return { estado: "erro", erros, categoriaFaltando };
   const nota = l.nota?.trim() || null;
-  const lancamento: NovoLancamento = {
+  let lancamento: NovoLancamento = {
     data,
     valor_cents: cents,
     tipo: tipoFinal,
@@ -267,6 +305,27 @@ export function validarLinha(l: LinhaCrua, ctx: ContextoImportacao): ResultadoLi
     account_destino_id,
     fatura_mes,
   };
+  let extras: NovoLancamento[] | undefined;
+  if (typeof nParc === "number" && modo !== "invalido" && fatura_mes) {
+    const ps = gerarParcelas({
+      data,
+      faturaInicial: fatura_mes.slice(0, 7),
+      n: nParc,
+      modo,
+      valor_cents: cents,
+    });
+    const lans = ps.map((p): NovoLancamento => ({
+      ...lancamento,
+      data: p.data,
+      valor_cents: p.valor_cents,
+      fatura_mes: `${p.fatura}-01`,
+      status: status === "pago" && p.data > ctx.hoje ? "pendente" : status,
+      parcela_atual: p.numero,
+      parcela_total: p.total,
+    }));
+    lancamento = lans[0] ?? lancamento;
+    extras = lans.slice(1);
+  }
   const chave = [
     data,
     tipoFinal,
@@ -276,8 +335,9 @@ export function validarLinha(l: LinhaCrua, ctx: ContextoImportacao): ResultadoLi
     category_id ?? "",
     normalizar(nota),
     fatura_mes ?? "",
+    typeof nParc === "number" ? `${nParc}${modo}` : "",
   ].join("|");
-  return { estado: "ok", lancamento, avisos, chave };
+  return { estado: "ok", lancamento, extras, avisos, chave };
 }
 
 /* ───── Cabeçalho e colunas (colar da planilha ou ler CSV) ───── */
@@ -291,6 +351,8 @@ export const CAMPOS_PADRAO: CampoLinha[] = [
   "destino",
   "fatura",
   "situacao",
+  "parcelas",
+  "modo",
 ];
 const SINONIMOS: Record<string, CampoLinha> = {
   data: "data",
@@ -312,6 +374,9 @@ const SINONIMOS: Record<string, CampoLinha> = {
   fatura: "fatura",
   situacao: "situacao",
   status: "situacao",
+  parcelas: "parcelas",
+  parcela: "parcelas",
+  modo: "modo",
 };
 
 /** Matriz de texto (TSV colado ou CSV) → linhas cruas. Reconhece cabeçalho; "Entradas"/"Saídas" no cabeçalho definem o tipo. */

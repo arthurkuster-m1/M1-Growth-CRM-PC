@@ -11,7 +11,9 @@ import { audit } from "@/lib/audit";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
   COLUNAS_DO_GRUPO,
+  COLUNAS_DO_GRUPO_0720,
   autorizarFinancas,
+  comColunasNovas,
   lerCorpo,
   respostaDeErroDoBanco,
 } from "@/lib/financas/servidor";
@@ -45,13 +47,20 @@ export async function PATCH(req: NextRequest, { params }: Contexto): Promise<Res
     return fail("validation_failed", "O grupo do sistema não pode ser alterado.", 422, {
       requestId,
     });
-  const { data, error } = await supabase
-    .from("fin_category_groups")
-    .update(corpo.dados)
-    .eq("id", id)
-    .eq("organization_id", orgId)
-    .select(COLUNAS_DO_GRUPO)
-    .maybeSingle();
+  const { data, error } = await comColunasNovas(
+    COLUNAS_DO_GRUPO_0720,
+    COLUNAS_DO_GRUPO,
+    (colunas) => {
+      const { tipo, ...resto } = corpo.dados;
+      return supabase
+        .from("fin_category_groups")
+        .update({ ...resto, ...(tipo && colunas === COLUNAS_DO_GRUPO_0720 ? { tipo } : {}) })
+        .eq("id", id)
+        .eq("organization_id", orgId)
+        .select(colunas)
+        .maybeSingle();
+    },
+  );
   if (error) return respostaDeErroDoBanco(error, requestId, "grupos.mudar");
   if (!data) return fail("not_found", "Grupo não encontrado.", 404, { requestId });
   await audit({

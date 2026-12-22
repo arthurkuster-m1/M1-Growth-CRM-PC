@@ -161,8 +161,8 @@ export const NAV_CATALOG = [
     group: "atendimento",
   },
   {
-    // FINANÇAS (antes "Faturamento"): página solta no menu lateral — o link é desenhado pelo Sidebar,
-    // junto de Início, CRM e Tarefas, e não como item de grupo (por isso não leva `sidebar: true`).
+    // FINANÇAS (antes "Faturamento"): o toggle "Financeiro" do menu lateral é desenhado pelo Sidebar com a
+    // lista de `menu-das-financas.ts`, e não como grupo do catálogo (por isso não leva `sidebar: true`).
     // Aqui ela existe para o ⌘K e para o teste de completude.
     href: "/app/financas",
     label: "Finanças",
@@ -172,7 +172,7 @@ export const NAV_CATALOG = [
     minRole: "manager",
   },
   {
-    // As telas de dentro das Finanças: o caminho normal é a barra de abas da própria tela; aqui elas
+    // As telas de dentro das Finanças: o caminho normal é o toggle "Financeiro" do menu; aqui elas
     // existem para o ⌘K e para o teste de completude.
     href: "/app/financas/lancar",
     label: "Finanças · Lançar",

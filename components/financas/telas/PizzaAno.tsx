@@ -1,9 +1,11 @@
 "use client";
 
+import { useCelular } from "@/hooks/motor/useCelular";
 import { useEffect, useMemo, useState } from "react";
 import { Card, Segmented, brl } from "@/components/financas/kit";
 import type { GrupoDetalhe } from "@/lib/financas/anual";
 import { achatar } from "@/lib/financas/tabelaAno";
+import { InfoPop } from "./comuns";
 
 const SEM = "_sem";
 type Fatia = {
@@ -30,9 +32,11 @@ export function PizzaAno({
   const [vista, setVista] = useState<"saida" | "entrada">("saida");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [todas, setTodas] = useState(false);
+  const [expandida, setExpandida] = useState(false); // padrão: só as 3 maiores; "Expandir" mostra todas
   useEffect(() => {
     setSel(new Set());
     setTodas(false);
+    setExpandida(false);
   }, [vista, ano]);
 
   const lista: Fatia[] = useMemo(
@@ -95,7 +99,9 @@ export function PizzaAno({
       </path>
     );
   });
-  const visiveis = sel.size > 0 && !todas ? escolhidas : lista;
+  const topo = useCelular() ? 3 : 6;
+  const visiveis =
+    sel.size > 0 && !todas ? escolhidas : expandida || sel.size > 0 ? lista : lista.slice(0, topo);
 
   return (
     <Card className="fi-stack" data-testid="pizza-ano">
@@ -166,7 +172,7 @@ export function PizzaAno({
                           ? "warn"
                           : "ok";
                 return (
-                  <li key={f.chave}>
+                  <li key={f.chave} className="mes-leg-li">
                     <button
                       type="button"
                       className={sel.has(f.chave) ? "mes-leg-item is-sel" : "mes-leg-item"}
@@ -174,26 +180,40 @@ export function PizzaAno({
                       onClick={() => alternar(f.chave)}
                     >
                       <span className="mes-dot" style={{ background: f.cor }} aria-hidden />
-                      <span className="mes-leg-item__nome">
-                        {f.nome}
-                        {f.previsto > 0 && (
-                          <span className="t-caption t-muted">
-                            {" "}
-                            · inclui {brl(f.previsto)} previsto
-                          </span>
-                        )}
-                        {uso !== null && (
-                          <span className="mes-leg-item__orc" data-tone={nivel}>
-                            {Math.round(uso * 100)}% {ganho ? "da meta" : "do orçamento"} de{" "}
-                            {brl(f.orcamento)}
-                          </span>
-                        )}
-                      </span>
+                      <span className="mes-leg-item__nome">{f.nome}</span>
                       <span className="t-money">{brl(f.total)}</span>
                       <span className="t-caption t-muted mes-leg-item__pct">
                         {Math.round((f.total / total) * 100)}%
                       </span>
                     </button>
+                    {!(f.previsto > 0 || uso !== null) && (
+                      <span className="info-pop info-pop--vazio" aria-hidden />
+                    )}
+                    {(f.previsto > 0 || uso !== null) && (
+                      <InfoPop
+                        titulo={f.nome}
+                        resumo={[
+                          f.previsto > 0 ? `inclui ${brl(f.previsto)} previsto` : null,
+                          uso !== null
+                            ? `${Math.round(uso * 100)}% ${ganho ? "da meta" : "do orçamento"} de ${brl(f.orcamento)}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
+                        {f.previsto > 0 && (
+                          <p>
+                            Inclui <b>{brl(f.previsto)}</b> previsto
+                          </p>
+                        )}
+                        {uso !== null && (
+                          <p className="mes-leg-item__orc" data-tone={nivel}>
+                            {Math.round(uso * 100)}% {ganho ? "da meta" : "do orçamento"} de{" "}
+                            {brl(f.orcamento)}
+                          </p>
+                        )}
+                      </InfoPop>
+                    )}
                   </li>
                 );
               })}
@@ -214,6 +234,17 @@ export function PizzaAno({
                 </>
               )}
             </p>
+          )}
+          {sel.size === 0 && lista.length > topo && (
+            <button
+              type="button"
+              className="mes-chip mes-leg-todas"
+              aria-expanded={expandida}
+              data-testid="legenda-ano-expandir"
+              onClick={() => setExpandida((v) => !v)}
+            >
+              {expandida ? "Recolher" : `Expandir (todas as categorias: ${lista.length})`}
+            </button>
           )}
           {sel.size > 0 && lista.length > escolhidas.length && (
             <button

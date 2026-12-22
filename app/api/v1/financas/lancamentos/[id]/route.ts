@@ -14,7 +14,9 @@ import { mudancaDeLancamentoSchema } from "@/lib/financas/validacao";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
   COLUNAS_DO_LANCAMENTO,
+  COLUNAS_DO_LANCAMENTO_0720,
   autorizarFinancas,
+  comColunasNovas,
   lerCorpo,
   respostaDeErroDoBanco,
 } from "@/lib/financas/servidor";
@@ -69,13 +71,18 @@ export async function PATCH(req: NextRequest, { params }: Contexto): Promise<Res
     }
   }
 
-  const { data, error } = await supabase
-    .from("fin_transactions")
-    .update(corpo.dados)
-    .eq("id", id)
-    .eq("organization_id", orgId)
-    .select(COLUNAS_DO_LANCAMENTO)
-    .maybeSingle();
+  const { data, error } = await comColunasNovas(
+    COLUNAS_DO_LANCAMENTO_0720,
+    COLUNAS_DO_LANCAMENTO,
+    (colunas) =>
+      supabase
+        .from("fin_transactions")
+        .update(corpo.dados)
+        .eq("id", id)
+        .eq("organization_id", orgId)
+        .select(colunas)
+        .maybeSingle(),
+  );
   if (error) return respostaDeErroDoBanco(error, requestId, "lancamentos.mudar");
   if (!data) return fail("not_found", "Lançamento não encontrado.", 404, { requestId });
 

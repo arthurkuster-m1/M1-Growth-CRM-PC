@@ -78,25 +78,27 @@ function Multi({
 }) {
   if (opcoes.length === 0) return null;
   return (
-    <Field label={rotulo}>
-      <div className="fi-row fi-row--wrap" role="group" aria-label={rotulo} data-testid={testid}>
+    <Field label={`${rotulo}${marcados.length ? ` (${marcados.length})` : ""}`}>
+      <ul className="fl-lista" role="group" aria-label={rotulo} data-testid={testid}>
         {opcoes.map((o) => {
           const on = marcados.includes(o.id);
           return (
-            <button
-              key={o.id}
-              type="button"
-              className={`mes-chip${on ? "is-ativo" : ""}`}
-              aria-pressed={on}
-              onClick={() =>
-                onChange(on ? marcados.filter((x) => x !== o.id) : [...marcados, o.id])
-              }
-            >
-              {o.nome}
-            </button>
+            <li key={o.id}>
+              <label className={`fl-item ${on ? "is-on" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="ano-tab__check"
+                  checked={on}
+                  onChange={() =>
+                    onChange(on ? marcados.filter((x) => x !== o.id) : [...marcados, o.id])
+                  }
+                />
+                <span>{o.nome}</span>
+              </label>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </Field>
   );
 }
@@ -152,7 +154,13 @@ function Formulario({
   const [f, setF] = useState<Filtros>(filtros);
   const set = <K extends keyof Filtros>(k: K, v: Filtros[K]) => setF((x) => ({ ...x, [k]: v }));
   return (
-    <>
+    <form
+      className="fl-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onAplicar(f);
+      }}
+    >
       <p className="t-body-sm t-muted" style={{ marginTop: -8 }}>
         Combine o que quiser: só entra na tabela o que passar em todos os filtros. Deixe em branco o
         que não quiser usar.
@@ -202,17 +210,20 @@ function Formulario({
           data-testid="filtro-nota"
         />
       </Field>
-      <Button size="lg" block onClick={() => onAplicar(f)} data-testid="aplicar-filtros">
-        Aplicar filtros
-      </Button>
-      <Button
-        variant="ghost"
-        block
-        onClick={() => onAplicar(SEM_FILTROS)}
-        data-testid="limpar-filtros-sheet"
-      >
-        Limpar todos os filtros
-      </Button>
-    </>
+      <div className="fl-rodape">
+        <Button size="lg" block type="submit" data-testid="aplicar-filtros">
+          Aplicar filtros
+        </Button>
+        <Button
+          variant="ghost"
+          block
+          type="button"
+          onClick={() => onAplicar(SEM_FILTROS)}
+          data-testid="limpar-filtros-sheet"
+        >
+          Limpar todos os filtros
+        </Button>
+      </div>
+    </form>
   );
 }

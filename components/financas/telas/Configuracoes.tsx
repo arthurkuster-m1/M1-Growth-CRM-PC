@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "@/components/financas/rota";
 import { CategoriasAba } from "./CategoriasConfig";
+import { ReservasAba } from "./ReservasAba";
+import { RecorrentesAba } from "./RecorrentesAba";
 import { Bank, CreditCard, Plus } from "@/lib/ui/icons";
 import {
   Button,
@@ -38,11 +40,13 @@ import {
 } from "@/lib/financas/dados";
 import { mesAtual, nomeDoMes, parsePercentual, percentualParaCampo } from "@/lib/financas/formato";
 
-type Aba = "contas" | "cartoes" | "categorias";
+type Aba = "contas" | "cartoes" | "categorias" | "recorrentes" | "reservas";
 const ABAS: { value: Aba; label: string }[] = [
   { value: "contas", label: "Contas" },
   { value: "cartoes", label: "Cartões" },
   { value: "categorias", label: "Categorias" },
+  { value: "recorrentes", label: "Recorrentes" },
+  { value: "reservas", label: "Reservas" },
 ];
 const ROTULO_TIPO: Record<TipoConta, string> = {
   corrente: "Conta corrente",
@@ -57,16 +61,21 @@ export function Configuracoes() {
   const aba = ABAS.find((a) => a.value === params.get("aba"))?.value ?? "contas";
   return (
     <Page wide>
-      <h1 className="t-display">Configurações</h1>
-      <Segmented
-        block
-        value={aba}
-        onChange={(a) => setParams({ aba: a }, { replace: true })}
-        options={ABAS}
-      />
+      <div className="titulo-com-seletor fi-capa">
+        <h1 className="t-display">Configurações</h1>
+        <Segmented
+          block
+          className="cfg-abas"
+          value={aba}
+          onChange={(a) => setParams({ aba: a }, { replace: true })}
+          options={ABAS}
+        />
+      </div>
       {aba === "contas" && <ContasAba />}
       {aba === "cartoes" && <CartoesAba />}
       {aba === "categorias" && <CategoriasAba />}
+      {aba === "recorrentes" && <RecorrentesAba />}
+      {aba === "reservas" && <ReservasAba />}
     </Page>
   );
 }
@@ -137,11 +146,7 @@ function ContasAba() {
   const lista = contas.filter((c) => c.tipo !== "cartao");
   return (
     <>
-      <div className="fi-row fi-row--between">
-        <p className="t-body t-muted">
-          Contas correntes, investimentos e bens. O saldo é calculado a partir do saldo de abertura
-          e dos lançamentos pagos.
-        </p>
+      <div className="fi-row" style={{ justifyContent: "flex-end" }}>
         <Button
           size="sm"
           onClick={() => setEditando("nova")}
@@ -425,11 +430,7 @@ function CartoesAba() {
   const cartoes = contas.filter((c) => c.tipo === "cartao");
   return (
     <>
-      <div className="fi-row fi-row--between">
-        <p className="t-body t-muted">
-          Cada cartão tem a sua fatura. Ao lançar uma compra, escolha o cartão como conta e ela cai
-          na fatura certa.
-        </p>
+      <div className="fi-row" style={{ justifyContent: "flex-end" }}>
         <Button
           size="sm"
           onClick={() => setEditando("nova")}

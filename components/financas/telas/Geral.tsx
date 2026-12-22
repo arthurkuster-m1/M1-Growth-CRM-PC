@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@/components/financas/rota";
-import { Bell, Bank, CreditCard, Scales } from "@/lib/ui/icons";
-import { Badge, Button, Card, Page, Skeleton, Stat, brl } from "@/components/financas/kit";
+import { Bank, CreditCard, Scales } from "@/lib/ui/icons";
+import { Button, Card, Page, Skeleton, Stat, brl } from "@/components/financas/kit";
 import {
   listarLancamentos,
   listarParaHistorico,
@@ -39,11 +40,14 @@ import {
 import { ConferirSaldo } from "./ConferirSaldo";
 import { AlertasMes } from "./AlertasMes";
 import { GraficoLinha } from "./graficos";
+import { PlanejamentoRenda } from "./PlanejamentoRenda";
+import { RankingCategorias } from "./RankingCategorias";
 import { rs } from "./comuns";
 import { ritmoDiario } from "@/lib/financas/ritmo";
 import { metaDoMes, tetoDoMes } from "@/lib/financas/teto";
 
 const MESES = 12;
+const SEM_ESPORADICAS = new Set<string>();
 type Dados = {
   patrimonio: PatrimonioDoMes[];
   historico: Lancamento[];
@@ -60,8 +64,118 @@ const textoRendimento = (c: Conta) =>
       : `${String(c.rendimento_pct).replace(".", ",")}% ao ano`;
 const rotuloMes = (m: string) => mesCurto(m).slice(0, 3);
 
-/** O modelo final não tem categoria "esporádica": o único orçamento de gastos é o teto do mês. */
-const SEM_ESPORADICAS = new Set<string>();
+/**
+ * Barra dos cartões da Visão geral. "gasto": vermelho = já consumido, verde = livre (passou do teto → tudo vermelho).
+ * "ganho": o contrário — verde = já ganho, vermelho = o que falta ganhar (meta batida → tudo verde).
+ */
+function BarraDoCartao({
+  modo,
+  razao,
+  linha1,
+  linha2,
+  rotulo,
+  testid,
+}: {
+  modo: "gasto" | "ganho";
+  razao: number;
+  linha1: string;
+  linha2: string;
+  rotulo: string;
+  testid: string;
+}) {
+  const pct = Math.min(Math.max(razao, 0), 1) * 100;
+  return (
+    <div
+      className={`teto-barra ${modo === "ganho" ? "teto-barra--ganho" : ""}`}
+      role="img"
+      data-testid={testid}
+      aria-label={rotulo}
+    >
+      <span className="teto-barra__usado" style={{ width: `${pct}%` }} />
+      <span className="teto-barra__txt">
+        <span>{linha1}</span>
+        <span>{linha2}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Barra do teto: vermelho = já consumido, verde = livre. Passou do teto → tudo vermelho. */
+function BarraTeto({
+  teto,
+  usado,
+  definido,
+  testid,
+}: {
+  teto: number;
+  usado: number;
+  definido: boolean;
+  testid: string;
+}) {
+  if (!definido) return null;
+  const livre = teto - usado;
+  return (
+    <BarraDoCartao
+      modo="gasto"
+      razao={usado / teto}
+      testid={testid}
+      rotulo={`Teto ${brl(teto)}, ${livre >= 0 ? `livre ${brl(livre)}` : `passou ${brl(-livre)}`}`}
+      linha1={`Teto ${brl(teto)}`}
+      linha2={livre >= 0 ? `Livre ${brl(livre)}` : `Passou ${brl(-livre)}`}
+    />
+  );
+}
+
+/** Barra da meta de ganhos: verde = já ganho, vermelho = falta ganhar. */
+function BarraMeta({
+  meta,
+  ganho,
+  definida,
+  testid,
+}: {
+  meta: number;
+  ganho: number;
+  definida: boolean;
+  testid: string;
+}) {
+  if (!definida || meta <= 0) return null;
+  const falta = meta - ganho;
+  return (
+    <BarraDoCartao
+      modo="ganho"
+      razao={ganho / meta}
+      testid={testid}
+      rotulo={`Meta ${brl(meta)}, ${falta > 0 ? `faltam ${brl(falta)}` : `passou ${brl(-falta)}`}`}
+      linha1={`Meta ${brl(meta)}`}
+      linha2={
+        falta > 0 ? `Falta ${brl(falta)}` : falta === 0 ? "Meta batida" : `Passou ${brl(-falta)}`
+      }
+    />
+  );
+}
+
+/** Quanto das entradas do mês sobrou depois das saídas: verde = sobra, vermelho = o resto (ou tudo, se gastou mais do que entrou). */
+function BarraResultado({
+  entradas,
+  resultado,
+  testid,
+}: {
+  entradas: number;
+  resultado: number;
+  testid: string;
+}) {
+  if (entradas <= 0) return null;
+  return (
+    <BarraDoCartao
+      modo="ganho"
+      razao={Math.max(resultado, 0) / entradas}
+      testid={testid}
+      rotulo={`Entraram ${brl(entradas)}; ${resultado >= 0 ? `sobram ${brl(resultado)}` : `faltaram ${brl(-resultado)}`}`}
+      linha1={`Entrou ${brl(entradas)}`}
+      linha2={resultado >= 0 ? `Sobra ${brl(resultado)}` : `Faltou ${brl(-resultado)}`}
+    />
+  );
+}
 
 export function Geral() {
   const { contas, categorias, carregando: carregandoBase } = useFinancas();
@@ -69,37 +183,33 @@ export function Geral() {
   const navegar = useNavigate();
   const plano = usePlano();
   const irParaMes = (m: string) => navegar(`/financas/mes?mes=${m}`);
-  const [dados, setDados] = useState<Dados | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [conferindo, setConferindo] = useState<Conta | null>(null);
-  const recarregar = useCallback(() => setVersao((v) => v + 1), []);
-
-  useEffect(() => {
-    let vivo = true;
-    let de = mes;
-    for (let i = 1; i < MESES; i++) de = mesAnterior(de);
-    const { de: ini, ate: fim } = intervaloDoMes(mes);
-    Promise.all([
-      patrimonioMensal(mes, MESES),
-      listarParaHistorico(de, mesSeguinte(mes)),
-      listarSaldos(),
-      listarLancamentos(ini, fim),
-      listarPorFatura(mes),
-      listarSaldosNoInicio(mes, false),
-    ]).then(
-      ([patrimonio, historico, saldos, doMes, daFatura, inicio]) => {
-        if (!vivo) return;
-        const d = { patrimonio, historico, saldos, doMes, daFatura, inicio };
-        setDados(d);
-        setErro(null);
-      },
-      (e: Error) => vivo && setErro(e.message),
-    );
-    return () => {
-      vivo = false;
-    };
-  }, [mes, versao]);
+  // volta à tela já com os números da última vez (na memória da aba); a busca atualiza por trás
+  const consulta = useQuery({
+    queryKey: ["financas", "geral", mes],
+    queryFn: async (): Promise<Dados> => {
+      let de = mes;
+      for (let i = 1; i < MESES; i++) de = mesAnterior(de);
+      const { de: ini, ate: fim } = intervaloDoMes(mes);
+      const [patrimonio, historico, saldos, doMes, daFatura, inicio] = await Promise.all([
+        patrimonioMensal(mes, MESES, true),
+        listarParaHistorico(de, mesSeguinte(mes)),
+        listarSaldos(),
+        listarLancamentos(ini, fim),
+        listarPorFatura(mes),
+        listarSaldosNoInicio(mes, false),
+      ]);
+      return { patrimonio, historico, saldos, doMes, daFatura, inicio };
+    },
+  });
+  const dados = consulta.data ?? null;
+  const erro = consulta.error ? (consulta.error as Error).message : null;
+  const { refetch } = consulta;
+  const recarregar = useCallback(() => {
+    void refetch();
+    setVersao((v) => v + 1);
+  }, [refetch]);
 
   // Crédito: uma compra no cartão hoje cai na fatura de outro mês (pela data de fechamento) — o teto que vale é o desse mês
   const cartoesAtivos = useMemo(
@@ -176,12 +286,22 @@ export function Geral() {
       categorias,
       12,
     ).filter((t) => t.total > 0);
+    const rankingRenda = totaisPorCategoria(
+      itens.filter((i) => i.mes >= `${ano}-01` && i.mes <= mes),
+      "entrada",
+      categorias,
+      12,
+    ).filter((t) => t.total > 0);
     // débito: o que ainda cabe no teto deste mês, por dia até o fim do mês
     const hoje = hojeISO();
     const debito = ritmoDiario({ mes, hoje, restante: atual.teto.restante, cartoes: [] });
     // crédito: o que ainda cabe no teto do mês em que a fatura aberta cai, por dia até o cartão virar
-    let credito: { mes: string; restante: number; ritmo: ReturnType<typeof ritmoDiario> } | null =
-      null;
+    let credito: {
+      mes: string;
+      restante: number;
+      usado: number;
+      ritmo: ReturnType<typeof ritmoDiario>;
+    } | null = null;
     if (mesCredito) {
       const base =
         mesCredito === mes
@@ -204,6 +324,7 @@ export function Geral() {
         credito = {
           mes: mesCredito,
           restante: base.teto.restante,
+          usado: base.teto.usado,
           ritmo: ritmoDiario({
             mes: mesCredito,
             hoje,
@@ -237,6 +358,7 @@ export function Geral() {
       debito,
       credito,
       ranking,
+      rankingRenda,
       mesesDecorridos,
       gastos,
       totalGastos: gastos.reduce((a, g) => a + g.total, 0),
@@ -264,9 +386,9 @@ export function Geral() {
 
   return (
     <Page wide>
-      <div className="fi-row fi-row--between fi-row--wrap">
+      <div className="fi-row fi-row--between fi-row--wrap fi-capa">
         <h1 className="t-display">Visão geral</h1>
-        <span className="t-body-sm t-muted">{nomeDoMes(mes)}</span>
+        <span className="t-body-sm">{nomeDoMes(mes)}</span>
       </div>
       {erro && (
         <p className="fi-error-text" role="alert">
@@ -309,52 +431,105 @@ export function Geral() {
               })()}
           </Card>
 
-          <div className="fi-grid fi-grid--4" data-testid="medias">
+          <div className="fi-grid fi-grid--4 ger-cartoes" data-testid="medias">
             <Card>
               <Stat label="Entradas deste mês">
                 <span className="t-money t-h2 t-money--fit is-in" data-testid="geral-entradas">
                   {brl(calc.atual.entradas.total)}
                 </span>
                 <span className="t-caption t-muted">
-                  {calc.media
-                    ? `Média dos 4 últimos meses: ${brl(calc.media.entradas)}`
-                    : "ainda sem mês fechado para a média"}
+                  {calc.media ? `Média (4m): ${brl(calc.media.entradas)}` : "sem média ainda"}
                 </span>
+                <BarraMeta
+                  meta={calc.atual.metaEntradas}
+                  ganho={calc.atual.entradas.total}
+                  definida={calc.atual.metaDefinida}
+                  testid="geral-entradas-barra"
+                />
+                {!calc.atual.metaDefinida && (
+                  <span className="t-caption t-muted" data-testid="geral-entradas-dia">
+                    defina a meta na Visão do mês
+                  </span>
+                )}
               </Stat>
             </Card>
             <Card>
-              <Stat label="Saídas deste mês">
-                <span className="t-money t-h2 t-money--fit" data-testid="geral-saidas">
-                  {brl(calc.atual.saidas.total)}
+              <Stat label="Resultado do mês">
+                {(() => {
+                  const r = calc.atual.entradas.total - calc.atual.saidas.total;
+                  const taxa =
+                    calc.atual.entradas.total > 0
+                      ? Math.round((r / calc.atual.entradas.total) * 100)
+                      : null;
+                  return (
+                    <>
+                      <span
+                        className="t-money t-h2 t-money--fit"
+                        style={{
+                          color:
+                            r > 0
+                              ? "var(--color-success-fg)"
+                              : r < 0
+                                ? "var(--color-error-fg)"
+                                : undefined,
+                        }}
+                        data-testid="geral-resultado"
+                      >
+                        {r < 0 ? "−" : ""}
+                        {brl(Math.abs(r))}
+                      </span>
+                      <span className="t-caption t-muted">
+                        {taxa === null
+                          ? "entradas − saídas do mês"
+                          : r >= 0
+                            ? `sobram ${taxa}% do que entrou`
+                            : `saiu mais do que entrou`}
+                      </span>
+                      <BarraResultado
+                        entradas={calc.atual.entradas.total}
+                        resultado={r}
+                        testid="geral-resultado-barra"
+                      />
+                    </>
+                  );
+                })()}
+              </Stat>
+            </Card>
+            <Card>
+              <Stat label="Mês atual">
+                <span className="t-money t-h2 t-money--fit" data-testid="geral-debito">
+                  {brl(calc.atual.teto.usado)}
+                </span>
+                <span className="t-caption t-muted">gasto no mês</span>
+                <BarraTeto
+                  teto={calc.atual.teto.valor}
+                  usado={calc.atual.teto.usado}
+                  definido={calc.atual.teto.definido}
+                  testid="geral-debito-barra"
+                />
+                {!calc.atual.teto.definido && (
+                  <span className="t-caption t-muted" data-testid="geral-debito-dia">
+                    defina o teto na Visão do mês
+                  </span>
+                )}
+              </Stat>
+            </Card>
+            <Card>
+              <Stat label="Fatura atual">
+                <span className="t-money t-h2 t-money--fit" data-testid="geral-credito">
+                  {calc.credito ? brl(calc.credito.usado) : "—"}
                 </span>
                 <span className="t-caption t-muted">
-                  {calc.media
-                    ? `Média dos 4 últimos meses: ${brl(calc.media.saidas)}`
-                    : "ainda sem mês fechado para a média"}
+                  gasto na fatura de {mesCredito ? mesCurto(mesCredito) : "—"}
                 </span>
-              </Stat>
-            </Card>
-            <Card>
-              <Stat label="Podemos gastar no débito">
-                <span className="t-money t-h2 t-money--fit" data-testid="geral-debito">
-                  {calc.atual.teto.definido ? brl(Math.max(calc.atual.teto.restante, 0)) : "—"}
-                </span>
-                <span className="t-caption t-muted" data-testid="geral-debito-dia">
-                  {!calc.atual.teto.definido
-                    ? "defina o teto na Visão do mês"
-                    : calc.atual.teto.restante <= 0
-                      ? "teto do mês esgotado"
-                      : calc.debito
-                        ? `${brl(calc.debito.porDia)} por dia até ${calc.debito.ate.slice(8, 10)}/${calc.debito.ate.slice(5, 7)}`
-                        : ""}
-                </span>
-              </Stat>
-            </Card>
-            <Card>
-              <Stat label="Podemos gastar no crédito">
-                <span className="t-money t-h2 t-money--fit" data-testid="geral-credito">
-                  {calc.credito ? brl(Math.max(calc.credito.restante, 0)) : "—"}
-                </span>
+                {calc.credito && (
+                  <BarraTeto
+                    teto={tetoDoMes(plano, calc.credito.mes).valor}
+                    usado={calc.credito.usado}
+                    definido={tetoDoMes(plano, calc.credito.mes).valor > 0}
+                    testid="geral-credito-barra"
+                  />
+                )}
                 <span className="t-caption t-muted" data-testid="geral-credito-dia">
                   {!mesCredito
                     ? "nenhum cartão com fechamento cadastrado"
@@ -362,11 +537,7 @@ export function Geral() {
                       ? "calculando…"
                       : !tetoDoMes(plano, mesCredito).valor
                         ? `defina o teto de ${mesCurto(mesCredito)}`
-                        : calc.credito.restante <= 0
-                          ? `teto de ${mesCurto(calc.credito.mes)} esgotado`
-                          : calc.credito.ritmo
-                            ? `${brl(calc.credito.ritmo.porDia)} por dia até ${calc.credito.ritmo.ate.slice(8, 10)}/${calc.credito.ritmo.ate.slice(5, 7)} · entra em ${mesCurto(calc.credito.mes)}`
-                            : ""}
+                        : ""}
                 </span>
               </Stat>
             </Card>
@@ -377,7 +548,7 @@ export function Geral() {
             <div className="ger-evolucao">
               <GraficoLinha
                 largura={520}
-                titulo="Patrimônio no fim de cada mês"
+                titulo="Patrimônio no fim de cada mês (com o previsto)"
                 pontos={calc.serie.map((p) => ({ rotulo: rotuloMes(p.mes), valor: p.liquido }))}
               />
               <div className="mes-tab__rolagem">
@@ -439,48 +610,26 @@ export function Geral() {
             </div>
           </Card>
 
+          <PlanejamentoRenda meta={calc.meta} />
+
           <AlertasMes alertas={calc.alertas} />
 
-          <Card className="fi-stack">
-            <h2 className="t-h3">Maiores gastos por categoria</h2>
-            <p className="t-body-sm t-muted">
-              Neste ano ({mes.slice(0, 4)}), com a média por mês (cartão pelo mês da fatura).
-            </p>
-            {calc.ranking.length === 0 ? (
-              <p className="t-body t-muted">Nenhum gasto neste ano.</p>
-            ) : (
-              <ul className="ger-ranking" data-testid="ranking">
-                {calc.ranking.slice(0, 8).map((g, i) => {
-                  const largura =
-                    calc.ranking[0]!.total > 0 ? (g.total / calc.ranking[0]!.total) * 100 : 0;
-                  return (
-                    <li key={g.categoriaId ?? "sem"} data-testid={`rank-${g.nome}`}>
-                      <div className="ger-ranking__topo">
-                        <span>
-                          <b>{i + 1}.</b> {g.nome}
-                        </span>
-                        <span className="t-money">{brl(g.total)}</span>
-                      </div>
-                      <div className="ger-barra" aria-hidden>
-                        <span
-                          style={{
-                            width: `${largura}%`,
-                            background: g.cor
-                              ? `var(--chart-${g.cor})`
-                              : `var(--chart-${(i % 10) + 1})`,
-                          }}
-                        />
-                      </div>
-                      <span className="t-caption t-muted">
-                        Média por mês:{" "}
-                        <b className="t-money">{brl(Math.round(g.total / calc.mesesDecorridos))}</b>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
+          <RankingCategorias
+            id="rendas"
+            titulo="Maiores rendas por categoria"
+            ano={mes.slice(0, 4)}
+            vazio="Nenhuma renda neste ano."
+            itens={calc.rankingRenda}
+            mesesDecorridos={calc.mesesDecorridos}
+          />
+          <RankingCategorias
+            id="gastos"
+            titulo="Maiores gastos por categoria"
+            ano={mes.slice(0, 4)}
+            vazio="Nenhum gasto neste ano."
+            itens={calc.ranking}
+            mesesDecorridos={calc.mesesDecorridos}
+          />
 
           <Card className="fi-stack">
             <div className="fi-row fi-row--between fi-row--wrap">
@@ -498,7 +647,11 @@ export function Geral() {
               <ul className="ger-contas" data-testid="contas-atuais">
                 {calc.naoCartao.map((c) => (
                   <li key={c.id}>
-                    <span className="ger-contas__nome">
+                    <Link
+                      className="ger-contas__nome ger-contas__nome--link"
+                      to={`/financas/lancamentos?conta=${c.id}`}
+                      aria-label={`Ver lançamentos de ${c.nome}`}
+                    >
                       <b>{c.nome}</b>
                       <span className="t-caption t-muted">
                         {[
@@ -514,7 +667,7 @@ export function Geral() {
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
-                    </span>
+                    </Link>
                     <b className="t-money">{brl(calc.saldo.get(c.id) ?? 0)}</b>
                     <Button
                       onClick={() => setConferindo(c)}

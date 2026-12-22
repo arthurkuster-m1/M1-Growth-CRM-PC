@@ -93,14 +93,20 @@ export function Sheet({
   title,
   children,
   wide,
+  xl,
+  acao,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** botão no canto do título (ex.: abrir a página escolhida) */ acao?: ReactNode;
+  /** janela bem larga e alta no desktop (editar um texto inteiro) */ xl?: boolean;
   /** janela larga no desktop (para trabalho com textos grandes) */ wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** fechamos por causa da propriedade `open` (e não pela pessoa): o evento "close" que o navegador dispara não deve chamar onClose */
+  const fechadoPorFora = useRef(false);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -112,7 +118,10 @@ export function Sheet({
       corpo?.setAttribute("autofocus", "");
       d.showModal();
     }
-    if (!open && d.open) d.close();
+    if (!open && d.open) {
+      fechadoPorFora.current = true;
+      d.close();
+    }
   }, [open]);
   // Arrastar para baixo em qualquer ponto da folha (alça ou conteúdo) fecha — no celular. Se o conteúdo ainda está rolado, o gesto rola a lista;
   // só quando já está no topo (não dá para subir mais) o arrasto desce a folha. Passou de ~110px ou foi um "flick" rápido: fecha.
@@ -148,7 +157,8 @@ export function Sheet({
       dy = 0;
       // a alça tem o seu próprio arrasto (ponteiro); aqui só o resto da folha
       bloqueado =
-        (e.target as HTMLElement).closest(".fi-sheet__grip") !== null ||
+        (e.target as HTMLElement).closest(".fi-sheet__cab, .fi-alca, [data-sem-arrastar-folha]") !==
+          null ||
         !window.matchMedia("(max-width: 639px)").matches ||
         e.touches.length !== 1 ||
         rolado(e.target);
@@ -181,11 +191,71 @@ export function Sheet({
       const v = dy / Math.max(1, e.timeStamp - t0);
       solta(dy > 110 || (dy > 40 && v > 0.6));
     };
+    // mouse e caneta (janela estreita no computador, modo celular do navegador): o mesmo gesto no meio da folha, com Pointer Events
+    let pid: number | null = null,
+      py0 = 0,
+      pt0 = 0,
+      pativo = false;
+    const interativo = (alvo: EventTarget | null) =>
+      !!(alvo as HTMLElement | null)?.closest(
+        "input,textarea,select,button,a,label,summary,[contenteditable='true'],[role='slider'],.fi-sheet__cab",
+      );
+    const pdown = (e: PointerEvent) => {
+      if (
+        e.pointerType === "touch" ||
+        e.button !== 0 ||
+        !window.matchMedia("(max-width: 639px)").matches ||
+        interativo(e.target) ||
+        rolado(e.target)
+      )
+        return;
+      pid = e.pointerId;
+      py0 = e.clientY;
+      pt0 = e.timeStamp;
+      pativo = false;
+      dy = 0;
+    };
+    const pmove = (e: PointerEvent) => {
+      if (pid !== e.pointerId) return;
+      const d1 = e.clientY - py0;
+      if (!pativo) {
+        if (d1 < 8) {
+          if (d1 < -4) pid = null;
+          return;
+        }
+        pativo = true;
+        d.style.animation = "none";
+        d.style.userSelect = "none";
+        try {
+          d.setPointerCapture(e.pointerId);
+        } catch {
+          /* sem captura: segue assim mesmo */
+        }
+      }
+      dy = Math.max(0, d1);
+      d.style.transform = `translateY(${dy}px)`;
+    };
+    const pup = (e: PointerEvent) => {
+      if (pid !== e.pointerId) return;
+      pid = null;
+      d.style.userSelect = "";
+      if (!pativo) return;
+      pativo = false;
+      solta(dy > 110 || (dy > 40 && dy / Math.max(1, e.timeStamp - pt0) > 0.6));
+    };
+    d.addEventListener("pointerdown", pdown);
+    d.addEventListener("pointermove", pmove);
+    d.addEventListener("pointerup", pup);
+    d.addEventListener("pointercancel", pup);
     d.addEventListener("touchstart", inicio, { passive: true });
     d.addEventListener("touchmove", move, { passive: false });
     d.addEventListener("touchend", fim);
     d.addEventListener("touchcancel", fim);
     return () => {
+      d.removeEventListener("pointerdown", pdown);
+      d.removeEventListener("pointermove", pmove);
+      d.removeEventListener("pointerup", pup);
+      d.removeEventListener("pointercancel", pup);
       d.removeEventListener("touchstart", inicio);
       d.removeEventListener("touchmove", move);
       d.removeEventListener("touchend", fim);
@@ -227,24 +297,29 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={`fi-sheet${wide ? "fi-sheet--wide" : ""}`}
+      className={`fi-sheet ${wide ? "fi-sheet--wide" : ""} ${xl ? "fi-sheet--xl" : ""}`}
       aria-label={title}
       // o evento "close" sobe pela árvore do React: sem este filtro, fechar uma janela aninhada fecharia também a de fora
       onClose={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target !== ref.current) return;
+        if (fechadoPorFora.current) {
+          fechadoPorFora.current = false;
+          return;
+        }
+        onClose();
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
     >
       <div className="fi-sheet__body">
+        {/* alça + título: toda esta faixa arrasta a folha para baixo (no celular); o dedo acerta mais fácil do que só a barrinha */}
         <div
-          className="fi-sheet__grip"
-          aria-hidden
-          data-testid="alca-sheet"
+          className="fi-sheet__cab"
+          data-testid="cabeca-sheet"
           onPointerDown={(e) => {
             const d = ref.current;
-            if (!d) return;
+            if (!d || !window.matchMedia("(max-width: 639px)").matches) return;
             e.currentTarget.setPointerCapture(e.pointerId);
             arrasto.current = { y0: e.clientY, t0: performance.now(), dy: 0 };
             d.style.animation = "none";
@@ -258,8 +333,17 @@ export function Sheet({
           }}
           onPointerUp={() => soltar(false)}
           onPointerCancel={() => soltar(true)}
-        />
-        <h2 className="t-h2">{title}</h2>
+        >
+          <div className="fi-sheet__grip" aria-hidden data-testid="alca-sheet" />
+          <div className="fi-sheet__linha">
+            <h2 className="t-h2">{title}</h2>
+            {acao && (
+              <span className="fi-sheet__acao" onPointerDown={(e) => e.stopPropagation()}>
+                {acao}
+              </span>
+            )}
+          </div>
+        </div>
         {children}
       </div>
     </dialog>

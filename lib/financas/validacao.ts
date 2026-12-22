@@ -72,6 +72,7 @@ export const mudancaDeCategoriaSchema = z.object(categoriaCampos).partial().stri
 
 const grupoCampos = {
   nome: z.string().trim().min(1).max(80),
+  tipo: z.enum(["entrada", "saida"]),
   ordem: z.number().int().min(0).max(1_000_000),
 };
 export const novoGrupoSchema = z.object(grupoCampos).partial().required({ nome: true }).strict();
@@ -140,3 +141,70 @@ export const importarLancamentosSchema = z.object({
     .min(1)
     .max(500),
 });
+
+/** Lançamento recorrente: `inicio_mes` é o primeiro mês em que vale ("AAAA-MM"). */
+const recorrenteCampos = {
+  descricao: z.string().trim().min(1).max(120),
+  valor_cents: centavos,
+  tipo: z.enum(["entrada", "saida"]),
+  category_id: z.string().uuid().nullable(),
+  account_id: z.string().uuid().nullable(),
+  dia_do_mes: z.number().int().min(1).max(31),
+  ativo: z.boolean(),
+  inicio_mes: mesIso,
+};
+export const recorrenteSchema = z.object(recorrenteCampos).strict();
+
+/** Reserva de gasto: precisa de uma conta ou de categorias que abatam (senão qualquer gasto a consumiria). */
+export const reservaSchema = z
+  .object({
+    nome: z.string().trim().min(1).max(60),
+    valor_cents: centavos,
+    category_id: z.string().uuid().nullable(),
+    categorias_abatem: z.array(z.string().uuid()).max(200),
+    account_id: z.string().uuid().nullable(),
+    ativa: z.boolean(),
+  })
+  .strict()
+  .refine((r) => r.account_id !== null || r.categorias_abatem.length > 0, {
+    message: "Escolha a conta ou as categorias que abatem.",
+  });
+
+const valorOuZero = z.number().int().min(0).max(1_000_000_000_000);
+/** Orçamento por categoria: em meses soltos, no ano inteiro, ou o ajuste de um mês (o modo anual redistribui). Zero tira. */
+export const orcamentoCategoriaSchema = z.discriminatedUnion("acao", [
+  z
+    .object({
+      acao: z.literal("meses"),
+      categoria: z.string().uuid(),
+      meses: z.array(mesIso).min(1).max(24),
+      valor_cents: valorOuZero,
+    })
+    .strict(),
+  z
+    .object({
+      acao: z.literal("ano"),
+      categoria: z.string().uuid(),
+      ano: z.number().int().min(2000).max(2100),
+      modo: z.enum(["anual", "mensal"]),
+      valor_cents: valorOuZero,
+    })
+    .strict(),
+  z
+    .object({
+      acao: z.literal("ajustar_mes"),
+      categoria: z.string().uuid(),
+      mes: mesIso,
+      valor_cents: valorOuZero,
+    })
+    .strict(),
+]);
+
+const linhaDoPlano = {
+  nome: z.string().trim().min(1).max(120),
+  valor_cents: valorOuZero,
+  status: z.enum(["manter", "adicionar"]),
+  ordem: z.number().int().min(0).max(1_000_000),
+};
+export const novaLinhaDoPlanoSchema = z.object(linhaDoPlano).strict();
+export const mudancaDaLinhaDoPlanoSchema = z.object(linhaDoPlano).partial().strict();

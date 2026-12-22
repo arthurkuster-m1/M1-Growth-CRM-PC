@@ -49,3 +49,35 @@ export function gerarParcelas(a: {
 }
 
 export const totalDasParcelas = (ps: Parcela[]) => ps.reduce((s, p) => s + p.valor_cents, 0);
+
+export type ParteDaCompra = { categoryId: string; valor_cents: number };
+export type LinhaDaCompra = { categoryId: string; parcela: Parcela };
+
+/**
+ * Uma compra só (um valor, um cartão) dividida entre categorias: cada categoria recebe a SUA parte, parcelada do mesmo jeito (mesmas datas e faturas).
+ * Ex.: R$ 400 em 3× = R$ 200 (esposa) + R$ 100 (João) + R$ 100 (eu) → 3 parcelas de cada categoria. Os centavos de cada parte vão para as primeiras parcelas dela.
+ * Com n = 1 é uma compra à vista dividida (uma linha por categoria).
+ */
+export function dividirCompra(a: {
+  data: string;
+  faturaInicial: string;
+  n: number;
+  partes: ParteDaCompra[];
+}): LinhaDaCompra[] {
+  const out: LinhaDaCompra[] = [];
+  for (const parte of a.partes) {
+    for (const parcela of gerarParcelas({
+      data: a.data,
+      faturaInicial: a.faturaInicial,
+      n: a.n,
+      modo: "total",
+      valor_cents: parte.valor_cents,
+    }))
+      out.push({ categoryId: parte.categoryId, parcela });
+  }
+  return out.sort((x, y) => x.parcela.numero - y.parcela.numero);
+}
+
+/** Quanto falta (positivo) ou passou (negativo) para as partes fecharem o total da compra. */
+export const restanteDaDivisao = (total: number, partes: { valor_cents: number }[]): number =>
+  total - partes.reduce((s, p) => s + p.valor_cents, 0);

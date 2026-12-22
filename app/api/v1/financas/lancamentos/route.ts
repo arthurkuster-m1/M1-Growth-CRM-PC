@@ -21,7 +21,9 @@ import { criarLancamentosSchema, dataIso, mesIso } from "@/lib/financas/validaca
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
   COLUNAS_DO_LANCAMENTO,
+  COLUNAS_DO_LANCAMENTO_0720,
   autorizarFinancas,
+  comColunasNovas,
   lerCorpo,
   lerTodas,
   respostaDeErroDoBanco,
@@ -53,112 +55,117 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
   const q = lido.data;
-  const base = () =>
-    supabase.from("fin_transactions").select(COLUNAS_DO_LANCAMENTO).eq("organization_id", orgId);
+  type Resultado = { data: unknown[]; error: { code?: string; message?: string } | null };
+  const ler = async (colunas: string): Promise<Resultado> => {
+    const base = () =>
+      supabase.from("fin_transactions").select(colunas).eq("organization_id", orgId);
 
-  let resultado: { data: unknown[]; error: { code?: string; message?: string } | null };
-  switch (q.modo) {
-    case "periodo":
-      resultado = await lerTodas((de, ate) =>
-        base()
-          .gte("data", q.de)
-          .lt("data", q.ate)
-          .order("data", { ascending: false })
-          .order("created_at", { ascending: false })
-          .order("id")
-          .range(de, ate),
-      );
-      break;
-    case "recentes": {
-      const r = await base().order("created_at", { ascending: false }).limit(q.n);
-      resultado = { data: r.data ?? [], error: r.error };
-      break;
-    }
-    case "fatura":
-      resultado = await lerTodas((de, ate) =>
-        base()
-          .eq("account_id", q.conta)
-          .eq("fatura_mes", diaUm(q.mes))
-          .order("data", { ascending: false })
-          .order("id")
-          .range(de, ate),
-      );
-      break;
-    case "por_fatura":
-      resultado = await lerTodas((de, ate) =>
-        base()
-          .eq("fatura_mes", diaUm(q.mes))
-          .order("data", { ascending: false })
-          .order("id")
-          .range(de, ate),
-      );
-      break;
-    case "cartoes": {
-      const ids = q.ids.split(",").filter((i) => z.string().uuid().safeParse(i).success);
-      if (ids.length === 0) {
-        resultado = { data: [], error: null };
+    let resultado: Resultado;
+    switch (q.modo) {
+      case "periodo":
+        resultado = await lerTodas((de, ate) =>
+          base()
+            .gte("data", q.de)
+            .lt("data", q.ate)
+            .order("data", { ascending: false })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(de, ate),
+        );
+        break;
+      case "recentes": {
+        const r = await base().order("created_at", { ascending: false }).limit(q.n);
+        resultado = { data: r.data ?? [], error: r.error };
         break;
       }
-      const [x, y] = await Promise.all([
-        lerTodas((de, ate) =>
+      case "fatura":
+        resultado = await lerTodas((de, ate) =>
           base()
-            .in("account_id", ids)
-            .gte("fatura_mes", diaUm(q.desde))
+            .eq("account_id", q.conta)
+            .eq("fatura_mes", diaUm(q.mes))
             .order("data", { ascending: false })
             .order("id")
             .range(de, ate),
-        ),
-        lerTodas((de, ate) =>
+        );
+        break;
+      case "por_fatura":
+        resultado = await lerTodas((de, ate) =>
           base()
-            .in("account_destino_id", ids)
-            .gte("data", diaUm(q.desde))
+            .eq("fatura_mes", diaUm(q.mes))
             .order("data", { ascending: false })
             .order("id")
             .range(de, ate),
-        ),
-      ]);
-      resultado = { data: [...x.data, ...y.data], error: x.error ?? y.error };
-      break;
+        );
+        break;
+      case "cartoes": {
+        const ids = q.ids.split(",").filter((i) => z.string().uuid().safeParse(i).success);
+        if (ids.length === 0) {
+          resultado = { data: [], error: null };
+          break;
+        }
+        const [x, y] = await Promise.all([
+          lerTodas((de, ate) =>
+            base()
+              .in("account_id", ids)
+              .gte("fatura_mes", diaUm(q.desde))
+              .order("data", { ascending: false })
+              .order("id")
+              .range(de, ate),
+          ),
+          lerTodas((de, ate) =>
+            base()
+              .in("account_destino_id", ids)
+              .gte("data", diaUm(q.desde))
+              .order("data", { ascending: false })
+              .order("id")
+              .range(de, ate),
+          ),
+        ]);
+        resultado = { data: [...x.data, ...y.data], error: x.error ?? y.error };
+        break;
+      }
+      case "historico": {
+        const [porData, porFatura] = await Promise.all([
+          lerTodas((de, ate) =>
+            base()
+              .gte("data", diaUm(q.de))
+              .lt("data", diaUm(q.ate))
+              .order("data", { ascending: false })
+              .order("id")
+              .range(de, ate),
+          ),
+          lerTodas((de, ate) =>
+            base()
+              .gte("fatura_mes", diaUm(q.de))
+              .lt("fatura_mes", diaUm(q.ate))
+              .order("data", { ascending: false })
+              .order("id")
+              .range(de, ate),
+          ),
+        ]);
+        resultado = {
+          data: [...porData.data, ...porFatura.data],
+          error: porData.error ?? porFatura.error,
+        };
+        break;
+      }
+      case "importacao":
+        resultado = await lerTodas((de, ate) =>
+          supabase
+            .from("fin_transactions")
+            .select("data,valor_cents,account_id,tipo,import_hash")
+            .eq("organization_id", orgId)
+            .gte("data", q.de)
+            .lt("data", q.ate)
+            .order("data")
+            .order("id")
+            .range(de, ate),
+        );
+        break;
     }
-    case "historico": {
-      const [porData, porFatura] = await Promise.all([
-        lerTodas((de, ate) =>
-          base()
-            .gte("data", diaUm(q.de))
-            .lt("data", diaUm(q.ate))
-            .order("data", { ascending: false })
-            .order("id")
-            .range(de, ate),
-        ),
-        lerTodas((de, ate) =>
-          base()
-            .gte("fatura_mes", diaUm(q.de))
-            .lt("fatura_mes", diaUm(q.ate))
-            .order("data", { ascending: false })
-            .order("id")
-            .range(de, ate),
-        ),
-      ]);
-      resultado = {
-        data: [...porData.data, ...porFatura.data],
-        error: porData.error ?? porFatura.error,
-      };
-      break;
-    }
-    case "importacao":
-      resultado = await lerTodas((de, ate) =>
-        supabase
-          .from("fin_transactions")
-          .select("data,valor_cents,account_id,tipo,import_hash")
-          .eq("organization_id", orgId)
-          .gte("data", q.de)
-          .lt("data", q.ate)
-          .order("data")
-          .order("id")
-          .range(de, ate),
-      );
-      break;
-  }
+    return resultado;
+  };
+  const resultado = await comColunasNovas(COLUNAS_DO_LANCAMENTO_0720, COLUNAS_DO_LANCAMENTO, ler);
   if (resultado.error) return respostaDeErroDoBanco(resultado.error, requestId, "lancamentos.ler");
   return ok(resultado.data, { requestId });
 }
@@ -180,16 +187,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     origem: "manual" as const,
     created_by: userId,
   }));
-  const { data, error } = await supabase
-    .from("fin_transactions")
-    .insert(linhas)
-    .select(COLUNAS_DO_LANCAMENTO);
+  const { data, error } = await comColunasNovas(
+    COLUNAS_DO_LANCAMENTO_0720,
+    COLUNAS_DO_LANCAMENTO,
+    (colunas) => supabase.from("fin_transactions").insert(linhas).select(colunas),
+  );
   if (error) return respostaDeErroDoBanco(error, requestId, "lancamentos.criar");
 
   await audit({
     action: "financas.lancamento_criado",
     resourceType: "fin_transaction",
-    resourceId: (data?.[0] as { id?: string } | undefined)?.id,
+    resourceId: (data?.[0] as unknown as { id?: string } | undefined)?.id,
     requestId,
     metadata: {
       quantidade: linhas.length,

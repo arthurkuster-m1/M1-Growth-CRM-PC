@@ -721,6 +721,15 @@ export const AUDIT_ACTIONS = [
   "financas.fatura_conferida",
   "financas.lancamentos_importados",
   "financas.meta_sincronizada",
+  "financas.recorrente_criado",
+  "financas.recorrente_alterado",
+  "financas.recorrente_removido",
+  "financas.recorrentes_gerados",
+  "financas.reserva_criada",
+  "financas.reserva_alterada",
+  "financas.reserva_removida",
+  "financas.orcamento_categoria_alterado",
+  "financas.plano_renda_alterado",
   "comanda.faturada_em_lote",
   // A rodada de renovação — e ela só audita quando FEZ algo, como manda a regra
   // do cron desta base. Uma linha por rodada com efeito, carregando a contagem:

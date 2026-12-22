@@ -74,7 +74,7 @@ describe("meses", () => {
     expect(mesValido("2026-13")).toBe(false);
     expect(mesValido(null)).toBe(false);
   });
-  it("nome em português", () => expect(nomeDoMes("2026-10")).toBe("outubro de 2026"));
+  it("nome em português", () => expect(nomeDoMes("2026-10")).toBe("Outubro de 2026"));
   it("data curta", () => expect(dataCurta("2026-10-05")).toBe("05/10"));
 });
 

@@ -18,7 +18,23 @@ export type Conta = {
   dia_vencimento: number | null;
   conta_pagamento_id: string | null;
 };
-export type GrupoCategoria = { id: string; nome: string; ordem: number; sistema: boolean };
+/** `tipo` do grupo: de entradas ou de saídas (vem do banco; sem a migration 0720 vem sem — ver `tipoDoGrupo`). */
+export type GrupoCategoria = {
+  id: string;
+  nome: string;
+  ordem: number;
+  sistema: boolean;
+  tipo?: "entrada" | "saida";
+};
+/** O tipo do grupo; sem a coluna no banco, vale o das categorias que ele já tem (saída se estiver vazio). */
+export function tipoDoGrupo(
+  g: GrupoCategoria,
+  categorias: { group_id: string | null; tipo: "entrada" | "saida" }[],
+): "entrada" | "saida" {
+  if (g.tipo) return g.tipo;
+  const doGrupo = categorias.filter((c) => c.group_id === g.id);
+  return doGrupo.length > 0 && doGrupo.every((c) => c.tipo === "entrada") ? "entrada" : "saida";
+}
 /** `grupo` é o NOME do grupo (preenchido pelo provedor a partir de `group_id`); quem grava usa `group_id`. */
 export type Categoria = {
   id: string;
@@ -49,6 +65,20 @@ export type Lancamento = {
   created_at: string;
   origem?: OrigemLancamento;
   ref_externa?: string | null;
+  /** previsto de uma reserva de gasto: o banco o mantém igual ao que ainda resta da reserva */
+  reserva_id?: string | null;
+  /** previsto criado por um lançamento recorrente */
+  recurring_id?: string | null;
+};
+/** Um previsto de gasto por mês que se consome sozinho conforme os gastos reais. */
+export type Reserva = {
+  id: string;
+  nome: string;
+  valor_cents: number;
+  category_id: string | null;
+  categorias_abatem: string[];
+  account_id: string | null;
+  ativa: boolean;
 };
 /** O que o app envia ao criar. household_id e created_by NÃO vão: o banco preenche pelo usuário logado. */
 export type NovoLancamento = Pick<

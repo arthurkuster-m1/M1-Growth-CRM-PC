@@ -87,9 +87,9 @@ describe("Sidebar agrupado", () => {
       .filter(Boolean);
     // Organização não tem título aqui: seu hub (Configurações) vive no rodapé
     // fixo, fora da área que rola — medido, ele caía fora da dobra até em 1080px.
-    // Dois toggles: Marketing e Atendimento (Inbox, Agenda, CRM, Automações). Início e Tarefas são
-    // links soltos; Agentes de IA, Conexões e Financeiro são cabeçalhos que levam direto à página.
-    expect(titulos).toEqual(["Marketing", "Atendimento"]);
+    // Três toggles: Marketing, Atendimento (Inbox, Agenda, CRM, Automações) e Financeiro (as telas das
+    // Finanças). Início e Tarefas são links soltos; Agentes de IA e Conexões levam direto à página.
+    expect(titulos).toEqual(["Marketing", "Atendimento", "Financeiro"]);
   });
 
   it("a ordem do menu: Início, Tarefas, Marketing, Atendimento, Agentes de IA, Conexões, Financeiro, Anotações", () => {
@@ -119,6 +119,32 @@ describe("Sidebar agrupado", () => {
     // Automações saiu do Marketing e mora em Atendimento.
     expect(posicao("/app/automacoes")).toBeGreaterThan(posicao("/app/marketing/dashboards"));
     expect(hrefs[hrefs.length - 1]).toBe("/app/anotacoes");
+  });
+
+  it("Financeiro abre com as telas das Finanças, na ordem do app da família", () => {
+    comoPapel("manager");
+    render(<Sidebar collapsed={false} />);
+    expect(screen.queryByRole("link", { name: "Faturas" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Financeiro/ }));
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    const telas = [...nav.querySelectorAll('a[href^="/app/financas"]')].map((a) => a.textContent);
+    expect(telas).toEqual([
+      "Visão geral",
+      "Mês",
+      "Ano",
+      "Faturas",
+      "Lançamentos",
+      "Configurações",
+      "Lançar",
+    ]);
+  });
+
+  it("quem não é gestor não vê o Financeiro", () => {
+    comoPapel("agent");
+    render(<Sidebar collapsed={false} />);
+    abrirTodosOsGrupos();
+    expect(screen.queryByRole("button", { name: /Financeiro/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Faturas" })).toBeNull();
   });
 
   it("Agentes de IA é um link só, e as telas de IA não aparecem soltas no menu", () => {
@@ -193,8 +219,11 @@ describe("Sidebar agrupado", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
     abrirTodosOsGrupos();
-    const config = screen.getByRole("link", { name: /Configurações/ });
-    expect(config).toHaveAttribute("href", "/app/settings");
+    // O Financeiro também tem a sua "Configurações" (contas, categorias); a do CRM é a do rodapé.
+    const config = screen
+      .getAllByRole("link", { name: /Configurações/ })
+      .find((a) => a.getAttribute("href") === "/app/settings");
+    if (!config) throw new Error("sem o link das Configurações do CRM");
     // Fora da <nav> que rola.
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     expect(nav.contains(config)).toBe(false);

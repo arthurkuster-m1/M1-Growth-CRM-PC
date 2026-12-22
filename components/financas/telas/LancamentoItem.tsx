@@ -79,6 +79,7 @@ export function LancamentoItem({
             {sinal}
             {brl(l.valor_cents)}
           </span>
+          {l.reserva_id && <Badge tone="info">reserva</Badge>}
           {l.status === "pendente" && <Badge tone="warning">previsto</Badge>}
           {l.status === "cancelado" && <Badge tone="neutral">cancelado</Badge>}
         </span>

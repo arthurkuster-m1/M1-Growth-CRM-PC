@@ -120,7 +120,7 @@ export function AlertasMes({ alertas }: { alertas: Alerta[] }) {
 
   return (
     <section
-      className={`fi-card alr${aberto ? "" : "alr--fechado"}`}
+      className={`fi-card alr ${aberto ? "" : "alr--fechado"}`}
       aria-label="Alertas"
       data-testid="alertas"
     >

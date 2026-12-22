@@ -378,4 +378,27 @@ describe("calcularMes", () => {
     expect(r.patrimonio.realizado).toBe(6000_00);
     expect(r.patrimonio.previsto).toBe(6000_00 - 10_00);
   });
+
+  it("previsto de reserva conta nos totais do mês, mas não gasta o orçamento de categoria", () => {
+    const r = calcularMes({
+      ...base,
+      daFatura: [],
+      doMes: [
+        lan({ valor_cents: 40_00, category_id: "Mercado" }),
+        {
+          ...lan({
+            valor_cents: 60_00,
+            category_id: "Mercado",
+            status: "pendente",
+            nota: "VA",
+            data: "2026-11-30",
+          }),
+          reserva_id: "r1",
+        },
+      ],
+    });
+    expect(r.saidas).toEqual({ pago: 40_00, previsto: 60_00, total: 100_00 });
+    expect(r.categoriasSaida.find((c) => c.categoriaId === "Mercado")?.total).toBe(40_00);
+    expect(r.reservas).toEqual([{ id: "r1", nome: "VA", restante: 60_00 }]);
+  });
 });

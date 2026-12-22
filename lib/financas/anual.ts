@@ -69,6 +69,7 @@ export function detalharCategorias(
   for (const c of categorias) if (c.grupo !== "Sistema") porId.set(c.id, novo(c, c.id, c.tipo));
   const cats = new Map(categorias.map((c) => [c.id, c]));
   for (const i of itens) {
+    if (i.reserva) continue;
     const chave = i.categoriaId && cats.has(i.categoriaId) ? i.categoriaId : null;
     if (!porId.has(chave)) porId.set(chave, novo(undefined, null, i.tipo));
     const d = porId.get(chave)!;
@@ -121,7 +122,7 @@ export function empilharPorMes(
     const lado = (tipo: "entrada" | "saida"): Segmento[] => {
       const m = new Map<string | null, Segmento>();
       for (const i of itens) {
-        if (i.mes !== mes || i.tipo !== tipo) continue;
+        if (i.mes !== mes || i.tipo !== tipo || i.reserva) continue;
         if (alvo && alvo.size > 0 && !(i.categoriaId && alvo.has(i.categoriaId))) continue;
         const c = i.categoriaId ? cats.get(i.categoriaId) : undefined;
         const s = m.get(i.categoriaId) ?? {

@@ -8,6 +8,8 @@ import {
   normalizar,
   parseData,
   parseFatura,
+  parseModoParcela,
+  parseParcelas,
   parseSituacao,
   parseTipo,
   parseValorComSinal,
@@ -389,4 +391,52 @@ describe("duplicatas", () => {
     expect(h1[0]).not.toBe(h1[1]);
     expect(h1[0]).toMatch(/^[0-9a-f]{64}$/);
   });
+});
+
+describe("compra parcelada na tabela em massa", () => {
+  const base: LinhaCrua = {
+    data: "05/10/2026",
+    conta: "Duda",
+    categoria: "Saúde",
+    valor: "300,00",
+    parcelas: "3",
+  };
+  it("lê 3, 3x, 3 parcelas; à vista e inválidos", () => {
+    expect(parseParcelas("3")).toBe(3);
+    expect(parseParcelas("3x")).toBe(3);
+    expect(parseParcelas("10 parcelas")).toBe(10);
+    expect(parseParcelas("")).toBeNull();
+    expect(parseParcelas("1")).toBeNull();
+    expect(parseParcelas("99")).toBe("invalido");
+    expect(parseParcelas("abc")).toBe("invalido");
+    expect(parseModoParcela("")).toBe("total");
+    expect(parseModoParcela("Parcela")).toBe("parcela");
+    expect(parseModoParcela("zzz")).toBe("invalido");
+  });
+  it("valor total: divide em parcelas com a fatura andando mês a mês", () => {
+    const r = ok(base);
+    expect(r.lancamento.parcela_total).toBe(3);
+    expect(r.lancamento.parcela_atual).toBe(1);
+    expect(r.lancamento.valor_cents).toBe(10000);
+    expect(r.extras).toHaveLength(2);
+    expect(r.extras!.map((e) => e.parcela_atual)).toEqual([2, 3]);
+    expect(r.extras!.map((e) => e.data)).toEqual(["2026-11-05", "2026-12-05"]);
+    expect([r.lancamento, ...r.extras!].reduce((a, p) => a + p.valor_cents, 0)).toBe(30000);
+    expect(r.extras![1]!.fatura_mes!.slice(0, 7) > r.lancamento.fatura_mes!.slice(0, 7)).toBe(true);
+  });
+  it("valor é o de cada parcela", () => {
+    const r = ok({ ...base, valor: "100,00", modo: "parcela" });
+    expect([r.lancamento, ...r.extras!].map((p) => p.valor_cents)).toEqual([10000, 10000, 10000]);
+  });
+  it("parcelas futuras ficam previstas (hoje = 31/10)", () => {
+    const r = ok(base);
+    expect(r.lancamento.status).toBe("pago");
+    expect(r.extras!.every((e) => e.status === "pendente")).toBe(true);
+  });
+  it("só vale para saída no cartão", () => {
+    expect(validarLinha({ ...base, conta: "AK" }, ctx()).estado).toBe("erro");
+    expect(validarLinha({ ...base, tipo: "entrada", categoria: "GM" }, ctx()).estado).toBe("erro");
+  });
+  it("sem parcelas não muda nada", () =>
+    expect(ok({ ...base, parcelas: "" }).extras).toBeUndefined());
 });

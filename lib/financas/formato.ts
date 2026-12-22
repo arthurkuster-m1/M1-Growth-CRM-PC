@@ -29,10 +29,11 @@ export const mesValido = (s: string | null): s is string =>
   !!s && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 
 export function nomeDoMes(mes: string): string {
-  const [a = 0, m = 0] = mes.split("-").map(Number);
-  return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
+  const [a = 0, m = 1] = mes.split("-").map(Number);
+  const t = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(
     new Date(a, m - 1, 1),
   );
+  return t.charAt(0).toUpperCase() + t.slice(1); // o mês sempre começa com maiúscula
 }
 
 export const dataCurta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;

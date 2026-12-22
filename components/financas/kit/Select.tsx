@@ -13,7 +13,9 @@ import { CaretDown, Check } from "@/lib/ui/icons";
 import { cx } from "./cx";
 import { usePopover } from "./popover";
 
-type Item = { k: "g"; label: string } | { k: "o"; value: string; label: string; disabled: boolean };
+type Item =
+  | { k: "g"; label: string }
+  | { k: "o"; value: string; label: string; disabled: boolean; cor?: string };
 
 /** Lê as <option>/<optgroup> que o chamador escreveu (inclusive as geradas por outros componentes). */
 function lerItens(sel: HTMLSelectElement): Item[] {
@@ -23,6 +25,7 @@ function lerItens(sel: HTMLSelectElement): Item[] {
     value: o.value,
     label: o.textContent ?? "",
     disabled: o.disabled,
+    cor: o.dataset.cor || undefined,
   });
   for (const filho of Array.from(sel.children)) {
     if (filho instanceof HTMLOptGroupElement) {
@@ -180,7 +183,17 @@ export function Select({
         }}
       >
         <span className={cx("fi-selectbox__texto", !selecionado && "is-vazio")}>
-          {selecionado ? selecionado.label : placeholder}
+          {selecionado ? (
+            selecionado.cor ? (
+              <span className="fi-tag" style={{ ["--cor" as string]: selecionado.cor }}>
+                {selecionado.label}
+              </span>
+            ) : (
+              selecionado.label
+            )
+          ) : (
+            placeholder
+          )}
         </span>
         <CaretDown size={16} weight="bold" className="fi-selectbox__seta" aria-hidden />
       </button>
@@ -220,7 +233,13 @@ export function Select({
               }}
               onClick={() => escolher(i)}
             >
-              <span>{it.label}</span>
+              {it.cor ? (
+                <span className="fi-tag" style={{ ["--cor" as string]: it.cor }}>
+                  {it.label}
+                </span>
+              ) : (
+                <span>{it.label}</span>
+              )}
               {it.value === atual && <Check size={16} weight="bold" aria-hidden />}
             </div>
           ),

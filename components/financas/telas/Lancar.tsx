@@ -12,6 +12,8 @@ import {
   Page,
   Segmented,
   Select,
+  Switch,
+  ValorConta,
   ValorInput,
   brl,
   useToast,
@@ -38,11 +40,18 @@ import {
   nomeDoMes,
 } from "@/lib/financas/formato";
 import { dataNoMes, mesQueCai } from "@/lib/financas/mesDoLancamento";
-import { MAX_PARCELAS, gerarParcelas, totalDasParcelas } from "@/lib/financas/parcelas";
+import {
+  MAX_PARCELAS,
+  dividirCompra,
+  gerarParcelas,
+  restanteDaDivisao,
+  totalDasParcelas,
+} from "@/lib/financas/parcelas";
 import { OpcoesContas, SeletorFatura } from "./comuns";
 import { LancamentoItem } from "./LancamentoItem";
 import { EditarLancamento } from "./EditarLancamento";
 import { CriarCategoriaSheet } from "./FormCategoria";
+import { OrcamentoDoLancamento } from "./OrcamentoDoLancamento";
 
 const CHAVE_CONTA = "kuster.fin.conta";
 const ROTULO: Record<TipoLancamento, string> = {
@@ -80,6 +89,7 @@ export function Lancar() {
   const [valor, setValor] = useState(() =>
     Math.max(0, parseInt(params.get("valor") ?? "0", 10) || 0),
   );
+  const [chaveValor, setChaveValor] = useState(0); // recria o campo de valor após lançar (zera o sinal "-")
   const [catId, setCatId] = useState<string | null>(null);
   const [contaId, setContaId] = useState(() => {
     const de = params.get("de");
@@ -106,6 +116,12 @@ export function Lancar() {
   const [parcelado, setParcelado] = useState(false);
   const [nParcelas, setNParcelas] = useState("2");
   const [modoValor, setModoValor] = useState<"total" | "parcela">("total");
+  /** "Dividir entre categorias": um valor só, repartido entre categorias (cada uma com a sua parte, parcelada igual) */
+  const [dividir, setDividir] = useState(false);
+  const [partes, setPartes] = useState<{ cat: string | null; valor: number }[]>([
+    { cat: null, valor: 0 },
+    { cat: null, valor: 0 },
+  ]);
   const [recentes, setRecentes] = useState<Lancamento[]>([]);
   const [editando, setEditando] = useState<Lancamento | null>(null);
 
@@ -142,6 +158,13 @@ export function Lancar() {
     setFaturaManual(null);
   }, [contaId]);
   const comParcelas = ehCartao && tipo === "saida" && parcelado;
+  const dividindo = dividir && tipo !== "transferencia";
+  const restante = restanteDaDivisao(
+    valor,
+    partes.map((p) => ({ valor_cents: p.valor })),
+  );
+  const mudarParte = (i: number, p: Partial<{ cat: string | null; valor: number }>) =>
+    setPartes((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const faturaInicial = contaSel
     ? (faturaManual ?? pMes ?? faturaPadrao(data, contaSel.dia_fechamento, contaSel.dia_vencimento))
     : "";
@@ -151,13 +174,12 @@ export function Lancar() {
     conta: contaSel,
     faturaMes: ehCartao ? faturaInicial : null,
   });
-  // cálculo barato: sem `useMemo` (o React Compiler cuida de não refazer à toa)
   const parcelas = comParcelas
     ? gerarParcelas({
         data,
         faturaInicial,
         n: Number(nParcelas),
-        modo: modoValor,
+        modo: dividindo ? "total" : modoValor,
         valor_cents: valor,
       })
     : [];
@@ -165,7 +187,71 @@ export function Lancar() {
   function trocarTipo(t: TipoLancamento) {
     setTipo(t);
     setCatId(null);
+    setPartes((l) => l.map((p) => ({ ...p, cat: null })));
     setErro(null);
+  }
+
+  async function lancarDividido() {
+    if (valor <= 0) return setErro("Informe o valor total da compra.");
+    if (!contaId) return setErro("Escolha a conta.");
+    if (partes.some((p) => !p.cat || p.valor <= 0))
+      return setErro("Cada parte precisa de categoria e valor.");
+    if (new Set(partes.map((p) => p.cat)).size !== partes.length)
+      return setErro("Há categorias repetidas: junte as partes iguais.");
+    if (restante !== 0)
+      return setErro(
+        restante > 0
+          ? `Faltam ${brl(restante)} para fechar o total.`
+          : `As partes passam ${brl(-restante)} do total.`,
+      );
+    const n = comParcelas ? Number(nParcelas) : 1;
+    if (comParcelas && (!/^\d+$/.test(nParcelas) || n < 2 || n > MAX_PARCELAS))
+      return setErro(`Parcelas: de 2 a ${MAX_PARCELAS}.`);
+    if (!comParcelas && status === "pago" && data > hoje()) return setErro(ERRO_PAGO_FUTURO);
+    setErro(null);
+    setEnviando(true);
+    try {
+      const linhas = dividirCompra({
+        data,
+        faturaInicial: faturaInicial || data.slice(0, 7),
+        n,
+        partes: partes.map((p) => ({ categoryId: p.cat as string, valor_cents: p.valor })),
+      });
+      await criarLancamentos(
+        linhas.map(({ categoryId, parcela: p }) => ({
+          tipo: tipo === "entrada" ? "entrada" : "saida",
+          valor_cents: p.valor_cents,
+          data: p.data,
+          status: comParcelas ? (p.data > hoje() ? "pendente" : "pago") : status,
+          nota: nota.trim() || null,
+          account_id: contaId,
+          category_id: categoryId,
+          account_destino_id: null,
+          fatura_mes: ehCartao ? `${p.fatura}-01` : null,
+          parcela_atual: comParcelas ? p.numero : null,
+          parcela_total: comParcelas ? p.total : null,
+        })),
+      );
+      salvarConta(contaId);
+      toast(
+        `Compra de ${brl(valor)} dividida em ${partes.length} categorias${comParcelas ? `, ${n}× cada` : ""}`,
+      );
+      setValor(0);
+      setNota("");
+      setPartes([
+        { cat: null, valor: 0 },
+        { cat: null, valor: 0 },
+      ]);
+      setStatusManual(false);
+      setFaturaManual(null);
+      setParcelado(false);
+      setNParcelas("2");
+      void carregarRecentes();
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   async function lancarParcelado() {
@@ -209,8 +295,11 @@ export function Lancar() {
   }
 
   async function lancar() {
+    if (dividindo) return lancarDividido();
     if (comParcelas) return lancarParcelado();
-    if (valor <= 0) return setErro("Informe um valor maior que zero.");
+    if (valor === 0) return setErro("Informe um valor diferente de zero.");
+    if (valor < 0 && tipo === "transferencia")
+      return setErro("Transferência não pode ter valor negativo (troque origem e destino).");
     if (status === "pago" && data > hoje()) return setErro(ERRO_PAGO_FUTURO);
     if (!contaId) return setErro("Escolha a conta.");
     if (tipo === "transferencia") {
@@ -221,8 +310,8 @@ export function Lancar() {
     setEnviando(true);
     try {
       await criarLancamento({
-        tipo,
-        valor_cents: valor,
+        tipo: valor < 0 ? (tipo === "saida" ? "entrada" : "saida") : tipo,
+        valor_cents: Math.abs(valor),
         data,
         status,
         nota: nota.trim() || null,
@@ -232,8 +321,13 @@ export function Lancar() {
         fatura_mes: ehCartao && contaSel ? `${faturaInicial}-01` : null,
       });
       salvarConta(contaId);
-      toast(`${ROTULO[tipo]} de ${brl(valor)} lançada`);
+      toast(
+        valor < 0
+          ? `${tipo === "saida" ? "Reembolso (entrada)" : "Estorno (saída)"} de ${brl(-valor)} lançado`
+          : `${ROTULO[tipo]} de ${brl(valor)} lançada`,
+      );
       setValor(0);
+      setChaveValor((k) => k + 1);
       setNota("");
       setCatId(null);
       setStatusManual(false);
@@ -258,7 +352,7 @@ export function Lancar() {
 
   return (
     <Page wide>
-      <div className="fi-row fi-row--between fi-lancar__topo">
+      <div className="fi-row fi-row--between fi-lancar__topo fi-capa">
         <h1 className="t-display">Lançar</h1>
         <Link
           className="fi-btn fi-btn--secondary fi-btn--sm fi-so-desktop"
@@ -267,6 +361,18 @@ export function Lancar() {
           Lançar em massa
         </Link>
       </div>
+      {tipo === "saida" && (
+        <OrcamentoDoLancamento
+          modo="mes"
+          mes={cai}
+          versao={recentes[0]?.id}
+          partes={
+            dividindo
+              ? partes.map((p) => ({ catId: p.cat, valor: p.valor }))
+              : [{ catId, valor: comParcelas ? (parcelas[0]?.valor_cents ?? 0) : valor }]
+          }
+        />
+      )}
       {pMes && (
         <p className="t-body-sm fi-lancar__mes" data-testid="lancar-no-mes">
           Lançando em <b>{nomeDoMes(pMes)}</b> · vai cair em{" "}
@@ -293,6 +399,17 @@ export function Lancar() {
               { value: "transferencia", label: "Transferência" },
             ]}
           />
+          {tipo === "saida" && (
+            <OrcamentoDoLancamento
+              mes={cai}
+              versao={recentes[0]?.id}
+              partes={
+                dividindo
+                  ? partes.map((p) => ({ catId: p.cat, valor: p.valor }))
+                  : [{ catId, valor: comParcelas ? (parcelas[0]?.valor_cents ?? 0) : valor }]
+              }
+            />
+          )}
           {ehCartao && tipo === "saida" && (
             <Segmented
               block
@@ -306,14 +423,29 @@ export function Lancar() {
           )}
           <Field
             label={
-              comParcelas
+              comParcelas && !dividindo
                 ? modoValor === "total"
                   ? "Valor total da compra"
                   : "Valor de cada parcela"
-                : "Valor"
+                : dividindo
+                  ? "Valor total da compra"
+                  : "Valor"
+            }
+            hint={
+              valor < 0
+                ? tipo === "saida"
+                  ? "Valor negativo: será lançado como entrada (reembolso)."
+                  : "Valor negativo: será lançado como saída (estorno)."
+                : undefined
             }
           >
-            <ValorInput value={valor} onChange={setValor} />
+            <ValorConta
+              key={chaveValor}
+              value={valor}
+              onChange={setValor}
+              permitirNegativo={!comParcelas && !dividindo && tipo !== "transferencia"}
+              data-testid="lancar-valor"
+            />
           </Field>
           {comParcelas && (
             <div className="fi-twocol">
@@ -324,22 +456,24 @@ export function Lancar() {
                   onChange={(e) => setNParcelas(e.target.value.replace(/\D/g, "").slice(0, 2))}
                 />
               </Field>
-              <div className="fi-field">
-                <span className="fi-label">O valor informado é</span>
-                <Segmented
-                  block
-                  value={modoValor}
-                  onChange={setModoValor}
-                  options={[
-                    { value: "total", label: "Total" },
-                    { value: "parcela", label: "Parcela" },
-                  ]}
-                />
-              </div>
+              {!dividindo && (
+                <div className="fi-field">
+                  <span className="fi-label">O valor informado é</span>
+                  <Segmented
+                    block
+                    value={modoValor}
+                    onChange={setModoValor}
+                    options={[
+                      { value: "total", label: "Total" },
+                      { value: "parcela", label: "Parcela" },
+                    ]}
+                  />
+                </div>
+              )}
             </div>
           )}
 
-          {tipo !== "transferencia" && (
+          {tipo !== "transferencia" && !dividindo && (
             <Field label="Categoria">
               <Combobox
                 value={catId ?? ""}
@@ -355,6 +489,110 @@ export function Lancar() {
                 rotuloCriar="Criar categoria"
               />
             </Field>
+          )}
+          {tipo !== "transferencia" && (
+            <div className="fi-stack" style={{ gap: 8 }} data-testid="dividir">
+              <div className="fi-row fi-row--between">
+                <span className="fi-label">Dividir entre categorias</span>
+                <Switch checked={dividir} onChange={setDividir} label="Dividir entre categorias" />
+              </div>
+              {dividindo && (
+                <>
+                  <p className="t-caption t-muted">
+                    Uma compra só, repartida: cada categoria fica com a sua parte
+                    {comParcelas ? ", parcelada igual" : ""}.
+                  </p>
+                  {partes.map((p, i) => (
+                    <div key={i} className="fi-stack" style={{ gap: 6 }} data-testid={`parte-${i}`}>
+                      <div className="fi-twocol fi-twocol--keep">
+                        <Combobox
+                          value={p.cat ?? ""}
+                          onChange={(e) => mudarParte(i, { cat: e.target.value || null })}
+                          opcoes={cats.map((c) => ({
+                            value: c.id,
+                            label: c.nome,
+                            sub: c.grupo ?? undefined,
+                          }))}
+                          placeholder="Categoria…"
+                          vazio="Nenhuma categoria com esse nome"
+                        />
+                        <ValorInput value={p.valor} onChange={(v) => mudarParte(i, { valor: v })} />
+                      </div>
+                      <div className="fi-row" style={{ gap: 8 }}>
+                        {restante > 0 && (
+                          <button
+                            type="button"
+                            className="mes-chip"
+                            onClick={() => mudarParte(i, { valor: p.valor + restante })}
+                          >
+                            Usar o que falta ({brl(restante)})
+                          </button>
+                        )}
+                        {partes.length > 2 && (
+                          <button
+                            type="button"
+                            className="mes-chip"
+                            onClick={() => setPartes((l) => l.filter((_, j) => j !== i))}
+                          >
+                            Tirar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="fi-row fi-row--between">
+                    <button
+                      type="button"
+                      className="mes-chip"
+                      onClick={() => setPartes((l) => [...l, { cat: null, valor: 0 }])}
+                      data-testid="parte-nova"
+                    >
+                      + Outra categoria
+                    </button>
+                    <span
+                      className={
+                        restante === 0 && valor > 0 ? "t-body-sm" : "t-body-sm fi-error-text"
+                      }
+                      role="status"
+                      data-testid="parte-saldo"
+                    >
+                      {valor <= 0
+                        ? "Informe o valor total"
+                        : restante === 0
+                          ? "Fechou o total ✓"
+                          : restante > 0
+                            ? `Faltam ${brl(restante)}`
+                            : `Passou ${brl(-restante)}`}
+                    </span>
+                  </div>
+                  {valor > 0 && restante === 0 && partes.every((p) => p.cat) && (
+                    <ul className="fi-parcelas" data-testid="resumo-divisao">
+                      {partes.map((p, i) => {
+                        const ps = gerarParcelas({
+                          data,
+                          faturaInicial: faturaInicial || data.slice(0, 7),
+                          n: comParcelas ? Number(nParcelas) || 1 : 1,
+                          modo: "total",
+                          valor_cents: p.valor,
+                        });
+                        const c = cats.find((x) => x.id === p.cat);
+                        return (
+                          <li key={i}>
+                            <span>
+                              {c?.nome ?? "—"}
+                              {ps.length > 1
+                                ? ` · ${ps.length}× de ${brl(ps[ps.length - 1]!.valor_cents)}`
+                                : ""}
+                            </span>
+                            <span className="t-money">{brl(p.valor)}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
           )}
 
           <div className="fi-twocol fi-twocol--keep">
@@ -432,13 +670,17 @@ export function Lancar() {
             </p>
           )}
           <Button size="lg" block loading={enviando} onClick={() => void lancar()}>
-            {comParcelas ? "Lançar compra parcelada" : `Lançar ${ROTULO[tipo].toLowerCase()}`}
+            {dividindo
+              ? "Lançar compra dividida"
+              : comParcelas
+                ? "Lançar compra parcelada"
+                : `Lançar ${ROTULO[tipo].toLowerCase()}`}
           </Button>
         </Card>
 
         <section className="fi-stack" aria-label="Últimos lançamentos">
           <div className="fi-row fi-row--between">
-            <h2 className="t-h3">Últimos lançamentos</h2>
+            <h2 className="fi-list__title">Últimos lançamentos</h2>
             <Link
               className="fi-btn fi-btn--ghost fi-btn--sm fi-so-celular"
               to="/financas/lancamentos?vista=massa"

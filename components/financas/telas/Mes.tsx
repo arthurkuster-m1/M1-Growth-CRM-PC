@@ -1,30 +1,36 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useCelular } from "@/hooks/motor/useCelular";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "@/components/financas/rota";
 import {
   CaretDown,
   CaretUp,
   CaretUpDown,
   CreditCard,
+  DotsThreeVertical,
   Funnel,
   MagnifyingGlass,
   Minus,
   PencilSimple,
   Plus,
+  Target,
   Wallet,
   X,
 } from "@/lib/ui/icons";
+import { usePopover } from "@/components/financas/kit/popover";
 import {
   Badge,
   Button,
   Card,
+  Combobox,
   EmptyState,
   NavegadorDeMes,
   Page,
   Segmented,
   Skeleton,
   Stat,
+  ValorInput,
   brl,
   useToast,
 } from "@/components/financas/kit";
@@ -38,11 +44,19 @@ import {
   useFinancas,
   useLancamentosDoMes,
   useLista,
+  useOrcamentosCategorias,
+  ajustarOrcamentoDoMes,
   usePlano,
   type Lancamento,
 } from "@/lib/financas/dados";
 import { metaDoMes, tetoDoMes } from "@/lib/financas/teto";
 import { EditarTeto } from "./EditarTeto";
+import { OrcEditavel } from "./OrcEditavel";
+import {
+  orcamentoDoMes,
+  orcamentoLivre,
+  type OrcamentosPorMes,
+} from "@/lib/financas/orcamentoCategorias";
 import {
   dataBR,
   dataCurta,
@@ -61,12 +75,14 @@ import {
   calcularMes,
   type FatiaCategoria,
   type ItemConsumo,
+  type ItensDaTabela,
   type TetoDoMes,
 } from "@/lib/financas/mes";
 import { projetarInicio } from "@/lib/financas/projecao";
 import { EditarLancamento } from "./EditarLancamento";
-import { rs } from "./comuns";
-import { BarraSelecao, EditarEmMassa, emLotes } from "./EditarEmMassa";
+import { InfoPop, PilulaPct, rs } from "./comuns";
+import { EditarEmMassa, emLotes } from "./EditarEmMassa";
+import { BarraFlutuante } from "./BarraFlutuante";
 import { AlertasMes } from "./AlertasMes";
 import {
   FiltroLancamentos,
@@ -80,7 +96,7 @@ const cor = (i: number) => `var(--chart-${(i % 10) + 1})`;
 /** Cor escolhida na categoria; sem escolha, a cor automática pela posição. */
 const corDe = (f: Pick<FatiaCategoria, "cor">, i: number) =>
   f.cor ? `var(--chart-${f.cor})` : cor(i);
-const SEM = "_sem";
+export const SEM = "_sem";
 const chave = (id: string | null) => id ?? SEM;
 
 /** O modelo final não tem categoria "esporádica": o único orçamento de gastos é o teto do mês. */
@@ -102,6 +118,7 @@ export function Mes() {
   const [erroSaldo, setErroSaldo] = useState<string | null>(null);
   const [editando, setEditando] = useState<Lancamento | null>(null);
   const plano = usePlano();
+  const orcCat = useOrcamentosCategorias();
   const tetoResolvido = tetoDoMes(plano, mes);
   const metaResolvida = metaDoMes(plano, mes);
   const [editandoMeta, setEditandoMeta] = useState(false);
@@ -226,11 +243,11 @@ export function Mes() {
 
   return (
     <Page wide>
-      <div className="fi-row fi-row--between fi-row--wrap">
+      <div className="titulo-com-seletor fi-capa">
         <h1 className="t-display">Visão do mês</h1>
-      </div>
-      <div className="fi-row seletores-topo" data-testid="seletores-mes">
-        <NavegadorDeMes value={mes} onChange={irPara} />
+        <div className="fi-row seletores-topo" data-testid="seletores-mes">
+          <NavegadorDeMes value={mes} onChange={irPara} />
+        </div>
       </div>
 
       {erro && (
@@ -248,7 +265,15 @@ export function Mes() {
       ) : (
         <>
           <div className="fi-grid fi-grid--duo">
+            <PainelMeta
+              r={r}
+              origem={metaResolvida.origem}
+              faltaTabela={plano.faltaTabela}
+              onEditar={() => setEditandoMeta(true)}
+              ritmo={ritmoGanho({ mes, hoje: hojeISO(), restante: r.faltaGanhar })}
+            />
             <PainelTeto
+              r={r}
               teto={r.teto}
               origem={tetoResolvido.origem}
               faltaTabela={plano.faltaTabela}
@@ -264,49 +289,34 @@ export function Mes() {
                   : null
               }
             />
-            <PainelMeta
-              r={r}
-              origem={metaResolvida.origem}
-              faltaTabela={plano.faltaTabela}
-              onEditar={() => setEditandoMeta(true)}
-              ritmo={ritmoGanho({ mes, hoje: hojeISO(), restante: r.faltaGanhar })}
-            />
           </div>
 
-          <div className="fi-grid fi-grid--4" data-testid="cartoes-resumo">
-            <Card>
-              <Stat label="Entradas (pagas + previstas)">
-                <span className="t-money t-h2 t-money--fit is-in" data-testid="total-entradas">
-                  {brl(r.entradas.total)}
-                </span>
-                {r.entradas.previsto > 0 && (
-                  <span className="t-caption t-muted">
-                    {brl(r.entradas.pago)} pagas + {brl(r.entradas.previsto)} previstas
-                  </span>
-                )}
-              </Stat>
-            </Card>
-            <Card>
-              <Stat label="Saídas (pagas + previstas)">
-                <span className="t-money t-h2 t-money--fit" data-testid="total-saidas">
-                  {brl(r.saidas.total)}
-                </span>
-                {r.saidas.previsto > 0 && (
-                  <span className="t-caption t-muted">
-                    {brl(r.saidas.pago)} pagas + {brl(r.saidas.previsto)} previstas
-                  </span>
-                )}
-              </Stat>
-            </Card>
-            <Card>
+          <div className="fi-grid fi-grid--duo" data-testid="cartoes-resumo">
+            <Card className="mes-stat-pct">
               <Stat label="Resultado do mês">
                 <span className="t-money t-h2 t-money--fit">{brl(r.resultado.previsto)}</span>
+                <PilulaPct
+                  valor={
+                    r.entradas.total > 0 ? (r.resultado.previsto / r.entradas.total) * 100 : null
+                  }
+                  dica="do que entrou no mês, o quanto sobrou (guardamos)"
+                  testid="pct-resultado"
+                />
                 <span className="t-caption t-muted">{brl(r.resultado.realizado)} até agora</span>
               </Stat>
             </Card>
-            <Card>
+            <Card className="mes-stat-pct">
               <Stat label="Previsão de patrimônio">
                 <span className="t-money t-h2 t-money--fit">{brl(r.patrimonio.previsto)}</span>
+                <PilulaPct
+                  valor={
+                    r.patrimonio.inicio > 0
+                      ? ((r.patrimonio.previsto - r.patrimonio.inicio) / r.patrimonio.inicio) * 100
+                      : null
+                  }
+                  dica="quanto o patrimônio cresce (ou cai) neste mês"
+                  testid="pct-patrimonio"
+                />
                 <span className="t-caption t-muted">{brl(r.patrimonio.realizado)} hoje</span>
               </Stat>
             </Card>
@@ -325,7 +335,18 @@ export function Mes() {
               { value: "entrada", label: "Entradas" },
             ]}
           />
-          <Categorias r={r} vista={vista} sel={sel} setSel={setSel} />
+          <Categorias
+            r={r}
+            vista={vista}
+            sel={sel}
+            setSel={setSel}
+            orc={orcCat.valores}
+            mes={mes}
+            aoMudarOrc={orcCat.recarregar}
+          />
+          {vista === "saida" && (
+            <OrcamentosToggle r={r} mes={mes} orc={orcCat.valores} aoMudar={orcCat.recarregar} />
+          )}
           <Tabela
             mes={mes}
             r={r}
@@ -365,12 +386,14 @@ export function Mes() {
 
 /* ───── Painel "Ainda podemos gastar": o TETO do mês manda ───── */
 function PainelTeto({
+  r,
   teto,
   origem,
   faltaTabela,
   onEditar,
   ritmo,
 }: {
+  r: ReturnType<typeof calcularMes>;
   teto: TetoDoMes;
   origem: "mes" | "padrao" | "nenhum";
   faltaTabela: boolean;
@@ -389,34 +412,29 @@ function PainelTeto({
       data-testid="painel-gasto"
       aria-label="Ainda podemos gastar"
     >
-      <p className="t-body-sm t-muted">
-        {teto.valor > 0 && teto.restante < 0 ? "Passamos do teto do mês" : "Ainda podemos gastar"}
-      </p>
+      <p className="t-body-sm t-muted">Gastamos no mês</p>
       {teto.valor > 0 ? (
         <>
-          <div className="mes-hero__valor t-money" data-testid="restante-gasto">
-            {teto.restante < 0 ? brl(-teto.restante) : brl(teto.restante)}
+          <div
+            className="mes-hero__valor mes-hero__valor--gasto t-money"
+            data-testid="total-saidas"
+          >
+            {brl(r.saidas.total)}
           </div>
           <div
-            className="mes-bar"
+            className="mes-bar mes-bar--gasto"
             role="img"
             aria-label={`${Math.round(pct)}% do teto do mês usado, contando o que está previsto`}
           >
             <span className="mes-bar__pago" style={{ width: `${pReal}%` }} />
             <span className="mes-bar__prev" style={{ width: `${pPrev}%` }} />
           </div>
+          <p className="t-caption t-muted mes-hero__sub" data-testid="restante-gasto">
+            {teto.restante < 0
+              ? `Passamos do teto em ${brl(-teto.restante)}`
+              : `Temos ${brl(teto.restante)} restante`}
+          </p>
           <div className="mes-hero__stats t-body-sm t-muted">
-            <span>
-              Gastamos: <b>{brl(teto.pago)}</b>
-            </span>
-            {teto.previsto > 0 && (
-              <span>
-                Previsto: <b>{brl(teto.previsto)}</b>
-              </span>
-            )}
-            <span>
-              {teto.restante < 0 ? `Passou ${brl(-teto.restante)}` : `${Math.round(pct)}% do teto`}
-            </span>
             <span className="mes-teto-linha">
               {teto.definido ? "Teto do mês" : "Referência"}:{" "}
               <b data-testid="teto-valor">{brl(teto.valor)}</b>
@@ -474,6 +492,12 @@ function PainelTeto({
         </>
       ) : (
         <>
+          <div
+            className="mes-hero__valor mes-hero__valor--gasto t-money"
+            data-testid="total-saidas"
+          >
+            {brl(r.saidas.total)}
+          </div>
           <p className="t-body">
             Defina quanto você quer gastar neste mês: um valor fixo, que vale daqui para a frente.
           </p>
@@ -521,13 +545,11 @@ function PainelMeta({
       data-testid="painel-ganho"
       aria-label="Ainda falta ganhar"
     >
-      <p className="t-body-sm t-muted">
-        {batida ? "Meta de ganhos batida" : "Ainda falta ganhar (já contando o previsto)"}
-      </p>
+      <p className="t-body-sm t-muted">Entradas do mês</p>
       {meta > 0 ? (
         <>
-          <div className="mes-hero__valor t-money" data-testid="restante-ganho">
-            {batida ? brl(real + previsto) : brl(Math.max(r.faltaGanhar, 0))}
+          <div className="mes-hero__valor t-money is-in" data-testid="total-entradas">
+            {brl(r.entradas.total)}
           </div>
           <div
             className="mes-bar"
@@ -537,16 +559,12 @@ function PainelMeta({
             <span className="mes-bar__pago" style={{ width: `${pReal}%` }} />
             <span className="mes-bar__prev" style={{ width: `${pPrev}%` }} />
           </div>
+          <p className="t-caption t-muted mes-hero__sub" data-testid="restante-ganho">
+            {batida
+              ? "Meta de ganhos batida"
+              : `Ainda falta ganhar ${brl(Math.max(r.faltaGanhar, 0))}`}
+          </p>
           <div className="mes-hero__stats t-body-sm t-muted">
-            <span>
-              Ganhamos: <b>{brl(real)}</b>
-            </span>
-            {previsto > 0 && (
-              <span>
-                Previsto: <b>{brl(previsto)}</b>
-              </span>
-            )}
-            <span>{Math.round(pct)}% da meta (com o previsto)</span>
             <span className="mes-teto-linha">
               {r.metaDefinida ? "Meta do mês" : "Referência"}:{" "}
               <b data-testid="meta-valor">{brl(meta)}</b>
@@ -586,6 +604,9 @@ function PainelMeta({
         </>
       ) : (
         <>
+          <div className="mes-hero__valor t-money is-in" data-testid="total-entradas">
+            {brl(r.entradas.total)}
+          </div>
           <p className="t-body">
             Defina quanto você quer ganhar neste mês: um valor fixo, que vale daqui para a frente.
           </p>
@@ -726,6 +747,199 @@ function ContasToggle({
   );
 }
 
+/* ───── Orçamentos das categorias neste mês, recolhidos até a pessoa querer ───── */
+/** Grava o orçamento de uma categoria só neste mês (no modo anual, o total do ano é mantido e o resto vai para os outros meses). */
+function salvarOrcDoMes(
+  orc: OrcamentosPorMes,
+  mes: string,
+  categoriaId: string,
+  cents: number,
+): Promise<void> {
+  return ajustarOrcamentoDoMes(categoriaId, mes, cents);
+}
+
+function OrcamentosToggle({
+  r,
+  mes,
+  orc,
+  aoMudar,
+}: {
+  r: ReturnType<typeof calcularMes>;
+  mes: string;
+  orc: OrcamentosPorMes;
+  aoMudar: () => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [novaCat, setNovaCat] = useState<string | null>(null); // não-nulo = escolhendo a categoria do novo orçamento ("" = ainda sem escolher)
+  const [novoValor, setNovoValor] = useState(0);
+  const toast = useToast();
+  const gravar = (categoriaId: string, cents: number, aviso: string) =>
+    salvarOrcDoMes(orc, mes, categoriaId, cents).then(
+      () => {
+        aoMudar();
+        toast(aviso);
+      },
+      (e: Error) => toast(e.message),
+    );
+  const id = useId();
+  const { categorias } = useFinancas();
+  // todas as categorias que têm orçamento neste mês (mesmo sem gasto ainda), as mais apertadas primeiro
+  const linhas = categorias
+    .map((cat) => ({ cat, o: orcamentoDoMes(orc, cat.id, mes) }))
+    .filter((x): x is { cat: (typeof categorias)[number]; o: number } => x.o !== null)
+    .map(({ cat, o }) => {
+      const c = r.categoriasSaida.find((f) => f.categoriaId === cat.id);
+      return {
+        c: { categoriaId: cat.id, nome: cat.nome, total: c?.total ?? 0 },
+        o,
+        uso: (c?.total ?? 0) / o,
+      };
+    })
+    .sort((a, b) => b.uso - a.uso);
+  const total = linhas.reduce((s, x) => s + x.o, 0),
+    gasto = linhas.reduce((s, x) => s + x.c.total, 0);
+  const comOrc = new Set(linhas.map((x) => x.c.categoriaId));
+  const semOrc = categorias.filter(
+    (c) => c.tipo === "saida" && c.ativa && c.grupo !== "Sistema" && !comOrc.has(c.id),
+  );
+  return (
+    <Card className="mes-toggle" data-testid="orcamentos-toggle">
+      <button
+        type="button"
+        className="mes-toggle__cab"
+        aria-expanded={aberto}
+        aria-controls={id}
+        onClick={() => setAberto((v) => !v)}
+      >
+        <Target size={20} weight="duotone" aria-hidden />
+        <span className="mes-toggle__titulo">Orçamentos</span>
+        <span className="t-body-sm t-muted mes-toggle__resumo">
+          {linhas.length === 0 ? "nenhum neste mês" : `${brl(Math.max(total - gasto, 0))} livres`}
+        </span>
+        <CaretDown size={18} weight="bold" className="mes-toggle__seta" aria-hidden />
+      </button>
+      {aberto && (
+        <div id={id} className="fi-stack" style={{ marginTop: 12 }}>
+          {linhas.length === 0 && (
+            <p className="t-body-sm t-muted">
+              Nenhuma categoria com orçamento em {nomeDoMes(mes)}.
+            </p>
+          )}
+          {linhas.length > 0 && (
+            <ul className="orc-lista" data-testid="orcamentos-lista">
+              {linhas.map(({ c, o, uso }) => (
+                <li key={c.categoriaId}>
+                  <span className="orc-lista__nome">{c.nome}</span>
+                  <span className="t-body-sm t-money">
+                    {brl(c.total)} <span className="t-muted">de</span>{" "}
+                    <OrcEditavel
+                      valor={o}
+                      prefixo=""
+                      rotulo={`Orçamento de ${c.nome} em ${nomeDoMes(mes)}`}
+                      aoSalvar={(v) =>
+                        void gravar(
+                          c.categoriaId,
+                          v,
+                          v > 0 ? "Orçamento salvo" : "Orçamento removido",
+                        )
+                      }
+                    />
+                  </span>
+                  <span
+                    className="t-caption"
+                    style={{ color: uso > 1 ? "var(--color-error-fg)" : "var(--color-text-muted)" }}
+                  >
+                    {uso > 1 ? `passou ${brl(c.total - o)}` : `livre ${brl(o - c.total)}`}
+                  </span>
+                  <span className="mes-bar orc-lista__barra" aria-hidden>
+                    <span
+                      className="mes-bar__pago"
+                      style={{
+                        width: `${Math.min(uso * 100, 100)}%`,
+                        background:
+                          uso > 1
+                            ? "var(--color-error-fg)"
+                            : uso >= 0.8
+                              ? "var(--color-warning-fg, var(--color-accent))"
+                              : undefined,
+                      }}
+                    />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {r.reservas.length > 0 && (
+            <div className="fi-stack" style={{ gap: 4 }} data-testid="reservas-do-mes">
+              <span className="t-caption t-muted">
+                Reservas de gasto: o que ainda resta do previsto (cada gasto abate)
+              </span>
+              {r.reservas.map((x) => (
+                <div key={x.id} className="fi-row fi-row--between">
+                  <span className="t-body-sm">{x.nome}</span>
+                  <b className="t-body-sm t-money">{brl(x.restante)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          {novaCat === null ? (
+            <div>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Plus size={16} />}
+                onClick={() => {
+                  setNovaCat("");
+                  setNovoValor(0);
+                }}
+                data-testid="orc-adicionar"
+              >
+                Adicionar orçamento
+              </Button>
+            </div>
+          ) : (
+            <div className="orc-novo" data-testid="orc-novo">
+              <Combobox
+                value={novaCat}
+                onChange={(e) => setNovaCat(e.target.value)}
+                placeholder="Categoria"
+                opcoes={semOrc.map((c) => ({
+                  value: c.id,
+                  label: c.nome,
+                  sub: c.grupo ?? undefined,
+                }))}
+                aria-label="Categoria do orçamento"
+              />
+              <ValorInput
+                value={novoValor}
+                onChange={setNovoValor}
+                aria-label={`Orçamento em ${nomeDoMes(mes)}`}
+              />
+              <span className="fi-row">
+                <Button
+                  size="sm"
+                  disabled={!novaCat || novoValor <= 0}
+                  onClick={() =>
+                    void gravar(novaCat, novoValor, "Orçamento adicionado").then(() =>
+                      setNovaCat(null),
+                    )
+                  }
+                  data-testid="orc-novo-salvar"
+                >
+                  Salvar
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setNovaCat(null)}>
+                  Cancelar
+                </Button>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 /* ───── Pizza por categoria ───── */
 const LIMITE_FATIA = 0.03; // fatias menores que 3% do total se juntam em "Outras" no desenho (a lista ao lado mostra todas)
 
@@ -734,17 +948,26 @@ function Categorias({
   vista,
   sel,
   setSel,
+  orc,
+  mes,
+  aoMudarOrc,
 }: {
   r: ReturnType<typeof calcularMes>;
   vista: "saida" | "entrada";
   sel: Set<string>;
   setSel: (s: Set<string>) => void;
+  orc: OrcamentosPorMes;
+  mes: string;
+  aoMudarOrc: () => void;
 }) {
   const lista = (vista === "saida" ? r.categoriasSaida : r.categoriasEntrada).filter(
     (c) => c.total > 0,
   );
   const total = lista.reduce((a, c) => a + c.total, 0);
   const [todasNaLegenda, setTodasNaLegenda] = useState(false);
+  const [expandida, setExpandida] = useState(false); // padrão: só as maiores (3 no celular, 6 no PC); "Expandir" mostra todas
+  const topo = useCelular() ? 3 : 6;
+  useEffect(() => setExpandida(false), [mes, vista]);
   const titulo = vista === "saida" ? "Gastos por categoria" : "Entradas por categoria";
   if (!total)
     return (
@@ -765,6 +988,8 @@ function Categorias({
   };
   const escolhidas = lista.filter((c) => sel.has(chave(c.categoriaId)));
   const somaSel = escolhidas.reduce((a, c) => a + c.total, 0);
+  // orçamento do mês das categorias marcadas (só nas saídas e só as que têm orçamento): total e quanto ainda está livre
+  const orcSel = vista === "saida" && sel.size > 0 ? orcamentoLivre(orc, mes, escolhidas) : null;
   // desenho: fatias grandes + "Outras" (se sobrar mais de uma pequena)
   const grandes = lista.filter((c) => c.total / total >= LIMITE_FATIA);
   const pequenas = lista.filter((c) => c.total / total < LIMITE_FATIA);
@@ -833,7 +1058,7 @@ function Categorias({
           <circle cx={C} cy={C} r="62" className="mes-pizza__furo" pointerEvents="none" />
           <text
             x={C}
-            y={C + 2}
+            y={orcSel ? C - 14 : C + 2}
             className="mes-pizza__total"
             textAnchor="middle"
             pointerEvents="none"
@@ -842,7 +1067,7 @@ function Categorias({
           </text>
           <text
             x={C}
-            y={C + 20}
+            y={orcSel ? C + 2 : C + 20}
             className="mes-pizza__sub"
             textAnchor="middle"
             pointerEvents="none"
@@ -853,11 +1078,39 @@ function Categorias({
                 ? escolhidas[0]!.nome
                 : `${escolhidas.length} categorias`}
           </text>
+          {orcSel && (
+            <>
+              <text
+                x={C}
+                y={C + 17}
+                className="mes-pizza__orc"
+                textAnchor="middle"
+                pointerEvents="none"
+                data-testid="pizza-orc-total"
+              >
+                Orç. total {brl(orcSel.total)}
+              </text>
+              <text
+                x={C}
+                y={C + 30}
+                className={`mes-pizza__orc ${orcSel.livre < 0 ? "is-passou" : ""}`}
+                textAnchor="middle"
+                pointerEvents="none"
+                data-testid="pizza-orc-livre"
+              >
+                {orcSel.livre < 0
+                  ? `Passou ${brl(-orcSel.livre)}`
+                  : `Orç. livre ${brl(orcSel.livre)}`}
+              </text>
+            </>
+          )}
         </svg>
         <ul className="mes-leg-lista" data-testid="legenda">
           {(sel.size > 0 && !todasNaLegenda
             ? lista.filter((c) => sel.has(chave(c.categoriaId)))
-            : lista
+            : expandida || sel.size > 0
+              ? lista
+              : [...lista].sort((a, b) => b.total - a.total).slice(0, topo)
           ).map((c) => (
             <Legenda
               key={chave(c.categoriaId)}
@@ -871,6 +1124,33 @@ function Categorias({
           ))}
         </ul>
       </div>
+      {vista === "saida" && escolhidas.length === 1 && escolhidas[0]!.categoriaId && (
+        <p className="t-caption t-muted orc-linha-mes" data-testid="orc-da-categoria">
+          Orçamento de {escolhidas[0]!.nome} em {nomeDoMes(mes)}:{" "}
+          <OrcEditavel
+            valor={orcamentoDoMes(orc, escolhidas[0]!.categoriaId, mes) ?? 0}
+            prefixo=""
+            rotulo={`Orçamento de ${escolhidas[0]!.nome} em ${nomeDoMes(mes)}`}
+            aoSalvar={(c) => {
+              void ajustarOrcamentoDoMes(escolhidas[0]!.categoriaId!, mes, c).then(
+                aoMudarOrc,
+                () => undefined,
+              );
+            }}
+          />
+        </p>
+      )}
+      {sel.size === 0 && lista.length > topo && (
+        <button
+          type="button"
+          className="mes-chip mes-leg-todas"
+          aria-expanded={expandida}
+          data-testid="legenda-expandir"
+          onClick={() => setExpandida((v) => !v)}
+        >
+          {expandida ? "Recolher" : `Expandir (todas as categorias: ${lista.length})`}
+        </button>
+      )}
       {sel.size > 0 && lista.length > escolhidas.length && (
         <button
           type="button"
@@ -904,8 +1184,9 @@ function Legenda({
 }) {
   const nivel =
     c.uso === null ? null : ganho ? "ok" : c.uso >= 1 ? "bad" : c.uso >= 0.8 ? "warn" : "ok";
+  const temInfo = c.previsto > 0 || c.esporadica || c.uso !== null;
   return (
-    <li>
+    <li className="mes-leg-li">
       <button
         type="button"
         className={sel ? "mes-leg-item is-sel" : "mes-leg-item"}
@@ -913,38 +1194,55 @@ function Legenda({
         onClick={onClick}
       >
         <span className="mes-dot" style={{ background: corDe(c, i) }} aria-hidden />
-        <span className="mes-leg-item__nome">
-          {c.nome}
-          {c.previsto > 0 && (
-            <span className="t-caption t-muted"> · {brl(c.previsto)} previsto</span>
-          )}
-          {c.esporadica && <span className="t-caption t-muted"> · esporádica</span>}
-          {c.uso !== null &&
-            (ganho ? (
-              <span className="mes-leg-item__orc" data-tone={nivel}>
-                {Math.round(c.uso * 100)}% da meta de {brl(c.orcamento)}
-              </span>
-            ) : (
-              <span className="mes-leg-item__orc" data-tone={nivel}>
-                No ano: {brl(c.acumuladoAno)} de {brl(c.orcamentoAnual)} ({Math.round(c.uso * 100)}
-                %)
-              </span>
-            ))}
-        </span>
+        <span className="mes-leg-item__nome">{c.nome}</span>
         <span className="t-money">{brl(c.total)}</span>
         <span className="mes-leg-item__pct t-caption t-muted">
           {Math.round((c.total / total) * 100)}%
         </span>
       </button>
+      {!temInfo && <span className="info-pop info-pop--vazio" aria-hidden />}
+      {temInfo && (
+        <InfoPop
+          titulo={c.nome}
+          resumo={[
+            c.previsto > 0 ? `${brl(c.previsto)} previsto` : null,
+            c.esporadica ? "esporádica" : null,
+            c.uso !== null ? `${Math.round(c.uso * 100)}%` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {c.previsto > 0 && (
+            <p>
+              <b>{brl(c.previsto)}</b> previsto
+            </p>
+          )}
+          {c.esporadica && <p>Categoria esporádica</p>}
+          {c.uso !== null &&
+            (ganho ? (
+              <p className="mes-leg-item__orc" data-tone={nivel}>
+                {Math.round(c.uso * 100)}% da meta de {brl(c.orcamento)}
+              </p>
+            ) : (
+              <p className="mes-leg-item__orc" data-tone={nivel}>
+                No ano: {brl(c.acumuladoAno)} de {brl(c.orcamentoAnual)} ({Math.round(c.uso * 100)}
+                %)
+              </p>
+            ))}
+        </InfoPop>
+      )}
     </li>
   );
 }
 
 /* ───── Tabela ───── */
+export type VistaDaTabela = "saida" | "entrada" | "todos" | "transferencia";
 type ColunaOrdem = "data" | "conta" | "categoria" | "valor" | "nota" | "status";
 type Ordem = { col: ColunaOrdem; dir: "asc" | "desc" } | null;
 
-function Tabela({
+export function Tabela({
+  periodo = "do mês",
+  comAno = false,
   mes,
   r,
   vista,
@@ -962,27 +1260,75 @@ function Tabela({
   situacao: "todos" | "pendente" | "pago";
   setSituacao: (s: "todos" | "pendente" | "pago") => void;
   mes: string;
-  r: ReturnType<typeof calcularMes>;
-  vista: "saida" | "entrada";
+  r: ItensDaTabela;
+  vista: VistaDaTabela;
   sel: Set<string>;
   setSel: (s: Set<string>) => void;
   onAbrir: (l: Lancamento) => void;
   onMudou: () => void;
+  periodo?: string;
+  comAno?: boolean;
 }) {
   const { conta, categoria } = useFinancas();
   const [ordem, setOrdem] = useState<Ordem>(null);
   useEffect(() => setOrdem(null), [vista]);
-  const base = vista === "saida" ? r.itensSaida : r.itensEntrada;
-  const cats = (vista === "saida" ? r.categoriasSaida : r.categoriasEntrada).filter(
-    (c) => c.total > 0,
+  const base = useMemo(
+    () =>
+      vista === "saida"
+        ? r.itensSaida
+        : vista === "entrada"
+          ? r.itensEntrada
+          : vista === "transferencia"
+            ? (r.itensTransferencia ?? [])
+            : [
+                ...r.itensSaida,
+                ...r.itensEntrada.map((i) => ({ ...i, valor: -i.valor })),
+                ...(r.itensTransferencia ?? []),
+              ].sort((a, b) => b.l.data.localeCompare(a.l.data)),
+    [r, vista],
   );
+  const cats = (
+    vista === "saida"
+      ? r.categoriasSaida
+      : vista === "entrada"
+        ? r.categoriasEntrada
+        : vista === "todos"
+          ? [...r.categoriasSaida, ...r.categoriasEntrada]
+          : []
+  ).filter((c) => c.total > 0);
   const [selecionando, setSelecionando] = useState(false);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [emMassa, setEmMassa] = useState<Lancamento[] | null>(null);
+  const [soMarcados, setSoMarcados] = useState(false);
   useEffect(() => {
     setSelecionando(false);
     setMarcados(new Set());
+    setSoMarcados(false);
   }, [vista]);
+  useEffect(() => {
+    if (marcados.size === 0) setSoMarcados(false);
+  }, [marcados]);
+  const ancora = useRef<{ k: number; marca: boolean; base: Set<string> } | null>(null);
+  const arrastou = useRef(false);
+  useEffect(() => {
+    const fim = () => {
+      ancora.current = null;
+    };
+    const fora = (e: MouseEvent) => {
+      const alvo = e.target as Element | null;
+      if (!alvo || alvo.closest('[data-testid="tabela-mes"], [role="dialog"], dialog, [popover]'))
+        return;
+      setSelecionando(false);
+      setMarcados(new Set());
+      setSoMarcados(false);
+    };
+    window.addEventListener("mouseup", fim);
+    document.addEventListener("dblclick", fora);
+    return () => {
+      window.removeEventListener("mouseup", fim);
+      document.removeEventListener("dblclick", fora);
+    };
+  }, []);
   const marcar = (id: string) =>
     setMarcados((m) => {
       const n = new Set(m);
@@ -1049,8 +1395,14 @@ function Tabela({
         return termos.every((x) => t.includes(x));
       })
     : porCategoria;
-  const nomeConta = (i: ItemConsumo) => conta(i.l.account_id)?.nome ?? "";
-  const nomeCat = (i: ItemConsumo) => categoria(i.l.category_id)?.nome ?? "Sem categoria";
+  const nomeConta = (i: ItemConsumo) =>
+    i.l.tipo === "transferencia"
+      ? `${conta(i.l.account_id)?.nome ?? "—"} → ${conta(i.l.account_destino_id)?.nome ?? "—"}`
+      : (conta(i.l.account_id)?.nome ?? "");
+  const nomeCat = (i: ItemConsumo) =>
+    i.l.tipo === "transferencia"
+      ? "Transferência"
+      : (categoria(i.l.category_id)?.nome ?? "Sem categoria");
   const chaves: Record<ColunaOrdem, (i: ItemConsumo) => string | number> = {
     data: (i) => i.l.data,
     conta: nomeConta,
@@ -1059,7 +1411,7 @@ function Tabela({
     nota: (i) => i.l.nota ?? "",
     status: (i) => (i.l.status === "pendente" ? "1 previsto" : "2 pago"),
   };
-  const itens = ordem
+  const itensOrdem = ordem
     ? [...filtrados].sort((a, b) => {
         const x = chaves[ordem.col](a),
           y = chaves[ordem.col](b);
@@ -1070,6 +1422,33 @@ function Tabela({
         return ordem.dir === "asc" ? c : -c;
       })
     : filtrados;
+  const itens = soMarcados ? itensOrdem.filter((i) => marcados.has(i.l.id)) : itensOrdem;
+  const somaMarcados = itensOrdem
+    .filter((i) => marcados.has(i.l.id))
+    .reduce((a, i) => a + i.valor, 0);
+  const comecarArrasto = (e: React.MouseEvent, k: number, id: string) => {
+    if (e.button !== 0 || (e.target as Element).closest("button, input, a")) return;
+    arrastou.current = false;
+    ancora.current = {
+      k,
+      marca: !marcados.has(id),
+      base: selecionando ? new Set(marcados) : new Set(),
+    };
+  };
+  const arrastarSobre = (k: number) => {
+    const a = ancora.current;
+    if (!a || k === a.k) return;
+    arrastou.current = true;
+    if (!selecionando) setSelecionando(true);
+    const n = new Set(a.base);
+    for (let x = Math.min(a.k, k); x <= Math.max(a.k, k); x++) {
+      const id = itens[x]?.l.id;
+      if (!id) continue;
+      if (a.marca) n.add(id);
+      else n.delete(id);
+    }
+    setMarcados(n);
+  };
   /** 1 clique = crescente, 2 = decrescente, 3 = sem ordenar (volta à ordem do mês). */
   const ciclar = (col: ColunaOrdem) =>
     setOrdem((o) =>
@@ -1091,7 +1470,7 @@ function Tabela({
       >
         <button
           type="button"
-          className={`mes-tab__ord${ativo ? "is-ativo" : ""}`}
+          className={`mes-tab__ord ${ativo ? "is-ativo" : ""}`}
           onClick={() => ciclar(col)}
           title={
             ativo === "asc"
@@ -1115,14 +1494,23 @@ function Tabela({
       </th>
     );
   };
-  const linha = (i: ItemConsumo) => {
+  const linha = (i: ItemConsumo, k: number) => {
     const l = i.l;
     const nome = nomeCat(i);
     return (
       <tr
         key={l.id}
         className={marcados.has(l.id) ? "is-marcado" : undefined}
-        onClick={() => (selecionando ? marcar(l.id) : onAbrir(l))}
+        onMouseDown={(e) => comecarArrasto(e, k, l.id)}
+        onMouseEnter={() => arrastarSobre(k)}
+        onClick={() => {
+          if (arrastou.current) {
+            arrastou.current = false;
+            return;
+          }
+          if (selecionando) marcar(l.id);
+          else onAbrir(l);
+        }}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -1143,7 +1531,7 @@ function Tabela({
             />
           </td>
         )}
-        <td className="mes-tab__d">{dataCurta(l.data)}</td>
+        <td className="mes-tab__d">{comAno ? dataBR(l.data) : dataCurta(l.data)}</td>
         <td className="mes-tab__c">{nomeConta(i) || "—"}</td>
         <td>
           <span className="mes-tag">
@@ -1156,9 +1544,7 @@ function Tabela({
               </span>
             ) : null}
           </span>
-          <span className="mes-tab__sub t-caption t-muted">
-            {[conta(l.account_id)?.nome, l.nota].filter(Boolean).join(" · ")}
-          </span>
+          <span className="mes-tab__sub t-caption t-muted">{conta(l.account_id)?.nome ?? ""}</span>
         </td>
         <td
           className="mes-tab__v t-money"
@@ -1167,7 +1553,6 @@ function Tabela({
           {i.valor < 0 ? "+ " : ""}
           {brl(Math.abs(i.valor))}
         </td>
-        <td className="mes-tab__n t-muted">{l.nota ?? ""}</td>
         <td className="mes-tab__s" data-testid="status-linha">
           {l.status === "pendente" ? (
             <span className="mes-status">
@@ -1190,110 +1575,93 @@ function Tabela({
             <Badge tone="success">pago</Badge>
           )}
         </td>
+        <td className="mes-tab__n t-muted" title={l.nota ?? undefined}>
+          {l.nota ?? ""}
+        </td>
       </tr>
     );
   };
   const filtrado = nFiltros > 0 || sel.size > 0 || situacao !== "todos" || termos.length > 0;
   const somaItens = itens.reduce((a, i) => a + i.valor, 0);
+  // com entradas e saídas juntas o total é o RESULTADO (entrada soma, saída tira); os itens guardam o contrário
+  const emSaldo = (v: number) => (vista === "todos" ? -v : v);
   const totalPrev = itens.filter((i) => i.l.status === "pendente").reduce((a, i) => a + i.valor, 0);
   const totalPago = somaItens - totalPrev;
   const temMisto =
     itens.some((i) => i.l.status === "pendente") && itens.some((i) => i.l.status !== "pendente");
-  const tituloBase = vista === "saida" ? "Despesas" : "Entradas";
+  const tituloBase =
+    vista === "saida"
+      ? "Despesas"
+      : vista === "entrada"
+        ? "Entradas"
+        : vista === "transferencia"
+          ? "Transferências"
+          : "Lançamentos";
   return (
     <Card className="fi-stack" data-testid="tabela-mes">
-      <div className="fi-row fi-row--between fi-row--wrap">
+      <div className="fi-row fi-row--between mes-topo">
         <h2 className="t-h3">
           {sel.size === 0
-            ? vista === "saida"
-              ? "Despesas do mês"
-              : "Entradas do mês"
+            ? `${tituloBase} ${periodo}`
             : escolhidas.length === 1
               ? `${tituloBase}: ${escolhidas[0]!.nome}`
               : `${tituloBase}: ${escolhidas.length} categorias`}
         </h2>
-        <div className="fi-row fi-row--wrap">
-          <Link
-            className="fi-btn fi-btn--secondary fi-btn--sm"
-            to={`/financas/lancar?mes=${mes}&tipo=saida`}
-            data-testid="lancar-saida-mes"
-          >
-            <Minus size={16} weight="bold" aria-hidden />
-            Lançar saída
-          </Link>
-          <Link
-            className="fi-btn fi-btn--secondary fi-btn--sm"
-            to={`/financas/lancar?mes=${mes}&tipo=entrada`}
-            data-testid="lancar-entrada-mes"
-          >
-            <Plus size={16} weight="bold" aria-hidden />
-            Lançar entrada
-          </Link>
-          <button
-            type="button"
-            className={`mes-chip${selecionando ? "is-ativo" : ""}`}
-            aria-pressed={selecionando}
-            data-testid="editar-varios-mes"
-            onClick={() => {
-              setSelecionando((v) => !v);
-              setMarcados(new Set());
-            }}
-          >
-            <PencilSimple size={16} aria-hidden />
-            {selecionando ? "Sair da seleção" : "Editar vários"}
-          </button>
-          {buscando ? (
-            <div className="mes-busca">
-              <MagnifyingGlass size={16} aria-hidden />
-              <input
-                autoFocus
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setBusca("");
-                    setBuscando(false);
-                  }
-                }}
-                placeholder="Buscar categoria, conta, anotação, valor…"
-                aria-label="Buscar nas despesas do mês"
-                data-testid="busca-mes"
-              />
-              <button
-                type="button"
-                className="mes-busca__x"
-                aria-label="Fechar busca"
-                onClick={() => {
-                  setBusca("");
-                  setBuscando(false);
-                }}
-              >
-                <X size={14} weight="bold" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="mes-chip"
+        <div className="fi-row" style={{ gap: 4, flex: "none" }}>
+          {!buscando && (
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="Buscar"
               data-testid="abrir-busca"
               onClick={() => setBuscando(true)}
             >
-              <MagnifyingGlass size={16} aria-hidden />
-              Buscar
-            </button>
+              <MagnifyingGlass size={20} aria-hidden />
+            </Button>
           )}
-          {sel.size > 0 && (
-            <button type="button" className="mes-chip" onClick={() => setSel(new Set())}>
-              <X size={14} weight="bold" aria-hidden />
-              Limpar filtro{escolhidas.length > 1 ? ` (${escolhidas.length})` : ""}
-            </button>
-          )}
+          <MenuAcoesMes
+            mes={mes}
+            selecionando={selecionando}
+            onSelecionar={() => {
+              setSelecionando((v) => !v);
+              setMarcados(new Set());
+            }}
+          />
         </div>
       </div>
+      {buscando && (
+        <div className="mes-busca" style={{ width: "100%" }}>
+          <MagnifyingGlass size={16} aria-hidden />
+          <input
+            autoFocus
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setBusca("");
+                setBuscando(false);
+              }
+            }}
+            placeholder="Buscar categoria, conta, anotação, valor…"
+            aria-label="Buscar nas despesas do mês"
+            data-testid="busca-mes"
+          />
+          <button
+            type="button"
+            className="mes-busca__x"
+            aria-label="Fechar busca"
+            onClick={() => {
+              setBusca("");
+              setBuscando(false);
+            }}
+          >
+            <X size={14} weight="bold" />
+          </button>
+        </div>
+      )}
       <div
-        className="fi-row fi-row--wrap"
+        className="mes-filtros"
         role="group"
         aria-label="Filtrar por situação"
         data-testid="filtro-situacao"
@@ -1308,7 +1676,7 @@ function Tabela({
           <button
             key={k}
             type="button"
-            className={`mes-chip${situacao === k ? "is-ativo" : ""}`}
+            className={`mes-chip ${situacao === k ? "is-ativo" : ""}`}
             aria-pressed={situacao === k}
             data-testid={`situacao-${k}`}
             onClick={() => setSituacao(k)}
@@ -1318,12 +1686,14 @@ function Tabela({
         ))}
         <button
           type="button"
-          className={`mes-chip${nFiltros ? "is-ativo" : ""}`}
+          className={`mes-chip mes-chip--icone ${nFiltros ? "is-ativo" : ""}`}
+          aria-label={nFiltros ? `Filtrar (${nFiltros} ativos)` : "Filtrar"}
+          title="Filtrar"
           data-testid="abrir-filtro"
           onClick={() => setAbrindoFiltro(true)}
         >
           <Funnel size={16} aria-hidden />
-          Filtrar{nFiltros ? ` (${nFiltros})` : ""}
+          {nFiltros ? <span className="mes-filtros__n">{nFiltros}</span> : null}
         </button>
         {nFiltros > 0 && (
           <button
@@ -1336,14 +1706,44 @@ function Tabela({
             Limpar filtros
           </button>
         )}
+        {sel.size > 0 && (
+          <button type="button" className="mes-chip" onClick={() => setSel(new Set())}>
+            <X size={14} weight="bold" aria-hidden />
+            Limpar categorias{escolhidas.length > 1 ? ` (${escolhidas.length})` : ""}
+          </button>
+        )}
       </div>
-      {selecionando && (
-        <BarraSelecao
+      {selecionando && marcados.size > 0 && (
+        <BarraFlutuante
           n={marcados.size}
-          onPagar={() => void pagar(itens.filter((i) => marcados.has(i.l.id)).map((i) => i.l))}
-          onEditar={() => setEmMassa(itens.filter((i) => marcados.has(i.l.id)).map((i) => i.l))}
+          nome={{ um: "selecionado", varios: "selecionados", regiao: "Lançamentos selecionados" }}
+          botao="Editar"
+          alta
+          total={<ResumoDaSelecao itens={itens.filter((i) => marcados.has(i.l.id))} />}
+          ancora={() => document.querySelector<HTMLElement>('[data-testid="tabela-mes"] thead')}
+          onAlterar={() => setEmMassa(itens.filter((i) => marcados.has(i.l.id)).map((i) => i.l))}
           onLimpar={() => setMarcados(new Set())}
-        />
+        >
+          <button
+            type="button"
+            className="sel-flutua__btn"
+            aria-pressed={soMarcados}
+            onClick={() => setSoMarcados((v) => !v)}
+            data-testid="so-selecionados"
+          >
+            <span>{soMarcados ? "Ver todos" : "Só estes"}</span>
+          </button>
+          {itens.some((i) => marcados.has(i.l.id) && i.l.status === "pendente") && (
+            <button
+              type="button"
+              className="sel-flutua__btn"
+              onClick={() => void pagar(itens.filter((i) => marcados.has(i.l.id)).map((i) => i.l))}
+              data-testid="pagar-selecionados"
+            >
+              <span>Pagar</span>
+            </button>
+          )}
+        </BarraFlutuante>
       )}
       {termos.length > 0 && (
         <p className="t-body-sm t-muted" data-testid="soma-busca">
@@ -1362,7 +1762,7 @@ function Tabela({
         <EmptyState icon={<CreditCard size={28} />} title="Nada para mostrar">
           {termos.length
             ? "Nenhum lançamento encontrado para essa busca."
-            : `Sem lançamentos neste mês${sel.size ? " nessas categorias" : ""}${situacao === "pendente" ? " previstos" : situacao === "pago" ? " pagos" : ""}.`}
+            : `Sem lançamentos ${periodo === "do mês" ? "neste mês" : "no período"} ${sel.size ? "nessas categorias" : ""} ${situacao === "pendente" ? " previstos" : situacao === "pago" ? "pagos" : ""}.`}
         </EmptyState>
       ) : (
         <div className="mes-tab__rolagem">
@@ -1385,14 +1785,16 @@ function Tabela({
                   </th>
                 )}
                 {cab({ col: "data", texto: "Data" })}
-                {cab({ col: "conta", texto: "Conta" })}
+                {cab({ col: "conta", texto: "Conta", classe: "mes-tab__c" })}
                 {cab({ col: "categoria", texto: "Categoria" })}
                 {cab({ col: "valor", texto: rotuloValor, classe: "mes-tab__v" })}
-                {cab({ col: "nota", texto: "Anotação", classe: "mes-tab__n" })}
                 {cab({ col: "status", texto: "Status", classe: "mes-tab__s" })}
+                {cab({ col: "nota", texto: "Anotação", classe: "mes-tab__n" })}
               </tr>
             </thead>
-            <tbody>{itens.map(linha)}</tbody>
+            <tbody className={selecionando ? "is-selecionando" : undefined}>
+              {itens.map((i, k) => linha(i, k))}
+            </tbody>
             <tfoot>
               <tr className="mes-total" data-testid="total-filtrado">
                 {selecionando && <td className="mes-tab__sel" />}
@@ -1406,7 +1808,9 @@ function Tabela({
                 </td>
                 <td className="t-caption t-muted">
                   {filtrado ? "do filtro" : "da tabela"}
-                  {temMisto ? ` · ${brl(totalPago)} pagos + ${brl(totalPrev)} previstos` : ""}
+                  {temMisto
+                    ? ` · ${brl(emSaldo(totalPago))} pagos ${emSaldo(totalPrev) < 0 ? "−" : "+"} ${brl(Math.abs(totalPrev))} previstos`
+                    : ""}
                   <span className="mes-tab__sub">
                     <b>
                       {itens.length} {itens.length === 1 ? "lançamento" : "lançamentos"}
@@ -1414,10 +1818,10 @@ function Tabela({
                   </span>
                 </td>
                 <td className="mes-tab__v t-money">
-                  <b data-testid="total-filtrado-valor">{brl(somaItens)}</b>
+                  <b data-testid="total-filtrado-valor">{brl(emSaldo(somaItens))}</b>
                 </td>
-                <td className="mes-tab__n" />
                 <td className="mes-tab__s" />
+                <td className="mes-tab__n" />
               </tr>
             </tfoot>
           </table>
@@ -1455,5 +1859,113 @@ function Tabela({
         }}
       />
     </Card>
+  );
+}
+
+/** O que a barra de seleção mostra: com entradas e saídas juntas, cada soma e o total (entradas − saídas); com um tipo só, a soma. */
+function ResumoDaSelecao({ itens }: { itens: ItemConsumo[] }) {
+  const ent = itens.filter((i) => i.l.tipo === "entrada" && !i.cartaoId),
+    tra = itens.filter((i) => i.l.tipo === "transferencia");
+  const sai = itens.filter(
+    (i) =>
+      (i.l.tipo !== "entrada" && i.l.tipo !== "transferencia") ||
+      (i.l.tipo === "entrada" && i.cartaoId),
+  );
+  const somaEnt = ent.reduce((a, i) => a + Math.abs(i.valor), 0),
+    somaSai = sai.reduce((a, i) => a + i.valor, 0),
+    somaTra = tra.reduce((a, i) => a + Math.abs(i.valor), 0);
+  const tipos = [ent.length, sai.length, tra.length].filter((n) => n > 0).length;
+  if (tipos <= 1)
+    return (
+      <span data-testid="soma-selecionados">
+        Soma {brl(ent.length ? somaEnt : sai.length ? somaSai : somaTra)}
+      </span>
+    );
+  const total = somaEnt - somaSai;
+  return (
+    <span
+      className="sel-flutua__duas"
+      data-testid="soma-selecionados"
+      title={`Entradas ${brl(somaEnt)} · Saídas ${brl(somaSai)}${tra.length ? ` · Transferências ${brl(somaTra)}` : ""} · Total ${brl(total)}`}
+    >
+      <span>
+        {ent.length > 0 && <>Entradas {brl(somaEnt)}</>}
+        {ent.length > 0 && sai.length > 0 && " · "}
+        {sai.length > 0 && <>Saídas {brl(somaSai)}</>}
+        {tra.length > 0 && (
+          <>
+            {" · "}Transf. {brl(somaTra)}
+          </>
+        )}
+      </span>
+      <b>
+        Total {total < 0 ? "−" : ""}
+        {brl(Math.abs(total))}
+      </b>
+    </span>
+  );
+}
+
+/** Menu "⋯" do cartão de lançamentos: lançar saída, lançar entrada e editar vários (a busca fica solta ao lado). */
+function MenuAcoesMes({
+  mes,
+  selecionando,
+  onSelecionar,
+}: {
+  mes: string;
+  selecionando: boolean;
+  onSelecionar: () => void;
+}) {
+  const gatilho = useRef<HTMLButtonElement>(null);
+  const { ref, aberto, setAberto } = usePopover(gatilho, { largura: 220 });
+  return (
+    <>
+      <button
+        ref={gatilho}
+        type="button"
+        className="fi-btn fi-btn--ghost fi-btn--icon"
+        aria-label="Mais ações"
+        aria-haspopup="menu"
+        aria-expanded={aberto}
+        data-testid="menu-acoes-mes"
+        onClick={() => setAberto(!aberto)}
+      >
+        <DotsThreeVertical size={22} weight="bold" aria-hidden />
+      </button>
+      <div ref={ref} popover="auto" role="menu" className="fi-pop mes-menu">
+        <Link
+          role="menuitem"
+          className="mes-menu__item"
+          to={`/financas/lancar?mes=${mes}&tipo=saida`}
+          data-testid="lancar-saida-mes"
+        >
+          <Minus size={18} weight="bold" aria-hidden />
+          Lançar saída
+        </Link>
+        <Link
+          role="menuitem"
+          className="mes-menu__item"
+          to={`/financas/lancar?mes=${mes}&tipo=entrada`}
+          data-testid="lancar-entrada-mes"
+        >
+          <Plus size={18} weight="bold" aria-hidden />
+          Lançar entrada
+        </Link>
+        <button
+          type="button"
+          role="menuitem"
+          className="mes-menu__item"
+          aria-pressed={selecionando}
+          data-testid="editar-varios-mes"
+          onClick={() => {
+            onSelecionar();
+            setAberto(false);
+          }}
+        >
+          <PencilSimple size={18} aria-hidden />
+          {selecionando ? "Sair da seleção" : "Editar vários"}
+        </button>
+      </div>
+    </>
   );
 }

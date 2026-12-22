@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef, type ReactNode } from "react";
+import { Info } from "@/lib/ui/icons";
+import { usePopover } from "@/components/financas/kit/popover";
 import { brl } from "@/components/financas/kit";
 import { Field, Select } from "@/components/financas/kit";
 import {
@@ -83,7 +86,7 @@ export function SeletorFatura({
   ].sort();
   const rotulo = (m: string) => {
     const d = datasDaFatura(m, cartao.dia_fechamento, cartao.dia_vencimento);
-    return `${mesCurto(m)}${d.paga ? ` · paga ${dataBR(d.paga, true)}` : ""}${m === padrao ? " (sugerida)" : ""}`;
+    return `${mesCurto(m)}${d.paga ? ` · paga ${dataBR(d.paga, true)}` : ""} ${m === padrao ? "(sugerida)" : ""}`;
   };
   return (
     <Field
@@ -112,3 +115,70 @@ export const rs = (cents: number) => (
     {brl(cents).replace(/^-?R\$[\s\u00a0]*/, cents < 0 ? "-" : "")}
   </>
 );
+
+/** Pílula pequena com a porcentagem: verde e "+X%" se for positiva, vermelha e "−X%" se for negativa. */
+export function PilulaPct({
+  valor,
+  dica,
+  testid,
+}: {
+  valor: number | null;
+  dica: string;
+  testid: string;
+}) {
+  if (valor === null || !Number.isFinite(valor)) return null;
+  const n = Math.round(Math.abs(valor) * 10) / 10,
+    neg = valor < 0 && n > 0;
+  const texto = `${neg ? "−" : n > 0 ? "+" : ""}${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  return (
+    <span
+      className={`mes-pct ${neg ? "is-neg" : "is-pos"}`}
+      title={dica}
+      aria-label={`${texto}: ${dica}`}
+      data-testid={testid}
+    >
+      {texto}
+    </span>
+  );
+}
+
+/** Bolinha amarela "i": ao tocar (ou passar o mouse, no computador) mostra os detalhes numa janelinha, em vez de deixar o texto sempre na tela. */
+export function InfoPop({
+  titulo,
+  children,
+  resumo,
+}: {
+  titulo: string;
+  children: ReactNode;
+  /** texto simples para o balão do mouse */ resumo?: string;
+}) {
+  const gatilho = useRef<HTMLButtonElement>(null);
+  const { ref, aberto, setAberto } = usePopover(gatilho, { largura: 260 });
+  return (
+    <>
+      <button
+        ref={gatilho}
+        type="button"
+        className="info-pop"
+        aria-label={`Detalhes de ${titulo}`}
+        title={resumo}
+        aria-haspopup="dialog"
+        aria-expanded={aberto}
+        onClick={() => setAberto(!aberto)}
+        data-testid="info-pop"
+      >
+        <Info size={18} weight="fill" aria-hidden />
+      </button>
+      <div
+        ref={ref}
+        popover="auto"
+        role="dialog"
+        aria-label={`Detalhes de ${titulo}`}
+        className="fi-pop info-pop__caixa"
+      >
+        <b>{titulo}</b>
+        {children}
+      </div>
+    </>
+  );
+}

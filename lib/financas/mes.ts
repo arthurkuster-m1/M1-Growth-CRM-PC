@@ -35,6 +35,14 @@ export type ItemConsumo = {
   categoriaId: string | null;
   cartaoId: string | null;
 };
+/** O que a tabela de lançamentos precisa (a Visão do mês e a página de Lançamentos por período alimentam a mesma tabela). */
+export type ItensDaTabela = {
+  itensSaida: ItemConsumo[];
+  itensEntrada: ItemConsumo[];
+  /** só na página de Lançamentos */ itensTransferencia?: ItemConsumo[];
+  categoriasSaida: Pick<FatiaCategoria, "categoriaId" | "nome" | "total" | "cor">[];
+  categoriasEntrada: Pick<FatiaCategoria, "categoriaId" | "nome" | "total" | "cor">[];
+};
 export type FatiaCategoria = {
   categoriaId: string | null;
   nome: string;
@@ -109,6 +117,11 @@ export type ResultadoMes = {
   faltaGanhar: number;
   itensSaida: ItemConsumo[];
   itensEntrada: ItemConsumo[];
+  /** previstos de reserva de gasto que ainda restam no mês (já abatidos pelos gastos reais) */ reservas: {
+    id: string;
+    nome: string;
+    restante: number;
+  }[];
   categoriasSaida: FatiaCategoria[];
   categoriasEntrada: FatiaCategoria[];
   faturas: FaturaDoMes[];
@@ -174,6 +187,7 @@ export function calcularMes(e: EntradaMes): ResultadoMes {
   const fatiar = (xs: ItemConsumo[], saida: boolean): FatiaCategoria[] => {
     const m = new Map<string | null, FatiaCategoria>();
     for (const i of xs) {
+      if (i.l.reserva_id) continue; // o previsto de uma reserva não gasta o orçamento de categoria nenhuma
       const c = i.categoriaId ? cats.get(i.categoriaId) : undefined;
       const f = m.get(i.categoriaId) ?? {
         categoriaId: i.categoriaId,
@@ -368,6 +382,13 @@ export function calcularMes(e: EntradaMes): ResultadoMes {
     faltaGanhar: Math.max(metaEntradas - entradas.total, 0),
     itensSaida,
     itensEntrada,
+    reservas: itensSaida
+      .filter((i) => i.l.reserva_id && i.l.status === "pendente")
+      .map((i) => ({
+        id: i.l.reserva_id as string,
+        nome: i.l.nota ?? "Reserva",
+        restante: i.valor,
+      })),
     categoriasSaida,
     categoriasEntrada,
     faturas,

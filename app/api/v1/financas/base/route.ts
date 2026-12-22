@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { mapearCategorias, mapearContas } from "@/lib/financas/mapear";
+import { COLUNAS_DO_GRUPO, COLUNAS_DO_GRUPO_0720, comColunasNovas } from "@/lib/financas/servidor";
 import type { GrupoCategoria } from "@/lib/financas/tipos";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,11 +50,13 @@ export async function GET(): Promise<Response> {
         .eq("organization_id", orgId)
         .order("ordem")
         .order("nome"),
-      supabase
-        .from("fin_category_groups")
-        .select("id,nome,ordem,sistema")
-        .eq("organization_id", orgId)
-        .order("ordem"),
+      comColunasNovas(COLUNAS_DO_GRUPO_0720, COLUNAS_DO_GRUPO, (colunas) =>
+        supabase
+          .from("fin_category_groups")
+          .select(colunas)
+          .eq("organization_id", orgId)
+          .order("ordem"),
+      ),
       supabase
         .from("fin_categories")
         .select(COLUNAS_CATEGORIA)
@@ -102,12 +105,15 @@ export async function GET(): Promise<Response> {
     r = await ler();
   }
 
-  const grupos: GrupoCategoria[] = (r.grupos.data ?? []).map((g) => ({
-    id: g.id as string,
-    nome: g.nome as string,
-    ordem: Number(g.ordem),
-    sistema: g.sistema === true,
-  }));
+  const grupos: GrupoCategoria[] = ((r.grupos.data ?? []) as unknown as GrupoCategoria[]).map(
+    (g) => ({
+      id: g.id,
+      nome: g.nome,
+      ordem: Number(g.ordem),
+      sistema: g.sistema === true,
+      ...(g.tipo ? { tipo: g.tipo } : {}),
+    }),
+  );
 
   return ok(
     {

@@ -27,11 +27,15 @@ import type {
   Lancamento,
   NovoLancamento,
   PatrimonioDoMes,
+  Reserva,
   Saldo,
   TipoConta,
 } from "./tipos";
 import { hoje as hojeIso } from "./formato";
 import type { Existente } from "./importacao";
+import type { OrcamentosPorMes } from "./orcamentoCategorias";
+import type { LinhaPlano } from "./planoRenda";
+import type { Recorrente } from "./recorrentes";
 import type { PlanoMeta, PlanoTeto } from "./teto";
 
 export type {
@@ -43,11 +47,13 @@ export type {
   Lancamento,
   NovoLancamento,
   PatrimonioDoMes,
+  Reserva,
   Saldo,
   StatusLancamento,
   TipoConta,
   TipoLancamento,
 } from "./tipos";
+export { tipoDoGrupo } from "./tipos";
 export { ERRO_PAGO_FUTURO, patchPagar } from "./pagar";
 
 const BASE = "/api/v1/financas";
@@ -145,10 +151,12 @@ export const listarSaldosNoInicio = (mes: string, previstos: boolean) =>
       `${BASE}/saldos?no_inicio=${mes}${previstos ? "&previstos=1" : ""}`,
     ),
   );
-/** Patrimônio no FIM de cada um dos `meses` meses que terminam em `ateMes` (contas e cartões separados). */
-export const patrimonioMensal = (ateMes: string, meses: number) =>
+/** Patrimônio no FIM de cada um dos `meses` meses que terminam em `ateMes` (contas e cartões separados). `previstos` soma também o que ainda está pendente. */
+export const patrimonioMensal = (ateMes: string, meses: number, previstos = false) =>
   dado(
-    apiClient.get<{ data: PatrimonioDoMes[] }>(`${BASE}/patrimonio?ate=${ateMes}&meses=${meses}`),
+    apiClient.get<{ data: PatrimonioDoMes[] }>(
+      `${BASE}/patrimonio?ate=${ateMes}&meses=${meses}${previstos ? "&previstos=1" : ""}`,
+    ),
   );
 
 /** Saldo de abertura de um mês ("AAAA-MM") — null se não houver registro (o mês herda o fechamento do anterior). */
@@ -199,13 +207,114 @@ export async function usosDaCategoria(id: string): Promise<number> {
 export async function excluirCategoria(id: string): Promise<void> {
   await apiClient.delete(`${BASE}/categorias/${id}`);
 }
-export const criarGrupo = (nome: string, ordem: number) =>
-  dado(apiClient.post<{ data: GrupoCategoria }>(`${BASE}/grupos`, { nome: nome.trim(), ordem }));
-export const atualizarGrupo = (id: string, d: Partial<Pick<GrupoCategoria, "nome" | "ordem">>) =>
-  dado(apiClient.patch<{ data: GrupoCategoria }>(`${BASE}/grupos/${id}`, d));
+export const criarGrupo = (nome: string, ordem: number, tipo: "entrada" | "saida" = "saida") =>
+  dado(
+    apiClient.post<{ data: GrupoCategoria }>(`${BASE}/grupos`, { nome: nome.trim(), ordem, tipo }),
+  );
+export const atualizarGrupo = (
+  id: string,
+  d: Partial<Pick<GrupoCategoria, "nome" | "ordem" | "tipo">>,
+) => dado(apiClient.patch<{ data: GrupoCategoria }>(`${BASE}/grupos/${id}`, d));
 /** As categorias do grupo ficam SEM grupo (o banco faz isso: on delete set null). */
 export async function excluirGrupo(id: string): Promise<void> {
   await apiClient.delete(`${BASE}/grupos/${id}`);
+}
+
+/* ───── Recorrentes (Conta de Água, de Luz…) ───── */
+export type DadosRecorrente = Omit<Recorrente, "id" | "gerado_ate">;
+export const listarRecorrentes = () =>
+  dado(apiClient.get<{ data: Recorrente[] }>(`${BASE}/recorrentes`));
+/** Mudar um recorrente muda também os previstos que ele já criou (do mês atual em diante, ainda não pagos). */
+export async function salvarRecorrente(id: string | null, d: DadosRecorrente): Promise<void> {
+  if (id) await apiClient.patch(`${BASE}/recorrentes/${id}`, d);
+  else await apiClient.post(`${BASE}/recorrentes`, d);
+}
+/** Remove o recorrente e os previstos futuros que ele criou (os já pagos ou de meses passados continuam). */
+export async function excluirRecorrente(id: string): Promise<void> {
+  await apiClient.delete(`${BASE}/recorrentes/${id}`);
+}
+/** Cria os previstos que faltam (até 12 meses à frente). Pode rodar quantas vezes quiser. Devolve quantos criou. */
+export const gerarRecorrentes = async () =>
+  (await dado(apiClient.post<{ data: { criados: number } }>(`${BASE}/recorrentes/gerar`, {})))
+    .criados;
+
+/* ───── Reservas de gasto (um previsto por mês que se consome sozinho) ───── */
+export const listarReservas = () => dado(apiClient.get<{ data: Reserva[] }>(`${BASE}/reservas`));
+export async function salvarReserva(id: string | null, d: Omit<Reserva, "id">): Promise<void> {
+  if (id) await apiClient.patch(`${BASE}/reservas/${id}`, d);
+  else await apiClient.post(`${BASE}/reservas`, d);
+  await sincronizarReservas();
+}
+export async function excluirReserva(id: string): Promise<void> {
+  await apiClient.delete(`${BASE}/reservas/${id}`);
+}
+export async function sincronizarReservas(): Promise<void> {
+  await apiClient.post(`${BASE}/reservas/sincronizar`, {});
+}
+
+/* ───── Planejamento de renda ───── */
+export const listarPlanoRenda = () =>
+  dado(apiClient.get<{ data: LinhaPlano[] }>(`${BASE}/plano-renda`));
+export const criarLinhaPlano = (l: Omit<LinhaPlano, "id">) =>
+  dado(apiClient.post<{ data: LinhaPlano }>(`${BASE}/plano-renda`, l));
+export async function atualizarLinhaPlano(
+  id: string,
+  d: Partial<Omit<LinhaPlano, "id">>,
+): Promise<void> {
+  await apiClient.patch(`${BASE}/plano-renda/${id}`, d);
+}
+export async function excluirLinhaPlano(id: string): Promise<void> {
+  await apiClient.delete(`${BASE}/plano-renda/${id}`);
+}
+
+/* ───── Orçamento por categoria, mês a mês ───── */
+export type ModoOrcamento = { modo: "anual" | "mensal"; total: number; fixos: number[] };
+type Orcamentos = { valores: OrcamentosPorMes; modos: Record<string, ModoOrcamento> };
+const orcamentos = (ano?: number) =>
+  dado(
+    apiClient.get<{ data: Orcamentos }>(
+      `${BASE}/orcamento-categorias${ano === undefined ? "" : `?ano=${ano}`}`,
+    ),
+  );
+const mudarOrcamento = (corpo: Record<string, unknown>) =>
+  apiClient.put(`${BASE}/orcamento-categorias`, corpo).then(() => undefined);
+/** Como cada categoria teve o orçamento definido no ano (sem registro = "mensal": mexer num mês só muda aquele mês). */
+export const listarModosOrcamento = async (ano: number) => (await orcamentos(ano)).modos;
+/** Define (ou, com 0, tira) o orçamento da categoria nos meses dados. */
+export const salvarOrcamentoCategoria = (categoria: string, meses: string[], cents: number) =>
+  meses.length === 0
+    ? Promise.resolve()
+    : mudarOrcamento({ acao: "meses", categoria, meses, valor_cents: cents });
+/** Define o orçamento do ano: "mensal" = `cents` em cada mês; "anual" = `cents` no ano, dividido pelos meses. 0 tira. */
+export const definirOrcamentoDoAno = (
+  categoria: string,
+  ano: number,
+  modo: "anual" | "mensal",
+  cents: number,
+) => mudarOrcamento({ acao: "ano", categoria, ano, modo, valor_cents: cents });
+/** Ajusta UM mês. No modo anual o total do ano é mantido (o resto vai para os outros meses); no mensal só ele muda. */
+export const ajustarOrcamentoDoMes = (categoria: string, mes: string, cents: number) =>
+  mudarOrcamento({ acao: "ajustar_mes", categoria, mes, valor_cents: cents });
+
+const SEM_VALORES: OrcamentosPorMes = {};
+const CHAVE_ORCAMENTOS = ["financas", "orcamento-categorias"] as const;
+/** O orçamento por categoria de todos os meses; `faltaTabela` = a migration 0720 ainda não foi aplicada. */
+export function useOrcamentosCategorias() {
+  const consulta = useQuery({
+    queryKey: CHAVE_ORCAMENTOS,
+    queryFn: () => orcamentos(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const { refetch } = consulta;
+  const recarregar = useCallback(() => void refetch(), [refetch]);
+  return {
+    carregando: consulta.isLoading,
+    erro: consulta.error ? (consulta.error as Error).message : null,
+    valores: consulta.data?.valores ?? SEM_VALORES,
+    faltaTabela: (consulta.error as { code?: string } | null)?.code === "financas_sem_migration",
+    recarregar,
+  };
 }
 
 /* ───── Teto e meta do mês ───── */
@@ -305,7 +414,7 @@ type Ctx = {
   plano: PlanoOrcamento;
   conta: (id: string | null) => Conta | undefined;
   categoria: (id: string | null) => Categoria | undefined;
-  /** Por ano não há orçamento de categoria (só o teto do mês): devolve as mesmas categorias, para as telas da família. */
+  /** O orçamento por categoria vem de `useOrcamentosCategorias`: aqui são as mesmas categorias em qualquer ano. */
   categoriasDoAno: (ano: number) => Categoria[];
   /** Aplica uma nova ordem na tela na hora (depois de arrastar), sem esperar o banco responder. */
   aplicarOrdem: (alvo: "categoria" | "grupo", plano: { id: string; ordem: number }[]) => void;
@@ -315,7 +424,7 @@ type Ctx = {
 };
 const FinCtx = createContext<Ctx | null>(null);
 
-/** O modelo final não tem categoria "esporádica": o único orçamento de gastos é o teto do mês. */
+/** O modelo final não tem categoria "esporádica" (é coisa do app da família). */
 const SEM_ESPORADICAS = new Set<string>();
 const SEM_PLANO: PlanoOrcamento = { tetoPadrao: 0, tetos: {}, metaPadrao: 0, metas: {} };
 const SEM_CONFIG: Base["config"] = {
