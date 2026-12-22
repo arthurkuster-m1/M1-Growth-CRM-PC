@@ -137,4 +137,4 @@ Pedido do Arthur: deixar as Finanças do CRM "extremamente parecidas" com o app 
 - A entrada automática de cada parcela traz categoria, produto, funil e forma de pagamento na anotação; venda com vários produtos vira uma entrada por produto, valor proporcional.
 - CRM › Vendas ganhou a coluna "Categoria de receita" (só preenche para gerente ou acima).
 - Categoria ou anotação mudada à mão não é sobrescrita.
-- **Pendente:** aplicar a 0721 na VPS.
+- A 0721 foi aplicada na VPS em 22/12/2026.
