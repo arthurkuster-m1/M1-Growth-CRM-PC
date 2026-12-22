@@ -34,6 +34,8 @@
 .an-papel.is-compacto { min-height: 0; padding-bottom: 1rem; }
 .an-editor { outline: none; padding: 0 76px 0 56px; font-size: 16px; line-height: 1.65; color: var(--color-text); overflow-wrap: anywhere; }
 .an-papel.is-compacto .an-editor { padding-left: 56px; }
+/* só leitura: não há alça, então não sobra espaço para ela */
+.an-papel.is-compacto .an-editor[contenteditable="false"] { padding-left: 0; }
 .an-papel.is-sem-cantos .an-editor { padding-right: 0; }
 .an-editor > * + * { margin-top: 2px; }
 .an-editor p { margin: 0; min-height: 1.65em; }
@@ -134,6 +136,8 @@
 .an-codigo .hljs-title, .an-codigo .hljs-function, .an-codigo .hljs-name, .an-codigo .hljs-section { color: #2b7de0; }
 .an-codigo .hljs-variable, .an-codigo .hljs-type, .an-codigo .hljs-params { color: #8e5cd6; }
 .an-callout { display: flex; gap: 10px; margin: 6px 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-surface-elevated); border: 1px solid var(--color-border); }
+.an-callout.is-interna { position: relative; padding-top: 26px; border: 1px dashed var(--color-warning); background: color-mix(in srgb, var(--color-warning-bg) 60%, transparent); }
+.an-callout__rotulo { position: absolute; top: 7px; left: 16px; font-size: 12px; font-weight: 600; color: var(--color-warning-fg); user-select: none; }
 .an-callout__lado { position: relative; flex: none; }
 .an-callout__icone { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; font-size: 20px; cursor: pointer; }
 .an-callout__icone:hover { background: color-mix(in srgb, var(--color-text) 8%, transparent); }

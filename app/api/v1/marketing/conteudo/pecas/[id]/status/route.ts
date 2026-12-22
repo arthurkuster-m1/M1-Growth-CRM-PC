@@ -26,7 +26,7 @@ import {
   erroDoConteudo,
   pecaNaoEncontrada,
 } from "@/lib/conteudo/servidor";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { emBranco, lerDocumento } from "@/lib/anotacoes/documento";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       : acao === "pedir_ajuste"
         ? "ajuste"
         : null;
-  if (envia && peca.blocos.length === 0 && peca.criativos.length === 0 && !peca.legenda) {
+  if (envia && emBranco(peca.blocos) && peca.criativos.length === 0 && !peca.legenda) {
     return dadosInvalidos(a, "Escreva o texto ou adicione um criativo antes de enviar.");
   }
 
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
             formato: base.formato,
             canais: base.canais,
             linha_editorial: base.linha_editorial,
-            blocos: lerBlocos(base.blocos),
+            blocos: lerDocumento(base.blocos),
             legenda: base.legenda,
             criativos: base.criativos,
           })

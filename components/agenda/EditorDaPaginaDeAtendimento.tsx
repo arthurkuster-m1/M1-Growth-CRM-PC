@@ -4,18 +4,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { toast } from "sonner";
 
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { useT } from "@/hooks/i18n/useT";
-import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
 import {
   blocosDoModelo,
   padraoDoModelo,
   type ModeloDeAtendimentoDoTipo,
 } from "@/lib/agenda/modelos-de-atendimento";
-import { randomId } from "@/lib/random-id";
 import { ROTULO_DO_MODELO } from "@/lib/agenda/atendimentos";
+import { LUGAR_DA_AGENDA } from "@/lib/anotacoes/midia/arquivos";
 import { apiClient } from "@/lib/api/client";
 
 import { BlocoRecolhivel } from "./BlocoRecolhivel";
@@ -46,7 +46,7 @@ const BLOCOS: Array<{
  * blocos que saem do roteiro padrão do tipo.
  */
 function comBlocos(m: ModeloDeAtendimentoDoTipo): ModeloDeAtendimentoDoTipo {
-  return m.blocos_do_modelo ? m : { ...m, blocos_do_modelo: blocosDoModelo(m, randomId) };
+  return m.blocos_do_modelo ? m : { ...m, blocos_do_modelo: blocosDoModelo(m) };
 }
 
 function EditorDoTipo({
@@ -62,6 +62,13 @@ function EditorDoTipo({
   const qc = useQueryClient();
   const [m, setM] = React.useState<ModeloDeAtendimentoDoTipo>(() => comBlocos(atual));
   const [sujo, setSujo] = React.useState(false);
+  // O editor lê o conteúdo uma vez, ao abrir: trocar o modelo por fora abre um editor novo.
+  const [abertura, setAbertura] = React.useState(0);
+  const trocar = (novo: ModeloDeAtendimentoDoTipo, mudou: boolean) => {
+    setM(comBlocos(novo));
+    setAbertura((n) => n + 1);
+    setSujo(mudou);
+  };
   const mudar = (f: (x: ModeloDeAtendimentoDoTipo) => ModeloDeAtendimentoDoTipo) => {
     setM((x) => f(x));
     setSujo(true);
@@ -98,8 +105,7 @@ function EditorDoTipo({
           aoEscolher={(id) => {
             if (id === m.modelo) return;
             // Trocar de modelo traz o padrão dele (blocos e roteiro); dá para ajustar depois.
-            setM(comBlocos(padraoDoModelo(id as ModeloDeAtendimentoDoTipo["modelo"])));
-            setSujo(true);
+            trocar(padraoDoModelo(id as ModeloDeAtendimentoDoTipo["modelo"]), true);
           }}
         />
       </div>
@@ -136,12 +142,13 @@ function EditorDoTipo({
             "O roteiro de atendimento fica aqui dentro: escreva os passos, perguntas e anotações como blocos. A página do compromisso já abre com este modelo; cada compromisso pode adaptá-lo, mas a adaptação vale só para ele.",
           )}
         </p>
-        <div className="min-w-0 overflow-x-hidden">
-          <EditorVisualDeBlocos
-            blocos={m.blocos_do_modelo ?? []}
-            aoMudar={(novos) => podeEditar && mudar((x) => ({ ...x, blocos_do_modelo: novos }))}
-            novoId={randomId}
-            rotulos={{ antes: t("Antes"), depois: t("Depois"), abrirLink: t("Abrir link") }}
+        <div className="min-w-0 rounded-xl border border-border py-3 pr-3">
+          <EditorDeTexto
+            key={abertura}
+            inicial={m.blocos_do_modelo ?? []}
+            editavel={podeEditar}
+            lugar={LUGAR_DA_AGENDA}
+            aoMudar={(novos) => mudar((x) => ({ ...x, blocos_do_modelo: novos }))}
           />
         </div>
         {podeEditar ? (
@@ -150,10 +157,7 @@ function EditorDoTipo({
             variant="ghost"
             size="sm"
             className="mt-2 rounded-xl"
-            onClick={() => {
-              setM((x) => comBlocos({ ...padraoDoModelo(x.modelo), blocos: x.blocos }));
-              setSujo(true);
-            }}
+            onClick={() => trocar({ ...padraoDoModelo(m.modelo), blocos: m.blocos }, true)}
           >
             {t("Restaurar o modelo padrão")}
           </Button>
@@ -167,10 +171,7 @@ function EditorDoTipo({
             variant="ghost"
             className="rounded-xl"
             disabled={!sujo}
-            onClick={() => {
-              setM(comBlocos(atual));
-              setSujo(false);
-            }}
+            onClick={() => trocar(atual, false)}
           >
             {t("Descartar")}
           </Button>
@@ -198,7 +199,10 @@ export function EditorDasPaginasDeAtendimento({ podeEditar }: { podeEditar: bool
   const tipos = matriz.data?.tipos ?? [];
   if (!modelos.data || tipos.length === 0) return null;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" data-testid="paginas-de-atendimento">
+    <div
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
+      data-testid="paginas-de-atendimento"
+    >
       <div>
         <h3 className="text-sm font-semibold">{t("Página de atendimento de cada tipo")}</h3>
         <p className="text-xs text-muted-foreground">

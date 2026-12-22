@@ -15,6 +15,7 @@ interface Props {
   aoMudar: (blocos: Bloco[]) => void;
   novoId: () => string;
 }
+type Modo = "adicionar" | "substituir";
 
 const BOTAO =
   "inline-flex h-9 items-center justify-center rounded-xl border border-border bg-card px-3 text-xs font-medium text-text-muted transition-colors hover:border-primary hover:text-primary";
@@ -27,10 +28,36 @@ const BOTAO =
  * Tudo ou nada: com qualquer problema nada é importado, e cada problema mostra a linha.
  */
 export function ImportarDeTexto({ blocos, aoMudar, novoId }: Props) {
+  return (
+    <ImportarTexto
+      quantos={blocos.length}
+      limite={MAXIMO_DE_BLOCOS}
+      novoId={novoId}
+      emTexto={() => textoDaPagina(blocos)}
+      aoImportar={(novos, modo) => aoMudar(modo === "substituir" ? novos : [...blocos, ...novos])}
+    />
+  );
+}
+
+/** A mesma janela, para quem guarda a página em outro formato: recebe só os blocos lidos do texto. */
+export function ImportarTexto({
+  quantos,
+  limite,
+  novoId,
+  emTexto,
+  aoImportar,
+}: {
+  /** Quantos blocos a página já tem (0 = em branco, sem nada para copiar). */
+  quantos: number;
+  limite: number;
+  novoId: () => string;
+  emTexto: () => { texto: string; ignorados: number };
+  aoImportar: (blocos: Bloco[], modo: Modo) => void;
+}) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
-  const [modo, setModo] = useState<"adicionar" | "substituir">("adicionar");
+  const [modo, setModo] = useState<Modo>("adicionar");
 
   const leitura = useMemo(
     () => (texto.trim() ? lerTextoDaPagina(texto, novoId) : null),
@@ -38,20 +65,20 @@ export function ImportarDeTexto({ blocos, aoMudar, novoId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [texto],
   );
-  const total = modo === "substituir" ? (leitura?.blocos.length ?? 0) : blocos.length + (leitura?.blocos.length ?? 0);
-  const estoura = total > MAXIMO_DE_BLOCOS;
+  const total = modo === "substituir" ? (leitura?.blocos.length ?? 0) : quantos + (leitura?.blocos.length ?? 0);
+  const estoura = total > limite;
   const pode = !!leitura && leitura.problemas.length === 0 && leitura.blocos.length > 0 && !estoura;
 
   const importar = () => {
     if (!leitura || !pode) return;
-    aoMudar(modo === "substituir" ? leitura.blocos : [...blocos, ...leitura.blocos]);
+    aoImportar(leitura.blocos, modo);
     toast.success(t("Página importada. Ctrl+Z desfaz."));
     setAberto(false);
     setTexto("");
   };
 
   const copiar = async () => {
-    const { texto: saida, ignorados } = textoDaPagina(blocos);
+    const { texto: saida, ignorados } = emTexto();
     try {
       await navigator.clipboard.writeText(saida);
       toast.success(
@@ -70,7 +97,7 @@ export function ImportarDeTexto({ blocos, aoMudar, novoId }: Props) {
         <button type="button" className={BOTAO} onClick={() => setAberto(true)}>
           {t("Importar de texto")}
         </button>
-        <button type="button" className={BOTAO} onClick={copiar} disabled={blocos.length === 0}>
+        <button type="button" className={BOTAO} onClick={copiar} disabled={quantos === 0}>
           {t("Copiar a página como texto")}
         </button>
       </div>
@@ -106,7 +133,7 @@ export function ImportarDeTexto({ blocos, aoMudar, novoId }: Props) {
             </label>
           </div>
 
-          {modo === "substituir" && blocos.length > 0 ? (
+          {modo === "substituir" && quantos > 0 ? (
             <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
               {t("Os blocos atuais serão trocados (imagens já enviadas também). Ctrl+Z desfaz.")}
             </p>

@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { documentoOuBlocosSchema } from "@/lib/anotacoes/documento";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { blocosSchema } from "@/lib/marketing/blocos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 const RANK: Record<string, number> = { viewer: 0, agent: 1, manager: 2, admin: 3, owner: 4 };
-const corpo = z.object({ blocos: blocosSchema.nullable() });
+const corpo = z.object({ blocos: documentoOuBlocosSchema.nullable() });
 
 /**
  * Grava os BLOCOS da página deste compromisso — as anotações e adaptações feitas só nele. `null`

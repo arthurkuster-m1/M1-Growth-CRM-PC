@@ -89,7 +89,7 @@ export function MenuDoBloco({ editor, alvo, lote, ancora, paginaId, criarSubpagi
           {!lote && podeMover(editor, alvo.pos, -1) && <Item icone={<ArrowUp size={18} />} texto="Mover para cima" aoClicar={fazer(() => moverBlocoPara(editor, alvo.pos, -1))} />}
           {!lote && podeMover(editor, alvo.pos, 1) && <Item icone={<ArrowDown size={18} />} texto="Mover para baixo" aoClicar={fazer(() => moverBlocoPara(editor, alvo.pos, 1))} />}
           {(lote || podeTransformar(no)) && <Item icone={<ArrowsLeftRight size={18} />} texto="Transformar em…" mais aoClicar={() => setVista("transformar")} />}
-          {!lote && <Item icone={<LinkSimple size={18} />} texto="Copiar link do bloco" aoClicar={fazer(() => void copiarLink())} />}
+          {!lote && paginaId && <Item icone={<LinkSimple size={18} />} texto="Copiar link do bloco" aoClicar={fazer(() => void copiarLink())} />}
           {(lote || podeTerCor(no)) && <Item icone={<Palette size={18} />} texto="Cor" mais aoClicar={() => setVista("cor")} />}
         </>
       )}

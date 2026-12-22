@@ -3,6 +3,7 @@
  * a arte ou editar o vídeo gravado. O roteiro, a legenda e as anotações saem separados, e o próprio
  * arquivo explica à IA o que é fala e o que é recado de produção.
  */
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
 import {
   codigoDaPeca,
   OPCOES_DE_CANAL,
@@ -11,8 +12,6 @@ import {
   type Peca,
   type ProducaoDaPeca,
 } from "@/lib/conteudo/pecas";
-import { ehAnotacao, type Bloco } from "@/lib/marketing/blocos";
-import { textoDaPagina } from "@/lib/marketing/texto-estruturado";
 
 export const PRODUCAO: Record<ProducaoDaPeca, { rotulo: string; pedido: string }> = {
   gravado: {
@@ -46,27 +45,6 @@ const SEM_PRODUCAO =
 
 const ANOTACAO = "[ANOTAÇÃO]";
 
-function roteiroEmTexto(blocos: readonly Bloco[]): string {
-  return blocos
-    .map((b) => {
-      if (ehAnotacao(b) && b.tipo === "destaque") {
-        return b.texto.trim()
-          ? b.texto
-              .trim()
-              .split("\n")
-              .map((l, i) => `> ${i === 0 ? `${ANOTACAO} ` : ""}${l}`)
-              .join("\n")
-          : "";
-      }
-      if (b.tipo === "imagem") {
-        return `> ${ANOTACAO} Aqui entra uma imagem${b.legenda ? `: ${b.legenda}` : ""} (envie o arquivo junto).`;
-      }
-      return textoDaPagina([b]).texto.trim();
-    })
-    .filter(Boolean)
-    .join("\n\n");
-}
-
 export interface ContextoDaPeca {
   /** A frase do gancho escolhido no Playbook. */
   gancho?: string | null;
@@ -78,7 +56,7 @@ export interface ContextoDaPeca {
 
 export function arquivoDaPeca(peca: Peca, contexto: ContextoDaPeca = {}): string {
   const { gancho, atributoDaLinha, instrucoesPadrao } = contexto;
-  const roteiro = roteiroEmTexto(peca.blocos);
+  const roteiro = documentoEmTexto(peca.blocos, { rotuloDaAnotacao: ANOTACAO }).texto;
   const imagens = peca.criativos.filter((c) => c.tipo === "imagem").length;
   const videos = peca.criativos.flatMap((c) => (c.tipo === "video" ? [c.url] : []));
   const dados = [

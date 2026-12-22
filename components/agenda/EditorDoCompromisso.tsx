@@ -3,14 +3,14 @@
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { BlocosRender } from "@/components/marketing/BlocosRender";
-import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
+import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
+import { LUGAR_DA_AGENDA } from "@/lib/anotacoes/midia/arquivos";
 import { apiClient } from "@/lib/api/client";
-import type { Bloco } from "@/lib/marketing/blocos";
-import { randomId } from "@/lib/random-id";
 
 const ESPERA_PARA_SALVAR_MS = 900;
 
@@ -29,36 +29,38 @@ export function EditorDoCompromisso({
   modelo,
   notasAntigas,
   podeEditar,
-  titulo,
   aoSalvar,
 }: {
   id: string;
   /** Os blocos já adaptados neste compromisso; `null` = ainda vale o modelo do tipo. */
-  salvos: Bloco[] | null;
-  modelo: Bloco[];
+  salvos: unknown[] | null;
+  modelo: Documento;
   notasAntigas: string | null;
   podeEditar: boolean;
-  titulo: string;
   aoSalvar: () => void;
 }) {
   const t = useT();
-  const [blocos, setBlocos] = React.useState<Bloco[]>(() => {
-    if (salvos) return salvos;
+  const [inicial, setInicial] = React.useState<Documento>(() => {
+    if (salvos) return lerDocumento(salvos);
     const antigas = notasAntigas?.trim();
     return antigas
       ? [
           ...modelo,
-          { id: randomId(), tipo: "titulo", nivel: 2, texto: t("Anotações anteriores") } as Bloco,
-          { id: randomId(), tipo: "texto", texto: antigas } as Bloco,
+          ...nosDosBlocos([
+            { id: "titulo", tipo: "titulo", nivel: 2, texto: t("Anotações anteriores") },
+            { id: "texto", tipo: "texto", texto: antigas },
+          ]),
         ]
       : modelo;
   });
+  // O editor lê o conteúdo uma vez, ao abrir: voltar ao modelo abre um editor novo.
+  const [abertura, setAbertura] = React.useState(0);
   const [estado, setEstado] = React.useState<"parado" | "pendente" | "salvo">("parado");
   const espera = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const rotulos = { antes: t("Antes"), depois: t("Depois"), abrirLink: t("Abrir link") };
+  const pendente = React.useRef<Documento | null>(null);
 
   const gravar = useMutation({
-    mutationFn: async (novos: Bloco[] | null) =>
+    mutationFn: async (novos: Documento | null) =>
       apiClient.patch(`/api/v1/agenda/agendamentos/${id}/blocos`, { blocos: novos }),
     onSuccess: () => {
       setEstado("salvo");
@@ -70,13 +72,24 @@ export function EditorDoCompromisso({
     },
   });
 
-  React.useEffect(() => () => clearTimeout(espera.current), []);
+  const salvarPendente = () => {
+    clearTimeout(espera.current);
+    if (!pendente.current) return;
+    gravar.mutate(pendente.current);
+    pendente.current = null;
+  };
+  const aoSair = React.useRef(salvarPendente);
+  React.useEffect(() => {
+    aoSair.current = salvarPendente;
+  });
+  // Fechou logo depois de digitar: o que falta salvar vai agora.
+  React.useEffect(() => () => aoSair.current(), []);
 
-  const mudar = (novos: Bloco[]) => {
-    setBlocos(novos);
+  const mudar = (novos: Documento) => {
+    pendente.current = novos;
     setEstado("pendente");
     clearTimeout(espera.current);
-    espera.current = setTimeout(() => gravar.mutate(novos), ESPERA_PARA_SALVAR_MS);
+    espera.current = setTimeout(() => aoSair.current(), ESPERA_PARA_SALVAR_MS);
   };
 
   return (
@@ -98,7 +111,9 @@ export function EditorDoCompromisso({
               className="h-7 rounded-lg px-2 text-xs"
               onClick={() => {
                 clearTimeout(espera.current);
-                setBlocos(modelo);
+                pendente.current = null;
+                setInicial(modelo);
+                setAbertura((n) => n + 1);
                 setEstado("pendente");
                 gravar.mutate(null);
               }}
@@ -108,17 +123,13 @@ export function EditorDoCompromisso({
           ) : null}
         </div>
       ) : null}
-      {podeEditar ? (
-        <EditorVisualDeBlocos
-          blocos={blocos}
-          aoMudar={mudar}
-          novoId={randomId}
-          tituloDaPagina={titulo}
-          rotulos={rotulos}
-        />
-      ) : (
-        <BlocosRender blocos={blocos} rotulos={rotulos} />
-      )}
+      <EditorDeTexto
+        key={abertura}
+        inicial={inicial}
+        editavel={podeEditar}
+        lugar={LUGAR_DA_AGENDA}
+        aoMudar={mudar}
+      />
     </section>
   );
 }

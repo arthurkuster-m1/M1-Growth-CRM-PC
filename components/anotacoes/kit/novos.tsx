@@ -14,8 +14,9 @@ const ICONES = ["💡", "⚠️", "❗", "✅", "📌", "📝", "🔥", "⭐", "
 function CalloutView({ node, updateAttributes }: NodeViewProps) {
   const [aberto, setAberto] = useState(false);
   const icone = String(node.attrs.icone ?? "");
+  const interna = Boolean(node.attrs.interna);
   return (
-    <NodeViewWrapper className="an-callout" {...atributosDeDom(node.attrs)}>
+    <NodeViewWrapper className={`an-callout${interna ? " is-interna" : ""}`} {...atributosDeDom(node.attrs)}>
       <span className="an-callout__lado" contentEditable={false}>
         <button type="button" className="an-callout__icone" aria-label="Trocar o ícone" aria-expanded={aberto} data-testid="icone-do-callout" onClick={() => setAberto((v) => !v)}>{icone || "＋"}</button>
         {aberto && (
@@ -26,6 +27,7 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
           </div>
         )}
       </span>
+      {interna && <span className="an-callout__rotulo" contentEditable={false}>Anotação</span>}
       <NodeViewContent className="an-callout__texto" />
     </NodeViewWrapper>
   );
@@ -33,7 +35,9 @@ function CalloutView({ node, updateAttributes }: NodeViewProps) {
 
 export const Callout = Node.create({
   name: "callout", group: "block", content: "block+", defining: true,
-  addAttributes() { return { icone: { default: "💡", parseHTML: (el: HTMLElement) => el.getAttribute("data-icone") ?? "💡", renderHTML: (a: Record<string, unknown>) => ({ "data-icone": String(a.icone ?? "") }) } }; },
+  addAttributes() { return { icone: { default: "💡", parseHTML: (el: HTMLElement) => el.getAttribute("data-icone") ?? "💡", renderHTML: (a: Record<string, unknown>) => ({ "data-icone": String(a.icone ?? "") }) },
+      /** Recado da agência numa peça de conteúdo: o servidor tira antes de mostrar ao cliente (`semAnotacoes`). */
+      interna: { default: false, parseHTML: (el: HTMLElement) => el.hasAttribute("data-interna"), renderHTML: (a: Record<string, unknown>) => (a.interna ? { "data-interna": "" } : {}) } }; },
   parseHTML() { return [{ tag: "div[data-callout]" }]; },
   renderHTML({ HTMLAttributes }) { return ["div", mergeAttributes(HTMLAttributes, { "data-callout": "" }), 0]; },
   addNodeView() { return ReactNodeViewRenderer(CalloutView); },

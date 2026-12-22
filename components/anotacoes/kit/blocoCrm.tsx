@@ -14,10 +14,11 @@ import {
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { BlocosRender } from "@/components/marketing/BlocosRender";
 import type { EdicaoNoLugar } from "@/components/marketing/CampoNoLugar";
+import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
 import { FormularioDoBloco } from "@/components/marketing/EditorDeBlocos";
 import {
   blocoDoCrmEmBranco,
@@ -36,6 +37,7 @@ import {
   PencilSimple,
   Tag,
 } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
 
 import { atributosDeDom, novoIdDeBloco } from "./blocos";
 
@@ -54,6 +56,7 @@ const recemCriados = new Set<string>();
 
 function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const editavel = useEditorState({ editor, selector: ({ editor: ed }) => ed.isEditable });
+  const { base: baseDasImagens } = useContext(EnderecoDasImagens);
   const externo = useMemo(() => lerBlocoDoCrm(node.attrs.dados), [node.attrs.dados]);
   const [bloco, setBloco] = useState<BlocoDoCrm | null>(externo);
   const ultimo = useRef(JSON.stringify(externo));
@@ -102,7 +105,7 @@ function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps)
 
   return (
     <NodeViewWrapper
-      className={`an-crm${aberto ? "is-aberto" : ""}`}
+      className={cn("an-crm", aberto && "is-aberto")}
       contentEditable={false}
       data-testid={`bloco-${bloco.tipo}`}
       aria-label={nome}
@@ -111,7 +114,7 @@ function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps)
       {editavel ? (
         <button
           type="button"
-          className={`an-v-lapis an-crm__lapis${aberto ? "is-aberto" : ""}`}
+          className={cn("an-v-lapis an-crm__lapis", aberto && "is-aberto")}
           aria-label={rotulo}
           title={rotulo}
           aria-pressed={aberto}
@@ -122,7 +125,7 @@ function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps)
           <PencilSimple size={15} weight={aberto ? "fill" : "regular"} aria-hidden />
         </button>
       ) : null}
-      <BlocosRender blocos={[bloco]} rotulos={ROTULOS} edicao={edicao} />
+      <BlocosRender blocos={[bloco]} rotulos={{ ...ROTULOS, baseDasImagens }} edicao={edicao} />
       {editavel && aberto ? (
         <div className="an-crm__painel">
           <FormularioDoBloco bloco={bloco} aoMudar={mudar} />

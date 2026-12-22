@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import type { ControleDoEditor } from "@/components/anotacoes/EditorDeNotas";
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { ArquivoParaIa } from "@/components/conteudo/ArquivoParaIa";
 import {
-  baseDasImagensDaPeca,
   EditorDeCriativos,
   ENVIO_DAS_IMAGENS_DA_PECA,
   LeituraDaPeca,
-  rotulosDosBlocos,
+  lugarDaPeca,
 } from "@/components/conteudo/ConteudoDaPeca";
 import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
 import { GanchoDaPeca } from "@/components/conteudo/GanchoDaPeca";
@@ -32,9 +33,7 @@ import {
 } from "@/components/conteudo/Pecas";
 import { ResultadosDaPeca } from "@/components/conteudo/ResultadosDaPeca";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
-import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
-import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
-import { ImportarDeTexto } from "@/components/marketing/ImportarDeTexto";
+import { ImportarTexto } from "@/components/marketing/ImportarDeTexto";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import {
@@ -44,6 +43,9 @@ import {
   type DadosDaPeca,
   type TextosDaPeca,
 } from "@/hooks/conteudo/usePecas";
+import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
+import { emBranco, MAXIMO_DE_BLOCOS_NA_RAIZ } from "@/lib/anotacoes/documento";
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
 import {
   OPCOES_DE_CANAL,
   OPCOES_DE_FORMATO,
@@ -56,8 +58,6 @@ import {
   type RegistroDaPeca,
   type StatusDaPeca,
 } from "@/lib/conteudo/pecas";
-import type { Bloco } from "@/lib/marketing/blocos";
-import { ALVO_DE_ANOTACAO } from "@/lib/marketing/edicao-de-blocos";
 import { randomId } from "@/lib/random-id";
 import { CaretDown, CaretLeft, Copy, Lock, PaperPlaneTilt, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -108,8 +108,6 @@ const AVISO_DA_ACAO: Partial<Record<AcaoDaPeca, string>> = {
   pausar: "Peça pausada.",
   tirar_do_ar: "Voltou para aprovado.",
 };
-
-const ANOTACAO = [ALVO_DE_ANOTACAO];
 
 /** A PEÇA: a agência escreve, planeja e envia; o cliente lê e decide. */
 export function PaginaDaPeca({ id, de }: { id: string; de: string | undefined }) {
@@ -237,10 +235,8 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   const [criativos, setCriativos] = useState(peca.criativos);
   const [legenda, setLegenda] = useState(peca.legenda ?? "");
   const [instrucoes, setInstrucoes] = useState(peca.instrucoes ?? "");
-  const enderecoDasImagens = useMemo(
-    () => ({ envio: ENVIO_DAS_IMAGENS_DA_PECA, base: baseDasImagensDaPeca(org_id) }),
-    [org_id],
-  );
+  const roteiro = useRef<ControleDoEditor | null>(null);
+  const lugar = useMemo(() => lugarDaPeca(org_id), [org_id]);
   const aberta = textoAberto(peca.status);
   const mudarCampo = (patch: EdicaoDaPeca) => void editar(peca.id, patch);
   const pedido = historico.find((r) => r.tipo === "ajuste" && r.versao === peca.versao);
@@ -453,9 +449,11 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
         aberta={aberta}
         aoEscolher={(id) => void trocarGancho(peca.id, id)}
         aoInserir={(texto) => {
-          const novos: Bloco[] = [{ id: randomId(), tipo: "texto", texto }, ...blocos];
-          setBlocos(novos);
-          mudar({ blocos: novos });
+          if (!roteiro.current) return;
+          roteiro.current.inserir(
+            nosDosBlocos([{ id: randomId(), tipo: "texto", texto }]),
+            "inicio",
+          );
           toast.success("O gancho está no começo do texto.");
         }}
       />
@@ -478,32 +476,37 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
               <div>
                 <h2 className="text-base font-semibold">Roteiro</h2>
                 <p className="text-sm text-muted-foreground">
-                  O que é dito ou aparece escrito. Use Anotação para o que acontece em cada trecho:
-                  ela não faz parte do roteiro e o cliente não vê.
+                  O que é dito ou aparece escrito. Digite / e escolha Anotação para o que acontece
+                  em cada trecho: ela não faz parte do roteiro e o cliente não vê.
                 </p>
               </div>
-              <ImportarDeTexto
-                blocos={blocos}
+              <ImportarTexto
+                quantos={emBranco(blocos) ? 0 : blocos.length}
+                limite={MAXIMO_DE_BLOCOS_NA_RAIZ}
                 novoId={randomId}
-                aoMudar={(novos) => {
-                  setBlocos(novos);
-                  mudar({ blocos: novos });
-                }}
+                emTexto={() => documentoEmTexto(blocos)}
+                aoImportar={(novos, modo) =>
+                  roteiro.current?.inserir(
+                    nosDosBlocos(novos),
+                    modo === "substituir" ? "tudo" : "fim",
+                  )
+                }
               />
             </div>
-            <EnderecoDasImagens.Provider value={enderecoDasImagens}>
-              <EditorVisualDeBlocos
-                blocos={blocos}
-                novoId={randomId}
-                tituloDaPagina={peca.titulo}
-                rotulos={rotulosDosBlocos(org_id)}
-                alvosExtras={ANOTACAO}
-                aoMudar={(novos) => {
-                  setBlocos(novos);
-                  mudar({ blocos: novos });
-                }}
-              />
-            </EnderecoDasImagens.Provider>
+            <EditorDeTexto
+              inicial={blocos}
+              editavel
+              lugar={lugar}
+              envioDasImagens={ENVIO_DAS_IMAGENS_DA_PECA}
+              comAnotacao
+              aoControle={(c) => {
+                roteiro.current = c;
+              }}
+              aoMudar={(novos) => {
+                setBlocos(novos);
+                mudar({ blocos: novos });
+              }}
+            />
           </section>
           <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
