@@ -18,6 +18,7 @@ import {
 } from "@/lib/marketing/campanhas";
 import { contaDoMetaPermitida } from "@/lib/marketing/conta-do-meta-servidor";
 import { autorizarCampanhas } from "@/lib/marketing/campanhas-servidor";
+import { textoDaDescricao } from "@/lib/tarefas/descricao";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +73,11 @@ export async function GET(): Promise<Response> {
       body: string;
     }>) {
       const chave = `${n.campaign_id}:${n.kind}`;
-      if (!ultimas.has(chave)) ultimas.set(chave, { data: n.note_date, texto: n.body });
+      if (!ultimas.has(chave))
+        ultimas.set(chave, {
+          data: n.note_date,
+          texto: textoDaDescricao(n.body),
+        });
     }
     for (const c of campanhas as CampanhaDeDemanda[]) {
       c.ultima_analise = ultimas.get(`${c.id}:analise`) ?? null;

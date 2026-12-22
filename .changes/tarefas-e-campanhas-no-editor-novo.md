@@ -9,6 +9,9 @@ clique e já se digita, "/" abre os blocos, a alça de seis pontos arrasta cada 
 arquivos. Colar um texto com títulos e listas (de um chat, por exemplo) já vira os blocos. O que já estava
 escrito abre sozinho no editor novo.
 
+Na lista de campanhas, a última análise, o último planejamento e a última otimização voltam a aparecer como
+texto (apareciam como código).
+
 ## Requer atenção
 
 Aplique a migration 0730 no banco. Ela aumenta o tamanho máximo das notas e do diário das campanhas. Sem
