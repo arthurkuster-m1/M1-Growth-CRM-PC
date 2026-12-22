@@ -34,6 +34,7 @@ import {
   IdDaPeca,
   ResumoDaPeca,
 } from "@/components/conteudo/Pecas";
+import { PostDaPeca } from "@/components/conteudo/posts/PostDaPeca";
 import { ResultadosDaPeca } from "@/components/conteudo/ResultadosDaPeca";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { ImportarTexto } from "@/components/marketing/ImportarDeTexto";
@@ -72,6 +73,7 @@ const VOLTAS = {
   aprovacao: "Aprovação",
   ideias: "Banco de ideias",
   playbook: "Playbook",
+  posts: "Posts",
   resultados: "Resultados",
 } as const;
 
@@ -649,6 +651,7 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
           mudar({ instrucoes: texto });
         }}
       />
+      <PostDaPeca peca={peca} />
       <ResultadosDaPeca peca={peca} podeEditar />
       <Historico registros={historico} />
       {dialogo}

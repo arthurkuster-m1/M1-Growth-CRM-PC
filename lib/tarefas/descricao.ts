@@ -17,7 +17,7 @@ import { emBranco, lerDocumento, type Documento } from "@/lib/anotacoes/document
 
 /** O teto na API da tarefa. A coluna é `text`, sem teto: colar documentos grandes é uso normal. */
 export const LIMITE_DA_DESCRICAO = 500_000;
-/** O teto das notas e do diário da campanha (também está no banco, migration 0731). */
+/** O teto das notas e do diário da campanha (também está no banco, migration 0732). */
 export const LIMITE_DAS_NOTAS_DA_CAMPANHA = 200_000;
 
 const NOVO = '{"v":2';

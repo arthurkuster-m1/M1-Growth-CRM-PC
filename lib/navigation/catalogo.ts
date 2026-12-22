@@ -467,6 +467,16 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
+    href: "/app/conteudo/posts",
+    label: "Posts",
+    description: "O que saiu nas redes, com os números de lá e a peça de cada post.",
+    icon: "ShareNetwork",
+    group: "conteudo",
+    section: "Produção de conteúdo",
+    minRole: "manager",
+    sidebar: true,
+  },
+  {
     href: "/app/conteudo/resultados",
     label: "Resultados",
     description:

@@ -14,5 +14,5 @@ texto (apareciam como código).
 
 ## Requer atenção
 
-Aplique a migration 0731 no banco. Ela aumenta o tamanho máximo das notas e do diário das campanhas. Sem
+Aplique a migration 0732 no banco. Ela aumenta o tamanho máximo das notas e do diário das campanhas. Sem
 ela tudo funciona, mas uma nota de campanha muito grande não é salva.

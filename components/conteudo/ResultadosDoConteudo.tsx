@@ -116,13 +116,14 @@ export function ResultadosDoConteudo() {
       {pecas.length === 0 ? (
         <CartaoVazio titulo="Sem números neste recorte">
           {lista.podeEditar
-            ? "Abra uma peça que já está no ar e preencha os números dela em Resultados. Peça sem data só aparece em Todo o período."
+            ? "Ligue a peça ao post dela, ou abra uma que já está no ar e preencha os números. Peça sem data só aparece em Todo o período."
             : "Os números aparecem aqui depois que as peças vão ao ar."}
         </CartaoVazio>
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Numero rotulo="Peças medidas" valor={inteiro(pecas.length)} />
+            <Numero rotulo="Visualizações" valor={inteiro(total.visualizacoes)} />
             <Numero rotulo="Alcance" valor={inteiro(total.alcance)} />
             <Numero rotulo="Salvamentos" valor={inteiro(total.salvamentos)} />
             <Numero rotulo="Engajamento" valor={porcento(total.engajamento)} />
@@ -133,7 +134,7 @@ export function ResultadosDoConteudo() {
               <h2 className="text-base font-semibold">Ranking das linhas editoriais</h2>
               <p className="text-sm text-muted-foreground">
                 Pelo engajamento: curtidas, comentários, compartilhamentos e salvamentos divididos
-                pelo alcance.
+                pelo alcance (no YouTube, pelas visualizações).
               </p>
             </div>
             <ol className="grid gap-4">

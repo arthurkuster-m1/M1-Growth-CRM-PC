@@ -13,6 +13,7 @@ import {
   CartaoDeErro,
   IconeDoCanal,
 } from "@/components/conteudo/Pecas";
+import { ContasConectadas } from "@/components/conteudo/posts/ContasConectadas";
 import { useConfigDoConteudo } from "@/hooks/conteudo/usePecas";
 import { CANAIS, OPCOES_DE_CANAL } from "@/lib/conteudo/pecas";
 import { cn } from "@/lib/utils";
@@ -67,6 +68,8 @@ export function ConfiguracoesDoConteudo() {
         </div>
       </section>
 
+      <ContasConectadas />
+
       <InstrucoesPadrao
         key={config.instrucoes_padrao ?? ""}
         atual={config.instrucoes_padrao ?? ""}
@@ -86,8 +89,8 @@ export function ConfiguracoesDoConteudo() {
       <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
         <h2 className="text-base font-semibold">Publicação nas redes</h2>
         <p className="text-sm text-muted-foreground">
-          Por enquanto a peça é publicada por você em cada rede, e aqui você marca que ela está no
-          ar. As contas da empresa ficam em Conexões.
+          Por enquanto a peça é publicada por você em cada rede, e aqui você cola o link do post na
+          página da peça. As contas de atendimento da empresa ficam em Conexões.
         </p>
         <Link href="/app/connections" className={cn(BOTAO, "justify-self-start")}>
           Abrir Conexões
