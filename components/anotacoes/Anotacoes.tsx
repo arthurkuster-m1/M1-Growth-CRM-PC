@@ -14,11 +14,12 @@ import { useVersaoDasNotas } from "@/hooks/anotacoes/useVersaoDasNotas";
 import { useEstadoDasNotas } from "@/hooks/anotacoes/useEstadoDasNotas";
 import { useT } from "@/hooks/i18n/useT";
 import { idsDaSubarvore } from "@/lib/anotacoes/paginas";
+import { acoesDasSubpaginas } from "@/lib/anotacoes/subpaginas";
 import { ArrowBendUpLeft, ArrowLeft, Eye, Plus, Trash } from "@/lib/ui/icons";
 
 /**
  * ANOTAÇÕES — igual ao app da Família Kuster: o início é a lista de páginas (tabela ou cards);
- * clicar numa página abre ela INTEIRA (editor de blocos da Estratégia), sem menu lateral. A página
+ * clicar numa página abre ela INTEIRA (o editor de lá também), sem menu lateral. A página
  * aberta fica na URL (`?p=`), então dá para voltar e compartilhar o link; "← Anotações" volta à lista.
  * A mesma tela serve à agência (na organização dela) e a cada cliente.
  */
@@ -137,12 +138,7 @@ export function Anotacoes({
             podeEditar={podeEditar}
             aoMudar={arvore.mudar}
             aoApagar={(id) => void apagar(id)}
-            aoAbrir={abrir}
-            aoOpcoes={setOpcoesDe}
-            aoCriarSubpagina={async (paiId) => {
-              const nova = await arvore.criar(paiId);
-              return nova?.id ?? null;
-            }}
+            subpaginas={acoesDasSubpaginas(arvore, selecionada, abrir, (id) => void apagar(id))}
           />
         </>
       ) : (

@@ -1,52 +1,129 @@
+/**
+ * O DOCUMENTO de uma página de anotação: a lista de nós do editor (Tiptap, o `content` do documento), guardada como veio.
+ * É o formato do app Família Kuster, mais os blocos que só o CRM tem (`blocosDoCrm.ts`).
+ * Páginas gravadas nos formatos antigos (blocos do BlockNote, com `type`; blocos da Estratégia, com `tipo`) são convertidas
+ * ao ler (`legado.ts` e `converter-blocos.ts`).
+ * Ao ler, o que o editor não conhece é aberto (some a caixa, fica o texto) em vez de quebrar a tela; o banco limita o tamanho.
+ */
 import { z } from "zod";
 
-import { blocoSchema } from "@/lib/marketing/blocos";
+import { lerBlocoDoCrm, NO_DO_CRM } from "@/lib/anotacoes/blocosDoCrm";
+import {
+  ehCorDeBloco,
+  ehTipoVisual,
+  sanearVisual,
+  TIPOS_VISUAIS,
+} from "@/lib/anotacoes/blocosVisuais";
+import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
+import { blocosParaDocumento, ehBlocoLegado } from "@/lib/anotacoes/legado";
+import { blocoSchema, type Bloco } from "@/lib/marketing/blocos";
 
-/**
- * O DOCUMENTO de uma página de anotação: a lista de blocos do editor. O formato de hoje é o da
- * Estratégia (`tipo`, validado por `blocoSchema` — o mesmo motor de blocos); o formato do editor
- * anterior (BlockNote, com `type`) segue aceito na leitura e é convertido ao abrir
- * (`lib/anotacoes/blocos-da-nota.ts`). O servidor garante o formato mínimo, o teto de blocos na
- * raiz e, via o banco, o teto de tamanho.
- */
 export const MAXIMO_DE_BLOCOS_NA_RAIZ = 3000;
 
-/** O bloco do editor anterior: só `id` e `type`; o resto é do editor e se converte ao abrir. */
-const blocoAntigo = z.looseObject({
-  id: z.string().min(1).max(64),
-  type: z.string().min(1).max(40),
-});
-/** O bloco de hoje: o de Marketing, validado inteiro. */
-const blocoDoDocumento = z.union([blocoSchema, blocoAntigo]);
+export interface NoDoDocumento {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: NoDoDocumento[];
+  text?: string;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+}
+export type Documento = NoDoDocumento[];
 
-export const documentoSchema = z.array(blocoDoDocumento).max(MAXIMO_DE_BLOCOS_NA_RAIZ);
+/** Os tipos de nó que o editor tem. */
+const TIPOS = new Set([
+  "text", "hardBreak", "paragraph", "heading", "bulletList", "orderedList", "listItem", "taskList", "taskItem", "blockquote", "codeBlock", "horizontalRule",
+  "details", "detailsSummary", "detailsContent", "table", "tableRow", "tableHeader", "tableCell", "subpagina", "galeria", "callout", "indice", "mencao", "colunas", "coluna", "imagem", "arquivo", "cartaoLink", NO_DO_CRM,
+  ...TIPOS_VISUAIS,   // fluxo, matriz, pirâmide, números, cartões, links, contas e prompt (dados limpos por `sanearVisual`)
+]);
+const MARCAS = new Set(["bold", "italic", "underline", "strike", "code", "link", "botao", "corDoTexto"]);
 
-export type BlocoDoDocumento = z.infer<typeof blocoDoDocumento>;
-/** Uma lista de blocos de qualquer um dos dois formatos (use `blocosDaNota` para ler). */
-export type Documento = BlocoDoDocumento[];
+const ehNo = (n: unknown): n is NoDoDocumento => typeof n === "object" && n !== null && typeof (n as NoDoDocumento).type === "string" && (n as NoDoDocumento).type.length > 0 && (n as NoDoDocumento).type.length <= 40;
 
-/** O que veio do banco, só com os blocos que o editor entende (o resto some em vez de quebrar a tela). */
+/** Deixa só o que o editor entende: tipo desconhecido é aberto (fica o conteúdo), marca desconhecida some, título só de 1 a 3. */
+export function sanear(nos: readonly unknown[], profundidade = 0): Documento {
+  if (profundidade > 40) return [];
+  return nos.filter(ehNo).flatMap((n): NoDoDocumento[] => {
+    const filhos = Array.isArray(n.content) ? sanear(n.content, profundidade + 1) : undefined;
+    if (!TIPOS.has(n.type)) return filhos ?? [];
+    if (n.type === "text") {
+      if (typeof n.text !== "string" || n.text === "") return [];
+      const marks = (n.marks ?? []).filter((m) => typeof m?.type === "string" && MARCAS.has(m.type) && ((m.type !== "link" && m.type !== "botao") || /^(https?:|mailto:|tel:)/i.test(String(m.attrs?.href ?? ""))));
+      return [marks.length ? { type: "text", text: n.text, marks } : { type: "text", text: n.text }];
+    }
+    if (n.type === NO_DO_CRM) {   // bloco do CRM: o dado é validado inteiro; o que não se entende sai
+      const dados = lerBlocoDoCrm(n.attrs?.dados);
+      return dados ? [{ type: n.type, attrs: { ...n.attrs, dados } }] : [];
+    }
+    const saida: NoDoDocumento = { type: n.type };
+    if (ehTipoVisual(n.type) && !(n.attrs && typeof n.attrs === "object")) saida.attrs = { dados: sanearVisual(n.type, null) };
+    if (n.attrs && typeof n.attrs === "object") {
+      saida.attrs = { ...n.attrs };
+      if (n.type === "imagem" && saida.attrs.url !== undefined && !(typeof saida.attrs.url === "string" && /^(https?:\/\/\S+)?$/i.test(saida.attrs.url))) saida.attrs.url = "";   // só endereço http(s) vira imagem de fora
+      if (n.type === "cartaoLink") {   // só endereço http(s); textos curtos
+        const a = saida.attrs, http = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v) && v.length <= 2000 ? v : "");
+        saida.attrs = { ...a, url: http(a.url), miniatura: http(a.miniatura), titulo: typeof a.titulo === "string" ? a.titulo.slice(0, 300) : "", autor: typeof a.autor === "string" ? a.autor.slice(0, 120) : "" };
+      }
+      if (ehTipoVisual(n.type)) saida.attrs.dados = sanearVisual(n.type, saida.attrs.dados);   // formato conhecido e tamanhos dentro do limite; lixo vira o bloco em branco
+      if (n.type === "details") {   // ícone e cor da borda do tópico: só valores válidos
+        const ic = saida.attrs.icone;
+        if (ic !== undefined && ic !== null && !(typeof ic === "string" && ic.trim() !== "" && ic.length <= 8 && !/["'\\<>]/.test(ic))) delete saida.attrs.icone;
+        if (saida.attrs.borda !== undefined && saida.attrs.borda !== null && !ehCorDeBloco(saida.attrs.borda)) delete saida.attrs.borda;
+      }
+      if (n.type === "heading") saida.attrs.level = Math.min(3, Math.max(1, Number(n.attrs.level) || 1));
+    }
+    if (filhos) saida.content = filhos;
+    return [saida];
+  });
+}
+
+/** O que veio do banco, pronto para o editor. */
 export function lerDocumento(valor: unknown): Documento {
   if (!Array.isArray(valor)) return [];
-  const lidos: Documento = [];
-  for (const item of valor.slice(0, MAXIMO_DE_BLOCOS_NA_RAIZ)) {
-    const r = blocoDoDocumento.safeParse(item);
-    if (r.success) lidos.push(r.data);
-  }
-  return lidos;
+  const bruto: unknown[] = valor.slice(0, MAXIMO_DE_BLOCOS_NA_RAIZ);
+  if (bruto.some(ehBlocoDaEstrategia)) return sanear(daEstrategia(bruto));
+  return sanear(bruto.some(ehBlocoLegado) ? blocosParaDocumento(bruto) : bruto);
 }
+
+/** O bloco do formato da Estratégia: tem `tipo` no lugar de `type`. */
+const ehBlocoDaEstrategia = (b: unknown): boolean =>
+  typeof b === "object" && b !== null && typeof (b as { tipo?: unknown }).tipo === "string";
+
+/** Uma página com blocos da Estratégia (as mais velhas podem ter, no meio, blocos do BlockNote). */
+function daEstrategia(bruto: readonly unknown[]): unknown[] {
+  const saida: unknown[] = [];
+  let seguidos: Bloco[] = [];
+  const despejar = () => {
+    saida.push(...nosDosBlocos(seguidos));
+    seguidos = [];
+  };
+  for (const b of bruto) {
+    if (ehBlocoDaEstrategia(b)) {
+      const r = blocoSchema.safeParse(b);
+      if (r.success) seguidos.push(r.data);
+      continue;
+    }
+    despejar();
+    saida.push(...(ehBlocoLegado(b) ? blocosParaDocumento([b]) : [b]));
+  }
+  despejar();
+  return saida;
+}
+
+/** O que a rota aceita gravar: uma lista de nós, já limpa (o que o editor não conhece é aberto). */
+export const documentoSchema = z
+  .array(z.unknown())
+  .max(MAXIMO_DE_BLOCOS_NA_RAIZ)
+  .transform((nos): Documento => sanear(nos));
 
 /** Os ids das subpáginas citadas no documento, na ordem em que aparecem (em qualquer nível). */
 export function cartoesDoDocumento(documento: readonly unknown[]): string[] {
   const ids: string[] = [];
-  const anda = (blocos: readonly unknown[]) => {
-    for (const b of blocos) {
-      if (typeof b !== "object" || b === null) continue;
-      const bloco = b as { type?: unknown; props?: { pageId?: unknown }; children?: unknown };
-      if (bloco.type === "subpagina" && typeof bloco.props?.pageId === "string") {
-        ids.push(bloco.props.pageId);
-      }
-      if (Array.isArray(bloco.children)) anda(bloco.children);
+  const anda = (nos: readonly unknown[]) => {
+    for (const n of nos) {
+      if (typeof n !== "object" || n === null) continue;
+      const no = n as NoDoDocumento;
+      if (no.type === "subpagina" && typeof no.attrs?.pageId === "string") ids.push(no.attrs.pageId);
+      if (Array.isArray(no.content)) anda(no.content);
     }
   };
   anda(documento);
@@ -54,34 +131,36 @@ export function cartoesDoDocumento(documento: readonly unknown[]): string[] {
 }
 
 /**
- * Ajusta as subpáginas do documento ao que existe na árvore: tira cartão de página que não é mais
- * filha daqui (movida, apagada, escondida) e cartão repetido, e acrescenta no fim um cartão para
- * cada filha que ainda não tem. `filhas` já vem na ordem da árvore.
+ * Ajusta as subpáginas do documento ao que existe na árvore: tira cartão de página que não é mais filha daqui
+ * (movida, apagada) e cartão repetido, e acrescenta no fim um cartão para cada filha que ainda não tem.
+ * `filhas` já vem na ordem da árvore.
  */
 export function ajustarCartoes(documento: Documento, filhas: readonly string[]): Documento {
   const validas = new Set(filhas);
   const vistos = new Set<string>();
-  const limpa = (blocos: readonly unknown[]): unknown[] =>
-    blocos.flatMap((b) => {
-      const bloco = b as { type?: unknown; props?: { pageId?: unknown }; children?: unknown };
-      if (bloco.type === "subpagina") {
-        const pageId = bloco.props?.pageId;
+  const limpa = (nos: readonly NoDoDocumento[]): NoDoDocumento[] =>
+    nos.flatMap((n) => {
+      if (n.type === "subpagina") {
+        const pageId = n.attrs?.pageId;
         if (typeof pageId !== "string" || !validas.has(pageId) || vistos.has(pageId)) return [];
         vistos.add(pageId);
-        return [bloco];
+        return [n];
       }
-      return Array.isArray(bloco.children)
-        ? [{ ...bloco, children: limpa(bloco.children) }]
-        : [bloco];
+      if (!Array.isArray(n.content)) return [n];
+      const dentro = limpa(n.content);
+      // Um bloco que só tinha o cartão não pode ficar vazio (o editor exige ao menos uma linha dentro). A galeria pode: fica sem cards.
+      return [{ ...n, content: dentro.length === 0 && n.content.length > 0 && n.type !== "galeria" ? [{ type: "paragraph" }] : dentro }];
     });
-  const base = limpa(documento) as Documento;
-  const novos = filhas
-    .filter((id) => !vistos.has(id))
-    .map((pageId) => ({
-      id: `sub-${pageId}`,
-      type: "subpagina",
-      props: { pageId },
-      children: [],
-    }));
+  const base = limpa(documento);
+  const novos = filhas.filter((id) => !vistos.has(id)).map((pageId): NoDoDocumento => ({ type: "subpagina", attrs: { pageId } }));
   return [...base, ...novos];
 }
+
+/** O documento sem as linhas vazias do fim: o editor sempre deixa uma ao abrir, e ela não é "mudança" (serve para comparar). */
+export function semLinhasVaziasNoFim(documento: readonly NoDoDocumento[]): NoDoDocumento[] {
+  let fim = documento.length;
+  while (fim > 0 && documento[fim - 1]!.type === "paragraph" && !(documento[fim - 1]!.content?.length)) fim--;
+  return documento.slice(0, fim);
+}
+/** Os dois documentos dizem a mesma coisa? (ignora as linhas vazias do fim) */
+export const mesmoDocumento = (a: readonly NoDoDocumento[], b: readonly NoDoDocumento[]): boolean => JSON.stringify(semLinhasVaziasNoFim(a)) === JSON.stringify(semLinhasVaziasNoFim(b));

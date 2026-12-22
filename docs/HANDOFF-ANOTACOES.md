@@ -9,6 +9,10 @@
 > **Ignore** os arquivos `*anotacao*` de contatos/oportunidades/agenda (`app/api/v1/contacts/[id]/anotacoes`,
 > `components/contacts/ficha/AnotacoesDoLead.tsx`, migrations 0502/0677/0678): são outra coisa, só têm o nome parecido.
 
+> **Atenção (22/12/2026):** o editor descrito abaixo (BlockNote) foi trocado pelo motor do app Família
+> Kuster (Tiptap). Árvore, permissões, lixeira, busca e favoritas seguem valendo; para o editor, o
+> formato do documento e os arquivos, leia `docs/PLANO-MOTOR-DE-ANOTACOES-M1.md`.
+
 ## 1. O que o módulo é
 Um bloco de notas por organização (empresa), em **páginas e subpáginas**, escrito num editor de
 blocos igual ao Notion: página em branco onde se clica e escreve, `/` abre o menu de blocos, `+` na

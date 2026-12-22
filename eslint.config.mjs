@@ -40,4 +40,21 @@ export default defineConfig([
     files: ["loop/**/*.ts"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
+  {
+    // O motor de anotações é cópia fiel do app Família Kuster (Tiptap): lê refs no render e cria peças
+    // pequenas dentro do menu de propósito. Mantê-lo igual ao de lá vale mais que estas regras do
+    // compilador do React (que o app nem usa). As regras clássicas de hooks seguem valendo.
+    files: ["components/anotacoes/EditorDeNotas.tsx", "components/anotacoes/kit/**"],
+    rules: {
+      "react-hooks/refs": "off",
+      "react-hooks/static-components": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/globals": "off",
+      "react-hooks/preserve-manual-memoization": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/exhaustive-deps": "off",
+      "@typescript-eslint/consistent-type-imports": "off",
+      "@next/next/no-img-element": "off",
+    },
+  },
 ]);

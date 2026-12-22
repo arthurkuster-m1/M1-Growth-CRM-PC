@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { EditorDeNotasCarregavel } from "@/components/anotacoes/EditorDeNotasCarregavel";
 import { useArvoreDeNotas } from "@/hooks/anotacoes/useArvoreDeNotas";
@@ -10,6 +12,7 @@ import { useEstadoDasNotas } from "@/hooks/anotacoes/useEstadoDasNotas";
 import { useNota } from "@/hooks/anotacoes/useNota";
 import { useT } from "@/hooks/i18n/useT";
 import { montarArvore, type NoDaArvore, type ResumoDaNota } from "@/lib/anotacoes/paginas";
+import { acoesDasSubpaginas, type AcoesDasSubpaginas } from "@/lib/anotacoes/subpaginas";
 import { ArrowSquareOut, CaretDown, Note, Plus, PushPin } from "@/lib/ui/icons";
 
 function achatar(nos: NoDaArvore[], nivel = 0): Array<{ nota: ResumoDaNota; nivel: number }> {
@@ -17,7 +20,17 @@ function achatar(nos: NoDaArvore[], nivel = 0): Array<{ nota: ResumoDaNota; nive
 }
 
 /** Uma página aberta DENTRO do cartão: o mesmo editor e o mesmo salvamento sozinho da tela de Anotações. */
-function PaginaNoCartao({ id, podeEditar }: { id: string; podeEditar: boolean }) {
+function PaginaNoCartao({
+  id,
+  podeEditar,
+  notas,
+  subpaginas,
+}: {
+  id: string;
+  podeEditar: boolean;
+  notas: readonly ResumoDaNota[];
+  subpaginas: AcoesDasSubpaginas;
+}) {
   const t = useT();
   const { pagina, estado, editar, carregando, falhou } = useNota(id);
   if (carregando) {
@@ -46,10 +59,12 @@ function PaginaNoCartao({ id, podeEditar }: { id: string; podeEditar: boolean })
       ) : null}
       <EditorDeNotasCarregavel
         compacto
-        limpo
         inicial={pagina.blocks}
         editavel={podeEditar}
+        paginas={notas}
+        paginaId={id}
         aoMudar={editar}
+        {...subpaginas}
       />
     </div>
   );
@@ -64,6 +79,7 @@ function PaginaNoCartao({ id, podeEditar }: { id: string; podeEditar: boolean })
  */
 export function NotasDoInicio() {
   const t = useT();
+  const router = useRouter();
   const arvore = useArvoreDeNotas();
   const estado = useEstadoDasNotas();
   const { notas, podeEditar } = arvore;
@@ -84,6 +100,14 @@ export function NotasDoInicio() {
     if (!id) return;
     setEscolhida(id);
     void estado.fixarNoInicio(id);
+  }
+
+  /** O cartão de uma subpágina saiu do texto: ela vai para a lixeira, com volta. */
+  async function apagar(id: string) {
+    if (!(await arvore.apagar(id))) return;
+    toast(t("Página enviada para a lixeira."), {
+      action: { label: t("Desfazer"), onClick: () => void arvore.restaurar(id) },
+    });
   }
 
   async function criarPrimeira() {
@@ -118,7 +142,7 @@ export function NotasDoInicio() {
               value={alvo?.id ?? ""}
               onChange={(e) => escolher(e.target.value)}
               aria-label={t("Página das notas")}
-              className="h-9 w-full max-w-[18rem] min-w-[11rem] appearance-none rounded-xl border bg-background pr-8 pl-8 text-sm outline-none focus:ring-2 focus:ring-primary/40"
+              className="h-9 w-full max-w-[18rem] min-w-[11rem] appearance-none rounded-xl border bg-background pr-8 pl-8 text-sm outline-hidden focus:ring-2 focus:ring-primary/40"
             >
               {!alvo ? <option value="">{t("Escolha uma página")}</option> : null}
               {opcoes.map(({ nota, nivel }) => (
@@ -150,7 +174,18 @@ export function NotasDoInicio() {
 
       {alvo ? (
         <div className="max-h-[36rem] overflow-y-auto pr-1">
-          <PaginaNoCartao key={`${alvo.id}-${versao}`} id={alvo.id} podeEditar={podeEditar} />
+          <PaginaNoCartao
+            key={`${alvo.id}-${versao}`}
+            id={alvo.id}
+            podeEditar={podeEditar}
+            notas={notas}
+            subpaginas={acoesDasSubpaginas(
+              arvore,
+              alvo.id,
+              (id) => router.push(`/app/anotacoes?p=${id}`),
+              (id) => void apagar(id),
+            )}
+          />
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 py-8 text-center">

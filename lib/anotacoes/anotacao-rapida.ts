@@ -1,6 +1,6 @@
 import { dobrar } from "@/lib/anotacoes/busca";
+import type { Documento, NoDoDocumento } from "@/lib/anotacoes/documento";
 import { caminhoDaNota, type ResumoDaNota } from "@/lib/anotacoes/paginas";
-import type { Bloco } from "@/lib/marketing/blocos";
 
 /**
  * A ANOTAÇÃO RÁPIDA (o lápis da barra do topo): escolhe-se a página das Anotações, escreve-se, e o
@@ -28,12 +28,7 @@ export function carimboDaAnotacao(agora: Date, fuso: string): string {
 }
 
 /** Os blocos da anotação: carimbo em negrito, uma linha por parágrafo, divisória. Texto vazio não gera nada. */
-export function blocosDaAnotacaoRapida(
-  texto: string,
-  agora: Date,
-  fuso: string,
-  novoId: () => string,
-): Bloco[] {
+export function blocosDaAnotacaoRapida(texto: string, agora: Date, fuso: string): Documento {
   const linhas = texto
     .replace(/\r\n?/g, "\n")
     .replace(/^\n+|\s+$/g, "")
@@ -41,14 +36,19 @@ export function blocosDaAnotacaoRapida(
     .split("\n");
   if (linhas.every((l) => !l.trim())) return [];
   return [
-    { id: novoId(), tipo: "texto", texto: `**${carimboDaAnotacao(agora, fuso)}**` },
-    ...linhas.map((l): Bloco => ({ id: novoId(), tipo: "texto", texto: l.slice(0, 5000) })),
-    { id: novoId(), tipo: "separador" },
+    {
+      type: "paragraph",
+      content: [{ type: "text", text: carimboDaAnotacao(agora, fuso), marks: [{ type: "bold" }] }],
+    },
+    ...linhas.map((l): NoDoDocumento =>
+      l ? { type: "paragraph", content: [{ type: "text", text: l }] } : { type: "paragraph" },
+    ),
+    { type: "horizontalRule" },
   ];
 }
 
 /** A anotação nova entra no TOPO da página. */
-export const inserirNoTopo = (documento: readonly Bloco[], novos: readonly Bloco[]): Bloco[] =>
+export const inserirNoTopo = (documento: Documento, novos: Documento): Documento =>
   novos.length === 0 ? [...documento] : [...novos, ...documento];
 
 /** Uma página que pode receber a anotação rápida. */

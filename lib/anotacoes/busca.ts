@@ -1,3 +1,6 @@
+import { NO_DO_CRM } from "@/lib/anotacoes/blocosDoCrm";
+import { ehTipoVisual, textoDoVisual } from "@/lib/anotacoes/blocosVisuais";
+
 /**
  * A BUSCA das anotações: o texto do documento do editor, achatado e sem acento, para o banco
  * procurar com `ilike`. O mesmo "sem acento" vale na gravação (aqui) e na consulta (aqui), e é o
@@ -26,37 +29,7 @@ export function termoDeBusca(bruto: string): string {
 
 export const TETO_DO_TEXTO_DE_BUSCA = 200_000;
 
-function textoDoInline(item: unknown, saida: string[]): void {
-  if (typeof item === "string") {
-    saida.push(item);
-    return;
-  }
-  if (Array.isArray(item)) {
-    for (const filho of item) textoDoInline(filho, saida);
-    return;
-  }
-  if (typeof item !== "object" || item === null) return;
-  const i = item as { text?: unknown; content?: unknown };
-  if (typeof i.text === "string") saida.push(i.text);
-  if (Array.isArray(i.content)) for (const filho of i.content) textoDoInline(filho, saida);
-}
-
-function textoDosDados(bruto: unknown, saida: string[]): void {
-  if (typeof bruto !== "string") return;
-  try {
-    const valor: unknown = JSON.parse(bruto);
-    const anda = (v: unknown): void => {
-      if (typeof v === "string") saida.push(v);
-      else if (Array.isArray(v)) v.forEach(anda);
-      else if (typeof v === "object" && v !== null) Object.values(v).forEach(anda);
-    };
-    anda(valor);
-  } catch {
-    // dado ruim não entra na busca
-  }
-}
-
-/** Campos dos blocos de hoje (formato da Estratégia) que não são texto de leitura. */
+/** Campos dos blocos do CRM (formato da Estratégia) que não são texto de leitura. */
 const CAMPOS_QUE_NAO_SAO_TEXTO = new Set([
   "id",
   "tipo",
@@ -82,52 +55,71 @@ const CAMPOS_QUE_NAO_SAO_TEXTO = new Set([
 ]);
 
 /** Todo texto de leitura de um bloco no formato da Estratégia (ele e o que estiver dentro dele). */
-function textoDoBlocoNovo(valor: unknown, saida: string[]): void {
+function textoDoBlocoDoCrm(valor: unknown, saida: string[]): void {
   if (typeof valor === "string") {
     if (valor.trim() !== "") saida.push(valor);
   } else if (Array.isArray(valor)) {
-    for (const v of valor) textoDoBlocoNovo(v, saida);
+    for (const v of valor) textoDoBlocoDoCrm(v, saida);
   } else if (typeof valor === "object" && valor !== null) {
     for (const [chave, v] of Object.entries(valor)) {
-      if (!CAMPOS_QUE_NAO_SAO_TEXTO.has(chave)) textoDoBlocoNovo(v, saida);
+      if (!CAMPOS_QUE_NAO_SAO_TEXTO.has(chave)) textoDoBlocoDoCrm(v, saida);
     }
   }
 }
 
-/** O texto corrido do documento: parágrafos, títulos, listas, células de tabela e blocos visuais. */
+interface NoDeTexto {
+  type?: string;
+  text?: string;
+  content?: NoDeTexto[];
+  attrs?: { dados?: unknown; nome?: unknown; legenda?: unknown; titulo?: unknown };
+}
+
+const emLinha = (no: NoDeTexto): string =>
+  typeof no.text === "string"
+    ? no.text
+    : no.type === "hardBreak"
+      ? " "
+      : (no.content ?? []).map(emLinha).join("");
+
+/**
+ * O texto corrido do documento, uma linha por parágrafo, título, item, linha de código, célula de
+ * tabela ou bloco visual (o texto de dentro de um fluxo, de uma oferta ou de um prompt também se acha).
+ */
 export function textoDoDocumento(documento: readonly unknown[]): string {
-  const partes: string[] = [];
-  const anda = (blocos: readonly unknown[]) => {
-    for (const b of blocos) {
-      if (typeof b !== "object" || b === null) continue;
-      if (typeof (b as { tipo?: unknown }).tipo === "string") {
-        const linha: string[] = [];
-        textoDoBlocoNovo(b, linha);
-        if (linha.length) partes.push(linha.join(" "));
-        continue;
-      }
-      const bloco = b as { content?: unknown; props?: { dados?: unknown }; children?: unknown };
-      const linha: string[] = [];
-      const c = bloco.content;
-      if (Array.isArray(c)) {
-        for (const item of c) textoDoInline(item, linha);
-      } else if (typeof c === "object" && c !== null) {
-        // Tabela: { type: "tableContent", rows: [{ cells: [ [inline] | { content: [inline] } ] }] }
-        const linhas = (c as { rows?: unknown }).rows;
-        if (Array.isArray(linhas)) {
-          for (const l of linhas) {
-            const celulas = (l as { cells?: unknown }).cells;
-            if (Array.isArray(celulas)) for (const cel of celulas) textoDoInline(cel, linha);
-          }
-        }
-      }
-      textoDosDados(bloco.props?.dados, linha);
-      if (linha.length) partes.push(linha.join(" "));
-      if (Array.isArray(bloco.children)) anda(bloco.children);
+  const linhas: string[] = [];
+  const por = (texto: string) => {
+    const t = texto.trim();
+    if (t) linhas.push(t);
+  };
+  const anda = (nos: readonly unknown[]) => {
+    for (const n of nos) {
+      if (typeof n !== "object" || n === null) continue;
+      const no = n as NoDeTexto;
+      if (
+        no.type === "paragraph" ||
+        no.type === "heading" ||
+        no.type === "codeBlock" ||
+        no.type === "detailsSummary"
+      ) {
+        por(emLinha(no));
+      } else if (ehTipoVisual(no.type)) {
+        por(textoDoVisual(no.type, no.attrs?.dados));
+      } else if (no.type === NO_DO_CRM) {
+        const partes: string[] = [];
+        textoDoBlocoDoCrm(no.attrs?.dados, partes);
+        por(partes.join(" "));
+      } else if (no.type === "imagem" || no.type === "arquivo" || no.type === "cartaoLink") {
+        const { nome, legenda, titulo } = no.attrs ?? {};
+        por(
+          [titulo, legenda, no.type === "arquivo" ? nome : ""]
+            .filter((x) => typeof x === "string")
+            .join(" "),
+        );
+      } else if (Array.isArray(no.content)) anda(no.content);
     }
   };
   anda(documento);
-  return partes.join("\n").slice(0, TETO_DO_TEXTO_DE_BUSCA);
+  return linhas.join("\n").slice(0, TETO_DO_TEXTO_DE_BUSCA);
 }
 
 /** Os três campos de busca de uma página, a partir do título e do documento. */

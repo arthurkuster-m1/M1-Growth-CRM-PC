@@ -19,43 +19,37 @@ describe("anotações — busca", () => {
     expect(termoDeBusca("a".repeat(200))).toHaveLength(80);
   });
 
-  it("extrai o texto de parágrafos, links, tabelas, blocos visuais e filhos", () => {
+  it("extrai o texto de parágrafos, links, tabelas, blocos visuais e tópicos", () => {
+    const p = (text: string, marks?: unknown[]) => ({
+      type: "paragraph",
+      content: [{ type: "text", text, ...(marks ? { marks } : {}) }],
+    });
     const doc = [
+      p("Briefing do cliente"),
       {
-        id: "1",
-        type: "paragraph",
-        content: [{ type: "text", text: "Briefing do cliente" }],
-        children: [
+        type: "details",
+        content: [
+          { type: "detailsSummary", content: [{ type: "text", text: "Links" }] },
           {
-            id: "2",
-            type: "paragraph",
-            content: [
-              { type: "link", href: "x", content: [{ type: "text", text: "site oficial" }] },
-            ],
+            type: "detailsContent",
+            content: [p("site oficial", [{ type: "link", attrs: { href: "https://x.co" } }])],
           },
         ],
       },
       {
-        id: "3",
         type: "table",
-        content: {
-          type: "tableContent",
-          rows: [
-            {
-              cells: [
-                [{ type: "text", text: "Canal" }],
-                { content: [{ type: "text", text: "Instagram" }] },
-              ],
-            },
-          ],
-        },
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              { type: "tableHeader", content: [p("Canal")] },
+              { type: "tableCell", content: [p("Instagram")] },
+            ],
+          },
+        ],
       },
-      {
-        id: "4",
-        type: "fluxo",
-        props: { dados: JSON.stringify([{ titulo: "Captar", texto: "anúncios" }]) },
-      },
-      { id: "5", type: "matriz", props: { dados: "{não é json" } },
+      { type: "fluxo", attrs: { dados: { itens: [{ titulo: "Captar", texto: "anúncios" }] } } },
+      { type: "matriz", attrs: { dados: "{não é json" } },
     ];
     const texto = textoDoDocumento(doc);
     for (const parte of [
@@ -72,7 +66,7 @@ describe("anotações — busca", () => {
 
   it("monta os três campos de busca", () => {
     const c = camposDeBusca("Reunião", [
-      { id: "1", type: "paragraph", content: [{ type: "text", text: "Orçamento aprovado" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Orçamento aprovado" }] },
     ]);
     expect(c.title_fold).toBe("reuniao");
     expect(c.search_text).toBe("Orçamento aprovado");

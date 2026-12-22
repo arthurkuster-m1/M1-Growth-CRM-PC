@@ -12,18 +12,15 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { blocosDaNota } from "@/lib/anotacoes/blocos-da-nota";
 import {
   blocosDaAnotacaoRapida,
   inserirNoTopo,
   MAXIMO_DA_ANOTACAO_RAPIDA,
 } from "@/lib/anotacoes/anotacao-rapida";
 import { camposDeBusca } from "@/lib/anotacoes/busca";
-import { MAXIMO_DE_BLOCOS_DA_NOTA } from "@/lib/anotacoes/blocos-da-nota";
-import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
+import { lerDocumento, MAXIMO_DE_BLOCOS_NA_RAIZ, type Documento } from "@/lib/anotacoes/documento";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import type { Bloco } from "@/lib/marketing/blocos";
 import { createClient } from "@/lib/supabase/server";
 import { FUSO_PADRAO, fusoValido } from "@/lib/tempo/fusos";
 
@@ -57,9 +54,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   const orgId = authz.org.orgId;
   const fuso =
     authz.org.timezone && fusoValido(authz.org.timezone) ? authz.org.timezone : FUSO_PADRAO;
-  const novos: Bloco[] = blocosDaAnotacaoRapida(parsed.data.texto, new Date(), fuso, () =>
-    randomUUID().slice(0, 12),
-  );
+  const novos = blocosDaAnotacaoRapida(parsed.data.texto, new Date(), fuso);
   if (novos.length === 0) {
     return fail("validation_failed", t("Escreva algo para guardar."), 422, { requestId });
   }
@@ -88,8 +83,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (existente) {
     const linha = existente as { id: string; blocks: unknown; title: string };
     paginaId = linha.id;
-    const atuais = blocosDaNota(lerDocumento(linha.blocks));
-    if (atuais.length + novos.length > MAXIMO_DE_BLOCOS_DA_NOTA) {
+    const atuais = lerDocumento(linha.blocks);
+    if (atuais.length + novos.length > MAXIMO_DE_BLOCOS_NA_RAIZ) {
       return fail("validation_failed", t("A página está cheia: não cabe mais uma anotação."), 422, {
         requestId,
       });
