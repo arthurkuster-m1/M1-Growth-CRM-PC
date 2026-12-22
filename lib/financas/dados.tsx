@@ -252,6 +252,17 @@ export async function sincronizarReservas(): Promise<void> {
   await apiClient.post(`${BASE}/reservas/sincronizar`, {});
 }
 
+/* ───── Categoria de receita de cada produto ───── */
+export type ProdutoComCategoria = { product_id: string; nome: string; category_id: string | null };
+export const listarProdutosComCategoria = () =>
+  dado(apiClient.get<{ data: ProdutoComCategoria[] }>(`${BASE}/produtos`));
+export async function ligarProdutoACategoria(
+  product_id: string,
+  category_id: string | null,
+): Promise<void> {
+  await apiClient.put(`${BASE}/produtos`, { product_id, category_id });
+}
+
 /* ───── Planejamento de renda ───── */
 export const listarPlanoRenda = () =>
   dado(apiClient.get<{ data: LinhaPlano[] }>(`${BASE}/plano-renda`));

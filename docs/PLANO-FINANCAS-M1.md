@@ -131,3 +131,10 @@ Pedido do Arthur: deixar as Finanças do CRM "extremamente parecidas" com o app 
 
 **Problemas conhecidos que não são das Finanças:** vários testes de proteção já falhavam na `main` antes (lista em `CONTEXTO-M1.md`/histórico da sessão); `supabase/baseline.sql` tem blocos criados depois da "varredura anon" (vale para todo o fork, não só aqui).
 
+
+## 11. Vendas com categoria, produto e funil (migration 0721)
+- Configurações › Produtos liga cada produto a uma categoria de receita (sem escolha: "Vendas").
+- A entrada automática de cada parcela traz categoria, produto, funil e forma de pagamento na anotação; venda com vários produtos vira uma entrada por produto, valor proporcional.
+- CRM › Vendas ganhou a coluna "Categoria de receita" (só preenche para gerente ou acima).
+- Categoria ou anotação mudada à mão não é sobrescrita.
+- **Pendente:** aplicar a 0721 na VPS.

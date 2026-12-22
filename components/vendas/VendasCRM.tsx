@@ -100,6 +100,11 @@ function rotuloDoStatusDaVenda(t: (s: string) => string, s: StatusDaVenda): stri
 export function VendasCRM() {
   const t = useT();
   const rotuloDaFormaDe = useRotuloDaForma();
+  const categoriaDoProduto = useCategoriasDosProdutos();
+  const categoriasDaVenda = (v: Venda) =>
+    [
+      ...new Set((v.itens ?? []).map((i) => categoriaDoProduto.get(i.product_id)).filter(Boolean)),
+    ].join(", ");
   const queryClient = useQueryClient();
   const router = useRouter();
   const caminho = usePathname();
@@ -444,6 +449,13 @@ export function VendasCRM() {
       },
     },
     {
+      id: "categoria",
+      titulo: t("Categoria de receita"),
+      icone: <TextAa size={14} aria-hidden />,
+      largura: 210,
+      celula: (v) => texto(categoriasDaVenda(v)),
+    },
+    {
       id: "status",
       titulo: t("Status"),
       icone: <TextAa size={14} aria-hidden />,
@@ -659,6 +671,12 @@ export function VendasCRM() {
       valorDe: (v) => resumoDaVenda(v).produtos,
     },
     {
+      id: "categoria",
+      titulo: t("Categoria de receita"),
+      tipo: "texto",
+      valorDe: (v) => categoriasDaVenda(v),
+    },
+    {
       id: "status",
       titulo: t("Status"),
       tipo: "opcao",
@@ -669,7 +687,7 @@ export function VendasCRM() {
       id: "pagamento",
       titulo: t("Forma de pagamento"),
       tipo: "texto",
-      valorDe: (v) => v.payment_method,
+      valorDe: (v) => (v.payment_method ? rotuloDaFormaDe(v.payment_method) : ""),
     },
     {
       id: "parcelas",
@@ -1306,6 +1324,37 @@ function CobrancaParaConfirmar({
       </div>
     </li>
   );
+}
+
+/**
+ * A categoria de receita de cada produto, como as Finanças registram. Quem não tem acesso às
+ * Finanças (ou o banco ainda sem a 0721) recebe o mapa vazio, e a coluna fica em branco.
+ */
+function useCategoriasDosProdutos(): Map<string, string> {
+  const consulta = useQuery({
+    queryKey: ["vendas-categorias-dos-produtos"],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const [produtos, base] = await Promise.all([
+        apiClient.get<{ data: Array<{ product_id: string; category_id: string | null }> }>(
+          "/api/v1/financas/produtos",
+        ),
+        apiClient.get<{ data: { categorias: Array<{ id: string; nome: string }> } }>(
+          "/api/v1/financas/base",
+        ),
+      ]);
+      const nomes = new Map(base.data.categorias.map((c) => [c.id, c.nome]));
+      return produtos.data.map(
+        (p) =>
+          [p.product_id, (p.category_id && nomes.get(p.category_id)) || "Vendas"] as [
+            string,
+            string,
+          ],
+      );
+    },
+  });
+  return useMemo(() => new Map(consulta.data ?? []), [consulta.data]);
 }
 
 /** Vendas e faturamento de cada produto do catálogo no mês. */
