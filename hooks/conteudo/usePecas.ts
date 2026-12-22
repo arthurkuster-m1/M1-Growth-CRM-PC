@@ -32,6 +32,8 @@ export interface DadosDasPecas {
 }
 export interface DadosDaPeca {
   peca: Peca;
+  /** O gancho do Playbook que ela usa (só para a agência). */
+  gancho_id: string | null;
   historico: RegistroDaPeca[];
   pode_editar: boolean;
   org_id: string;
@@ -52,6 +54,8 @@ function pintar(qc: QueryClient, id: string, patch: Partial<Peca>) {
     d ? { ...d, peca: { ...d.peca, ...patch } } : d,
   );
 }
+const pintarGancho = (qc: QueryClient, id: string, gancho_id: string | null) =>
+  qc.setQueryData<DadosDaPeca>(umaPeca(id), (d) => (d ? { ...d, gancho_id } : d));
 const recarregar = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ["conteudo"] });
 
 /** As ações sobre as peças. Tudo muda na tela na hora e volta atrás se o servidor recusar. */
@@ -164,6 +168,25 @@ export function useAcoesDasPecas() {
         return false;
       }
     },
+    trocarGancho: async (id: string, gancho_id: string | null): Promise<void> => {
+      const trocar = async (novo: string | null) => {
+        await qc.cancelQueries({ queryKey: ["conteudo"] });
+        pintarGancho(qc, id, novo);
+        try {
+          await apiClient.patch(`${BASE}/pecas/${id}`, { gancho_id: novo });
+          return true;
+        } catch (e) {
+          showApiError(e);
+          return false;
+        } finally {
+          void recarregar(qc);
+        }
+      };
+      const antes = qc.getQueryData<DadosDaPeca>(umaPeca(id))?.gancho_id ?? null;
+      if (await trocar(gancho_id)) {
+        registrarDesfazer({ rotulo: "Gancho", desfazer: () => trocar(antes) });
+      }
+    },
     /** Só as peças com o texto aberto aceitam mudar formato, redes e título. */
     comTextoAberto: (ids: readonly string[]) => {
       const pecas = qc.getQueryData<DadosDasPecas>(LISTA)?.pecas ?? [];
@@ -222,10 +245,10 @@ export function useResultadosDoConteudo() {
 
 export function useConfigDoConteudo() {
   const qc = useQueryClient();
-  type Dados = ConfigDoConteudo & { linhas_do_playbook: string[] };
   const consulta = useQuery({
     queryKey: CONFIG,
-    queryFn: async () => (await apiClient.get<{ data: Dados }>(`${BASE}/configuracoes`)).data,
+    queryFn: async () =>
+      (await apiClient.get<{ data: ConfigDoConteudo }>(`${BASE}/configuracoes`)).data,
     staleTime: 30_000,
   });
   return {
@@ -235,7 +258,7 @@ export function useConfigDoConteudo() {
     tentarDeNovo: () => void consulta.refetch(),
     salvar: async (nova: ConfigDoConteudo) => {
       await qc.cancelQueries({ queryKey: CONFIG });
-      qc.setQueryData<Dados>(CONFIG, (d) => (d ? { ...d, ...nova } : d));
+      qc.setQueryData<ConfigDoConteudo>(CONFIG, (d) => (d ? { ...d, ...nova } : d));
       try {
         await apiClient.put(`${BASE}/configuracoes`, nova);
       } catch (e) {

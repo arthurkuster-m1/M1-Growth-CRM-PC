@@ -15,7 +15,7 @@ export default async function ConfiguracoesPage() {
       tom="gray"
       icone={<SlidersHorizontal weight="duotone" aria-hidden />}
       titulo="Configurações"
-      descricao="As redes e as linhas editoriais que a empresa usa."
+      descricao="As redes que a empresa usa."
     >
       <ConfiguracoesDoConteudo />
     </TelaDeConteudo>

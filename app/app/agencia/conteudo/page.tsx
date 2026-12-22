@@ -19,6 +19,7 @@ const TELAS = [
   { id: "conteudos", rotulo: "Conteúdos" },
   { id: "aprovacao", rotulo: "Aprovação" },
   { id: "ideias", rotulo: "Banco de ideias" },
+  { id: "playbook", rotulo: "Playbook" },
   { id: "resultados", rotulo: "Resultados" },
 ] as const;
 

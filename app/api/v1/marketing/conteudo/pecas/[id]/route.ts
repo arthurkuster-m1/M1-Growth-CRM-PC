@@ -20,6 +20,7 @@ import {
   carregarPeca,
   dadosInvalidos,
   erroDoConteudo,
+  guardarLinhaDaPeca,
   pecaNaoEncontrada,
 } from "@/lib/conteudo/servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -44,9 +45,19 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) return erroDoConteudo(a, error, "Erro ao carregar a peça.");
+  // O gancho é da organização interna da agência: o cliente não o recebe.
+  const { data: usado } = a.podeEditar
+    ? await a.supabase
+        .from("conteudo_pecas")
+        .select("gancho_id")
+        .eq("organization_id", a.orgId)
+        .eq("id", id)
+        .maybeSingle()
+    : { data: null };
   return ok(
     {
       peca,
+      gancho_id: usado?.gancho_id ?? null,
       historico: (historico ?? []) as RegistroDaPeca[],
       pode_editar: a.podeEditar,
       org_id: a.orgId,
@@ -84,6 +95,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       { requestId: a.requestId },
     );
   }
+  await guardarLinhaDaPeca(a, corpo.data.linha_editorial);
   // O texto salva sozinho a cada pausa, e a ordem muda a cada arraste: não enchem a auditoria.
   const auditaveis = Object.keys(corpo.data).filter((c) => c !== "blocos" && c !== "position");
   if (auditaveis.length > 0) {

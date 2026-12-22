@@ -13,6 +13,7 @@ import {
   rotulosDosBlocos,
 } from "@/components/conteudo/ConteudoDaPeca";
 import { DecisaoDaPeca } from "@/components/conteudo/DecisaoDaPeca";
+import { GanchoDaPeca } from "@/components/conteudo/GanchoDaPeca";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
 import {
   BOTAO,
@@ -55,6 +56,7 @@ const VOLTAS = {
   conteudos: "Conteúdos",
   aprovacao: "Aprovação",
   ideias: "Banco de ideias",
+  playbook: "Playbook",
   resultados: "Resultados",
 } as const;
 
@@ -209,9 +211,9 @@ function useSalvarSozinho(id: string) {
 }
 
 function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: string }) {
-  const { peca, historico, org_id } = dados;
+  const { peca, gancho_id, historico, org_id } = dados;
   const { linhas, canais, pecas } = usePecas();
-  const { editar, mudarStatus, apagar } = useAcoesDasPecas();
+  const { editar, mudarStatus, apagar, trocarGancho } = useAcoesDasPecas();
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
@@ -401,6 +403,19 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
           </div>
         </fieldset>
       </section>
+
+      <GanchoDaPeca
+        ganchoId={gancho_id}
+        linha={peca.linha_editorial}
+        aberta={aberta}
+        aoEscolher={(id) => void trocarGancho(peca.id, id)}
+        aoInserir={(texto) => {
+          const novos: Bloco[] = [{ id: randomId(), tipo: "texto", texto }, ...blocos];
+          setBlocos(novos);
+          mudar({ blocos: novos });
+          toast.success("O gancho está no começo do texto.");
+        }}
+      />
 
       {aberta ? (
         <>

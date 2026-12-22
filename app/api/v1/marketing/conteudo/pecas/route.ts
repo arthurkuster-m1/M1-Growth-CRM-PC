@@ -23,7 +23,8 @@ import {
   carregarConfig,
   dadosInvalidos,
   erroDoConteudo,
-  linhasEscritasNoPlaybook,
+  guardarLinhaDaPeca,
+  nomesDasLinhas,
   pecasEmAjusteParaOCliente,
 } from "@/lib/conteudo/servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -55,12 +56,11 @@ export async function GET(): Promise<Response> {
   }
   const { config, erro } = await carregarConfig(a);
   if (erro) return erroDoConteudo(a, erro, "Erro ao carregar as peças.");
-  const doPlaybook = a.podeEditar ? await linhasEscritasNoPlaybook(a) : [];
+  const linhas = a.podeEditar ? await nomesDasLinhas(a) : [];
   return ok(
     {
       pecas,
-      // as escolhidas nas Configurações primeiro; depois, as escritas no Playbook
-      linhas: [...new Set([...config.linhas, ...doPlaybook])],
+      linhas: linhas.map((l) => l.nome),
       canais: canaisEmUso(config),
       pode_editar: a.podeEditar,
     },
@@ -96,6 +96,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     .single();
   if (error || !data) return erroDoConteudo(a, error, "Erro ao salvar a peça.");
   const peca = pecaDaLinha(data as unknown as Record<string, unknown>);
+  await guardarLinhaDaPeca(a, corpo.data.linha_editorial);
   await audit({
     action: "conteudo_peca.created",
     actorUserId: a.userId,

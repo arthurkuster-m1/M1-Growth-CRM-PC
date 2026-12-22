@@ -10,7 +10,6 @@ import { lerConfig, type ConfigDoConteudo } from "@/lib/conteudo/config";
 import {
   COLUNAS_DA_PECA,
   comACopia,
-  linhasDoPlaybook,
   pecaDaLinha,
   semCamposInternos,
   VISIVEIS_AO_CLIENTE,
@@ -18,7 +17,7 @@ import {
 } from "@/lib/conteudo/pecas";
 import { faltaMigration } from "@/lib/financas/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
 import { MODULO_DO_PLAYBOOK } from "@/lib/marketing/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -60,7 +59,7 @@ export const pecaNaoEncontrada = (a: AcessoAoConteudo) =>
 export const dadosInvalidos = (a: AcessoAoConteudo, mensagem = "Dados inválidos.") =>
   fail("validation_failed", a.t(mensagem), 422, { requestId: a.requestId });
 
-/** Erro do banco → o que dizer. Sem a migration 0722, a tela avisa em vez de só falhar. */
+/** Erro do banco → o que dizer. Sem as migrations, a tela avisa em vez de só falhar. */
 export function erroDoConteudo(
   a: AcessoAoConteudo,
   erro: { code?: string; message?: string } | null,
@@ -69,12 +68,26 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t("O banco ainda não recebeu a atualização do Conteúdo (migration 0722)."),
+      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722 e 0723)."),
       503,
       { requestId: a.requestId },
     );
   }
   return fail("internal_error", a.t(mensagem), 500, { requestId: a.requestId });
+}
+
+/** Os cadastros do Playbook: nome repetido e linha de fora têm resposta própria. */
+export function erroDoCadastro(
+  a: AcessoAoConteudo,
+  erro: { code?: string; message?: string } | null,
+) {
+  if (erro?.code === "23505") {
+    return fail("state_conflict", a.t("Já existe uma linha editorial com esse nome."), 409, {
+      requestId: a.requestId,
+    });
+  }
+  if (erro?.code === "23503") return dadosInvalidos(a, "Essa linha editorial não existe mais.");
+  return erroDoConteudo(a, erro, "Erro ao salvar no Playbook.");
 }
 
 /**
@@ -145,14 +158,51 @@ export async function carregarConfig(a: AcessoAoConteudo): Promise<{
 }> {
   const { data, error } = await a.supabase
     .from("conteudo_config")
-    .select("canais, linhas")
+    .select("canais")
     .eq("organization_id", a.orgId)
     .maybeSingle();
   return { config: lerConfig(data), erro: error };
 }
 
-/** As linhas editoriais escritas no Playbook (o rascunho da agência ou, sem ele, o publicado). */
-export async function linhasEscritasNoPlaybook(a: AcessoAoConteudo): Promise<string[]> {
+/** Os nomes das linhas editoriais do Playbook, na ordem dele. */
+export async function nomesDasLinhas(a: AcessoAoConteudo): Promise<{ id: string; nome: string }[]> {
+  // Sem a 0723 a lista fica vazia e as peças continuam abrindo: a tela do Playbook é quem avisa.
+  const { data } = await a.supabase
+    .from("conteudo_linhas")
+    .select("id, nome")
+    .eq("organization_id", a.orgId)
+    .order("position", { ascending: true })
+    .limit(500);
+  return (data ?? []).map((l) => ({ id: String(l.id), nome: String(l.nome) }));
+}
+
+/** A posição do próximo item: no fim da ordem manual. */
+export async function proximaPosicao(
+  a: AcessoAoConteudo,
+  tabela: "conteudo_linhas" | "conteudo_ganchos",
+): Promise<number> {
+  const { data } = await a.supabase
+    .from(tabela)
+    .select("position")
+    .eq("organization_id", a.orgId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? Number(data.position) + 1 : 1;
+}
+
+/** Uma linha escrita direto na peça entra no Playbook. Já existir (23505) é o caso normal. */
+export async function guardarLinhaDaPeca(a: AcessoAoConteudo, nome: string | null | undefined) {
+  if (!nome) return;
+  await a.supabase.from("conteudo_linhas").insert({
+    organization_id: a.orgId,
+    nome,
+    position: await proximaPosicao(a, "conteudo_linhas"),
+  });
+}
+
+/** O Playbook em forma de texto, de antes da 0723 (o rascunho ou, sem ele, o publicado). */
+export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco[]> {
   const { data: pagina } = await a.supabase
     .from("marketing_pages")
     .select("id, published_blocks")
@@ -166,5 +216,5 @@ export async function linhasEscritasNoPlaybook(a: AcessoAoConteudo): Promise<str
     .eq("organization_id", a.orgId)
     .eq("page_id", pagina.id)
     .maybeSingle();
-  return linhasDoPlaybook(lerBlocos(rascunho?.blocks ?? pagina.published_blocks));
+  return lerBlocos(rascunho?.blocks ?? pagina.published_blocks);
 }

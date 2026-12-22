@@ -155,7 +155,7 @@ export const podePassar = (acao: AcaoDaPeca, de: StatusDaPeca): boolean =>
 
 // ── Validação ───────────────────────────────────────────────────────────────────────────────────
 
-const linkSeguro = z
+export const linkSeguro = z
   .string()
   .trim()
   .max(1000)
@@ -201,6 +201,8 @@ const campos = {
   data_prevista: dia.nullable(),
   blocos: blocosSchema,
   criativos: z.array(criativoSchema).max(MAXIMO_DE_CRIATIVOS),
+  /** O gancho do banco que a peça usa. Interno: não aparece para o cliente. */
+  gancho_id: z.string().uuid().nullable(),
 };
 
 export const novaPecaSchema = z
@@ -338,18 +340,3 @@ export const semCamposInternos = <T extends PecaResumida>(p: T): T => ({
   origem: null,
   prioridade: null,
 });
-
-/**
- * As linhas editoriais do Playbook: a coluna "Linha" da primeira tabela que tiver uma. Sem essa
- * coluna (o Playbook tem formato livre) não há sugestões, e a pessoa escreve a linha à mão.
- */
-export function linhasDoPlaybook(blocos: readonly Bloco[]): string[] {
-  for (const b of blocos) {
-    if (b.tipo !== "tabela") continue;
-    const coluna = b.colunas.findIndex((c) => /^linhas?( editoria(l|is))?$/i.test(c.trim()));
-    if (coluna < 0) continue;
-    const nomes = b.linhas.map((l) => (l[coluna] ?? "").trim().slice(0, 120)).filter(Boolean);
-    return [...new Set(nomes)];
-  }
-  return [];
-}

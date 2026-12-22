@@ -1,6 +1,6 @@
 /**
- * GET /api/v1/marketing/conteudo/configuracoes — as redes e as linhas editoriais (manager+).
- * PUT /api/v1/marketing/conteudo/configuracoes — grava as duas listas (manager+).
+ * GET /api/v1/marketing/conteudo/configuracoes — as redes da empresa (manager+).
+ * PUT /api/v1/marketing/conteudo/configuracoes — grava a lista (manager+).
  */
 import { type NextRequest } from "next/server";
 
@@ -12,7 +12,6 @@ import {
   carregarConfig,
   dadosInvalidos,
   erroDoConteudo,
-  linhasEscritasNoPlaybook,
 } from "@/lib/conteudo/servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
@@ -23,10 +22,7 @@ export async function GET(): Promise<Response> {
   if (!a.ok) return a.response;
   const { config, erro } = await carregarConfig(a);
   if (erro) return erroDoConteudo(a, erro, "Erro ao carregar as configurações.");
-  return ok(
-    { ...config, linhas_do_playbook: await linhasEscritasNoPlaybook(a) },
-    { requestId: a.requestId },
-  );
+  return ok(config, { requestId: a.requestId });
 }
 
 export async function PUT(req: NextRequest): Promise<Response> {
@@ -46,7 +42,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
     organizationId: a.orgId,
     resourceType: "conteudo_config",
     resourceId: a.orgId,
-    metadata: { canais: corpo.data.canais, linhas: corpo.data.linhas.length },
+    metadata: { canais: corpo.data.canais },
     requestId: a.requestId,
   });
   return ok(corpo.data, { requestId: a.requestId });

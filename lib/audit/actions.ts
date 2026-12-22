@@ -818,6 +818,14 @@ export const AUDIT_ACTIONS = [
   "conteudo_peca.status_changed",
   "conteudo_config.updated",
   "conteudo_resultado.saved",
+  "conteudo_linha.created",
+  "conteudo_linha.updated",
+  "conteudo_linha.deleted",
+  "conteudo_gancho.created",
+  "conteudo_gancho.updated",
+  "conteudo_gancho.deleted",
+  "conteudo_playbook.updated",
+  "conteudo_playbook.imported",
   // Páginas de Marketing (migration 0587): só os eventos que importam (publicar, despublicar e os
   // links sem login); gravar rascunho não audita, para o log não encher a cada tecla.
   "marketing_page.published",
