@@ -61677,18 +61677,15 @@ alter table public.conteudo_pecas_historico enable row level security;
 alter table public.conteudo_resultados enable row level security;
 alter table public.conteudo_config enable row level security;
 
--- Gerente ou acima (a agência) lê tudo; os demais, só o que já foi enviado. "Ajuste pedido" fica de
--- fora: a peça está sendo mexida, e o cliente vê a versão enviada, que está no histórico.
+-- Só gerente ou acima (a agência) lê a peça crua, que leva as anotações internas (0728). Para o
+-- cliente quem lê é o servidor, que entrega só o que já foi enviado, sem as anotações.
 drop policy if exists conteudo_pecas_select on public.conteudo_pecas;
 create policy conteudo_pecas_select on public.conteudo_pecas for select to authenticated
   using (
     public.fn_is_platform_admin()
     or (
       organization_id in (select public.fn_user_org_ids())
-      and (
-        status in ('em_revisao', 'aprovado', 'no_ar', 'pausado', 'validado')
-        or public.fn_role_at_least(organization_id, 'manager')
-      )
+      and public.fn_role_at_least(organization_id, 'manager')
     )
   );
 
@@ -61718,7 +61715,7 @@ create policy conteudo_pecas_historico_select on public.conteudo_pecas_historico
     or public.fn_is_platform_admin()
   );
 
--- Resultados e configurações: a empresa lê, a agência escreve.
+-- Resultados: a empresa lê, a agência escreve. Configurações: só a agência (0728).
 drop policy if exists conteudo_resultados_select on public.conteudo_resultados;
 create policy conteudo_resultados_select on public.conteudo_resultados for select to authenticated
   using (
@@ -61745,8 +61742,11 @@ create policy conteudo_resultados_write on public.conteudo_resultados for all to
 drop policy if exists conteudo_config_select on public.conteudo_config;
 create policy conteudo_config_select on public.conteudo_config for select to authenticated
   using (
-    organization_id in (select public.fn_user_org_ids())
-    or public.fn_is_platform_admin()
+    public.fn_is_platform_admin()
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'manager')
+    )
   );
 drop policy if exists conteudo_config_write on public.conteudo_config;
 create policy conteudo_config_write on public.conteudo_config for all to authenticated
@@ -62230,29 +62230,8 @@ grant all on public.conteudo_planos to service_role;
 
 notify pgrst, 'reload schema';
 
--- 0728 — A PEÇA CRUA É SÓ DA AGÊNCIA
-
-drop policy if exists conteudo_pecas_select on public.conteudo_pecas;
-create policy conteudo_pecas_select on public.conteudo_pecas for select to authenticated
-  using (
-    public.fn_is_platform_admin()
-    or (
-      organization_id in (select public.fn_user_org_ids())
-      and public.fn_role_at_least(organization_id, 'manager')
-    )
-  );
-
-drop policy if exists conteudo_config_select on public.conteudo_config;
-create policy conteudo_config_select on public.conteudo_config for select to authenticated
-  using (
-    public.fn_is_platform_admin()
-    or (
-      organization_id in (select public.fn_user_org_ids())
-      and public.fn_role_at_least(organization_id, 'manager')
-    )
-  );
-
-notify pgrst, 'reload schema';
+-- 0728 — A PEÇA CRUA É SÓ DA AGÊNCIA: as policies de leitura de `conteudo_pecas` e `conteudo_config`
+-- já nascem fechadas no bloco delas, acima. Repetir aqui reabriria a leitura a cada atualização.
 
 -- 0729 — MODELOS DE ROTEIRO DA AGÊNCIA
 

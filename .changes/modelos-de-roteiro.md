@@ -11,4 +11,6 @@ Cada etapa entra como uma Anotação, que o cliente não vê, com uma linha para
 Monte os seus em Playbook, aba **Modelos de roteiro**, ou use "Salvar como modelo" num roteiro já
 escrito. Quem atende várias empresas vê os modelos de todas elas.
 
-**O que fazer:** aplicar a migration 0729. Sem ela só os modelos prontos funcionam.
+## Requer atenção
+
+Aplicar a migration 0729. Sem ela só os modelos prontos funcionam.
