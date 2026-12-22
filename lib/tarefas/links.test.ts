@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { partirEmLinks, rotuloDoLink, temLink } from "./links";
+import { partirEmLinks } from "./links";
 
 describe("links da descrição", () => {
   it("parte o texto em pedaços de texto e de link", () => {
@@ -26,22 +26,9 @@ describe("links da descrição", () => {
   });
 
   it("texto sem link e 'https://' solto não são link", () => {
+    const temLink = (x: string) => partirEmLinks(x).some((s) => s.tipo === "link");
     expect(temLink("nada aqui")).toBe(false);
     expect(temLink("https:// sozinho")).toBe(false);
     expect(temLink("http://a.com")).toBe(true);
-  });
-
-  it("dá nome aos sites conhecidos e ao resto usa o domínio", () => {
-    expect(rotuloDoLink("https://www.instagram.com/p/DaLmczvFKMk/?img_index=11")).toEqual({
-      site: "Instagram",
-      detalhe: "/p/DaLmczvFKMk",
-    });
-    expect(rotuloDoLink("https://docs.google.com/spreadsheets/d/abc/edit").site).toBe(
-      "Google Sheets",
-    );
-    expect(rotuloDoLink("https://www.exemplo.com.br/")).toEqual({
-      site: "exemplo.com.br",
-      detalhe: "",
-    });
   });
 });

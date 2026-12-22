@@ -1,20 +1,14 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
-import { EditorDeBlocos } from "@/components/editor/EditorDeBlocos";
-import { escreverBlocos, LIMITE_DA_DESCRICAO, lerBlocos, type Bloco } from "@/lib/tarefas/blocos";
-
+import { CampoDeDescricao } from "@/components/anotacoes/CampoDeDescricao";
+import { useEditorNaJanela } from "@/components/anotacoes/useEditorNaJanela";
 import type { ColunaDoMotor } from "@/components/motor/TabelaDoMotor";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/hooks/i18n/useT";
+import { LUGAR_DA_AGENDA } from "@/lib/anotacoes/midia/arquivos";
+import { LIMITE_DA_DESCRICAO } from "@/lib/tarefas/descricao";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 import { Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -155,6 +149,7 @@ export function PainelDaTarefa({
 }: Props) {
   const t = useT();
   const { largura, arrastando, alca } = useLarguraDoPainel();
+  const naJanela = useEditorNaJanela(tarefa !== null);
   const titulo = colunas.find((c) => c.id === "titulo");
   const propriedades = colunas.filter(
     (c) =>
@@ -168,6 +163,7 @@ export function PainelDaTarefa({
       {/* A tarefa já está aberta: o botão "Abrir" da linha da tabela fica escondido aqui dentro. */}
       <SheetContent
         side="right"
+        {...naJanela}
         style={{ "--largura-do-painel": `${largura}px` } as CSSProperties}
         className={cn(
           "flex w-full flex-col gap-0 overflow-hidden p-0 sm:w-[var(--largura-do-painel)] sm:max-w-[calc(100vw-1.5rem)] [&>*]:min-w-0",
@@ -243,13 +239,25 @@ export function PainelDaTarefa({
                   </div>
                 ))}
               </dl>
-              <Descricao
-                key={tarefa.id}
-                valor={tarefa.description ?? ""}
-                podeEditar={podeEditar}
-                aoSalvar={(texto) => aoSalvarDescricao(tarefa, texto)}
-                aCadaTecla={nova !== undefined}
-              />
+              {/* `shrink-0`: a descrição ocupa a altura do que está escrito; quem rola é o miolo do painel. */}
+              <div className="flex flex-1 shrink-0 basis-auto flex-col">
+                <p className="mb-1 text-sm text-muted-foreground">{t("Descrição")}</p>
+                <CampoDeDescricao
+                  key={tarefa.id}
+                  rotulo={t("Descrição")}
+                  valor={tarefa.description}
+                  podeEditar={podeEditar}
+                  aoSalvar={(texto) => aoSalvarDescricao(tarefa, texto)}
+                  aCadaTecla={nova !== undefined}
+                  limite={LIMITE_DA_DESCRICAO}
+                  avisoDeTamanho={t(
+                    "A descrição ficou grande demais — as últimas alterações não foram salvas.",
+                  )}
+                  // A mesma porta do compromisso: quem atende também envia arquivo.
+                  lugar={LUGAR_DA_AGENDA}
+                  className="min-h-[18rem]"
+                />
+              </div>
             </div>
             {nova ? (
               <div className="flex shrink-0 justify-end gap-2 border-t px-4 py-3 sm:px-8">
@@ -284,93 +292,5 @@ export function PainelDaTarefa({
         ) : null}
       </SheetContent>
     </Sheet>
-  );
-}
-
-/** Põe o cursor no fim do último bloco de texto da caixa (o clique no espaço vazio embaixo). */
-function focarOUltimoBloco(caixa: HTMLElement) {
-  const blocos = caixa.querySelectorAll<HTMLElement>("[data-bloco]");
-  const ultimo = blocos[blocos.length - 1];
-  if (!ultimo) return;
-  ultimo.focus();
-  if (ultimo instanceof HTMLTextAreaElement || ultimo instanceof HTMLInputElement) {
-    const fim = ultimo.value.length;
-    ultimo.setSelectionRange(fim, fim);
-  }
-}
-
-function Descricao({
-  valor,
-  podeEditar,
-  aoSalvar,
-  aCadaTecla = false,
-}: {
-  valor: string;
-  podeEditar: boolean;
-  aoSalvar: (texto: string | null) => void;
-  /** No rascunho da tarefa nova, o texto vale a cada tecla: não há "sair do campo" para salvar. */
-  aCadaTecla?: boolean;
-}) {
-  const t = useT();
-  const [blocos, setBlocos] = useState(() => lerBlocos(valor));
-  const [grandeDemais, setGrandeDemais] = useState(false);
-  const pendente = useRef<string | null | undefined>(undefined);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const salvar = useRef(aoSalvar);
-  useEffect(() => {
-    salvar.current = aoSalvar;
-  });
-
-  const gravar = () => {
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = null;
-    if (pendente.current === undefined) return;
-    const texto = pendente.current;
-    pendente.current = undefined;
-    salvar.current(texto);
-  };
-  // Fechar o painel (ou trocar de tarefa) não perde o que ainda não foi gravado.
-  useEffect(() => () => gravar(), []);
-
-  const mudar = (novos: Bloco[]) => {
-    setBlocos(novos);
-    const texto = escreverBlocos(novos);
-    if (texto !== null && texto.length > LIMITE_DA_DESCRICAO) {
-      setGrandeDemais(true);
-      return;
-    }
-    setGrandeDemais(false);
-    pendente.current = texto;
-    if (aCadaTecla) return gravar();
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(gravar, 700);
-  };
-
-  return (
-    <div
-      // `shrink-0` + `basis-auto`: a descrição ocupa a altura do que está escrito (e sobra, se for
-      // curta); quem rola é o miolo do painel, nunca a caixa por dentro.
-      className="flex flex-1 shrink-0 basis-auto flex-col"
-      onBlur={(e) => !aCadaTecla && !e.currentTarget.contains(e.relatedTarget) && gravar()}
-    >
-      <p className="mb-1 block text-sm text-muted-foreground">{t("Descrição")}</p>
-      <div
-        // O espaço vazio da caixa também é "campo": clicar nele leva o cursor ao fim do texto.
-        onClick={(e) =>
-          e.target === e.currentTarget && podeEditar && focarOUltimoBloco(e.currentTarget)
-        }
-        className={cn(
-          "min-h-[18rem] flex-1 rounded-xl border bg-card px-3 py-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20",
-          podeEditar && "cursor-text",
-        )}
-      >
-        <EditorDeBlocos blocos={blocos} aoMudar={mudar} podeEditar={podeEditar} />
-      </div>
-      {grandeDemais ? (
-        <p role="alert" className="mt-1 text-xs text-error-fg">
-          {t("A descrição ficou grande demais — as últimas alterações não foram salvas.")}
-        </p>
-      ) : null}
-    </div>
   );
 }

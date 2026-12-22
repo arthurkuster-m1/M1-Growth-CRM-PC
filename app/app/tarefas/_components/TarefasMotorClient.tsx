@@ -109,7 +109,7 @@ import { AcoesEmMassa } from "./AcoesEmMassa";
 import { CelulaDePropriedade } from "./CelulaDePropriedade";
 import { EditorDeOpcoesDeStatus } from "./EditorDeOpcoesDeStatus";
 import { cn } from "@/lib/utils";
-import { textoDaDescricao } from "@/lib/tarefas/blocos";
+import { textoDaDescricao } from "@/lib/tarefas/descricao";
 import { PainelDaTarefa } from "./PainelDaTarefa";
 import { ModelosDeTarefa } from "./ModelosDeTarefa";
 import { PlanosDeTarefa } from "@/app/app/tasks/planos/_client";

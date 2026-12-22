@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LIMITE_DAS_NOTAS_DA_CAMPANHA } from "@/lib/tarefas/descricao";
+
 /**
  * AS CAMPANHAS DE DEMANDA (migration 0595): uma campanha do Software é uma AÇÃO DE VENDAS, que
  * pode ter várias campanhas da plataforma (Meta, Google…) atreladas. Aqui moram os vocabulários,
@@ -111,8 +113,8 @@ const camposSchema = z.object({
   name: z.string().trim().min(1).max(160),
   channel: z.enum(CANAIS_DA_CAMPANHA),
   status: z.enum(STATUS_DA_CAMPANHA),
-  // As notas guardam blocos (JSON do editor), então cabem mais que o texto puro de antes.
-  description: z.string().trim().max(20000),
+  // As notas guardam o documento do editor (JSON), então cabem mais que o texto puro.
+  description: z.string().trim().max(LIMITE_DAS_NOTAS_DA_CAMPANHA),
   idea: z.string().trim().max(4000),
   comments: z.string().trim().max(4000),
   objective: z.string().trim().max(2000),
@@ -177,7 +179,7 @@ export const edicaoDeCampanhaSchema = camposSchema
 
 export const novaNotaSchema = z.object({
   kind: z.enum(TIPOS_DE_NOTA),
-  body: z.string().trim().min(1).max(20000),
+  body: z.string().trim().min(1).max(LIMITE_DAS_NOTAS_DA_CAMPANHA),
   note_date: dia.optional(),
 });
 

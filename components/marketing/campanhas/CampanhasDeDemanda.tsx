@@ -40,7 +40,7 @@ import { useConsultaEmRascunho } from "@/hooks/motor/useConsultaEmRascunho";
 import { useVisoesSalvas } from "@/hooks/motor/useVisoesSalvas";
 import { useVisualizacao } from "@/hooks/motor/useVisualizacao";
 import { lerNumero } from "@/lib/marketing/calculadora";
-import { textoDaDescricao } from "@/lib/tarefas/blocos";
+import { textoDaDescricao } from "@/lib/tarefas/descricao";
 import {
   CANAIS_DA_CAMPANHA,
   PERIODOS_DO_ORCAMENTO,

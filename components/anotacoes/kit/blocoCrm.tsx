@@ -19,7 +19,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { BlocosRender } from "@/components/marketing/BlocosRender";
 import type { EdicaoNoLugar } from "@/components/marketing/CampoNoLugar";
 import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
-import { FormularioDoBloco } from "@/components/marketing/EditorDeBlocos";
+import { FormularioDoBloco } from "@/components/marketing/FormularioDoBloco";
 import { PaginaDaOferta } from "@/components/marketing/PaginaDaOferta";
 import {
   blocoDoCrmEmBranco,

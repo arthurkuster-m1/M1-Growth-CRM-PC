@@ -5,7 +5,7 @@ import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { SeletorDeData } from "@/components/marketing/cronograma/SeletorDeData";
 import {
@@ -28,10 +28,14 @@ import { CriativosDaCampanha } from "@/components/marketing/campanhas/CriativosD
 import { DiaADiaDaCampanha } from "@/components/marketing/campanhas/DiaADiaDaCampanha";
 import { ResumoDaCampanha } from "@/components/marketing/campanhas/ResumoDaCampanha";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { EditorDeBlocos } from "@/components/editor/EditorDeBlocos";
+import { useClienteDaAgencia } from "@/components/agencia/ClienteDaAgenciaProvider";
+import { CampoDeDescricao } from "@/components/anotacoes/CampoDeDescricao";
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
+import { ENVIO_DAS_IMAGENS_DA_PECA, lugarDaPeca } from "@/components/conteudo/ConteudoDaPeca";
 import { CaixaRedonda } from "@/components/ui/CaixaRedonda";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
+import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { useCatalogoDeProdutos } from "@/hooks/vendas/useCatalogoDeProdutos";
 import {
@@ -72,12 +76,13 @@ import { AbasDaCampanha } from "@/components/marketing/campanhas/AbasDaCampanha"
 import { hojeIso } from "@/lib/marketing/campanhas-resumo";
 import { periodoPadraoDaCampanha } from "@/lib/marketing/periodo-da-campanha";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
+import type { Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import {
-  escreverBlocos,
-  LIMITE_DA_DESCRICAO,
-  lerBlocos,
-  type Bloco as BlocoDeTexto,
-} from "@/lib/tarefas/blocos";
+  escreverDescricao,
+  lerDescricao,
+  LIMITE_DAS_NOTAS_DA_CAMPANHA,
+} from "@/lib/tarefas/descricao";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import {
   CalendarBlank,
@@ -227,7 +232,18 @@ function NumeroGravavel({
   );
 }
 
-/** As NOTAS da campanha: o mesmo editor de blocos das tarefas; grava sozinho ao parar de digitar. */
+/**
+ * As portas dos arquivos da campanha: as do conteúdo, que guardam na empresa do Modo agência (o
+ * cliente que está aberto) e levam a empresa no endereço.
+ */
+function useLugarDaCampanha(): LugarDosArquivos {
+  const cliente = useClienteDaAgencia();
+  const org = useActiveOrg();
+  const orgId = cliente?.id ?? org?.orgId ?? "";
+  return useMemo(() => lugarDaPeca(orgId), [orgId]);
+}
+
+/** As NOTAS da campanha: o editor de anotações; grava sozinho ao parar de digitar. */
 function NotasDaCampanha({
   valor,
   podeEditar,
@@ -238,47 +254,19 @@ function NotasDaCampanha({
   aoSalvar: (texto: string) => void;
 }) {
   const t = useT();
-  const [blocos, setBlocos] = useState<BlocoDeTexto[]>(() => lerBlocos(valor));
-  const [grandeDemais, setGrandeDemais] = useState(false);
-  const pendente = useRef<string | undefined>(undefined);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const salvar = useRef(aoSalvar);
-  useEffect(() => {
-    salvar.current = aoSalvar;
-  });
-  const gravar = () => {
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = null;
-    if (pendente.current === undefined) return;
-    const texto = pendente.current;
-    pendente.current = undefined;
-    salvar.current(texto);
-  };
-  // Sair da página não perde o que ainda não foi gravado.
-  useEffect(() => () => gravar(), []);
-  const mudar = (novos: BlocoDeTexto[]) => {
-    setBlocos(novos);
-    const texto = escreverBlocos(novos) ?? "";
-    if (texto.length > LIMITE_DA_DESCRICAO) {
-      setGrandeDemais(true);
-      return;
-    }
-    setGrandeDemais(false);
-    pendente.current = texto;
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(gravar, 700);
-  };
   return (
-    <div onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && gravar()}>
-      <div className="rounded-xl border bg-card px-2 py-2 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
-        <EditorDeBlocos blocos={blocos} aoMudar={mudar} podeEditar={podeEditar} />
-      </div>
-      {grandeDemais ? (
-        <p role="alert" className="mt-1 text-xs text-error-fg">
-          {t("As notas ficaram grandes demais — as últimas alterações não foram salvas.")}
-        </p>
-      ) : null}
-    </div>
+    <CampoDeDescricao
+      rotulo={t("Notas da campanha")}
+      valor={valor}
+      podeEditar={podeEditar}
+      aoSalvar={(texto) => aoSalvar(texto ?? "")}
+      limite={LIMITE_DAS_NOTAS_DA_CAMPANHA}
+      avisoDeTamanho={t(
+        "As notas ficaram grandes demais — as últimas alterações não foram salvas.",
+      )}
+      lugar={useLugarDaCampanha()}
+      envioDasImagens={ENVIO_DAS_IMAGENS_DA_PECA}
+    />
   );
 }
 
@@ -1271,14 +1259,15 @@ function DiarioDeBordo({ campanhaId, podeEditar }: { campanhaId: string; podeEdi
   const t = useT();
   const { notas, carregando, adicionar, apagar } = useNotasDaCampanha(campanhaId);
   const [tipo, setTipo] = useState<TipoDeNota>("analise");
-  const [blocos, setBlocos] = useState<BlocoDeTexto[]>(() => lerBlocos(""));
+  const lugar = useLugarDaCampanha();
+  const [documento, setDocumento] = useState<Documento>([]);
   // Trocar a chave remonta o editor vazio depois de registrar.
   const [versao, setVersao] = useState(0);
   const [data, setData] = useState("");
   const [filtro, setFiltro] = useState<TipoDeNota | null>(null);
   const visiveis = filtro === null ? notas : notas.filter((n) => n.kind === filtro);
-  const texto = escreverBlocos(blocos);
-  const grandeDemais = texto !== null && texto.length > LIMITE_DA_DESCRICAO;
+  const texto = useMemo(() => escreverDescricao(documento), [documento]);
+  const grandeDemais = texto !== null && texto.length > LIMITE_DAS_NOTAS_DA_CAMPANHA;
 
   return (
     <Bloco titulo={t("Diário de bordo")} tom="rose">
@@ -1311,7 +1300,13 @@ function DiarioDeBordo({ campanhaId, podeEditar }: { campanhaId: string; podeEdi
             key={versao}
             className="rounded-xl border bg-card px-2 py-2 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20"
           >
-            <EditorDeBlocos blocos={blocos} aoMudar={setBlocos} podeEditar />
+            <EditorDeTexto
+              inicial={[]}
+              editavel
+              aoMudar={setDocumento}
+              lugar={lugar}
+              envioDasImagens={ENVIO_DAS_IMAGENS_DA_PECA}
+            />
           </div>
           {grandeDemais ? (
             <p role="alert" className="text-xs text-error-fg">
@@ -1328,7 +1323,7 @@ function DiarioDeBordo({ campanhaId, podeEditar }: { campanhaId: string; podeEdi
                 body: texto,
                 ...(data ? { note_date: data } : {}),
               });
-              setBlocos(lerBlocos(""));
+              setDocumento([]);
               setVersao((v) => v + 1);
               setData("");
             }}
@@ -1397,10 +1392,11 @@ function DiarioDeBordo({ campanhaId, podeEditar }: { campanhaId: string; podeEdi
                 ) : null}
               </div>
               {/* Publicada, a nota só se lê: o editor abre sem permissão de edição. */}
-              <EditorDeBlocos
-                blocos={lerBlocos(n.body)}
-                aoMudar={() => undefined}
-                podeEditar={false}
+              <EditorDeTexto
+                inicial={lerDescricao(n.body)}
+                editavel={false}
+                lugar={lugar}
+                soTexto
               />
             </li>
           ))}

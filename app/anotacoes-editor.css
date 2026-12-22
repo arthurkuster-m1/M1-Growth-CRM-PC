@@ -451,3 +451,6 @@ pre.an-prompt__texto.is-leitura { white-space: pre-wrap; overflow-wrap: anywhere
 .an-editor .an-crm textarea.ring-1:focus { outline: none; }
 /* a página que começa por um bloco nasce com ele "escolhido": só se mostra isso depois de clicar nela */
 .an-editor:not(.ProseMirror-focused) .ProseMirror-selectednode, .an-editor:not(.ProseMirror-focused) .ProseMirror-selectednode .an-subpagina { outline: none; }
+/* o editor dentro de uma janela (gaveta da tarefa): ela trava o resto da página, menos o que o editor abre solto no <body> */
+body[data-scroll-locked] > :is(.an-menu-flutuante, .an-menu, .an-cor-janela, .an-lightbox, .an-colar, .an-botao-lapis, .an-teclado, .an-aviso), body[data-scroll-locked] .an-aviso { pointer-events: auto; }
+body[data-scroll-locked] > .an-teclado { z-index: 55; }

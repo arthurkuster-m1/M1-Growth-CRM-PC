@@ -5,8 +5,6 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { CampoNoLugar, emEdicao, type EdicaoNoLugar } from "@/components/marketing/CampoNoLugar";
 
 import type { Alinhamento, Bloco, LarguraDaImagem } from "@/lib/marketing/blocos";
-import { agruparPorLinha } from "@/lib/marketing/edicao-de-blocos";
-import { CanvasVisualizacao } from "@/components/marketing/canvas/CanvasCarregavel";
 import { TextoRico } from "@/components/marketing/TextoRico";
 import { OfertaDaPagina } from "@/components/marketing/OfertaDaPagina";
 import {
@@ -115,36 +113,7 @@ type PropsDosBlocos = {
   edicao?: EdicaoNoLugar;
 };
 
-/**
- * Blocos seguidos com a mesma `linha` dividem a linha em colunas (no celular empilham).
- * Sem nenhum, a saída é exatamente a de sempre.
- */
-export function BlocosRender(props: PropsDosBlocos) {
-  const grupos = agruparPorLinha(props.blocos);
-  if (grupos.every((g) => g.length === 1)) return <BlocosEmSequencia {...props} />;
-  const slide = props.escala === "slide";
-  return (
-    <div className={cn("flex flex-col", slide ? "gap-6 sm:gap-8" : "gap-6")}>
-      {grupos.map((g) =>
-        g.length === 1 ? (
-          <BlocosEmSequencia key={g[0]!.id} {...props} blocos={g} />
-        ) : (
-          <div
-            key={g[0]!.id}
-            style={{ "--colunas": g.length } as CSSProperties}
-            className="grid items-start gap-6 sm:[grid-template-columns:repeat(var(--colunas),minmax(0,1fr))]"
-          >
-            {g.map((b) => (
-              <BlocosEmSequencia key={b.id} {...props} blocos={[b]} />
-            ))}
-          </div>
-        ),
-      )}
-    </div>
-  );
-}
-
-function BlocosEmSequencia({ blocos, rotulos, escala = "pagina", edicao }: PropsDosBlocos) {
+export function BlocosRender({ blocos, rotulos, escala = "pagina", edicao }: PropsDosBlocos) {
   const slide = escala === "slide";
   const base = rotulos.baseDasImagens ?? BASE_DAS_IMAGENS_DO_PAINEL;
   const corpo = slide ? "text-lg leading-relaxed sm:text-2xl" : "text-base leading-relaxed";
@@ -696,9 +665,6 @@ function BlocosEmSequencia({ blocos, rotulos, escala = "pagina", edicao }: Props
 
           case "separador":
             return <hr key={b.id} className="border-border" />;
-
-          case "canvas":
-            return <CanvasVisualizacao key={b.id} bloco={b} vazioComConvite={Boolean(edicao)} />;
         }
       })}
     </div>

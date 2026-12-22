@@ -56894,7 +56894,7 @@ notify pgrst, 'reload schema';
 -- ---- migration 0652 ----
 alter table public.demand_campaigns drop constraint if exists demand_campaigns_texts_check;
 alter table public.demand_campaigns add constraint demand_campaigns_texts_check
-  check (length(description) <= 20000 and length(idea) <= 4000 and length(objective) <= 2000
+  check (length(description) <= 200000 and length(idea) <= 4000 and length(objective) <= 2000
          and length(platform) <= 40 and length(sheet_url) <= 500);
 
 update public.demand_campaigns
@@ -56906,7 +56906,7 @@ notify pgrst, 'reload schema';
 -- ---- migration 0653 ----
 alter table public.demand_campaign_notes drop constraint if exists demand_campaign_notes_body_check;
 alter table public.demand_campaign_notes add constraint demand_campaign_notes_body_check
-  check (length(btrim(body)) between 1 and 20000);
+  check (length(btrim(body)) between 1 and 200000);
 
 notify pgrst, 'reload schema';
 
@@ -62294,3 +62294,7 @@ grant select, insert, update, delete on public.conteudo_modelos_de_roteiro to au
 grant all on public.conteudo_modelos_de_roteiro to service_role;
 
 notify pgrst, 'reload schema';
+
+-- 0730 — NOTAS DA CAMPANHA MAIORES: o teto novo (200.000) já está nas constraints
+-- `demand_campaigns_texts_check` e `demand_campaign_notes_body_check`, no bloco delas, acima.
+-- Reaplicar aqui o teto antigo falharia numa instalação que já tem nota maior.

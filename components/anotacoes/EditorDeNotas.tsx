@@ -40,6 +40,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { CaretRight, CheckSquare, Cursor, MagnifyingGlass, Code, Columns, CursorClick, FileText, Palette, SquaresFour, Trash, ImageIcon, Info, PencilSimple, Paperclip, ListBullets, ListNumbers, Minus, Quotes, Table, TextAa, TextHOne, TextHThree, TextHTwo } from "@/lib/ui/icons";
+import { ColarMarkdown } from "@/components/anotacoes/ColarMarkdown";
 import { useToast } from "@/components/anotacoes/ds";
 import { dobrar } from "@/lib/anotacoes/busca";
 import { ajustarCartoes, cartoesDoDocumento, type Documento } from "@/lib/anotacoes/documento";
@@ -433,7 +434,7 @@ export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, ao
     TableKit.configure({ table: { resizable: false } }),
     Details.configure({ persist: true }), DetailsSummary, DetailsContent,
     Placeholder.configure({ includeChildren: true, placeholder: ({ node }) => (node.type.name === "heading" ? "Título" : node.type.name === "detailsSummary" ? "Toggle" : "Digite “/” para ver os blocos…") }),
-    Subpagina, Galeria, Citacao, CodigoCompleto, Callout, Indice, Mencao, Colunas, Coluna, ArrastoDeBlocos.configure({ lateral: (ed, o, alvo, lado) => soltarNaLateral(ed, o.de, alvo, lado), lateralPara: (o) => o.nos.childCount === 1 }), Imagem, ArquivoDaNota, CartaoDeLink, ColarLinkDeVideo, AcompanharDigitacao, ...NosVisuais, BlocoCrm, KitMidia.configure({ avisar: (m: string) => ao.current.avisar(m), ...(lugar ? { lugar } : {}) }), KitDeBlocos, CorDoTexto, BotaoDeTexto, KitTexto,
+    Subpagina, Galeria, Citacao, CodigoCompleto, Callout, Indice, Mencao, Colunas, Coluna, ArrastoDeBlocos.configure({ lateral: (ed, o, alvo, lado) => soltarNaLateral(ed, o.de, alvo, lado), lateralPara: (o) => o.nos.childCount === 1 }), Imagem, ArquivoDaNota, CartaoDeLink, ColarLinkDeVideo, AcompanharDigitacao, ...NosVisuais, BlocoCrm, ColarMarkdown, KitMidia.configure({ avisar: (m: string) => ao.current.avisar(m), ...(lugar ? { lugar } : {}) }), KitDeBlocos, CorDoTexto, BotaoDeTexto, KitTexto,
     KitSelecao.configure({ criarSubpagina: () => ao.current.aoCriarSubpagina() }),
     KitNotion.configure({ criarSubpagina: () => ao.current.aoCriarSubpagina() }),
     KitRecuo,

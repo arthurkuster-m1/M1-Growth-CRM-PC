@@ -1,5 +1,5 @@
 import { chaveDoDia } from "@/lib/inicio/datas";
-import { textoDaDescricao } from "@/lib/tarefas/blocos";
+import { textoDaDescricao } from "@/lib/tarefas/descricao";
 import type { TipoDeCampo, ValorDoCampo } from "@/lib/motor/consulta";
 
 import type { CorDaOpcao, OpcaoDeStatus } from "./opcoes-de-status";

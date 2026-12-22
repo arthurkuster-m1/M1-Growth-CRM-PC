@@ -8,7 +8,8 @@
  * apareceu" — pode estar na COLA entre a regra e a tela, e só um teste que clica no botão a vê.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +23,9 @@ vi.mock("@/lib/api/client", () => ({
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), warning: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
+vi.mock("@/components/anotacoes/EditorDeNotasCarregavel", async () => ({
+  EditorDeNotasCarregavel: (await import("@/components/anotacoes/EditorDeNotas")).default,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/app/tarefas",
@@ -31,10 +35,13 @@ vi.mock("next/navigation", () => ({
 import { toast } from "sonner";
 
 import { apiClient } from "@/lib/api/client";
-import { textoDaDescricao } from "@/lib/tarefas/blocos";
+import { textoDaDescricao } from "@/lib/tarefas/descricao";
 import { TarefasMotorClient } from "./TarefasMotorClient";
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
+document.elementFromPoint ??= () => null;
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 window.HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
 window.HTMLElement.prototype.setPointerCapture = vi.fn();
 window.HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -327,10 +334,12 @@ describe('Nova tarefa abre um pop-up e só grava no "Criar tarefa"', () => {
 
     await userEvent.type(titulo, "Revisar o funil");
     await escolherNoPopup(screen.getByRole("button", { name: "Prioridade da tarefa" }), "Urgente");
-    await userEvent.type(
-      within(screen.getByRole("group", { name: "Descrição" })).getAllByRole("textbox")[0]!,
-      "Conferir as etapas",
-    );
+    const editor = await waitFor(() => {
+      const e = document.querySelector<HTMLElement & { editor?: Editor }>(".an-editor")?.editor;
+      if (!e) throw new Error("o editor da descrição ainda não abriu");
+      return e;
+    });
+    act(() => void editor.commands.insertContent("Conferir as etapas"));
     expect(criadas).toHaveLength(0);
 
     await userEvent.click(screen.getByRole("button", { name: "Criar tarefa" }));

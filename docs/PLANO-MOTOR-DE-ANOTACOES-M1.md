@@ -13,7 +13,7 @@ hoje pode ser perdido (mesmo assim, o que dá para converter é convertido).
 | 1 | Anotações, cartão Notas do Início, anotação rápida, busca, arquivos | **Feita em 22/12/2026** |
 | 2 | Produção de conteúdo (peça) e Agenda (página de atendimento, compromisso) | **Feita em 22/12/2026** |
 | 3 | Estratégia (páginas dos módulos, link público, slides, central de ofertas, IA) | **Feita em 22/12/2026** |
-| 4 | Tarefas (descrição) e Campanhas (análises); depois, apagar os editores antigos | a fazer |
+| 4 | Tarefas (descrição) e Campanhas (análises); depois, apagar os editores antigos | feita (22/12/2026) |
 
 ## Como está montado
 - `components/anotacoes/EditorDeNotas.tsx` e `components/anotacoes/kit/*`: cópia do motor da Família
@@ -58,9 +58,16 @@ hoje pode ser perdido (mesmo assim, o que dá para converter é convertido).
 - **Comparar páginas:** use `mesmoDocumento`; o banco devolve os campos em outra ordem, e
   `JSON.stringify` direto acusa mudança que não houve.
 
-## O que as próximas fases precisam resolver
-- **Fase 4:** `PainelDaTarefa.tsx` e `DetalheDaCampanha.tsx` usam `components/editor/EditorDeBlocos`.
-  Na limpeza final: `lib/marketing/edicao-de-blocos.ts` (só `agruparPorLinha` ainda é usada) e
-  `components/marketing/canvas/EditorDeCanvas.tsx`.
+- **Tarefas e campanhas (fase 4):** a coluna continua sendo TEXTO (`crm_tasks.description`,
+  `demand_campaigns.description`, `demand_campaign_notes.body`), com o documento dentro:
+  `{"v":2,"d":[…]}`. `lib/tarefas/descricao.ts` lê os três formatos (o novo, o `{"v":1}` do editor antigo e
+  texto puro, que o Guia e os modelos gravam). O campo pronto é `components/anotacoes/CampoDeDescricao.tsx`:
+  grava sozinho, e abrir sem mexer não grava.
+- **Editor dentro de gaveta ou pop-up do Radix:** passe `useEditorNaJanela(aberta)` para o `SheetContent`.
+  Sem isso, clicar num menu do editor fecha a gaveta e o Esc não fecha só o menu. Menu novo solto no
+  `<body>`: ponha a classe dele nesse arquivo e no fim de `app/anotacoes-editor.css`.
+- **Colar markdown** (`components/anotacoes/ColarMarkdown.ts`) vale em todos os editores.
+
+## O que ficou para depois
 - **Ficaram de fora** (existem na Família): grafo de ligações entre páginas, uso sem internet e
   limpeza de arquivos sem uso.
