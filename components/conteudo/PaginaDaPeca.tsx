@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import type { ControleDoEditor } from "@/components/anotacoes/EditorDeNotas";
 import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { ArquivoParaIa } from "@/components/conteudo/ArquivoParaIa";
+import { BlocoDaPeca } from "@/components/conteudo/BlocoDaPeca";
 import {
   EditorDeCriativos,
   ENVIO_DAS_IMAGENS_DA_PECA,
@@ -33,6 +34,7 @@ import {
   IdDaPeca,
   ResumoDaPeca,
 } from "@/components/conteudo/Pecas";
+import { PostDaPeca } from "@/components/conteudo/posts/PostDaPeca";
 import { ResultadosDaPeca } from "@/components/conteudo/ResultadosDaPeca";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { ImportarTexto } from "@/components/marketing/ImportarDeTexto";
@@ -46,8 +48,9 @@ import {
   type TextosDaPeca,
 } from "@/hooks/conteudo/usePecas";
 import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
-import { emBranco, MAXIMO_DE_BLOCOS_NA_RAIZ } from "@/lib/anotacoes/documento";
+import { emBranco, MAXIMO_DE_BLOCOS_NA_RAIZ, semAnotacoes } from "@/lib/anotacoes/documento";
 import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
+import { andamentoDoTexto, excedente, LIMITE_DA_LEGENDA } from "@/lib/conteudo/etapas";
 import {
   OPCOES_DE_CANAL,
   OPCOES_DE_FORMATO,
@@ -70,6 +73,7 @@ const VOLTAS = {
   aprovacao: "Aprovação",
   ideias: "Banco de ideias",
   playbook: "Playbook",
+  posts: "Posts",
   resultados: "Resultados",
 } as const;
 
@@ -227,7 +231,8 @@ function useSalvarSozinho(id: string) {
 function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: string }) {
   const { peca, gancho_id, historico, org_id } = dados;
   const { linhas, canais, pecas } = usePecas();
-  const { editar, mudarStatus, trocarStatus, apagar, trocarGancho } = useAcoesDasPecas();
+  const { editar, mudarStatus, trocarStatus, apagar, trocarGancho, marcar } = useAcoesDasPecas();
+  const { etapas, legenda_limite } = dados;
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
@@ -242,6 +247,23 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   const aberta = textoAberto(peca.status);
   const mudarCampo = (patch: EdicaoDaPeca) => void editar(peca.id, patch);
   const pedido = historico.find((r) => r.tipo === "ajuste" && r.versao === peca.versao);
+
+  const roteiroEm = andamentoDoTexto(!emBranco(semAnotacoes(blocos)), etapas.roteiro);
+  const legendaEm = andamentoDoTexto(Boolean(legenda.trim()), etapas.legenda);
+  const limite = legenda_limite ?? LIMITE_DA_LEGENDA;
+  const passou = excedente(legenda.length, limite);
+  const marcarEtapa = (etapa: keyof typeof etapas) => (feito: boolean) =>
+    void marcar(peca.id, { etapas: { ...etapas, [etapa]: feito } });
+  // O que já está feito abre fechado; planejamento e gancho começam sempre fechados.
+  const [abertos, setAbertos] = useState(() => ({
+    planejamento: false,
+    gancho: false,
+    criativos: true,
+    roteiro: roteiroEm !== "feito",
+    legenda: legendaEm !== "feito",
+  }));
+  const abrir = (qual: keyof typeof abertos) => (aberto: boolean) =>
+    setAbertos((a) => ({ ...a, [qual]: aberto }));
 
   async function depoisDeSalvar(mudar: () => Promise<boolean>, aviso: string) {
     setOcupado(true);
@@ -274,6 +296,12 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
   return (
     <>
       <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
+        <Titulo
+          key={peca.titulo}
+          valor={peca.titulo}
+          podeEditar={aberta}
+          aoSalvar={(titulo) => mudarCampo({ titulo })}
+        />
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-h-11 items-center rounded-xl border px-3">
             <SeletorDeOpcao
@@ -312,12 +340,6 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
             </button>
           ) : null}
         </div>
-        <Titulo
-          key={peca.titulo}
-          valor={peca.titulo}
-          podeEditar={aberta}
-          aoSalvar={(titulo) => mudarCampo({ titulo })}
-        />
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           {ACOES[peca.status].map((a) => (
             <button
@@ -357,8 +379,16 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
         ) : null}
       </section>
 
-      <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
-        <h2 className="text-base font-semibold">Planejamento</h2>
+      <BlocoDaPeca
+        titulo="Planejamento"
+        aberto={abertos.planejamento}
+        aoAbrir={abrir("planejamento")}
+        status={{
+          andamento: etapas.planejamento ? "feito" : "a_fazer",
+          rotuloDoFeito: "Pronto",
+        }}
+        aoMarcar={marcarEtapa("planejamento")}
+      >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Campo rotulo="Data prevista">
             <input
@@ -448,9 +478,11 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
             )}
           </div>
         </fieldset>
-      </section>
+      </BlocoDaPeca>
 
       <GanchoDaPeca
+        aberto={abertos.gancho}
+        aoAbrir={abrir("gancho")}
         ganchoId={gancho_id}
         linha={peca.linha_editorial}
         aberta={aberta}
@@ -467,8 +499,12 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
 
       {aberta ? (
         <>
-          <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
-            <h2 className="text-base font-semibold">Criativos</h2>
+          <BlocoDaPeca
+            titulo="Criativos"
+            aberto={abertos.criativos}
+            aoAbrir={abrir("criativos")}
+            status={{ andamento: criativos.length > 0 ? "feito" : "a_fazer" }}
+          >
             <EditorDeCriativos
               criativos={criativos}
               orgId={org_id}
@@ -477,16 +513,24 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 mudar({ criativos: novos });
               }}
             />
-          </section>
-          <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold">Roteiro</h2>
-                <p className="text-sm text-muted-foreground">
-                  O que é dito ou aparece escrito. Digite / e escolha Anotação para o que acontece
-                  em cada trecho: ela não faz parte do roteiro e o cliente não vê.
-                </p>
-              </div>
+          </BlocoDaPeca>
+          <BlocoDaPeca
+            titulo="Roteiro"
+            aberto={abertos.roteiro}
+            aoAbrir={abrir("roteiro")}
+            status={{ andamento: roteiroEm }}
+            aoMarcar={marcarEtapa("roteiro")}
+            semOQueMarcar={roteiroEm === "a_fazer"}
+          >
+            <p className="text-sm text-muted-foreground">
+              O que é dito ou aparece escrito. Digite / e escolha Anotação para o que acontece em
+              cada trecho: ela não faz parte do roteiro e o cliente não vê.
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <ModelosNaPeca
+                blocos={blocos}
+                aoUsar={(modelo, onde) => roteiro.current?.inserir(modelo.blocos, onde)}
+              />
               <ImportarTexto
                 quantos={emBranco(blocos) ? 0 : blocos.length}
                 limite={MAXIMO_DE_BLOCOS_NA_RAIZ}
@@ -500,10 +544,6 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 }
               />
             </div>
-            <ModelosNaPeca
-              blocos={blocos}
-              aoUsar={(modelo, onde) => roteiro.current?.inserir(modelo.blocos, onde)}
-            />
             <EditorDeTexto
               inicial={blocos}
               editavel
@@ -518,13 +558,38 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
                 mudar({ blocos: novos });
               }}
             />
-          </section>
-          <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold">Legenda</h2>
-                <p className="text-sm text-muted-foreground">O texto do post, com as hashtags.</p>
-              </div>
+          </BlocoDaPeca>
+          <BlocoDaPeca
+            titulo="Legenda"
+            aberto={abertos.legenda}
+            aoAbrir={abrir("legenda")}
+            status={{ andamento: legendaEm }}
+            aoMarcar={marcarEtapa("legenda")}
+            semOQueMarcar={legendaEm === "a_fazer"}
+          >
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <label className="grid gap-1.5 text-sm font-medium">
+                Máximo de caracteres
+                <input
+                  key={limite}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10_000}
+                  defaultValue={limite}
+                  onBlur={(e) => {
+                    const n = Math.min(10_000, Math.round(Number(e.target.value)));
+                    const novo = n >= 1 ? n : null;
+                    if ((novo ?? LIMITE_DA_LEGENDA) !== limite)
+                      void marcar(peca.id, { legenda_limite: novo });
+                    else e.target.value = String(limite);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  className={cn(CAMPO, "w-40 font-normal")}
+                />
+              </label>
               {legenda.trim() ? (
                 <button
                   type="button"
@@ -541,17 +606,26 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
               rows={6}
               maxLength={10_000}
               aria-label="Legenda"
+              aria-invalid={passou > 0}
+              placeholder="O texto do post, com as hashtags."
               onChange={(e) => {
                 setLegenda(e.target.value);
                 mudar({ legenda: e.target.value });
               }}
-              className={cn(CAMPO, "py-2.5 leading-relaxed")}
+              className={cn(CAMPO, "py-2.5 leading-relaxed", passou > 0 && "border-error-fg")}
             />
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {legenda.length.toLocaleString("pt-BR")} caracteres
-              {legenda.length > 2200 ? ". O Instagram aceita até 2.200." : ""}
+            <p
+              aria-live="polite"
+              className={cn(
+                "text-sm tabular-nums",
+                passou > 0 ? "font-semibold text-error-fg" : "text-muted-foreground",
+              )}
+            >
+              {legenda.length.toLocaleString("pt-BR")} de {limite.toLocaleString("pt-BR")}{" "}
+              caracteres
+              {passou > 0 ? `. Passou ${passou.toLocaleString("pt-BR")}.` : ""}
             </p>
-          </section>
+          </BlocoDaPeca>
         </>
       ) : (
         <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
@@ -577,6 +651,7 @@ function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: 
           mudar({ instrucoes: texto });
         }}
       />
+      <PostDaPeca peca={peca} />
       <ResultadosDaPeca peca={peca} podeEditar />
       <Historico registros={historico} />
       {dialogo}

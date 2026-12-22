@@ -2,28 +2,33 @@
 
 import { useState } from "react";
 
+import { BlocoDaPeca } from "@/components/conteudo/BlocoDaPeca";
+
 import { corDaLinha } from "@/components/conteudo/LinhaEditorial";
-import { BOTAO, CAMPO, CARTAO } from "@/components/conteudo/Pecas";
+import { BOTAO, BOTAO_PRINCIPAL, CAMPO } from "@/components/conteudo/Pecas";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
-import { usePlaybook } from "@/hooks/conteudo/usePlaybook";
+import { useAcoesDoPlaybook, usePlaybook } from "@/hooks/conteudo/usePlaybook";
 import { opcaoDe } from "@/lib/conteudo/pecas";
 import { OPCOES_DE_SITUACAO, OPCOES_DE_TIPO, type Gancho } from "@/lib/conteudo/playbook";
-import { cn } from "@/lib/utils";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /** O que já venceu primeiro; aposentado por último. */
 const ORDEM: Record<Gancho["situacao"], number> = { venceu: 0, para_testar: 1, aposentado: 2 };
 
-/** O GANCHO DA PEÇA: escolhe um do banco e, se a pessoa quiser, põe a frase no começo do texto. */
+/** O GANCHO DA PEÇA: escolhe um do banco ou cria um novo e, se a pessoa quiser, põe a frase no começo do texto. */
 export function GanchoDaPeca({
   ganchoId,
   linha,
   aberta,
   aoEscolher,
   aoInserir,
+  aberto,
+  aoAbrir,
 }: {
+  aberto: boolean;
+  aoAbrir: (aberto: boolean) => void;
   ganchoId: string | null;
   linha: string | null;
   aberta: boolean;
@@ -32,12 +37,31 @@ export function GanchoDaPeca({
 }) {
   const { dados } = usePlaybook();
   const [escolhendo, setEscolhendo] = useState(false);
+  const [novo, setNovo] = useState<string | null>(null);
+  const [criando, setCriando] = useState(false);
+  const { criar } = useAcoesDoPlaybook();
   const atual = dados?.ganchos.find((g) => g.id === ganchoId);
   // Sem o Playbook (carregando, ou o banco sem a atualização) a peça segue normal, só sem este quadro.
   if (!dados) return null;
+  const linhaDaPeca = dados.linhas.find((l) => l.nome === linha)?.id ?? null;
+
+  async function guardar() {
+    const texto = novo?.trim();
+    if (!texto || criando) return;
+    setCriando(true);
+    const item = await criar("ganchos", { texto, linha_id: linhaDaPeca });
+    setCriando(false);
+    if (!item) return;
+    aoEscolher(item.id);
+    setNovo(null);
+  }
   return (
-    <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
-      <h2 className="text-base font-semibold">Gancho</h2>
+    <BlocoDaPeca
+      titulo="Gancho"
+      aberto={aberto}
+      aoAbrir={aoAbrir}
+      status={{ andamento: atual ? "feito" : "a_fazer", rotuloDoFeito: "Pronto" }}
+    >
       {atual ? (
         <div className="grid gap-2 rounded-xl border p-3">
           <p className="text-base [overflow-wrap:anywhere]">{atual.texto}</p>
@@ -52,6 +76,11 @@ export function GanchoDaPeca({
         <button type="button" onClick={() => setEscolhendo(true)} className={BOTAO}>
           {atual ? "Trocar o gancho" : "Escolher do banco de ganchos"}
         </button>
+        {novo === null ? (
+          <button type="button" onClick={() => setNovo("")} className={BOTAO}>
+            Criar gancho novo
+          </button>
+        ) : null}
         {atual && aberta ? (
           <button type="button" onClick={() => aoInserir(atual.texto)} className={BOTAO}>
             Pôr no começo do texto
@@ -63,11 +92,36 @@ export function GanchoDaPeca({
           </button>
         ) : null}
       </div>
+      {novo === null ? null : (
+        <form
+          className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void guardar();
+          }}
+        >
+          <input
+            value={novo}
+            autoFocus
+            maxLength={255}
+            aria-label="Texto do gancho novo"
+            placeholder="Escreva o gancho novo"
+            onChange={(e) => setNovo(e.target.value)}
+            className={CAMPO}
+          />
+          <button type="submit" disabled={!novo.trim() || criando} className={BOTAO_PRINCIPAL}>
+            Salvar gancho
+          </button>
+          <button type="button" onClick={() => setNovo(null)} className={BOTAO}>
+            Cancelar
+          </button>
+        </form>
+      )}
       {escolhendo ? (
         <Escolher
           ganchos={dados.ganchos}
           linhas={dados.linhas}
-          linhaDaPeca={dados.linhas.find((l) => l.nome === linha)?.id ?? null}
+          linhaDaPeca={linhaDaPeca}
           aoFechar={() => setEscolhendo(false)}
           aoEscolher={(id) => {
             aoEscolher(id);
@@ -75,7 +129,7 @@ export function GanchoDaPeca({
           }}
         />
       ) : null}
-    </section>
+    </BlocoDaPeca>
   );
 }
 

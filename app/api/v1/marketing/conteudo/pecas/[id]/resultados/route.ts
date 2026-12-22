@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest, ctx: Ctx): Promise<Response> {
   const { error } = await a.supabase
     .from("conteudo_resultados")
     .upsert(
-      { ...corpo.data, organization_id: a.orgId, peca_id: id },
+      { ...corpo.data, organization_id: a.orgId, peca_id: id, automatico: false },
       { onConflict: "peca_id,canal,janela" },
     );
   if (error) return erroDoConteudo(a, error, "Erro ao salvar os resultados.");

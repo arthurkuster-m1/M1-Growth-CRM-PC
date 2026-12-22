@@ -47,7 +47,8 @@ export function ResultadosDaPeca({
         <h2 className="text-base font-semibold">Resultados</h2>
         {podeEditar ? (
           <p className="text-sm text-muted-foreground">
-            Copie os números da rede: um registro nas primeiras 24 horas e outro em 7 dias.
+            Os números do Instagram e do YouTube chegam sozinhos do post ligado, até completar 7
+            dias no ar. Das outras redes, copie: um registro em 24 horas e outro em 7 dias.
           </p>
         ) : null}
       </div>
@@ -69,7 +70,7 @@ export function ResultadosDaPeca({
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               {JANELAS.map((janela) => {
                 const atual = daPeca.find((r) => r.canal === canal && r.janela === janela);
-                return podeEditar ? (
+                return podeEditar && !atual?.automatico ? (
                   <Formulario
                     key={`${janela}-${JSON.stringify(atual ?? null)}`}
                     pecaId={peca.id}
@@ -78,7 +79,12 @@ export function ResultadosDaPeca({
                     atual={atual}
                   />
                 ) : atual ? (
-                  <Leitura key={janela} janela={janela} numeros={atual} />
+                  <Leitura
+                    key={janela}
+                    janela={janela}
+                    numeros={atual}
+                    automatico={atual.automatico}
+                  />
                 ) : null;
               })}
             </div>
@@ -89,12 +95,26 @@ export function ResultadosDaPeca({
   );
 }
 
-function Leitura({ janela, numeros }: { janela: JanelaDoResultado; numeros: NumerosDaPeca }) {
+/** O YouTube só publica estes: mostrar "0 de alcance" diria que ninguém viu. */
+const DO_YOUTUBE: readonly MetricaDoResultado[] = ["visualizacoes", "curtidas", "comentarios"];
+
+function Leitura({
+  janela,
+  numeros,
+  automatico,
+}: {
+  janela: JanelaDoResultado;
+  numeros: NumerosDaPeca;
+  automatico: boolean;
+}) {
+  const metricas = METRICAS.filter(
+    (m) => !automatico || numeros.canal !== "youtube" || DO_YOUTUBE.includes(m.id),
+  );
   return (
-    <div className="grid gap-2">
+    <div className="grid content-start gap-2">
       <p className="text-sm font-medium">{ROTULO_DA_JANELA[janela]}</p>
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-        {METRICAS.map((m) => (
+        {metricas.map((m) => (
           <div key={m.id}>
             <dt className="text-muted-foreground">{m.rotulo}</dt>
             <dd className="text-base font-semibold tabular-nums">{inteiro(numeros[m.id])}</dd>

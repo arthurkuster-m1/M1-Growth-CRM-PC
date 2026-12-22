@@ -83,6 +83,8 @@ describe("resultados", () => {
       peca_id,
       canal: "instagram",
       janela,
+      automatico: false,
+      visualizacoes: 0,
       alcance,
       curtidas: 0,
       comentarios: 0,
