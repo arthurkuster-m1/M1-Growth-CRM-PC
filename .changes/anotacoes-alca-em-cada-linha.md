@@ -1,5 +1,5 @@
 ---
-impacto: nada_a_fazer
+impacto: nada_mudou
 secao: corrigido
 titulo: Anotações: a alça de 6 pontos fica na linha em que você está
 ---
