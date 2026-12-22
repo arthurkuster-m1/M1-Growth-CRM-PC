@@ -157,3 +157,13 @@ Como ainda não há dados reais de clientes, o risco é baixo; a simulação ser
 - **Segredo do webhook:** o formulário grava o segredo em texto puro; o PATCH do rascunho passa o grafo por `cifrarSegredosDoGrafo` (a mesma cifra das regras, inclusive dentro de "a IA decide") e recusa com `encryption_unavailable` se a chave não está ativa. Sem isso o segredo ficaria legível no banco e nas versões publicadas.
 
 **Ainda não feito:** modelos prontos como fluxos (hoje abrem o editor antigo de regra), botão de **migrar regras** na tela (a rota existe), liga/desliga na lista, histórico de execuções por automação, e a prova visual (nada disto foi aberto num navegador — o ambiente daqui não sobe o app).
+
+## 11. Revisão antes de liberar (22/12/2026) — 5 defeitos do editor, corrigidos
+1. **Faltavam as condições do gatilho** (etapa de destino, tag adicionada, código do erro): "mudar de etapa → mensagem" valia para qualquer etapa. A lista virou uma só para os dois editores (`lib/automation/campos-por-gatilho.ts`); condição sem valor agora **bloqueia** o salvar (antes era descartada em silêncio); há aviso quando o gatilho de etapa/tag fica sem filtro. Junto: salvar no editor novo **apagava** funil, etapa e "proteger pela agenda" de automação migrada — agora volta intacto.
+2. **Espera calculada pela IA** quebrava a automação (`fluxo_sem_contato` no 1º passo): o publicar recusa (`espera_com_ia`) e o formulário só oferece tempo fixo.
+3. **Data do funil** (vacina, retoque) podia ser escolhida e nunca publicava: a barra «Quando» agora tem funil, campo de data e dias.
+4. **Um passo por minuto:** automação (fluxo sem contato) agora anda os passos na mesma rodada (até 20), com a trava da linha mantida; follow-up com contato não mudou. Provado no Postgres com o baseline inteiro: 3 ações em 1 rodada (antes, 5).
+5. **Publicações perigosas:** "mover etapa" nos gatilhos ganho/perdido/reaberto/responsável (laço entre automações) e a tag de exemplo "Nova tag" passam a ser recusadas.
+
+**Comportamentos a saber (não são defeito):** a automação não para se o cliente responder ou um atendente assumir (isso é do follow-up); o mesmo lead não entra duas vezes enquanto a automação dele está viva (o segundo evento é ignorado); envio depois de espera longa falha com motivo se o atendimento foi encerrado no meio.
+**As migrations 0706 e 0707** foram testadas sobre o baseline completo (duas vezes cada, sem erro); falta aplicar na VPS.

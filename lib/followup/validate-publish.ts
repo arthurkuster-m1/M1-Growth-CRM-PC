@@ -2,8 +2,13 @@ import type { FlowGraph, FlowEdge, FlowNode, NodeType } from './graph-schema';
 import type { FollowupFlowSurface } from './api-schemas';
 import { branchIdForCondition, nodeBranches } from './graph-schema';
 import { rotuloDoRamo } from './rotulo-do-ramo';
-import { acoesQueFechamLaco, MENSAGEM_DO_LACO_DE_LEAD } from '../schemas/webhooks';
+import {
+  acoesQueFechamLaco,
+  GATILHOS_DO_TRIGGER_DE_LEAD,
+  MENSAGEM_DO_LACO_DE_LEAD,
+} from '../schemas/webhooks';
 import { temSegredoEmClaro } from './segredo-em-claro';
+import { TAG_DE_EXEMPLO } from './tag-de-exemplo';
 import type { NomesDeValor } from './vocabulario';
 import { capabilitiesOf, transportaMensagem, type ChannelProvider } from '../channels/capabilities';
 
@@ -45,6 +50,10 @@ export const PUBLISH_ERROR_CODES = [
   'acao_fecha_laco',
   // Motor único: o segredo do webhook tem de estar cifrado (`secret_enc`), nunca em claro no fluxo.
   'segredo_em_claro',
+  // Automação de CRM: espera que a IA calcula precisa de conversa — o fluxo é do lead e quebraria no 1º passo.
+  'espera_com_ia',
+  // Automação de CRM: a ação ainda com a tag de exemplo do editor.
+  'tag_de_exemplo',
 ] as const;
 export type PublishErrorCode = (typeof PUBLISH_ERROR_CODES)[number];
 
@@ -755,6 +764,33 @@ export function validateFlowForPublish(
   for (const node of [...nodes].sort(byId)) {
     if (node.type === 'move_lead') conferirEtapaDestino(node, contexto, errors);
     if (node.type === 'edit_lead_tag') conferirTags(node, errors);
+    if (surface === 'crm_automation' && node.type === 'wait' && node.config.mode === 'smart') {
+      errors.push({
+        node_id: node.id,
+        code: 'espera_com_ia',
+        message: `A caixa "${node.label}" usa espera calculada pela IA, que a automação ainda não sabe fazer — escolha um tempo fixo.`,
+      });
+    }
+    // Mover a etapa nos gatilhos que o banco emite sem marca (ganho, perdido, reaberto, responsável) reabre o
+    // próprio gatilho, ou o de outra automação, sem fim — o mesmo veto da ação "criar/mover lead".
+    if (
+      surface === 'crm_automation' &&
+      node.type === 'move_lead' &&
+      (GATILHOS_DO_TRIGGER_DE_LEAD as readonly string[]).includes(contexto.eventoDoGatilho ?? '')
+    ) {
+      errors.push({ node_id: node.id, code: 'acao_fecha_laco', message: MENSAGEM_DO_LACO_DE_LEAD });
+    }
+    if (
+      node.type === 'crm_action' &&
+      node.config.action.type === 'add_tag' &&
+      node.config.action.config.tags.includes(TAG_DE_EXEMPLO)
+    ) {
+      errors.push({
+        node_id: node.id,
+        code: 'tag_de_exemplo',
+        message: `A caixa "${node.label}" ainda está com a tag de exemplo "${TAG_DE_EXEMPLO}" — escreva a tag de verdade.`,
+      });
+    }
     if (node.type === 'crm_action' && temSegredoEmClaro(node.config.action)) {
       errors.push({
         node_id: node.id,
