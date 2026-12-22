@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { CampoDeNome } from "@/components/motor/CamposDoEditor";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -25,6 +25,10 @@ interface Props {
     atual: "asc" | "desc" | null;
     aoEscolher: (direcao: "asc" | "desc" | null) => void;
   };
+  /** Leva ao painel de filtros da barra, já com um filtro desta coluna. */
+  aoFiltrar?: () => void;
+  /** Agrupar a tabela por esta coluna (ou desfazer, se já está). */
+  agrupamento?: { ativo: boolean; aoAlternar: () => void };
   /** Editor de opções (propriedades de seleção); ver `SeletorDeOpcao`. */
   renderizarEditor?: (voltar: () => void) => ReactNode;
 }
@@ -45,7 +49,7 @@ function Item({
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-secondary",
+        "w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-secondary max-md:min-h-11",
         destrutivo ? "text-error-fg" : "text-foreground",
         ativo && "bg-accent-soft font-medium text-primary",
       )}
@@ -72,11 +76,15 @@ export function MenuDaColuna({
   aoLarguraPadrao,
   aoApagar,
   ordenacao,
+  aoFiltrar,
+  agrupamento,
   renderizarEditor,
 }: Props) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const [editando, setEditando] = useState(false);
+  // Ao abrir o painel de filtros, o foco vai para lá: devolvê-lo ao título fecharia o painel.
+  const focoFoiEmbora = useRef(false);
 
   const fechando = (acao: () => void) => () => {
     setAberto(false);
@@ -84,7 +92,13 @@ export function MenuDaColuna({
   };
 
   const temAcoes = Boolean(
-    ordenacao || renderizarEditor || aoLarguraPadrao || aoOcultar || aoApagar,
+    ordenacao ||
+    aoFiltrar ||
+    agrupamento ||
+    renderizarEditor ||
+    aoLarguraPadrao ||
+    aoOcultar ||
+    aoApagar,
   );
   if (!nome && !temAcoes) return <>{titulo}</>;
 
@@ -103,6 +117,10 @@ export function MenuDaColuna({
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        onCloseAutoFocus={(e) => {
+          if (focoFoiEmbora.current) e.preventDefault();
+          focoFoiEmbora.current = false;
+        }}
         className={cn("p-2", editando ? "w-[min(30rem,calc(100vw-2rem))]" : "w-64")}
       >
         {editando && renderizarEditor ? (
@@ -118,7 +136,7 @@ export function MenuDaColuna({
               />
             ) : null}
             {tipo ? <p className="px-1 pb-1 text-xs text-text-subtle">{tipo}</p> : null}
-            {temAcoes ? <div className="border-t pt-1" /> : null}
+            {temAcoes && (nome || tipo) ? <div className="border-t pt-1" /> : null}
             {ordenacao ? (
               <>
                 <Item
@@ -138,10 +156,31 @@ export function MenuDaColuna({
                     {t("Remover ordenação")}
                   </Item>
                 ) : null}
-                {renderizarEditor || aoLarguraPadrao || aoOcultar || aoApagar ? (
+                {aoFiltrar ||
+                agrupamento ||
+                renderizarEditor ||
+                aoLarguraPadrao ||
+                aoOcultar ||
+                aoApagar ? (
                   <div className="border-t pt-1" />
                 ) : null}
               </>
+            ) : null}
+            {aoFiltrar ? (
+              <Item
+                onClick={() => {
+                  focoFoiEmbora.current = true;
+                  setAberto(false);
+                  aoFiltrar();
+                }}
+              >
+                {t("Filtrar por esta coluna")}
+              </Item>
+            ) : null}
+            {agrupamento ? (
+              <Item ativo={agrupamento.ativo} onClick={fechando(agrupamento.aoAlternar)}>
+                {agrupamento.ativo ? t("Desfazer agrupamento") : t("Agrupar por esta coluna")}
+              </Item>
             ) : null}
             {renderizarEditor ? (
               <Item onClick={() => setEditando(true)}>{t("Editar opções")}</Item>

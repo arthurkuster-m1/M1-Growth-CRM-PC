@@ -49,6 +49,8 @@ interface Props {
     /** Ausente = quem vê não pode salvar na visualização. */
     aoSalvar?: () => void;
   };
+  /** O painel de filtros aberto por fora (o menu da coluna). Ausente = a barra cuida sozinha. */
+  painelDeFiltro?: { aberto: boolean; aoMudar: (aberto: boolean) => void };
 }
 
 const SELECT =
@@ -155,9 +157,11 @@ function BotaoAdicionar({ rotulo, aoClicar }: { rotulo: string; aoClicar: () => 
 }
 
 /** "Filtrar", "Ordenar" e "Agrupar": os três painéis que decidem o que a tabela mostra e em que ordem. */
-export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento }: Props) {
+export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento, painelDeFiltro }: Props) {
   const t = useT();
-  const [abertoFiltro, setAbertoFiltro] = useState(false);
+  const [filtroAbertoAqui, setFiltroAbertoAqui] = useState(false);
+  const abertoFiltro = painelDeFiltro?.aberto ?? filtroAbertoAqui;
+  const setAbertoFiltro = painelDeFiltro?.aoMudar ?? setFiltroAbertoAqui;
   const [abertoOrdem, setAbertoOrdem] = useState(false);
   const [abertoGrupo, setAbertoGrupo] = useState(false);
   const filtros = consulta.filtros ?? [];

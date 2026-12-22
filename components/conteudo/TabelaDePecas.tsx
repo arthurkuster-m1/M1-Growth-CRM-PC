@@ -10,8 +10,7 @@ import { baixarArquivos } from "@/components/conteudo/baixar";
 import { ImportarIdeias } from "@/components/conteudo/ImportarIdeias";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
 import {
-  BOTAO,
-  BOTAO_PRINCIPAL,
+  BotaoDaBarra,
   CARTAO,
   CartaoCarregando,
   CartaoDeErro,
@@ -24,6 +23,7 @@ import { AcoesDaColecao } from "@/components/marketing/campanhas/AcoesDaColecao"
 import {
   ColecaoDaCampanha,
   type CampoDaColecao,
+  type ModeloDeVisao,
 } from "@/components/marketing/campanhas/ColecaoDaCampanha";
 import { AcaoEmMassa } from "@/components/motor/BarraDeSelecao";
 import { CelulaDeDia } from "@/components/motor/CelulaDeDia";
@@ -51,6 +51,44 @@ import {
 import { agruparDesfazer } from "@/lib/motor/desfazer";
 import { lacunaAcabou, renumerar } from "@/lib/motor/ordem";
 import { ArrowRight, DownloadSimple, Plus, UploadSimple } from "@/lib/ui/icons";
+
+const PRONTAS_DOS_CONTEUDOS: ModeloDeVisao[] = [
+  {
+    id: "por-status",
+    nome: "Por status",
+    descricao: "Tudo separado pela etapa em que está.",
+    config: { agrupar: "status" },
+  },
+  {
+    id: "semana",
+    nome: "Desta semana",
+    descricao: "O que está previsto para esta semana, por data.",
+    config: {
+      filtros: [{ campo: "data", operador: "periodo", valor: "esta_semana" }],
+      ordenacao: [{ campo: "data", direcao: "asc" }],
+    },
+  },
+  {
+    id: "aprovacao",
+    nome: "Esperando aprovação",
+    descricao: "O que foi enviado e ainda não teve resposta.",
+    config: { filtros: [{ campo: "status", operador: "e", valor: ["em_revisao"] }] },
+  },
+];
+const PRONTAS_DAS_IDEIAS: ModeloDeVisao[] = [
+  {
+    id: "por-linha",
+    nome: "Por linha editorial",
+    descricao: "As ideias separadas por tema.",
+    config: { agrupar: "linha" },
+  },
+  {
+    id: "por-prioridade",
+    nome: "Por prioridade",
+    descricao: "As mais importantes primeiro.",
+    config: { agrupar: "prioridade" },
+  },
+];
 
 type Opcoes = Parameters<typeof SeletorDeOpcao>[0]["opcoes"];
 
@@ -344,6 +382,14 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
       opcoes: lista(OPCOES_DE_FORMATO),
       ordemDoValor: ordemEm(OPCOES_DE_FORMATO),
     },
+    {
+      id: "canais",
+      titulo: "Redes",
+      tipo: "multi",
+      valorDe: (p) => p.canais,
+      opcoes: lista(OPCOES_DE_CANAL),
+      ordemDoValor: ordemEm(OPCOES_DE_CANAL),
+    },
     ...(podeEditar
       ? ([
           {
@@ -392,31 +438,27 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
 
   return (
     <section className={`${CARTAO} grid grid-cols-1 gap-4`}>
-      {podeEditar && !deIdeias ? (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={criando}
-            onClick={() => void novaPeca()}
-            className={BOTAO_PRINCIPAL}
-          >
-            <Plus size={16} weight="bold" aria-hidden />
-            Nova peça
-          </button>
-        </div>
-      ) : null}
-      {podeEditar && deIdeias ? (
-        <div className="flex justify-end">
-          <button type="button" onClick={() => setImportando(true)} className={BOTAO}>
-            <UploadSimple size={16} aria-hidden />
-            Importar ideias
-          </button>
-        </div>
-      ) : null}
       {importando ? <ImportarIdeias aoFechar={() => setImportando(false)} /> : null}
       <ColecaoDaCampanha
         tela={deIdeias ? "conteudo-ideias" : "conteudo-pecas"}
-        visaoFixa="tabela"
+        tabelaComAbas={{ modelos: deIdeias ? PRONTAS_DAS_IDEIAS : PRONTAS_DOS_CONTEUDOS }}
+        acoesDaBarra={
+          !podeEditar ? null : deIdeias ? (
+            <BotaoDaBarra
+              icone={<UploadSimple size={16} aria-hidden />}
+              rotulo="Importar ideias"
+              aoClicar={() => setImportando(true)}
+            />
+          ) : (
+            <BotaoDaBarra
+              principal
+              icone={<Plus size={16} weight="bold" aria-hidden />}
+              rotulo="Nova peça"
+              disabled={criando}
+              aoClicar={() => void novaPeca()}
+            />
+          )
+        }
         semAbrir
         itens={pecas}
         carregando={false}

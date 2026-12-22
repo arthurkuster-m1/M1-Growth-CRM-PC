@@ -711,6 +711,10 @@ export function TabelaDoMotor<T>({
               {colunas.map((c) => {
                 const ordenavel = Boolean(aoOrdenarPor) && Boolean(colunasOrdenaveis?.has(c.id));
                 const direcao = ordenacao?.[0]?.campo === c.id ? ordenacao[0]!.direcao : null;
+                const Seta = direcao === "asc" ? CaretUp : CaretDown;
+                const seta = direcao ? (
+                  <Seta size={12} weight="bold" className="shrink-0 text-primary" aria-hidden />
+                ) : null;
                 const titulo = ordenavel ? (
                   <button
                     type="button"
@@ -721,28 +725,13 @@ export function TabelaDoMotor<T>({
                   >
                     {c.icone}
                     <span className="truncate">{c.titulo}</span>
-                    {direcao ? (
-                      direcao === "asc" ? (
-                        <CaretUp
-                          size={12}
-                          weight="bold"
-                          className="shrink-0 text-primary"
-                          aria-hidden
-                        />
-                      ) : (
-                        <CaretDown
-                          size={12}
-                          weight="bold"
-                          className="shrink-0 text-primary"
-                          aria-hidden
-                        />
-                      )
-                    ) : null}
+                    {seta}
                   </button>
                 ) : (
                   <span className="flex min-w-0 items-center gap-1.5 px-2 py-2.5">
                     {c.icone}
                     <span className="truncate">{c.titulo}</span>
+                    {seta}
                   </span>
                 );
                 return (

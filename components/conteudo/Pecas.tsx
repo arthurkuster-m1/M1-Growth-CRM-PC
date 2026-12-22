@@ -36,6 +36,36 @@ export const BOTAO =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border bg-card px-4 text-sm font-medium transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50";
 export const BOTAO_PRINCIPAL =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+/** O botão no fim da fila das abas de uma tabela: no celular, só o ícone. */
+export function BotaoDaBarra({
+  icone,
+  rotulo,
+  principal,
+  disabled,
+  aoClicar,
+}: {
+  icone: ReactNode;
+  rotulo: string;
+  principal?: boolean;
+  disabled?: boolean;
+  aoClicar: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={rotulo}
+      disabled={disabled}
+      onClick={aoClicar}
+      className={cn(
+        principal ? BOTAO_PRINCIPAL : BOTAO,
+        "ml-1 max-md:w-11 max-md:px-0 md:h-9 md:min-h-9 md:px-3",
+      )}
+    >
+      {icone}
+      <span className="whitespace-nowrap max-md:sr-only">{rotulo}</span>
+    </button>
+  );
+}
 /** 16px no celular (menos que isso o iPhone dá zoom na página ao tocar). */
 export const CAMPO =
   "min-h-11 w-full min-w-0 rounded-xl border bg-background px-3 text-base outline-hidden focus:border-primary disabled:opacity-60 md:text-sm";

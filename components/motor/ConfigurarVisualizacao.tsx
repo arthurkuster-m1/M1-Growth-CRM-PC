@@ -228,7 +228,7 @@ function Corpo({
         </div>
       ) : null}
 
-      {!ehPadrao && podeEditar ? (
+      {!ehPadrao && podeEditar && tipos.length > 1 ? (
         <div>
           <p className="mb-1 text-xs text-muted-foreground">{t("Tipo de visualização")}</p>
           <div className="grid grid-cols-2 gap-1.5" role="radiogroup">
