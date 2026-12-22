@@ -598,6 +598,8 @@ interface Props {
   maximo?: number;
   /** Bloco de notas limpo (cartão do Início): sem a linha de dicas, sem "Adicionar bloco" e sem caixa no vazio. */
   limpo?: boolean;
+  /** Blocos só desta tela (ex.: a anotação das peças): vêm primeiro nos menus e ganham um botão. */
+  alvosExtras?: readonly AlvoDeConversao[];
 }
 
 /**
@@ -622,6 +624,7 @@ export function EditorVisualDeBlocos({
   rotulos,
   maximo = MAXIMO_DE_BLOCOS,
   limpo = false,
+  alvosExtras = [],
 }: Props) {
   const t = useT();
   const nomeDoTipo = useNomesDosTipos();
@@ -1391,6 +1394,22 @@ export function EditorVisualDeBlocos({
         {t("Adicionar bloco")}
       </button>
 
+      {alvosExtras.map((a) => (
+        <button
+          key={a.rotulo}
+          type="button"
+          // o clique não tira a seleção: a anotação entra logo depois do bloco escolhido
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() =>
+            inserir(a, digitando ?? [...ids].reverse().find((i) => selecionados.has(i)) ?? null)
+          }
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-sm font-medium transition-colors hover:bg-secondary"
+        >
+          <span aria-hidden>{a.glifo}</span>
+          {t(a.rotulo)}
+        </button>
+      ))}
+
       {limpo ? null : <ImportarDeTexto blocos={blocos} aoMudar={aoMudar} novoId={novoId} />}
 
       {menu ? (
@@ -1401,7 +1420,7 @@ export function EditorVisualDeBlocos({
         >
           {menu.tipo === "comandos" ? (
             <MenuDeComandos
-              alvos={TODOS_OS_ALVOS}
+              alvos={[...alvosExtras, ...TODOS_OS_ALVOS]}
               aoEscolher={escolherComando}
               aoFechar={fecharComandos}
             />
@@ -1444,7 +1463,7 @@ export function EditorVisualDeBlocos({
           ) : menu.tipo === "inserir" ? (
             <>
               <CabecalhoDoMenu>{t("Inserir bloco")}</CabecalhoDoMenu>
-              {ALVOS_BASICOS.map((a) => (
+              {[...alvosExtras, ...ALVOS_BASICOS].map((a) => (
                 <ItemDoMenu
                   key={a.rotulo}
                   glifo={a.glifo}
@@ -1565,7 +1584,7 @@ export function EditorVisualDeBlocos({
               </ItemDoMenu>
               <div className="my-1 border-t" />
               <CabecalhoDoMenu>{t("Transformar em")}</CabecalhoDoMenu>
-              {ALVOS_BASICOS.map((a) => (
+              {[...alvosExtras, ...ALVOS_BASICOS].map((a) => (
                 <ItemDoMenu
                   key={a.rotulo}
                   glifo={a.glifo}

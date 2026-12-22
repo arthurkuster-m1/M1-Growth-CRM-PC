@@ -11,7 +11,7 @@ import {
   COLUNAS_DA_PECA,
   comACopia,
   pecaDaLinha,
-  semCamposInternos,
+  pecaParaOCliente,
   VISIVEIS_AO_CLIENTE,
   type Peca,
 } from "@/lib/conteudo/pecas";
@@ -68,7 +68,7 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722 e 0723)."),
+      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0724 e 0725)."),
       503,
       { requestId: a.requestId },
     );
@@ -101,7 +101,7 @@ export async function pecasEmAjusteParaOCliente(
   const admin = createAdminClient();
   let consulta = admin
     .from("conteudo_pecas")
-    .select("id, status, data_prevista, versao, enviado_em, position")
+    .select("id, numero, status, data_prevista, versao, enviado_em, position")
     .eq("organization_id", orgId)
     .eq("status", "ajuste_pedido");
   if (id) consulta = consulta.eq("id", id);
@@ -125,7 +125,7 @@ export async function pecasEmAjusteParaOCliente(
     const envio = (envios ?? []).find((e) => e.peca_id === l.id && e.versao === l.versao);
     // Sem a cópia não se mostra nada: melhor faltar um cartão do que vazar o texto em mudança.
     if (!envio?.copia) return [];
-    return [semCamposInternos(pecaDaLinha(comACopia(l, envio.copia as Record<string, unknown>)))];
+    return [pecaParaOCliente(pecaDaLinha(comACopia(l, envio.copia as Record<string, unknown>)))];
   });
   return { pecas, erro: null };
 }
@@ -145,7 +145,7 @@ export async function carregarPeca(
   if (error) return { peca: null, erro: error };
   if (data) {
     const peca = pecaDaLinha(data as unknown as Record<string, unknown>);
-    return { peca: a.podeEditar ? peca : semCamposInternos(peca), erro: null };
+    return { peca: a.podeEditar ? peca : pecaParaOCliente(peca), erro: null };
   }
   if (a.podeEditar) return { peca: null, erro: null };
   const { pecas, erro } = await pecasEmAjusteParaOCliente(a.orgId, id);
@@ -158,7 +158,7 @@ export async function carregarConfig(a: AcessoAoConteudo): Promise<{
 }> {
   const { data, error } = await a.supabase
     .from("conteudo_config")
-    .select("canais")
+    .select("canais, instrucoes_padrao")
     .eq("organization_id", a.orgId)
     .maybeSingle();
   return { config: lerConfig(data), erro: error };
@@ -166,7 +166,7 @@ export async function carregarConfig(a: AcessoAoConteudo): Promise<{
 
 /** Os nomes das linhas editoriais do Playbook, na ordem dele. */
 export async function nomesDasLinhas(a: AcessoAoConteudo): Promise<{ id: string; nome: string }[]> {
-  // Sem a 0723 a lista fica vazia e as peças continuam abrindo: a tela do Playbook é quem avisa.
+  // Sem a 0724 a lista fica vazia e as peças continuam abrindo: a tela do Playbook é quem avisa.
   const { data } = await a.supabase
     .from("conteudo_linhas")
     .select("id, nome")
@@ -179,7 +179,7 @@ export async function nomesDasLinhas(a: AcessoAoConteudo): Promise<{ id: string;
 /** A posição do próximo item: no fim da ordem manual. */
 export async function proximaPosicao(
   a: AcessoAoConteudo,
-  tabela: "conteudo_linhas" | "conteudo_ganchos",
+  tabela: "conteudo_linhas" | "conteudo_ganchos" | "conteudo_pecas",
 ): Promise<number> {
   const { data } = await a.supabase
     .from(tabela)
@@ -201,7 +201,7 @@ export async function guardarLinhaDaPeca(a: AcessoAoConteudo, nome: string | nul
   });
 }
 
-/** O Playbook em forma de texto, de antes da 0723 (o rascunho ou, sem ele, o publicado). */
+/** O Playbook em forma de texto, de antes da 0724 (o rascunho ou, sem ele, o publicado). */
 export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco[]> {
   const { data: pagina } = await a.supabase
     .from("marketing_pages")

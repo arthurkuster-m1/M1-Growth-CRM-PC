@@ -1,5 +1,5 @@
 /**
- * O PLAYBOOK EM CADASTROS (migration 0723): linhas editoriais, banco de ganchos, formatos, grade da
+ * O PLAYBOOK EM CADASTROS (migration 0724): linhas editoriais, banco de ganchos, formatos, grade da
  * semana e metas. Campos fixos, em tabelas; a página de texto antiga só serve para trazer o que já
  * estava escrito nela.
  */
@@ -222,7 +222,8 @@ export interface TabelaLida {
   linhas: string[][];
 }
 
-const limpo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+/** Sem acento, sem maiúscula: para comparar o que a pessoa (ou a IA) escreveu com as opções. */
+export const limpo = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const semMarcas = (s: string) => s.replace(/\*\*|__|`/g, "").trim();
 
 /** As tabelas escritas com barras (a | b | c), com ou sem as bordas do Markdown. */
@@ -257,8 +258,8 @@ function citadas<T extends string>(opcoes: readonly { id: T; rotulo: string }[],
     .map((p) => p.trim());
   return opcoes.filter((o) => partes.includes(limpo(o.rotulo))).map((o) => o.id);
 }
-const canaisDe = (texto: string): CanalDaPeca[] => citadas(OPCOES_DE_CANAL, texto);
-const formatosDe = (texto: string): FormatoDaPeca[] => citadas(OPCOES_DE_FORMATO, texto);
+export const canaisDe = (texto: string): CanalDaPeca[] => citadas(OPCOES_DE_CANAL, texto);
+export const formatosDe = (texto: string): FormatoDaPeca[] => citadas(OPCOES_DE_FORMATO, texto);
 
 /** "1.200", "3,5%", "12 mil" → número; o que não é número fica de fora. */
 export function numeroDoTexto(texto: string): number | null {

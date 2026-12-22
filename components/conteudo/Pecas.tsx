@@ -1,15 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import {
   OPCOES_DE_CANAL,
   OPCOES_DE_FORMATO,
   OPCOES_DE_STATUS,
+  codigoDaPeca,
   opcaoDe,
   type CanalDaPeca,
   type FormatoDaPeca,
+  type PecaResumida,
   type StatusDaPeca,
 } from "@/lib/conteudo/pecas";
 import {
@@ -61,6 +64,40 @@ export function EtiquetaDoStatus({ status }: { status: StatusDaPeca }) {
     <Etiqueta ponto cor={o.cor}>
       {o.rotulo}
     </Etiqueta>
+  );
+}
+
+export async function copiarTexto(texto: string, aviso: string) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    toast.success(aviso);
+  } catch {
+    toast.error("O navegador não deixou copiar.");
+  }
+}
+
+/** O ID da peça ("VC-0014"). Um toque copia, para mandar a alguém ou procurar depois. */
+export function IdDaPeca({
+  peca,
+  className,
+}: {
+  peca: Pick<PecaResumida, "numero" | "formato">;
+  className?: string;
+}) {
+  const codigo = codigoDaPeca(peca);
+  return (
+    <button
+      type="button"
+      title="Copiar o ID"
+      aria-label={`Copiar o ID ${codigo}`}
+      onClick={() => void copiarTexto(codigo, `${codigo} copiado.`)}
+      className={cn(
+        "shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-muted-foreground hover:text-foreground",
+        className,
+      )}
+    >
+      {codigo}
+    </button>
   );
 }
 

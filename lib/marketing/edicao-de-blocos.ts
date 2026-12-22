@@ -9,6 +9,7 @@ import {
   NIVEIS_DA_OFERTA,
   type Bloco,
   type TipoDeBloco,
+  type TomDoDestaque,
 } from "@/lib/marketing/blocos";
 
 /**
@@ -22,6 +23,7 @@ export interface AlvoDeConversao {
   tipo: TipoDeBloco;
   nivel?: 1 | 2 | 3;
   estilo?: "marcadores" | "numerada" | "check";
+  tom?: TomDoDestaque;
   /** O nome curto do alvo, em português (a tela traduz). */
   rotulo: string;
   /** Glifo do menu. */
@@ -43,6 +45,14 @@ export const ALVOS_BASICOS: readonly AlvoDeConversao[] = [
   { tipo: "destaque", rotulo: "Destaque (callout)", glifo: "💡", atalho: "9" },
   { tipo: "texto", rotulo: "Texto", glifo: "Aa", atalho: "0" },
 ];
+
+/** A anotação de produção (só o editor das peças de conteúdo a oferece). */
+export const ALVO_DE_ANOTACAO: AlvoDeConversao = {
+  tipo: "destaque",
+  tom: "anotacao",
+  rotulo: "Anotação",
+  glifo: "✍",
+};
 
 /**
  * Os blocos visuais. A ORDEM aqui decide o atalho de cada um (ver `ATALHOS_DE_BLOCO`): os dez
@@ -235,7 +245,11 @@ function converterSemLinha(b: Bloco, alvo: AlvoDeConversao): Bloco {
     case "texto":
       return { ...novo, texto: texto.slice(0, 5000), ...(alinhamento ? { alinhamento } : {}) };
     case "destaque":
-      return { ...novo, tom: b.tipo === "destaque" ? b.tom : "info", texto: texto.slice(0, 5000) };
+      return {
+        ...novo,
+        tom: alvo.tom ?? (b.tipo === "destaque" && b.tom !== "anotacao" ? b.tom : "info"),
+        texto: texto.slice(0, 5000),
+      };
     case "citacao":
       return {
         ...novo,
@@ -263,6 +277,7 @@ export function ehOAlvo(b: Bloco, alvo: AlvoDeConversao): boolean {
   if (b.tipo !== alvo.tipo) return false;
   if (b.tipo === "titulo") return b.nivel === (alvo.nivel ?? 1);
   if (b.tipo === "lista") return b.estilo === (alvo.estilo ?? "marcadores");
+  if (b.tipo === "destaque") return (b.tom === "anotacao") === (alvo.tom === "anotacao");
   return true;
 }
 
@@ -326,6 +341,7 @@ export function propriedadesDoBloco(b: Bloco): PropriedadeDoBloco[] {
             { valor: "info", rotulo: "Informação" },
             { valor: "sucesso", rotulo: "Conquista" },
             { valor: "atencao", rotulo: "Atenção" },
+            ...(b.tom === "anotacao" ? [{ valor: "anotacao", rotulo: "Anotação" }] : []),
           ],
           atual: b.tom,
         },

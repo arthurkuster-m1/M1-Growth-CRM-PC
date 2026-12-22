@@ -7,7 +7,13 @@
  */
 import { z } from "zod";
 
-import { blocosSchema, lerBlocos, NOME_DE_IMAGEM, type Bloco } from "@/lib/marketing/blocos";
+import {
+  blocosSchema,
+  ehAnotacao,
+  lerBlocos,
+  NOME_DE_IMAGEM,
+  type Bloco,
+} from "@/lib/marketing/blocos";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 export const STATUS_DA_PECA = [
@@ -51,6 +57,10 @@ export type OrigemDaPeca = (typeof ORIGENS)[number];
 
 export const PRIORIDADES = ["alta", "media", "baixa"] as const;
 export type PrioridadeDaPeca = (typeof PRIORIDADES)[number];
+
+/** Como a peça vai ser feita: decide o que o arquivo pede para a IA. */
+export const PRODUCOES = ["gravado", "animacao", "video_3d", "video_ia", "arte"] as const;
+export type ProducaoDaPeca = (typeof PRODUCOES)[number];
 
 interface Opcao<T extends string> {
   id: T;
@@ -100,6 +110,22 @@ export const OPCOES_DE_PRIORIDADE: readonly Opcao<PrioridadeDaPeca>[] = [
   { id: "baixa", rotulo: "Baixa", cor: "gray" },
 ];
 
+/** A sigla de cada formato no ID. Sem formato definido ainda: CT, de conteúdo. */
+const SIGLAS: Record<FormatoDaPeca, string> = {
+  video_curto: "VC",
+  video_longo: "VL",
+  carrossel: "CR",
+  imagem: "IM",
+  texto: "TX",
+  stories: "ST",
+};
+/**
+ * O ID que a pessoa lê: "VC-0014". O número é da peça para sempre e não se repete na empresa; a
+ * sigla acompanha o formato. Por isso "14" sozinho já acha a peça.
+ */
+export const codigoDaPeca = (p: { numero: number; formato: FormatoDaPeca | null }): string =>
+  `${p.formato ? SIGLAS[p.formato] : "CT"}-${String(p.numero).padStart(4, "0")}`;
+
 export function opcaoDe<T extends string>(
   opcoes: readonly Opcao<T>[],
   id: string | null | undefined,
@@ -120,7 +146,14 @@ export const VISIVEIS_AO_CLIENTE: readonly StatusDaPeca[] = [
 export const COM_TEXTO_ABERTO: readonly StatusDaPeca[] = ["ideia", "rascunho", "ajuste_pedido"];
 export const textoAberto = (status: StatusDaPeca): boolean => COM_TEXTO_ABERTO.includes(status);
 
-export const CAMPOS_TRAVADOS = ["titulo", "formato", "canais", "blocos", "criativos"] as const;
+export const CAMPOS_TRAVADOS = [
+  "titulo",
+  "formato",
+  "canais",
+  "blocos",
+  "legenda",
+  "criativos",
+] as const;
 
 // ── Passagens de status ─────────────────────────────────────────────────────────────────────────
 
@@ -152,6 +185,9 @@ export const ACOES_DA_PECA = Object.keys(PASSAGENS) as [AcaoDaPeca, ...AcaoDaPec
 export const passagem = (acao: AcaoDaPeca): Passagem => PASSAGENS[acao];
 export const podePassar = (acao: AcaoDaPeca, de: StatusDaPeca): boolean =>
   passagem(acao).de.includes(de);
+
+/** A agência também pode pôr a peça em qualquer etapa, direto na lista de status. */
+export const trocaDeStatusSchema = z.object({ para: z.enum(STATUS_DA_PECA) }).strict();
 
 // ── Validação ───────────────────────────────────────────────────────────────────────────────────
 
@@ -186,6 +222,14 @@ const dia = z
     return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === d;
   });
 
+/** Guarda o texto como foi escrito; só espaços em branco é o mesmo que vazio. */
+const textoOuNada = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .nullable()
+    .transform((v) => (v?.trim() ? v : null));
+
 const campos = {
   titulo: z.string().trim().min(1).max(255),
   formato: z.enum(FORMATOS).nullable(),
@@ -200,7 +244,11 @@ const campos = {
   prioridade: z.enum(PRIORIDADES).nullable(),
   data_prevista: dia.nullable(),
   blocos: blocosSchema,
+  legenda: textoOuNada(10_000),
   criativos: z.array(criativoSchema).max(MAXIMO_DE_CRIATIVOS),
+  producao: z.enum(PRODUCOES).nullable(),
+  /** O recado para a IA. Interno: não aparece para o cliente. */
+  instrucoes: textoOuNada(20_000),
   /** O gancho do banco que a peça usa. Interno: não aparece para o cliente. */
   gancho_id: z.string().uuid().nullable(),
 };
@@ -210,6 +258,33 @@ export const novaPecaSchema = z
   .partial()
   .extend({ titulo: campos.titulo, status: z.enum(["ideia", "rascunho"]).default("ideia") })
   .strict();
+
+/** Várias ideias de uma vez, já lidas do texto colado (`importar-ideias.ts`). */
+export const MAXIMO_DE_IDEIAS = 300;
+export const importacaoDeIdeiasSchema = z
+  .object({
+    ideias: z
+      .array(
+        z
+          .object(campos)
+          .pick({
+            titulo: true,
+            formato: true,
+            canais: true,
+            linha_editorial: true,
+            origem: true,
+            prioridade: true,
+            data_prevista: true,
+            blocos: true,
+            legenda: true,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAXIMO_DE_IDEIAS),
+  })
+  .strict();
+export type IdeiaImportada = z.input<typeof importacaoDeIdeiasSchema>["ideias"][number];
 
 export const edicaoDaPecaSchema = z
   .object({ ...campos, position: z.number().finite() })
@@ -236,6 +311,8 @@ export const mudancaDeStatusSchema = z
 /** A peça nas listas (sem o texto, que pode ser grande). */
 export interface PecaResumida {
   id: string;
+  /** O número do ID, dado pelo banco. A tela mostra `codigoDaPeca`. */
+  numero: number;
   titulo: string;
   status: StatusDaPeca;
   formato: FormatoDaPeca | null;
@@ -252,8 +329,13 @@ export interface PecaResumida {
   position: number;
 }
 export interface Peca extends PecaResumida {
+  /** O roteiro, com as anotações no meio (que o cliente não recebe). */
   blocos: Bloco[];
+  legenda: string | null;
   criativos: CriativoDaPeca[];
+  /** `null` também para o cliente. */
+  producao: ProducaoDaPeca | null;
+  instrucoes: string | null;
 }
 export interface RegistroDaPeca {
   id: string;
@@ -266,8 +348,8 @@ export interface RegistroDaPeca {
 }
 
 export const COLUNAS_RESUMIDAS =
-  "id, titulo, status, formato, canais, linha_editorial, origem, prioridade, data_prevista, versao, enviado_em, aprovado_em, aprovado_pela_agencia, position";
-export const COLUNAS_DA_PECA = `${COLUNAS_RESUMIDAS}, blocos, criativos`;
+  "id, numero, titulo, status, formato, canais, linha_editorial, origem, prioridade, data_prevista, versao, enviado_em, aprovado_em, aprovado_pela_agencia, position";
+export const COLUNAS_DA_PECA = `${COLUNAS_RESUMIDAS}, blocos, legenda, criativos, producao, instrucoes`;
 
 const texto = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const umDe = <T extends string>(lista: readonly T[], v: unknown): T | null =>
@@ -276,6 +358,7 @@ const umDe = <T extends string>(lista: readonly T[], v: unknown): T | null =>
 export function resumoDaLinha(l: Record<string, unknown>): PecaResumida {
   return {
     id: String(l.id),
+    numero: Number(l.numero ?? 0),
     titulo: String(l.titulo ?? ""),
     status: umDe(STATUS_DA_PECA, l.status) ?? "rascunho",
     formato: umDe(FORMATOS, l.formato),
@@ -303,7 +386,14 @@ export function lerCriativos(bruto: unknown): CriativoDaPeca[] {
 }
 
 export function pecaDaLinha(l: Record<string, unknown>): Peca {
-  return { ...resumoDaLinha(l), blocos: lerBlocos(l.blocos), criativos: lerCriativos(l.criativos) };
+  return {
+    ...resumoDaLinha(l),
+    blocos: lerBlocos(l.blocos),
+    legenda: texto(l.legenda),
+    criativos: lerCriativos(l.criativos),
+    producao: umDe(PRODUCOES, l.producao),
+    instrucoes: texto(l.instrucoes),
+  };
 }
 
 /** O que o cliente recebe no envio: guardado no histórico, não muda mais. */
@@ -313,7 +403,8 @@ export function copiaParaOCliente(p: Peca) {
     formato: p.formato,
     canais: p.canais,
     linha_editorial: p.linha_editorial,
-    blocos: p.blocos,
+    blocos: p.blocos.filter((b) => !ehAnotacao(b)),
+    legenda: p.legenda,
     criativos: p.criativos,
   };
 }
@@ -330,6 +421,7 @@ export function comACopia(
     canais: copia.canais,
     linha_editorial: copia.linha_editorial,
     blocos: copia.blocos,
+    legenda: copia.legenda,
     criativos: copia.criativos,
   };
 }
@@ -339,4 +431,12 @@ export const semCamposInternos = <T extends PecaResumida>(p: T): T => ({
   ...p,
   origem: null,
   prioridade: null,
+});
+
+/** A peça inteira como o cliente a recebe: sem as anotações nem o recado para a IA. */
+export const pecaParaOCliente = (p: Peca): Peca => ({
+  ...semCamposInternos(p),
+  blocos: p.blocos.filter((b) => !ehAnotacao(b)),
+  producao: null,
+  instrucoes: null,
 });

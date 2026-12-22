@@ -1,6 +1,6 @@
--- manifest: **Playbook de conteúdo em cadastros (0723).** O Playbook deixa de ser uma página de texto e vira tabelas de campos fixos: `conteudo_linhas` (linhas editoriais), `conteudo_ganchos` (o banco de ganchos reutilizáveis) e `conteudo_playbook` (uma linha por empresa: formatos, grade da semana, metas e se o cliente vê). `conteudo_pecas.gancho_id` diz qual gancho a peça usou. Renomear uma linha editorial renomeia nas peças. As linhas que estavam em `conteudo_config.linhas` passam para `conteudo_linhas`. RLS: gerente ou acima lê e escreve; o cliente só lê linhas e playbook quando `visivel`, e nunca os ganchos. Idempotente; a página antiga do Playbook não é tocada.
+-- manifest: **Playbook de conteúdo em cadastros (0724).** O Playbook deixa de ser uma página de texto e vira tabelas de campos fixos: `conteudo_linhas` (linhas editoriais), `conteudo_ganchos` (o banco de ganchos reutilizáveis) e `conteudo_playbook` (uma linha por empresa: formatos, grade da semana, metas e se o cliente vê). `conteudo_pecas.gancho_id` diz qual gancho a peça usou. Renomear uma linha editorial renomeia nas peças. As linhas que estavam em `conteudo_config.linhas` passam para `conteudo_linhas`. RLS: gerente ou acima lê e escreve; o cliente só lê linhas e playbook quando `visivel`, e nunca os ganchos. Idempotente; a página antiga do Playbook não é tocada.
 
--- 0723 — PLAYBOOK DE CONTEÚDO EM CADASTROS: LINHAS EDITORIAIS, GANCHOS, FORMATOS, GRADE E METAS
+-- 0724 — PLAYBOOK DE CONTEÚDO EM CADASTROS: LINHAS EDITORIAIS, GANCHOS, FORMATOS, GRADE E METAS
 
 create table if not exists public.conteudo_linhas (
   id uuid primary key default gen_random_uuid(),

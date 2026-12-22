@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { useContextoDasPecas } from "@/components/conteudo/ArquivoParaIa";
+import { baixarArquivos } from "@/components/conteudo/baixar";
+import { ImportarIdeias } from "@/components/conteudo/ImportarIdeias";
 import { opcoesDeLinha, SeletorDaLinha } from "@/components/conteudo/LinhaEditorial";
 import {
+  BOTAO,
   BOTAO_PRINCIPAL,
   CARTAO,
   CartaoCarregando,
@@ -14,6 +18,7 @@ import {
   CartaoVazio,
   EtiquetaDoStatus,
   IconeDoCanal,
+  IdDaPeca,
 } from "@/components/conteudo/Pecas";
 import { AcoesDaColecao } from "@/components/marketing/campanhas/AcoesDaColecao";
 import {
@@ -35,15 +40,17 @@ import {
   OPCOES_DE_ORIGEM,
   OPCOES_DE_PRIORIDADE,
   OPCOES_DE_STATUS,
+  codigoDaPeca,
   opcaoDe,
   textoAberto,
   type CanalDaPeca,
   type EdicaoDaPeca,
   type PecaResumida,
+  type StatusDaPeca,
 } from "@/lib/conteudo/pecas";
 import { agruparDesfazer } from "@/lib/motor/desfazer";
 import { lacunaAcabou, renumerar } from "@/lib/motor/ordem";
-import { ArrowRight, Plus } from "@/lib/ui/icons";
+import { ArrowRight, DownloadSimple, Plus, UploadSimple } from "@/lib/ui/icons";
 
 type Opcoes = Parameters<typeof SeletorDeOpcao>[0]["opcoes"];
 
@@ -53,9 +60,12 @@ type Opcoes = Parameters<typeof SeletorDeOpcao>[0]["opcoes"];
  */
 export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
   const { pecas: todas, linhas, canais, podeEditar, carregando, erro, tentarDeNovo } = usePecas();
-  const { criar, editar, mudarStatus, apagar, comTextoAberto } = useAcoesDasPecas();
+  const { criar, editar, mudarStatus, trocarStatus, apagar, comTextoAberto, buscarInteiras } =
+    useAcoesDasPecas();
+  const contextoDe = useContextoDasPecas(podeEditar);
   const router = useRouter();
   const [criando, setCriando] = useState(false);
+  const [importando, setImportando] = useState(false);
 
   if (carregando) return <CartaoCarregando />;
   if (erro) return <CartaoDeErro erro={erro} aoTentar={tentarDeNovo} />;
@@ -81,6 +91,27 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
         );
       }
     });
+  }
+
+  async function mudarEtapa(ids: string[], para: StatusDaPeca) {
+    await agruparDesfazer("Status", async () => {
+      const deram = await Promise.all(ids.map((id) => trocarStatus(id, para)));
+      const n = deram.filter(Boolean).length;
+      if (n === 0) return;
+      if (para === "em_revisao") {
+        toast.success(n === 1 ? "Enviada para aprovação." : `${n} enviadas para aprovação.`);
+      } else if (para === "ideia") {
+        toast.success(n === 1 ? "Voltou para o Banco de ideias." : `${n} no Banco de ideias.`);
+      }
+    });
+  }
+
+  async function baixarSelecionadas(ids: string[]) {
+    const inteiras = await buscarInteiras(ids);
+    if (!inteiras) return;
+    await baixarArquivos(
+      inteiras.map((d) => ({ peca: d.peca, contexto: contextoDe(d.peca, d.gancho_id) })),
+    );
   }
 
   async function novaPeca() {
@@ -147,13 +178,15 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
     largura: 340,
     semOcultar: true,
     celula: (p) => (
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 items-center gap-1 max-md:flex-wrap">
+        <IdDaPeca peca={p} className="max-md:min-h-11" />
+        <div className="min-w-0 flex-1 max-md:order-last max-md:basis-full">
           <CelulaDeTexto
             valor={p.titulo}
             rotulo="Título"
             podeEditar={podeEditar && textoAberto(p.status)}
             aoSalvar={(v) => mudar(p.id, { titulo: v })}
+            className="max-md:whitespace-normal"
           />
         </div>
         <Link
@@ -242,9 +275,17 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
           titulo: "Status",
           largura: 150,
           celula: (p) => (
-            <span className="px-2">
+            <SeletorDeOpcao
+              opcoes={OPCOES_DE_STATUS}
+              valorId={p.status}
+              podeEditar={podeEditar}
+              rotulo="Status"
+              aoEscolher={(s) => {
+                if (s !== p.status) void mudarEtapa([p.id], s as StatusDaPeca);
+              }}
+            >
               <EtiquetaDoStatus status={p.status} />
-            </span>
+            </SeletorDeOpcao>
           ),
         },
         {
@@ -274,6 +315,7 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
       o.findIndex((x) => x.id === v);
   const campos: CampoDaColecao<PecaResumida>[] = [
     { id: "titulo", titulo: titulo.titulo, tipo: "texto", valorDe: (p) => p.titulo },
+    { id: "numero", titulo: "ID", tipo: "texto", valorDe: (p) => codigoDaPeca(p) },
     ...(deIdeias
       ? []
       : ([
@@ -363,6 +405,15 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
           </button>
         </div>
       ) : null}
+      {podeEditar && deIdeias ? (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => setImportando(true)} className={BOTAO}>
+            <UploadSimple size={16} aria-hidden />
+            Importar ideias
+          </button>
+        </div>
+      ) : null}
+      {importando ? <ImportarIdeias aoFechar={() => setImportando(false)} /> : null}
       <ColecaoDaCampanha
         tela={deIdeias ? "conteudo-ideias" : "conteudo-pecas"}
         visaoFixa="tabela"
@@ -378,7 +429,7 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
         rotuloDaTabela={deIdeias ? "Banco de ideias" : "Conteúdos"}
         campos={campos}
         colunas={colunas}
-        textoDaBusca={(p) => `${p.titulo} ${p.linha_editorial ?? ""}`}
+        textoDaBusca={(p) => `${codigoDaPeca(p)} ${p.titulo} ${p.linha_editorial ?? ""}`}
         cartao={() => null}
         aoMudarPosicao={mudarPosicao}
         acoesEmMassa={(ids, limpar) => (
@@ -390,11 +441,25 @@ export function TabelaDePecas({ modo }: { modo: "ideias" | "conteudos" }) {
                 aoClicar={() => void virarPeca(ids).then(limpar)}
               />
             ) : null}
+            <AcaoEmMassa
+              rotulo="Arquivo para a IA"
+              icone={<DownloadSimple size={14} aria-hidden />}
+              aoClicar={() => void baixarSelecionadas(ids)}
+            />
             <AcoesDaColecao
               ids={ids}
               limpar={limpar}
               nomeDoItem={deIdeias ? "ideia(s)" : "conteúdo(s)"}
               grupos={[
+                ...(deIdeias
+                  ? []
+                  : [
+                      {
+                        rotulo: "Status",
+                        opcoes: [...OPCOES_DE_STATUS],
+                        aplicar: (alvo: string[], s: string) => mudarEtapa(alvo, s as StatusDaPeca),
+                      },
+                    ]),
                 ...(opcoesLinha.length > 0
                   ? [emMassa("Linha editorial", "linha_editorial", opcoesLinha)]
                   : []),

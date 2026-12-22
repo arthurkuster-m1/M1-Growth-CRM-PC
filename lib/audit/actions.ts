@@ -813,6 +813,7 @@ export const AUDIT_ACTIONS = [
   "crm_task_template.deleted",
   // Peças de Conteúdo (migration 0722): o texto salva sozinho e não audita; as etapas, sim.
   "conteudo_peca.created",
+  "conteudo_peca.imported",
   "conteudo_peca.updated",
   "conteudo_peca.deleted",
   "conteudo_peca.status_changed",

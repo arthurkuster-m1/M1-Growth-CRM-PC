@@ -27,6 +27,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
+const SALVAM_SOZINHOS = ["blocos", "legenda", "instrucoes", "position"];
 const idValido = (id: string) => z.string().uuid().safeParse(id).success;
 
 export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
@@ -97,7 +98,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
   }
   await guardarLinhaDaPeca(a, corpo.data.linha_editorial);
   // O texto salva sozinho a cada pausa, e a ordem muda a cada arraste: não enchem a auditoria.
-  const auditaveis = Object.keys(corpo.data).filter((c) => c !== "blocos" && c !== "position");
+  const auditaveis = Object.keys(corpo.data).filter((c) => !SALVAM_SOZINHOS.includes(c));
   if (auditaveis.length > 0) {
     await audit({
       action: "conteudo_peca.updated",

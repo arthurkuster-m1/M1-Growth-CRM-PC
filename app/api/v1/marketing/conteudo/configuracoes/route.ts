@@ -1,12 +1,12 @@
 /**
- * GET /api/v1/marketing/conteudo/configuracoes — as redes da empresa (manager+).
- * PUT /api/v1/marketing/conteudo/configuracoes — grava a lista (manager+).
+ * GET /api/v1/marketing/conteudo/configuracoes — as redes e o recado para a IA (manager+).
+ * PUT /api/v1/marketing/conteudo/configuracoes — grava só o que veio (manager+).
  */
 import { type NextRequest } from "next/server";
 
 import { ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { configDoConteudoSchema } from "@/lib/conteudo/config";
+import { mudancaDaConfigSchema } from "@/lib/conteudo/config";
 import {
   autorizarConteudo,
   carregarConfig,
@@ -30,7 +30,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
   if (negado) return negado;
   const a = await autorizarConteudo("manager", true);
   if (!a.ok) return a.response;
-  const corpo = configDoConteudoSchema.safeParse(await req.json().catch(() => null));
+  const corpo = mudancaDaConfigSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return dadosInvalidos(a);
   const { error } = await a.supabase
     .from("conteudo_config")
@@ -42,7 +42,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
     organizationId: a.orgId,
     resourceType: "conteudo_config",
     resourceId: a.orgId,
-    metadata: { canais: corpo.data.canais },
+    metadata: { campos: Object.keys(corpo.data) },
     requestId: a.requestId,
   });
   return ok(corpo.data, { requestId: a.requestId });

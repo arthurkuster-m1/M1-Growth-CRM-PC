@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
 
 import {
   BOTAO,
+  BOTAO_PRINCIPAL,
+  CAMPO,
   CARTAO,
   CartaoCarregando,
   CartaoDeErro,
@@ -13,7 +17,7 @@ import { useConfigDoConteudo } from "@/hooks/conteudo/usePecas";
 import { CANAIS, OPCOES_DE_CANAL } from "@/lib/conteudo/pecas";
 import { cn } from "@/lib/utils";
 
-/** As redes da empresa. Cada mudança é gravada na hora. */
+/** As redes da empresa (gravadas a cada toque) e o recado que vai no arquivo de toda peça. */
 export function ConfiguracoesDoConteudo() {
   const { config, carregando, erro, tentarDeNovo, salvar } = useConfigDoConteudo();
   if (carregando) return <CartaoCarregando />;
@@ -63,6 +67,12 @@ export function ConfiguracoesDoConteudo() {
         </div>
       </section>
 
+      <InstrucoesPadrao
+        key={config.instrucoes_padrao ?? ""}
+        atual={config.instrucoes_padrao ?? ""}
+        aoSalvar={(instrucoes_padrao) => salvar({ instrucoes_padrao })}
+      />
+
       <section className={cn(CARTAO, "grid grid-cols-1 gap-3")}>
         <h2 className="text-base font-semibold">Linhas editoriais</h2>
         <p className="text-sm text-muted-foreground">
@@ -84,5 +94,51 @@ export function ConfiguracoesDoConteudo() {
         </Link>
       </section>
     </div>
+  );
+}
+
+function InstrucoesPadrao({
+  atual,
+  aoSalvar,
+}: {
+  atual: string;
+  aoSalvar: (texto: string) => Promise<boolean>;
+}) {
+  const [texto, setTexto] = useState(atual);
+  const [salvando, setSalvando] = useState(false);
+  return (
+    <form
+      className={cn(CARTAO, "grid grid-cols-1 gap-3")}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSalvando(true);
+        if (await aoSalvar(texto)) toast.success("Instruções salvas.");
+        setSalvando(false);
+      }}
+    >
+      <div>
+        <h2 className="text-base font-semibold">Instruções da marca para a IA</h2>
+        <p className="text-sm text-muted-foreground">
+          Vão no arquivo de todas as peças. Escreva uma vez: cores, fontes, estilo de edição, o que
+          nunca fazer.
+        </p>
+      </div>
+      <textarea
+        value={texto}
+        rows={6}
+        maxLength={20_000}
+        aria-label="Instruções da marca para a IA"
+        placeholder="Ex.: legendas em amarelo e branco, cortes rápidos, sem emojis, logo só no final."
+        onChange={(e) => setTexto(e.target.value)}
+        className={cn(CAMPO, "py-2.5 leading-relaxed")}
+      />
+      <button
+        type="submit"
+        disabled={salvando || texto === atual}
+        className={cn(BOTAO_PRINCIPAL, "sm:justify-self-start")}
+      >
+        {salvando ? "Salvando…" : "Salvar"}
+      </button>
+    </form>
   );
 }

@@ -8,7 +8,7 @@
  *   # Título grande      ## Título médio      ### Título pequeno
  *   Um parágrafo de texto (linhas seguidas formam um parágrafo; linha em branco separa).
  *   - item de lista           1. item numerado          [ ] item de checklist
- *   > atenção: um destaque    (tons: info, sucesso, atencao; sem tom = info)
+ *   > atenção: um destaque    (tons: info, sucesso, atencao, anotacao; sem tom = info)
  *   ---                       (uma linha divisória)
  *
  *   ::: metricas              rótulo | valor | detalhe (o detalhe é opcional)
@@ -45,6 +45,7 @@ import {
   MAXIMO_DE_BLOCOS,
   MAXIMO_DE_COLUNAS,
   type Bloco,
+  type TomDoDestaque,
 } from "@/lib/marketing/blocos";
 import { linhasDaOferta, ofertaDeLinhas } from "@/lib/marketing/texto-da-oferta";
 
@@ -58,7 +59,7 @@ export interface LeituraDoTexto {
   problemas: ProblemaDoTexto[];
 }
 
-type Tom = "info" | "sucesso" | "atencao";
+type Tom = TomDoDestaque;
 
 /** Divide uma linha em colunas por `|`, respeitando `\|`. */
 function colunas(linha: string): string[] {
@@ -424,7 +425,7 @@ export function lerTextoDaPagina(texto: string, novoId: () => string): LeituraDo
         } else break;
       }
       let tom: Tom = "info";
-      const m = /^(info|sucesso|atencao|atenção)\s*:\s*/i.exec(partes[0]!);
+      const m = /^(info|sucesso|atencao|atenção|anotacao|anotação)\s*:\s*/i.exec(partes[0]!);
       if (m) {
         tom = m[1]!.toLowerCase().replace("ç", "c").replace("ã", "a") as Tom;
         partes[0] = partes[0]!.slice(m[0].length);

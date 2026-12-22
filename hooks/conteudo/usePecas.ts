@@ -11,9 +11,11 @@ import {
   type AcaoDaPeca,
   type CanalDaPeca,
   type EdicaoDaPeca,
+  type IdeiaImportada,
   type Peca,
   type PecaResumida,
   type RegistroDaPeca,
+  type StatusDaPeca,
 } from "@/lib/conteudo/pecas";
 import type { NumerosDaPeca, ResultadoDaPeca } from "@/lib/conteudo/resultados";
 import { registrarDesfazer, valoresAntes } from "@/lib/motor/desfazer";
@@ -23,6 +25,9 @@ const LISTA = ["conteudo", "pecas"] as const;
 const RESULTADOS = ["conteudo", "resultados"] as const;
 const CONFIG = ["conteudo", "config"] as const;
 const umaPeca = (id: string) => ["conteudo", "peca", id] as const;
+
+/** O que a página da peça salva sozinha enquanto a pessoa escreve. */
+export type TextosDaPeca = Pick<EdicaoDaPeca, "blocos" | "criativos" | "legenda" | "instrucoes">;
 
 export interface DadosDasPecas {
   pecas: PecaResumida[];
@@ -45,6 +50,13 @@ const INVERSA: Partial<Record<AcaoDaPeca, AcaoDaPeca>> = {
   voltar_para_ideia: "virar_peca",
   tirar_do_ar: "por_no_ar",
 };
+
+/**
+ * Trocar o status na lista também tem Ctrl+Z, menos quando voltar inventaria um registro: um envio
+ * novo ao cliente, ou uma aprovação que quem tinha dado era ele.
+ */
+const daParaVoltar = (de: StatusDaPeca, para: StatusDaPeca): boolean =>
+  de !== "em_revisao" && para !== "em_revisao" && (de !== "aprovado" || !textoAberto(para));
 
 function pintar(qc: QueryClient, id: string, patch: Partial<Peca>) {
   qc.setQueryData<DadosDasPecas>(LISTA, (d) =>
@@ -103,8 +115,62 @@ export function useAcoesDasPecas() {
     }
   };
 
+  const trocarStatus = async (id: string, para: StatusDaPeca): Promise<boolean> => {
+    const antes =
+      qc.getQueryData<DadosDasPecas>(LISTA)?.pecas.find((p) => p.id === id) ??
+      qc.getQueryData<DadosDaPeca>(umaPeca(id))?.peca;
+    if (antes?.status === para) return true;
+    await qc.cancelQueries({ queryKey: ["conteudo"] });
+    pintar(qc, id, { status: para });
+    try {
+      await apiClient.post(`${BASE}/pecas/${id}/status`, { para });
+      if (antes && daParaVoltar(antes.status, para)) {
+        const { status } = antes;
+        registrarDesfazer({ rotulo: antes.titulo, desfazer: () => trocarStatus(id, status) });
+      }
+      return true;
+    } catch (e) {
+      showApiError(e);
+      return false;
+    } finally {
+      void recarregar(qc);
+    }
+  };
+
   return {
     mudarStatus,
+    /** A agência escolhendo a etapa direto na lista, de qualquer uma para qualquer outra. */
+    trocarStatus,
+    importarIdeias: async (ideias: IdeiaImportada[]): Promise<number | null> => {
+      try {
+        const r = await apiClient.post<{ data: { ideias: number } }>(`${BASE}/pecas/importar`, {
+          ideias,
+        });
+        await recarregar(qc);
+        return r.data.ideias;
+      } catch (e) {
+        showApiError(e);
+        return null;
+      }
+    },
+    /** As peças inteiras (com o texto), para montar os arquivos. Poucas por vez, para não travar. */
+    buscarInteiras: async (ids: readonly string[]): Promise<DadosDaPeca[] | null> => {
+      const saida: DadosDaPeca[] = [];
+      try {
+        for (let i = 0; i < ids.length; i += 6) {
+          const lote = await Promise.all(
+            ids
+              .slice(i, i + 6)
+              .map((id) => apiClient.get<{ data: DadosDaPeca }>(`${BASE}/pecas/${id}`)),
+          );
+          saida.push(...lote.map((r) => r.data));
+        }
+        return saida;
+      } catch (e) {
+        showApiError(e);
+        return null;
+      }
+    },
     criar: async (
       entrada: EdicaoDaPeca & { titulo: string; status?: "ideia" | "rascunho" },
     ): Promise<Peca | null> => {
@@ -140,7 +206,7 @@ export function useAcoesDasPecas() {
       return deu;
     },
     /** O texto e os criativos: salvam sozinhos e o editor tem o próprio Ctrl+Z. */
-    salvarConteudo: async (id: string, patch: Pick<EdicaoDaPeca, "blocos" | "criativos">) => {
+    salvarConteudo: async (id: string, patch: TextosDaPeca) => {
       await apiClient.patch(`${BASE}/pecas/${id}`, patch);
       pintar(qc, id, patch as Partial<Peca>);
     },
@@ -243,26 +309,30 @@ export function useResultadosDoConteudo() {
   };
 }
 
-export function useConfigDoConteudo() {
+/** Só a agência lê as configurações: para o cliente, `ligada = false`. */
+export function useConfigDoConteudo(ligada = true) {
   const qc = useQueryClient();
   const consulta = useQuery({
     queryKey: CONFIG,
     queryFn: async () =>
       (await apiClient.get<{ data: ConfigDoConteudo }>(`${BASE}/configuracoes`)).data,
     staleTime: 30_000,
+    enabled: ligada,
   });
   return {
     config: consulta.data ?? null,
     carregando: consulta.isLoading,
     erro: consulta.error && !consulta.data ? consulta.error : null,
     tentarDeNovo: () => void consulta.refetch(),
-    salvar: async (nova: ConfigDoConteudo) => {
+    salvar: async (nova: Partial<ConfigDoConteudo>): Promise<boolean> => {
       await qc.cancelQueries({ queryKey: CONFIG });
       qc.setQueryData<ConfigDoConteudo>(CONFIG, (d) => (d ? { ...d, ...nova } : d));
       try {
         await apiClient.put(`${BASE}/configuracoes`, nova);
+        return true;
       } catch (e) {
         showApiError(e);
+        return false;
       } finally {
         void recarregar(qc);
       }
