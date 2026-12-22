@@ -38,9 +38,13 @@ vi.mock("@/lib/supabase/server", () => ({
           ? [{ id: "p", module_key: CHAVE, title: "A", published_blocks: cena.publicado }]
           : [{ page_id: "p", blocks: cena.rascunho }];
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "in", "order", "limit"]) q[m] = () => q;
+      for (const m of ["select", "eq", "in", "order", "limit", "like"]) q[m] = () => q;
       q.update = (valor: Record<string, unknown>) => {
         cena.gravados.push({ tabela, valor });
+        return q;
+      };
+      q.insert = (valor: Record<string, unknown>[]) => {
+        cena.gravados.push(...valor.map((v) => ({ tabela, valor: v })));
         return q;
       };
       q.maybeSingle = async () => ({ data: linhas[0], error: null });
@@ -51,6 +55,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { PATCH } from "@/app/api/v1/marketing/ofertas/campos/route";
+import { POST as copiar } from "@/app/api/v1/marketing/ofertas/copiar/route";
 import { POST as publicar } from "@/app/api/v1/marketing/pages/[key]/publish/route";
 import { GET as todas } from "@/app/api/v1/marketing/pages/todas/route";
 
@@ -79,6 +84,19 @@ describe("publicar", () => {
     });
     expect(r.status).toBe(200);
     expect(cena.gravados[0]!.valor.published_blocks).toEqual(NA_COLUNA);
+  });
+  it("copiar um produto já publicando também não leva; no rascunho da cópia ela fica", async () => {
+    cena.rascunho = [...NA_COLUNA, ANOTACAO];
+    const r = await copiar(
+      new Request("http://x/", {
+        method: "POST",
+        body: JSON.stringify({ keys: [CHAVE], publicar: true }),
+      }) as never,
+    );
+    expect(r.status).toBeLessThan(300);
+    const de = (tabela: string) => cena.gravados.find((g) => g.tabela === tabela)!.valor;
+    expect(de("marketing_pages").published_blocks).toEqual(NA_COLUNA);
+    expect(JSON.stringify(de("marketing_page_drafts").blocks)).toContain("SEGREDO");
   });
   it("a página continua 'publicada' quando a única diferença é a anotação ou a linha vazia do fim", async () => {
     cena.publicado = NA_COLUNA;

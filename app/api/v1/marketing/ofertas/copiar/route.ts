@@ -29,6 +29,7 @@ import { NOME_DE_ARQUIVO_DE_NOTA } from "@/lib/anotacoes/midia/regras";
 import { BUCKET_DAS_NOTAS } from "@/lib/anotacoes/midia/servidor";
 import {
   arquivosDoDocumento,
+  lerPublicado,
   mudarOfertas,
   ofertaDoDocumento,
 } from "@/lib/marketing/blocos-no-documento";
@@ -257,7 +258,11 @@ export async function POST(req: NextRequest): Promise<Response> {
           sort_order: posicao++,
           janela_ativo_meses: n.janela,
           ...(publicar
-            ? { published_blocks: n.blocos, published_at: agora, published_by: authz.user.id }
+            ? {
+                published_blocks: lerPublicado(n.blocos),
+                published_at: agora,
+                published_by: authz.user.id,
+              }
             : {}),
         })),
       )
