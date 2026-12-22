@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 
 /** Quantos retratos cada página guarda no máximo (o histórico é para acompanhar, não para arquivar tudo). */
 export const MAXIMO_DE_RETRATOS = 60;
@@ -14,7 +15,7 @@ export interface VersaoDaPagina {
   id: string;
   taken_at: string;
   note: string;
-  blocos: Bloco[];
+  blocos: Documento;
 }
 
 export const COLUNAS_DO_RETRATO = "id, taken_at, note, blocks";
@@ -27,6 +28,6 @@ export function versoesDasLinhas(
     id: l.id,
     taken_at: l.taken_at,
     note: l.note,
-    blocos: lerBlocos(l.blocks),
+    blocos: lerPublicado(l.blocks),
   }));
 }

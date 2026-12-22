@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { blocosSchema, type Bloco, type EtapaDaOferta } from "./blocos";
+import { documentoOuBlocosSchema, type Documento } from "@/lib/anotacoes/documento";
+
+import type { EtapaDaOferta } from "./blocos";
 import { lerChaveDePagina, moduloPorChave, tiposDeSubpagina } from "./modulos";
 
 /** A chave de módulo vem da URL: só vale se é um dos módulos da estratégia. */
@@ -51,7 +53,7 @@ export interface ResumoDeSubpagina {
 /** O que a agência manda ao gravar o rascunho. */
 export const edicaoDeRascunhoSchema = z.object({
   title: z.string().trim().max(200).optional(),
-  blocks: blocosSchema,
+  blocks: documentoOuBlocosSchema,
 });
 
 /** Uma página de marketing como a tela a recebe. */
@@ -59,10 +61,10 @@ export interface PaginaDeMarketing {
   module_key: string;
   title: string;
   /** O que o cliente vê. `null` = ainda não publicado ("em breve"). */
-  published_blocks: Bloco[] | null;
+  published_blocks: Documento | null;
   published_at: string | null;
   /** O rascunho — só vem para quem é da agência (a RLS esconde dos demais). */
-  draft: { blocks: Bloco[]; updated_at: string } | null;
+  draft: { blocks: Documento; updated_at: string } | null;
   pode_editar: boolean;
 }
 

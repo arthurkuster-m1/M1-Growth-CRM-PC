@@ -36,7 +36,6 @@ export default async function SubpaginaDaEstrategiaPage({
         superior={textosDoPai.titulo}
         tom={modulo.tom}
         icone={iconeDoModulo(modulo.icone, 64)}
-        rotulos={{ antes: t("Antes"), depois: t("Depois"), abrirLink: t("Abrir link") }}
         subpagina={{
           tipo: `${nomeDaFase(t, modulo.fase)} · ${textosDoTipo.titulo}`,
           // O módulo sem página própria não é um destino: volta para a galeria da Estratégia.

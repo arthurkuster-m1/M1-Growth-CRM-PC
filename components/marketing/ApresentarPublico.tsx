@@ -3,9 +3,9 @@
 import { useState, type ReactNode } from "react";
 
 import { Apresentacao } from "@/components/marketing/Apresentacao";
-import type { RotulosDosBlocos } from "@/components/marketing/BlocosRender";
 import { useT } from "@/hooks/i18n/useT";
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import type { TomDaCapa } from "@/lib/marketing/modulos";
 import { Presentation } from "@/lib/ui/icons";
 
@@ -16,8 +16,8 @@ export function ApresentarPublico(props: {
   superior: string;
   tom: TomDaCapa;
   icone: ReactNode;
-  blocos: readonly Bloco[];
-  rotulos: RotulosDosBlocos;
+  blocos: Documento;
+  lugar: LugarDosArquivos;
 }) {
   const t = useT();
   const [aberto, setAberto] = useState(false);

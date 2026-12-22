@@ -20,6 +20,7 @@ import { BlocosRender } from "@/components/marketing/BlocosRender";
 import type { EdicaoNoLugar } from "@/components/marketing/CampoNoLugar";
 import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
 import { FormularioDoBloco } from "@/components/marketing/EditorDeBlocos";
+import { PaginaDaOferta } from "@/components/marketing/PaginaDaOferta";
 import {
   blocoDoCrmEmBranco,
   lerBlocoDoCrm,
@@ -57,6 +58,7 @@ const recemCriados = new Set<string>();
 function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const editavel = useEditorState({ editor, selector: ({ editor: ed }) => ed.isEditable });
   const { base: baseDasImagens } = useContext(EnderecoDasImagens);
+  const pagina = useContext(PaginaDaOferta);
   const externo = useMemo(() => lerBlocoDoCrm(node.attrs.dados), [node.attrs.dados]);
   const [bloco, setBloco] = useState<BlocoDoCrm | null>(externo);
   const ultimo = useRef(JSON.stringify(externo));
@@ -128,7 +130,12 @@ function BlocoCrmView({ node, editor, getPos, updateAttributes }: NodeViewProps)
       <BlocosRender blocos={[bloco]} rotulos={{ ...ROTULOS, baseDasImagens }} edicao={edicao} />
       {editavel && aberto ? (
         <div className="an-crm__painel">
-          <FormularioDoBloco bloco={bloco} aoMudar={mudar} />
+          <FormularioDoBloco
+            bloco={bloco}
+            aoMudar={mudar}
+            tituloDaPagina={pagina.titulo}
+            chaveDaPagina={pagina.chave}
+          />
           <button
             type="button"
             className="an-btn an-btn--primary an-btn--sm"

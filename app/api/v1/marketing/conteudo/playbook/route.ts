@@ -5,6 +5,7 @@
  */
 import { type NextRequest } from "next/server";
 
+import { emBranco } from "@/lib/anotacoes/documento";
 import { ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import {
@@ -13,12 +14,12 @@ import {
   edicaoDoPlaybookSchema,
   importarDasTabelas,
   lerPlaybook,
-  tabelasDosBlocos,
+  tabelasDoDocumento,
   totalDaImportacao,
 } from "@/lib/conteudo/playbook";
 import {
   autorizarConteudo,
-  blocosDoPlaybookAntigo,
+  playbookAntigo,
   dadosInvalidos,
   erroDoConteudo,
 } from "@/lib/conteudo/servidor";
@@ -67,11 +68,11 @@ export async function GET(): Promise<Response> {
       .eq("organization_id", a.orgId)
       .not("gancho_id", "is", null)
       .limit(1000),
-    blocosDoPlaybookAntigo(a),
+    playbookAntigo(a),
   ]);
   const erro = ganchos.error ?? usos.error;
   if (erro) return erroDoConteudo(a, erro, "Erro ao carregar o Playbook.");
-  const antigo = importarDasTabelas(tabelasDosBlocos(blocos));
+  const antigo = importarDasTabelas(tabelasDoDocumento(blocos));
   return ok(
     {
       playbook,
@@ -79,7 +80,7 @@ export async function GET(): Promise<Response> {
       ganchos: (ganchos.data ?? []).map((g) => ({ ...g, position: Number(g.position) })),
       usos: (usos.data ?? []).map((u) => ({ peca_id: u.id, gancho_id: u.gancho_id })),
       antigo: totalDaImportacao(antigo) > 0 ? antigo : null,
-      tem_antigo: blocos.length > 0,
+      tem_antigo: !emBranco(blocos),
       pode_editar: true,
     },
     { requestId: a.requestId },

@@ -2,21 +2,27 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import { LUGAR_DAS_NOTAS } from "@/lib/anotacoes/midia/arquivos";
 import type { VersaoDaPagina } from "@/lib/marketing/historico";
+
+vi.mock("@/components/anotacoes/EditorDeNotasCarregavel", async () => ({
+  EditorDeNotasCarregavel: (await import("@/components/anotacoes/EditorDeNotas")).default,
+}));
 
 import { HistoricoDaPagina } from "./HistoricoDaPagina";
 
-const rotulos = { antes: "Antes", depois: "Depois", abrirLink: "Abrir" };
-const bloco = (texto: string): Bloco => ({ id: texto, tipo: "texto", texto });
+const texto = (text: string): Documento => [
+  { type: "paragraph", content: [{ type: "text", text }] },
+];
 const versoes: VersaoDaPagina[] = [
   {
     id: "v2",
     taken_at: "2026-11-01T12:00:00Z",
     note: "Novo site",
-    blocos: [bloco("Versão de novembro")],
+    blocos: texto("Versão de novembro"),
   },
-  { id: "v1", taken_at: "2026-10-01T12:00:00Z", note: "", blocos: [bloco("Versão de outubro")] },
+  { id: "v1", taken_at: "2026-10-01T12:00:00Z", note: "", blocos: texto("Versão de outubro") },
 ];
 
 function montar(agencia = false) {
@@ -27,8 +33,8 @@ function montar(agencia = false) {
       aberto
       aoFechar={() => {}}
       versoes={versoes}
-      atual={[bloco("Versão de hoje")]}
-      rotulos={rotulos}
+      atual={texto("Versão de hoje")}
+      lugar={LUGAR_DAS_NOTAS}
       agencia={agencia ? { aoSalvar, aoApagar, podeSalvar: true } : undefined}
     />,
   );

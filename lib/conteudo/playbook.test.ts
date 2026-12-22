@@ -9,9 +9,10 @@ import {
   lerPlaybook,
   novoGanchoSchema,
   numeroDoTexto,
-  tabelasDosBlocos,
+  tabelasDoDocumento,
   totalDaImportacao,
 } from "./playbook";
+import { lerDocumento } from "@/lib/anotacoes/documento";
 import { playbookDeConteudo } from "@/lib/marketing/modelos-conteudo";
 
 const DO_COFRE = `# Playbook
@@ -86,9 +87,37 @@ describe("trazer o Playbook de um texto", () => {
 
   it("o modelo antigo em branco não tem nada para trazer", () => {
     let i = 0;
-    const blocos = playbookDeConteudo(() => `b${++i}`);
-    expect(totalDaImportacao(importarDasTabelas(tabelasDosBlocos(blocos)))).toBe(0);
+    const antiga = lerDocumento(playbookDeConteudo(() => `b${++i}`));
+    expect(tabelasDoDocumento(antiga).length).toBeGreaterThan(0);
+    expect(totalDaImportacao(importarDasTabelas(tabelasDoDocumento(antiga)))).toBe(0);
     expect(totalDaImportacao(importarDoTexto("  \n "))).toBe(0);
+  });
+});
+
+describe("as tabelas de uma página do editor", () => {
+  it("a primeira linha dá as colunas, mesmo com a tabela dentro de uma coluna da página", () => {
+    const celula = (type: string, text: string) => ({
+      type,
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    });
+    const tabela = {
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [celula("tableHeader", "Gancho"), celula("tableHeader", "Tipo")],
+        },
+        {
+          type: "tableRow",
+          content: [celula("tableCell", "Você erra nisto"), celula("tableCell", "Erro")],
+        },
+      ],
+    };
+    const lidas = tabelasDoDocumento([
+      { type: "colunas", content: [{ type: "coluna", content: [tabela] }] },
+    ]);
+    expect(lidas).toEqual([{ colunas: ["Gancho", "Tipo"], linhas: [["Você erra nisto", "Erro"]] }]);
+    expect(importarDasTabelas(lidas).ganchos[0]!.texto).toBe("Você erra nisto");
   });
 });
 

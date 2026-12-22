@@ -3,11 +3,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { BUCKET_DAS_FOTOS, MAXIMO_DE_FOTOS } from "@/lib/catalogo/fotos";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerPublicado, ofertaDoDocumento } from "@/lib/marketing/blocos-no-documento";
 import { cartaoDaOferta } from "@/lib/marketing/cartao-da-oferta";
 import { BUCKET_DE_IMAGENS, caminhoDaImagem } from "@/lib/marketing/imagens";
 import { marcaDaOrg } from "@/lib/marketing/marca-da-org";
-import { linhaDoCatalogo, ofertaDosBlocos } from "@/lib/marketing/oferta";
+import { linhaDoCatalogo } from "@/lib/marketing/oferta";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -38,7 +38,7 @@ export async function sincronizarOfertas(orgId: string): Promise<void> {
     const linhas = [];
     const ofertas = new Map<
       string,
-      { titulo: string; oferta: NonNullable<ReturnType<typeof ofertaDosBlocos>> }
+      { titulo: string; oferta: NonNullable<ReturnType<typeof ofertaDoDocumento>> }
     >();
     for (const p of (data ?? []) as Array<{
       module_key: string;
@@ -46,7 +46,7 @@ export async function sincronizarOfertas(orgId: string): Promise<void> {
       published_blocks: unknown;
     }>) {
       if (p.published_blocks === null) continue;
-      const oferta = ofertaDosBlocos(lerBlocos(p.published_blocks));
+      const oferta = ofertaDoDocumento(lerPublicado(p.published_blocks));
       if (!oferta) continue;
       const linha = linhaDoCatalogo(p.module_key, p.title, oferta);
       linhas.push(linha);

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { EstiloDaMarcaDaOrganizacao } from "@/app/app/_components/EstiloDaMarcaDaOrganizacao";
 import { HistoricoPublico } from "@/components/marketing/HistoricoPublico";
 import { ApresentarPublico } from "@/components/marketing/ApresentarPublico";
-import { BlocosRender } from "@/components/marketing/BlocosRender";
+import { LeituraDaPagina } from "@/components/marketing/LeituraDaPagina";
 import { CabecalhoPublico } from "@/components/marketing/CabecalhoPublico";
 import { NavegacaoPublica, type PassoDaTrilha } from "@/components/marketing/NavegacaoPublica";
 import { Capa } from "@/components/marketing/Capa";
@@ -13,11 +13,12 @@ import { iconeDoModulo } from "@/components/marketing/icones";
 import { nomeDaFase, textosDoModulo, textosDoTipoDeSubpagina } from "@/components/marketing/textos";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
-import { baseDasImagensDoLink } from "@/lib/marketing/imagens";
+import { emBranco } from "@/lib/anotacoes/documento";
+import { lugarDoLink } from "@/lib/anotacoes/midia/arquivos";
 import { ArrowRight } from "@/lib/ui/icons";
 import { EscadaDeValor } from "@/components/marketing/EscadaDeValor";
-import { lerBlocos } from "@/lib/marketing/blocos";
-import { ofertaDosBlocos, precoEmTexto } from "@/lib/marketing/oferta";
+import { ofertaDoDocumento } from "@/lib/marketing/blocos-no-documento";
+import { precoEmTexto } from "@/lib/marketing/oferta";
 import { lerChaveDePagina, moduloPorChave } from "@/lib/marketing/modulos";
 import {
   acessoPermitido,
@@ -50,7 +51,7 @@ export default async function PaginaPublicaPage({
 
   const [empresa, paginas] = await Promise.all([empresaDoLink(link), paginasPublicadas(link)]);
   const pagina = paginas.find((p) => p.module_key === chave);
-  if (!pagina || pagina.blocos.length === 0) notFound();
+  if (!pagina || emBranco(pagina.blocos)) notFound();
   const retratos = await retratosDaPagina(link, chave);
 
   const t = (texto: string) => traduzir(texto, empresa.idioma);
@@ -64,10 +65,10 @@ export default async function PaginaPublicaPage({
   // As subpáginas publicadas deste módulo (só na página do módulo).
   const filhas = lida.tipo
     ? []
-    : paginas.filter((p) => p.module_key.startsWith(`${chave}--`) && p.blocos.length > 0);
+    : paginas.filter((p) => p.module_key.startsWith(`${chave}--`) && !emBranco(p.blocos));
   // A escada de valor da central de ofertas: cada oferta publicada na sua etapa.
   const escada = filhas.flatMap((f) => {
-    const o = ofertaDosBlocos(lerBlocos(f.blocos));
+    const o = ofertaDoDocumento(f.blocos);
     return o
       ? [
           {
@@ -81,12 +82,7 @@ export default async function PaginaPublicaPage({
         ]
       : [];
   });
-  const rotulos = {
-    antes: t("Antes"),
-    depois: t("Depois"),
-    abrirLink: t("Abrir link"),
-    baseDasImagens: baseDasImagensDoLink(token),
-  };
+  const lugar = lugarDoLink(token);
   const icone = iconeDoModulo(modulo.icone, 64);
 
   // Para onde a marca e o "Voltar" levam, e a trilha de onde a pessoa está. Link de um módulo só
@@ -138,7 +134,7 @@ export default async function PaginaPublicaPage({
               </div>
             </Capa>
             <div className="flex flex-wrap justify-end gap-2">
-              <HistoricoPublico versoes={retratos} atual={pagina.blocos} rotulos={rotulos} />
+              <HistoricoPublico versoes={retratos} atual={pagina.blocos} lugar={lugar} />
               <ApresentarPublico
                 titulo={textos.titulo}
                 descricao={textos.descricao}
@@ -146,11 +142,11 @@ export default async function PaginaPublicaPage({
                 tom={modulo.tom}
                 icone={icone}
                 blocos={pagina.blocos}
-                rotulos={rotulos}
+                lugar={lugar}
               />
             </div>
             <article className="rounded-3xl border bg-card p-6 shadow-sm sm:p-10">
-              <BlocosRender blocos={pagina.blocos} rotulos={rotulos} />
+              <LeituraDaPagina documento={pagina.blocos} lugar={lugar} />
             </article>
             {escada.length > 0 ? <EscadaDeValor ofertas={escada} /> : null}
             {filhas.length > 0 ? (

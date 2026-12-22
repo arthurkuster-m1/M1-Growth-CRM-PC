@@ -29,7 +29,7 @@ function consultaFalsa(tabela: string) {
       chamada.filtros.push([nome, args]);
       return q;
     };
-  for (const m of ["select", "eq", "not", "is", "or", "order", "limit", "update"])
+  for (const m of ["select", "eq", "in", "not", "is", "or", "order", "limit", "update"])
     q[m] = encadeia(m);
   q.maybeSingle = async () => ({ data: resultado() ?? null });
   q.then = (ok: (v: unknown) => unknown) => ok({ data: resultado() ?? [] });
@@ -41,7 +41,7 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
 }));
 
 import { gerarToken } from "@/lib/marketing/links";
-import { paginasPublicadas, resolverLink } from "@/lib/marketing/publico";
+import { linkMostraArquivo, paginasPublicadas, resolverLink } from "@/lib/marketing/publico";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const linha = (sobre: Record<string, unknown> = {}) => ({
@@ -159,5 +159,38 @@ describe("proxy: o que fica público", () => {
     expect(publico("/api/v1/marketing/share-links")).toBe(false);
     expect(publico("/api/v1/marketing/pages/onboarding")).toBe(false);
     expect(publico("/app/marketing")).toBe(false);
+  });
+});
+
+describe("linkMostraArquivo — o anexo só sai se a página do link o usa", () => {
+  const link = { linkId: "l1", organizationId: ORG, moduloDoEscopo: null };
+  const arquivo = "0b5f2a3e-6c1d-4f7a-9d2e-123456789abc-foto.png";
+  const comFoto = [{ type: "imagem", attrs: { path: arquivo } }];
+  const pagina = (published_blocks: unknown) => ({
+    module_key: "mapeamento-do-funil",
+    title: "",
+    published_blocks,
+    published_at: null,
+  });
+
+  it("na página publicada ou no histórico dela: sai", async () => {
+    linhasPorTabela.marketing_pages = [pagina(comFoto)];
+    expect(await linkMostraArquivo(link, arquivo)).toBe(true);
+    linhasPorTabela.marketing_pages = [pagina([])];
+    linhasPorTabela.marketing_page_snapshots = [{ blocks: comFoto }];
+    expect(await linkMostraArquivo(link, arquivo)).toBe(true);
+    const c = chamadas.find((x) => x.tabela === "marketing_page_snapshots")!;
+    expect(c.filtros).toContainEqual(["eq", ["organization_id", ORG]]);
+    expect(c.filtros).toContainEqual(["in", ["module_key", ["mapeamento-do-funil"]]]);
+  });
+
+  it("anexo de outra área da empresa, ou que só está numa anotação interna: não sai", async () => {
+    linhasPorTabela.marketing_pages = [
+      pagina([{ type: "callout", attrs: { interna: true }, content: comFoto }]),
+    ];
+    expect(await linkMostraArquivo(link, arquivo)).toBe(false);
+    linhasPorTabela.marketing_pages = [];
+    linhasPorTabela.marketing_page_snapshots = [{ blocks: comFoto }];
+    expect(await linkMostraArquivo(link, arquivo)).toBe(false);
   });
 });

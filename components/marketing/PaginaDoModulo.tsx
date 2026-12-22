@@ -1,7 +1,6 @@
 "use client";
 
-import { modeloDoModulo } from "@/lib/marketing/modelos";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { useVerComoCliente } from "@/hooks/marketing/useVerComoCliente";
@@ -11,11 +10,23 @@ import { HistoricoDaPagina } from "@/components/marketing/HistoricoDaPagina";
 import { useHistoricoDeMarketing } from "@/hooks/marketing/useHistoricoDeMarketing";
 import { Apresentacao } from "@/components/marketing/Apresentacao";
 import { CompartilharPagina } from "@/components/marketing/CompartilharPagina";
-import { BlocosRender, type RotulosDosBlocos } from "@/components/marketing/BlocosRender";
-import { EditorVisualDeBlocos } from "@/components/marketing/EditorVisualDeBlocos";
+import type { ControleDoEditor } from "@/components/anotacoes/EditorDeNotas";
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
+import { ImportarTexto } from "@/components/marketing/ImportarDeTexto";
+import { LeituraDaPagina } from "@/components/marketing/LeituraDaPagina";
+import { PaginaDaOferta } from "@/components/marketing/PaginaDaOferta";
 import { useT } from "@/hooks/i18n/useT";
 import { usePaginaDeMarketing } from "@/hooks/marketing/usePaginaDeMarketing";
-import { type Bloco } from "@/lib/marketing/blocos";
+import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
+import {
+  emBranco,
+  MAXIMO_DE_BLOCOS_NA_RAIZ,
+  mesmoDocumento,
+  semAnotacoes,
+} from "@/lib/anotacoes/documento";
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
+import { LUGAR_DAS_NOTAS } from "@/lib/anotacoes/midia/arquivos";
+import { modeloDaPagina, modeloDoModulo } from "@/lib/marketing/modelos";
 import type { TomDaCapa } from "@/lib/marketing/modulos";
 import { randomId } from "@/lib/random-id";
 import { ClockCounterClockwise, Eye, Presentation, ShareNetwork } from "@/lib/ui/icons";
@@ -35,7 +46,6 @@ export function PaginaDoModulo({
   superior,
   tom,
   icone,
-  rotulos,
   subpagina,
 }: {
   chave: string;
@@ -44,7 +54,6 @@ export function PaginaDoModulo({
   superior: string;
   tom: TomDaCapa;
   icone: ReactNode;
-  rotulos: RotulosDosBlocos;
   /** Presente quando esta é uma SUBPÁGINA: mostra o topo próprio (voltar, título editável, apagar). */
   subpagina?: { tipo: string; voltar: { href: string; rotulo: string } };
 }) {
@@ -57,6 +66,10 @@ export function PaginaDoModulo({
   const [ocupado, setOcupado] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [historico, setHistorico] = useState(false);
+  // O jeito de pôr conteúdo no texto; nulo enquanto o editor ainda carrega.
+  const [controle, setControle] = useState<ControleDoEditor | null>(null);
+  const tituloAtual = subpagina ? pagina?.title || titulo : titulo;
+  const paginaDaOferta = useMemo(() => ({ titulo: tituloAtual, chave }), [tituloAtual, chave]);
   const verComoCliente = useVerComoCliente();
   const retratos = useHistoricoDeMarketing(chave, historico);
 
@@ -76,10 +89,13 @@ export function PaginaDoModulo({
   const podeEditar = podeEditarDeVerdade && !verComoCliente.ativo;
   const publicado = pagina.published_blocks;
   const modo: "editar" | "ver" = modoEscolhido ?? (publicado !== null ? "ver" : "editar");
-  const temAlteracoes = podeEditar && JSON.stringify(blocos) !== JSON.stringify(publicado ?? []);
+  // O que iria para o cliente: as anotações internas nunca são publicadas.
+  const paraOCliente = semAnotacoes(blocos);
+  const temAlteracoes = podeEditar && !mesmoDocumento(paraOCliente, publicado ?? []);
   // Quem não edita só enxerga o publicado; quem edita enxerga o rascunho (que é o que está escrevendo).
-  const visiveis: Bloco[] = podeEditar ? blocos : (publicado ?? []);
-  const vazio = visiveis.length === 0;
+  const visiveis = podeEditar ? paraOCliente : (publicado ?? []);
+  const vazio = emBranco(visiveis);
+  const temModelo = modeloDaPagina(chave) !== null;
 
   async function aoPublicar() {
     setOcupado(true);
@@ -92,8 +108,9 @@ export function PaginaDoModulo({
       toast.success(t("A página saiu do ar. O cliente volta a ver “em breve”."));
     setOcupado(false);
   }
-  function comecarComModelo() {
-    editar(modeloDoModulo(chave, randomId));
+  function porModelo(onde: "tudo" | "fim") {
+    controle?.inserir(nosDosBlocos(modeloDoModulo(chave, randomId)), onde);
+    if (onde === "fim") toast.success("Modelo no fim da página. Ctrl+Z desfaz.");
   }
 
   const textoDoEstado =
@@ -105,7 +122,6 @@ export function PaginaDoModulo({
           ? t("Não foi possível salvar")
           : t("Rascunho salvo");
 
-  const tituloAtual = subpagina ? pagina.title || titulo : titulo;
   // O link de uma subpágina é o do módulo dela (vale também para as demais subpáginas).
   const chaveDoLink = lerChaveDePagina(chave)?.modulo ?? chave;
 
@@ -133,7 +149,7 @@ export function PaginaDoModulo({
           <button
             type="button"
             onClick={() => verComoCliente.definir(false)}
-            className="ml-auto h-9 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-[var(--color-accent-hover)]"
+            className="ml-auto h-11 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-[var(--color-accent-hover)] sm:h-9"
           >
             {t("Voltar a editar")}
           </button>
@@ -167,7 +183,7 @@ export function PaginaDoModulo({
             type="button"
             onClick={() => setApresentando(true)}
             disabled={vazio}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-40"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-40 sm:h-9"
           >
             <Presentation size={16} aria-hidden />
             {t("Apresentar")}
@@ -176,7 +192,7 @@ export function PaginaDoModulo({
           <button
             type="button"
             onClick={() => setCompartilhando(true)}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary sm:h-9"
           >
             <ShareNetwork size={16} aria-hidden />
             {t("Compartilhar")}
@@ -185,7 +201,7 @@ export function PaginaDoModulo({
           <button
             type="button"
             onClick={() => verComoCliente.definir(true)}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary sm:h-9"
           >
             <Eye size={16} aria-hidden />
             {t("Ver como cliente")}
@@ -194,7 +210,7 @@ export function PaginaDoModulo({
           <button
             type="button"
             onClick={() => setHistorico(true)}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary"
+            className="inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary sm:h-9"
           >
             <ClockCounterClockwise size={16} aria-hidden />
             {t("Histórico")}
@@ -226,7 +242,7 @@ export function PaginaDoModulo({
             type="button"
             onClick={() => void aoPublicar()}
             disabled={ocupado || vazio || (publicado !== null && !temAlteracoes)}
-            className="h-9 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-11 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9"
           >
             {t("Publicar")}
           </button>
@@ -235,7 +251,7 @@ export function PaginaDoModulo({
               type="button"
               onClick={() => void aoTirarDoAr()}
               disabled={ocupado}
-              className="h-9 rounded-xl border px-3 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+              className="h-11 rounded-xl border px-3 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50 sm:h-9"
             >
               {t("Tirar do ar")}
             </button>
@@ -265,37 +281,63 @@ export function PaginaDoModulo({
       )}
 
       {podeEditar && modo === "editar" ? (
-        <>
-          {vazio ? (
-            <div className="rounded-3xl border-2 border-dashed p-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                {t("Esta página ainda está em branco. Comece por um modelo ou adicione blocos.")}
-              </p>
-              <button
-                type="button"
-                onClick={comecarComModelo}
-                className="mt-4 h-10 rounded-xl border bg-card px-4 text-sm font-medium shadow-sm hover:bg-secondary"
-              >
-                {t("Começar com um modelo básico")}
-              </button>
+        <section className="grid grid-cols-1 gap-4 rounded-3xl border bg-card p-4 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">
+              {emBranco(blocos)
+                ? "Página em branco. Comece por um modelo, ou clique abaixo e escreva."
+                : "Clique e escreva. Digite / para ver os blocos."}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {emBranco(blocos) ? (
+                <button
+                  type="button"
+                  disabled={!controle}
+                  onClick={() => porModelo("tudo")}
+                  className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
+                >
+                  {temModelo
+                    ? "Começar com o modelo desta página"
+                    : t("Começar com um modelo básico")}
+                </button>
+              ) : temModelo ? (
+                <button
+                  type="button"
+                  disabled={!controle}
+                  onClick={() => porModelo("fim")}
+                  className="inline-flex h-11 items-center rounded-xl border bg-card px-3 text-sm font-medium text-text-muted hover:border-primary hover:text-primary disabled:opacity-50 sm:h-9 sm:text-xs"
+                >
+                  Pôr o modelo no fim
+                </button>
+              ) : null}
+              <ImportarTexto
+                quantos={emBranco(blocos) ? 0 : blocos.length}
+                limite={MAXIMO_DE_BLOCOS_NA_RAIZ}
+                novoId={randomId}
+                emTexto={() => documentoEmTexto(blocos)}
+                aoImportar={(novos, modo) =>
+                  controle?.inserir(nosDosBlocos(novos), modo === "substituir" ? "tudo" : "fim")
+                }
+              />
             </div>
-          ) : null}
-          <EditorVisualDeBlocos
-            blocos={blocos}
-            aoMudar={editar}
-            novoId={randomId}
-            tituloDaPagina={tituloAtual}
-            chaveDaPagina={chave}
-            rotulos={rotulos}
-          />
-        </>
+          </div>
+          <PaginaDaOferta.Provider value={paginaDaOferta}>
+            <EditorDeTexto
+              inicial={blocos}
+              editavel
+              lugar={LUGAR_DAS_NOTAS}
+              aoControle={setControle}
+              aoMudar={editar}
+            />
+          </PaginaDaOferta.Provider>
+        </section>
       ) : vazio ? (
         <p className="rounded-3xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           {t("Esta página ainda não foi publicada.")}
         </p>
       ) : (
         <article className="rounded-3xl border bg-card p-4 shadow-sm sm:p-10">
-          <BlocosRender blocos={visiveis} rotulos={rotulos} />
+          <LeituraDaPagina documento={visiveis} lugar={LUGAR_DAS_NOTAS} />
         </article>
       )}
 
@@ -314,7 +356,7 @@ export function PaginaDoModulo({
         versoes={retratos.versoes}
         carregando={retratos.carregando}
         atual={publicado}
-        rotulos={rotulos}
+        lugar={LUGAR_DAS_NOTAS}
         agencia={
           podeEditar
             ? {
@@ -334,7 +376,7 @@ export function PaginaDoModulo({
           tom={tom}
           icone={icone}
           blocos={visiveis}
-          rotulos={rotulos}
+          lugar={LUGAR_DAS_NOTAS}
           aoFechar={() => setApresentando(false)}
         />
       ) : null}

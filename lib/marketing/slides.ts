@@ -1,80 +1,90 @@
-import type { Bloco } from "./blocos";
+import { lerBlocoDoCrm, NO_DO_CRM } from "@/lib/anotacoes/blocosDoCrm";
+import type { Documento, NoDoDocumento } from "@/lib/anotacoes/documento";
 
 /**
- * DE PÁGINA PARA APRESENTAÇÃO: a mesma lista de blocos, repartida em slides.
+ * DE PÁGINA PARA APRESENTAÇÃO: o mesmo documento, repartido em slides.
  *
  * Regras:
  *  - o slide 0 é a CAPA (o título e a descrição da página);
- *  - cada `titulo` (nível 1 ou o subtítulo, nível 2) abre um slide novo; o que vem depois vai
- *    nele — o subtítulo nunca fica no fim de um slide com o texto no seguinte;
- *  - blocos antes do primeiro título formam um slide sem título;
- *  - slide com blocos demais é partido (continuação);
+ *  - cada título de nível 1 ou 2 abre um slide novo e o que vem depois vai nele; o de nível 3 fica
+ *    dentro do slide, e nunca sozinho no fim dele;
+ *  - o que vem antes do primeiro título forma um slide sem título;
+ *  - slide cheio é partido (continuação);
  *  - blocos GRANDES (oferta, tabela, calculadora) ganham um slide só para eles — o que passar da
  *    altura da tela rola, sempre a partir do topo;
- *  - o `separador` só marca a quebra (não aparece);
- *  - página sem nenhum bloco vira só a capa.
+ *  - o divisor só marca a quebra; ele, o índice e as linhas vazias não aparecem;
+ *  - página sem nada escrito vira só a capa.
  */
 export interface Slide {
   chave: string;
   tipo: "capa" | "conteudo";
-  /** O título do slide (o `titulo` que o abriu), se houver. */
-  titulo: string | null;
-  /** Nível do título: 1 = título da seção, 2 = subtítulo. */
-  nivel?: 1 | 2;
-  blocos: Bloco[];
+  nos: Documento;
 }
 
-/** Quantos blocos cabem num slide antes de continuar no seguinte. */
-export const BLOCOS_POR_SLIDE = 4;
+/** Quanto cabe num slide: um bloco vale 1; um parágrafo, pelo tamanho. */
+export const CABE_NO_SLIDE = 4;
+const LETRAS_DE_UM_BLOCO = 400;
 
-/** Blocos que, sozinhos, já enchem uma tela. */
-const BLOCOS_GRANDES: ReadonlySet<Bloco["tipo"]> = new Set([
-  "oferta",
-  "tabela",
-  "calculadora",
-  "canvas",
-]);
+const textoDe = (n: NoDoDocumento): string => n.text ?? (n.content ?? []).map(textoDe).join("");
+const ehTitulo = (n: NoDoDocumento, niveis: readonly number[]): boolean =>
+  n.type === "heading" && niveis.includes(Number(n.attrs?.level));
 
-export function slidesDaPagina(blocos: readonly Bloco[]): Slide[] {
-  const slides: Slide[] = [{ chave: "capa", tipo: "capa", titulo: null, blocos: [] }];
-  // O slide aberto fica num objeto (e não numa variável solta) porque `abrir` o muda por dentro.
-  const aberto: { slide: Slide | null; contador: number } = { slide: null, contador: 0 };
+/** Sozinho, já enche uma tela (vale também dentro de uma coluna). */
+function ehGrande(n: NoDoDocumento): boolean {
+  if (n.type === "table" || n.type === "contas") return true;
+  if (n.type === NO_DO_CRM) {
+    const tipo = lerBlocoDoCrm(n.attrs?.dados)?.tipo;
+    return tipo === "oferta" || tipo === "calculadora";
+  }
+  return n.type === "colunas" && (n.content ?? []).some((c) => (c.content ?? []).some(ehGrande));
+}
 
-  const abrir = (titulo: string | null, nivel: 1 | 2 = 1): Slide => {
-    aberto.contador += 1;
-    const novo: Slide = {
-      chave: `s${aberto.contador}`,
-      tipo: "conteudo",
-      titulo,
-      nivel,
-      blocos: [],
-    };
+const peso = (n: NoDoDocumento): number =>
+  n.type === "paragraph" || n.type === "heading"
+    ? Math.min(CABE_NO_SLIDE, Math.max(0.5, textoDe(n).length / LETRAS_DE_UM_BLOCO))
+    : 1;
+
+const naoAparece = (n: NoDoDocumento): boolean =>
+  n.type === "indice" ||
+  ((n.type === "paragraph" || n.type === "heading") && !(n.content ?? []).length);
+
+export function slidesDaPagina(documento: Documento): Slide[] {
+  const slides: Slide[] = [{ chave: "capa", tipo: "capa", nos: [] }];
+  let aberto: Slide | null = null;
+  let cheio = 0;
+  const abrir = (nos: Documento): Slide => {
+    const novo: Slide = { chave: `s${slides.length}`, tipo: "conteudo", nos };
     slides.push(novo);
-    aberto.slide = novo;
+    cheio = 0;
     return novo;
   };
 
-  for (const bloco of blocos) {
-    // H3 é um subtítulo dentro do slide (não abre outro).
-    if (bloco.tipo === "titulo" && bloco.nivel !== 3) {
-      abrir(bloco.texto || null, bloco.nivel === 2 ? 2 : 1);
+  for (const n of documento) {
+    if (n.type === "horizontalRule") {
+      aberto = null;
       continue;
     }
-    if (bloco.tipo === "separador") {
-      aberto.slide = null;
+    if (naoAparece(n)) continue;
+    if (ehTitulo(n, [1, 2])) {
+      aberto = abrir([n]);
       continue;
     }
-    if (BLOCOS_GRANDES.has(bloco.tipo)) {
-      // Sozinho num slide (reaproveita o do título, se acabou de abrir); o seguinte abre outro.
-      const vazio = aberto.slide !== null && aberto.slide.blocos.length === 0;
-      (vazio && aberto.slide ? aberto.slide : abrir(null)).blocos.push(bloco);
-      aberto.slide = null;
+    if (ehGrande(n)) {
+      // Fica com o título que acabou de abrir; o que vier depois abre outro.
+      if (aberto?.nos.every((x) => x.type === "heading")) aberto.nos.push(n);
+      else abrir([n]);
+      aberto = null;
       continue;
     }
-    const destino =
-      aberto.slide && aberto.slide.blocos.length < BLOCOS_POR_SLIDE ? aberto.slide : abrir(null);
-    destino.blocos.push(bloco);
+    if (aberto && cheio + peso(n) > CABE_NO_SLIDE && cheio > 0) {
+      const ultimo: NoDoDocumento | undefined = aberto.nos.at(-1);
+      const vaiJunto = ultimo !== undefined && ehTitulo(ultimo, [3]) && aberto.nos.length > 1;
+      if (vaiJunto) aberto.nos.pop();
+      aberto = abrir(vaiJunto ? [ultimo] : []);
+    }
+    aberto ??= abrir([]);
+    aberto.nos.push(n);
+    cheio += peso(n);
   }
-  // Um título de seção sozinho é um slide válido; só descarta o vazio sem título.
-  return slides.filter((s) => s.tipo === "capa" || s.titulo !== null || s.blocos.length > 0);
+  return slides;
 }

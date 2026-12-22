@@ -116,12 +116,6 @@ export function ofertaParaTexto(titulo: string, o: Oferta): string {
   return partes.join("\n\n");
 }
 
-/** A oferta de uma página (o primeiro bloco `oferta`), ou null. */
-export function ofertaDosBlocos(blocos: readonly Bloco[]): Oferta | null {
-  const achado = blocos.find((b): b is Oferta => b.tipo === "oferta");
-  return achado ?? null;
-}
-
 /**
  * O preço que o catálogo guarda, em centavos: a mensalidade (ou o valor único). Sob consulta e
  * gratuito viram 0 — o texto da oferta, que a IA lê, diz o que isso significa.

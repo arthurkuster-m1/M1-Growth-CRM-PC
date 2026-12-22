@@ -11,7 +11,8 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { emBranco } from "@/lib/anotacoes/documento";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 import { publicacaoEmMassaSchema } from "@/lib/marketing/paginas";
 import { sincronizarOfertas } from "@/lib/marketing/sincronizar-ofertas";
 import { createClient } from "@/lib/supabase/server";
@@ -70,12 +71,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     const porPagina = new Map(
       ((rascunhos ?? []) as Array<{ page_id: string; blocks: unknown }>).map((r) => [
         r.page_id,
-        lerBlocos(r.blocks),
+        lerPublicado(r.blocks),
       ]),
     );
     for (const l of linhas) {
       const blocos = porPagina.get(l.id) ?? [];
-      if (blocos.length === 0) {
+      if (emBranco(blocos)) {
         ignoradas += 1;
         continue;
       }

@@ -18,7 +18,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 import { somarDias } from "@/lib/inicio/datas";
 
-import { lerBlocos, type Bloco } from "./blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+
+import { arquivosDoDocumento, lerPublicado } from "./blocos-no-documento";
 import {
   COLUNAS_DA_CONFIG,
   COLUNAS_DA_META,
@@ -65,7 +67,7 @@ export interface EmpresaDoLink {
 export interface PaginaPublicada {
   module_key: string;
   title: string;
-  blocos: Bloco[];
+  blocos: Documento;
   published_at: string | null;
 }
 
@@ -153,7 +155,7 @@ export async function paginasPublicadas(link: LinkResolvido): Promise<PaginaPubl
     .map((p) => ({
       module_key: p.module_key,
       title: p.title,
-      blocos: lerBlocos(p.published_blocks),
+      blocos: lerPublicado(p.published_blocks),
       published_at: p.published_at,
     }));
 }
@@ -196,6 +198,28 @@ export async function retratosDaPagina(
   return versoesDasLinhas(
     (data ?? []) as Array<{ id: string; taken_at: string; note: string; blocks: unknown }>,
   );
+}
+
+/**
+ * O arquivo aparece em algo que este link mostra (uma página publicada ou o histórico dela)? O bucket
+ * guarda também os anexos das Anotações e da Agenda, que o link nunca pode entregar.
+ */
+export async function linkMostraArquivo(link: LinkResolvido, arquivo: string): Promise<boolean> {
+  const paginas = await paginasPublicadas(link);
+  const usa = (d: Documento) => arquivosDoDocumento(d).includes(arquivo);
+  if (paginas.some((p) => usa(p.blocos))) return true;
+  if (paginas.length === 0) return false;
+  const { data } = await createAdminClient()
+    .from("marketing_page_snapshots")
+    .select("blocks")
+    .eq("organization_id", link.organizationId)
+    .in(
+      "module_key",
+      paginas.map((p) => p.module_key),
+    )
+    .order("taken_at", { ascending: false })
+    .limit(500);
+  return ((data ?? []) as { blocks: unknown }[]).some((r) => usa(lerPublicado(r.blocks)));
 }
 
 /** O que o link mostra do cronograma: config, metas, ações e as tarefas da semana escolhida. */

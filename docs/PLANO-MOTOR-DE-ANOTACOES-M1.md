@@ -12,7 +12,7 @@ hoje pode ser perdido (mesmo assim, o que dá para converter é convertido).
 |---|---|---|
 | 1 | Anotações, cartão Notas do Início, anotação rápida, busca, arquivos | **Feita em 22/12/2026** |
 | 2 | Produção de conteúdo (peça) e Agenda (página de atendimento, compromisso) | **Feita em 22/12/2026** |
-| 3 | Estratégia (páginas dos módulos, link público, slides, IA) | a fazer |
+| 3 | Estratégia (páginas dos módulos, link público, slides, central de ofertas, IA) | **Feita em 22/12/2026** |
 | 4 | Tarefas (descrição) e Campanhas (análises); depois, apagar os editores antigos | a fazer |
 
 ## Como está montado
@@ -46,10 +46,21 @@ hoje pode ser perdido (mesmo assim, o que dá para converter é convertido).
   `cabecalhosDoEnvio`, senão o arquivo vai para a empresa errada.
 - **Documento como texto:** `lib/anotacoes/documento-em-texto.ts` (copiar a página, arquivo para a IA).
 
+- **Estratégia:** o banco guarda o documento (`marketing_pages.published_blocks`, `marketing_page_drafts.blocks`,
+  retratos). Páginas antigas, o Guia, a importação de produtos e os modelos ainda gravam `Bloco[]`:
+  quem lê sempre converte. **Rascunho se lê com `lerDocumento`; publicado, com `lerPublicado`**
+  (`lib/marketing/blocos-no-documento.ts`), que tira a anotação interna. A oferta de uma página sai de
+  `ofertaDoDocumento` e muda com `mudarOfertas`: ela pode estar dentro de uma coluna.
+- **Leitura da Estratégia:** `components/marketing/LeituraDaPagina.tsx` (painel, link público, histórico e
+  slides). Os slides são partidos em `lib/marketing/slides.ts`.
+- **Arquivos no link público:** `/p/<token>/arq/<arquivo>` só entrega o que uma página daquele link usa
+  (`linkMostraArquivo`), porque o bucket guarda também os anexos das Anotações e da Agenda.
+- **Comparar páginas:** use `mesmoDocumento`; o banco devolve os campos em outra ordem, e
+  `JSON.stringify` direto acusa mudança que não houve.
+
 ## O que as próximas fases precisam resolver
-- **Fase 3:** a Estratégia usa `Bloco[]` também fora do editor: link público `/p/<token>`, slides,
-  central de ofertas e IA. Decidir entre converter na ida e na volta ou ensinar essas telas a
-  desenhar o documento novo. Quem lê `oferta` precisa achá-la dentro do `blocoCrm`.
 - **Fase 4:** `PainelDaTarefa.tsx` e `DetalheDaCampanha.tsx` usam `components/editor/EditorDeBlocos`.
+  Na limpeza final: `lib/marketing/edicao-de-blocos.ts` (só `agruparPorLinha` ainda é usada) e
+  `components/marketing/canvas/EditorDeCanvas.tsx`.
 - **Ficaram de fora** (existem na Família): grafo de ligações entre páginas, uso sem internet e
   limpeza de arquivos sem uso.

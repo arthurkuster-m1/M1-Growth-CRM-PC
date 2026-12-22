@@ -3,6 +3,7 @@
  * títulos, listas e parágrafos) vira os blocos de uma página de Marketing, para entrar como
  * RASCUNHO. O primeiro bloco é sempre o aviso "gerado por IA / revise antes de publicar".
  */
+import { emBranco, lerDocumento } from "@/lib/anotacoes/documento";
 import { MAXIMO_DE_BLOCOS, blocosSchema, type Bloco } from "@/lib/marketing/blocos";
 
 import type { EstudoId } from "./estudos";
@@ -82,5 +83,4 @@ export function estudoEmBlocos(markdown: string, aviso: string): Bloco[] {
 }
 
 /** A página tem algum conteúdo no rascunho (então não se sobrescreve sem confirmar)? */
-export const rascunhoTemConteudo = (blocos: unknown): boolean =>
-  Array.isArray(blocos) && blocos.length > 0;
+export const rascunhoTemConteudo = (blocos: unknown): boolean => !emBranco(lerDocumento(blocos));

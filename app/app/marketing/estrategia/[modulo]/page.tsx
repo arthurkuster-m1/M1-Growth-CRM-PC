@@ -49,7 +49,6 @@ export default async function ModuloDaEstrategiaPage({
         superior={nomeDaFase(t, modulo.fase)}
         tom={modulo.tom}
         icone={iconeDoModulo(modulo.icone, 64)}
-        rotulos={{ antes: t("Antes"), depois: t("Depois"), abrirLink: t("Abrir link") }}
       />
       <SubpaginasDoModulo
         modulo={modulo.chave}

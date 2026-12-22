@@ -16,12 +16,9 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import {
-  ETAPAS_DA_OFERTA,
-  NIVEIS_DA_OFERTA,
-  TIPOS_DE_PRECO,
-  lerBlocos,
-} from "@/lib/marketing/blocos";
+import { ETAPAS_DA_OFERTA, NIVEIS_DA_OFERTA, TIPOS_DE_PRECO } from "@/lib/marketing/blocos";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
+import { mudarOfertas } from "@/lib/marketing/blocos-no-documento";
 import { lerChaveDePagina } from "@/lib/marketing/modulos";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { sincronizarOfertas } from "@/lib/marketing/sincronizar-ofertas";
@@ -62,13 +59,9 @@ const apagarSchema = z.object({ keys: z.array(chaveDeOferta).min(1).max(150) });
 
 type Mudancas = z.infer<typeof mudancasSchema>;
 
-/** Aplica as mudanças ao bloco de oferta de uma lista de blocos; devolve a lista nova. */
-function aplicar(blocosBrutos: unknown, m: Mudancas): unknown[] | null {
-  const blocos = lerBlocos(blocosBrutos);
-  let achou = false;
-  const saida = blocos.map((b) => {
-    if (b.tipo !== "oferta") return b;
-    achou = true;
+/** Aplica as mudanças à oferta de uma página; null = ela não tem oferta. */
+function aplicar(pagina: unknown, m: Mudancas): Documento | null {
+  return mudarOfertas(lerDocumento(pagina), (b) => {
     // Digitar um preço em produto gratuito/sob consulta muda o tipo para "Único" (senão o valor
     // ficava escondido atrás do tipo e a tabela parecia não ter salvo).
     const tipoNovo = m.tipoDePreco ?? tipoAoMudarOPreco(b.preco.tipo, m.preco);
@@ -84,7 +77,6 @@ function aplicar(blocosBrutos: unknown, m: Mudancas): unknown[] | null {
       },
     };
   });
-  return achou ? saida : null;
 }
 
 export async function PATCH(req: NextRequest): Promise<Response> {

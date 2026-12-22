@@ -10,7 +10,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos } from "@/lib/marketing/blocos";
+import { lerPublicado } from "@/lib/marketing/blocos-no-documento";
 import { chaveDePaginaSchema } from "@/lib/marketing/paginas";
 import { sincronizarOfertas } from "@/lib/marketing/sincronizar-ofertas";
 import { createClient } from "@/lib/supabase/server";
@@ -52,8 +52,8 @@ export async function POST(_req: NextRequest, ctx: Contexto): Promise<Response> 
     return fail("validation_failed", t("Não há rascunho para publicar."), 422, { requestId });
   }
 
-  // O que vai para o cliente passa pela mesma validação de sempre: bloco inválido nunca é publicado.
-  const blocos = lerBlocos((rascunho as { blocks: unknown }).blocks);
+  // O que vai para o cliente é limpo aqui: bloco inválido e anotação interna nunca são publicados.
+  const blocos = lerPublicado((rascunho as { blocks: unknown }).blocks);
   const agora = new Date().toISOString();
   const { error } = await supabase
     .from("marketing_pages")

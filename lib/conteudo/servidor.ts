@@ -17,7 +17,7 @@ import {
 } from "@/lib/conteudo/pecas";
 import { faltaMigration } from "@/lib/financas/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { lerBlocos, type Bloco } from "@/lib/marketing/blocos";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
 import { MODULO_DO_PLAYBOOK } from "@/lib/marketing/modulos";
 import { dataIsoNoFuso, fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -216,7 +216,7 @@ export async function guardarLinhaDaPeca(a: AcessoAoConteudo, nome: string | nul
 }
 
 /** O Playbook em forma de texto, de antes da 0726 (o rascunho ou, sem ele, o publicado). */
-export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco[]> {
+export async function playbookAntigo(a: AcessoAoConteudo): Promise<Documento> {
   const { data: pagina } = await a.supabase
     .from("marketing_pages")
     .select("id, published_blocks")
@@ -230,5 +230,5 @@ export async function blocosDoPlaybookAntigo(a: AcessoAoConteudo): Promise<Bloco
     .eq("organization_id", a.orgId)
     .eq("page_id", pagina.id)
     .maybeSingle();
-  return lerBlocos(rascunho?.blocks ?? pagina.published_blocks);
+  return lerDocumento(rascunho?.blocks ?? pagina.published_blocks);
 }

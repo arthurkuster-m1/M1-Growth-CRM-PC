@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 
-import { BlocosRender, type RotulosDosBlocos } from "@/components/marketing/BlocosRender";
+import { LeituraDaPagina } from "@/components/marketing/LeituraDaPagina";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/hooks/i18n/useT";
-import type { Bloco } from "@/lib/marketing/blocos";
+import type { Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import type { VersaoDaPagina } from "@/lib/marketing/historico";
 import { Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ export function HistoricoDaPagina({
   versoes,
   carregando,
   atual,
-  rotulos,
+  lugar,
   agencia,
 }: {
   aberto: boolean;
@@ -29,8 +30,8 @@ export function HistoricoDaPagina({
   versoes: readonly VersaoDaPagina[];
   carregando?: boolean;
   /** O que está publicado hoje (para comparar). */
-  atual: readonly Bloco[] | null;
-  rotulos: RotulosDosBlocos;
+  atual: Documento | null;
+  lugar: LugarDosArquivos;
   /** Só a agência: salvar um retrato novo e apagar. */
   agencia?: {
     aoSalvar: (nota: string) => Promise<boolean>;
@@ -160,15 +161,15 @@ export function HistoricoDaPagina({
                       <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
                         {data(versao.taken_at)}
                       </h3>
-                      <BlocosRender blocos={versao.blocos} rotulos={rotulos} />
+                      <LeituraDaPagina documento={versao.blocos} lugar={lugar} />
                     </section>
                     <section aria-label={t("Hoje")}>
                       <h3 className="mb-3 text-sm font-semibold text-primary">{t("Hoje")}</h3>
-                      <BlocosRender blocos={atual} rotulos={rotulos} />
+                      <LeituraDaPagina documento={atual} lugar={lugar} />
                     </section>
                   </div>
                 ) : (
-                  <BlocosRender blocos={versao.blocos} rotulos={rotulos} />
+                  <LeituraDaPagina documento={versao.blocos} lugar={lugar} />
                 )}
               </div>
             </div>
