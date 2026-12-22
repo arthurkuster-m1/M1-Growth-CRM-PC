@@ -69,9 +69,7 @@ export function erroDoConteudo(
   if (faltaMigration(erro)) {
     return fail(
       "conteudo_sem_migration",
-      a.t(
-        "O banco ainda não recebeu a atualização do Conteúdo (migrations 0722, 0725, 0726 e 0727).",
-      ),
+      a.t("O banco ainda não recebeu a atualização do Conteúdo (migrations 0722 e 0725 a 0728)."),
       503,
       { requestId: a.requestId },
     );

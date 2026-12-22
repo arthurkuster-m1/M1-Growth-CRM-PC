@@ -11,6 +11,7 @@ export const ROTULO_DA_JANELA: Record<JanelaDoResultado, string> = {
 };
 
 export const METRICAS = [
+  { id: "visualizacoes", rotulo: "Visualizações" },
   { id: "alcance", rotulo: "Alcance" },
   { id: "curtidas", rotulo: "Curtidas" },
   { id: "comentarios", rotulo: "Comentários" },
@@ -24,6 +25,7 @@ export const resultadoSchema = z
   .object({
     canal: z.enum(CANAIS),
     janela: z.enum(JANELAS),
+    visualizacoes: numero,
     alcance: numero,
     curtidas: numero,
     comentarios: numero,
@@ -34,32 +36,40 @@ export const resultadoSchema = z
 export type NumerosDaPeca = z.infer<typeof resultadoSchema>;
 export interface ResultadoDaPeca extends NumerosDaPeca {
   peca_id: string;
+  /** Veio do post ligado à peça: a rede é quem manda no número. */
+  automatico: boolean;
 }
 export const COLUNAS_DO_RESULTADO =
-  "peca_id, canal, janela, alcance, curtidas, comentarios, compartilhamentos, salvamentos";
+  "peca_id, canal, janela, visualizacoes, alcance, curtidas, comentarios, compartilhamentos, salvamentos, automatico";
 
 export interface Totais {
+  visualizacoes: number;
   alcance: number;
   salvamentos: number;
   interacoes: number;
-  /** Interações ÷ alcance; `null` sem alcance (não dá para dividir). */
+  /** Interações ÷ alcance (ou visualizações, na rede que não dá o alcance); `null` sem os dois. */
   engajamento: number | null;
 }
 
 export function somar(resultados: readonly NumerosDaPeca[]): Totais {
+  let visualizacoes = 0;
   let alcance = 0;
+  let base = 0;
   let salvamentos = 0;
   let interacoes = 0;
   for (const r of resultados) {
+    visualizacoes += r.visualizacoes;
     alcance += r.alcance;
+    base += r.alcance || r.visualizacoes;
     salvamentos += r.salvamentos;
     interacoes += r.curtidas + r.comentarios + r.compartilhamentos + r.salvamentos;
   }
   return {
+    visualizacoes,
     alcance,
     salvamentos,
     interacoes,
-    engajamento: alcance > 0 ? interacoes / alcance : null,
+    engajamento: base > 0 ? interacoes / base : null,
   };
 }
 
