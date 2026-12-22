@@ -28,6 +28,8 @@ const ORDEM_NO_MENU: readonly string[] = [
   "/app/tarefas",
   "/app/marketing/estrategia",
   "/app/marketing/cronograma",
+  "/app/marketing/conteudo",
+  "/app/marketing/conteudo/playbook",
   "/app/marketing/geracao-de-demanda",
   "/app/marketing/dashboards",
   "/app/inbox",

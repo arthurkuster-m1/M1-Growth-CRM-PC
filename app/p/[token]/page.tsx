@@ -8,7 +8,12 @@ import { iconeDoModulo } from "@/components/marketing/icones";
 import { nomeDaFase, textosDoModulo } from "@/components/marketing/textos";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
-import { FASES_DA_ESTRATEGIA, moduloLargoDaFase, modulosDaFase } from "@/lib/marketing/modulos";
+import {
+  FASES_DA_ESTRATEGIA,
+  moduloLargoDaFase,
+  modulosDaFase,
+  MODULOS_DE_CONTEUDO,
+} from "@/lib/marketing/modulos";
 import {
   acessoPermitido,
   cronogramaTemConteudo,
@@ -43,7 +48,14 @@ export default async function PainelPublicoPage({
     cronogramaTemConteudo(link),
   ]);
   const t = (texto: string) => traduzir(texto, empresa.idioma);
-  const publicados = new Set(paginas.filter((p) => p.blocos.length > 0).map((p) => p.module_key));
+  // Este painel mostra as fases da Estratégia; as páginas de Conteúdo têm o link delas.
+  const publicados = new Set(
+    paginas
+      .filter(
+        (p) => p.blocos.length > 0 && !MODULOS_DE_CONTEUDO.some((m) => m.chave === p.module_key),
+      )
+      .map((p) => p.module_key),
+  );
   // As estratégias de marketing publicadas: subpáginas criadas sob medida (não há módulo fixo).
   const estrategias = paginas.filter(
     (p) => p.module_key.startsWith("estrategia-de-marketing--") && p.blocos.length > 0,

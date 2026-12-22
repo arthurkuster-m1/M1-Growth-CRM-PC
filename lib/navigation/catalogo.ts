@@ -268,6 +268,26 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
+    // CONTEÚDO — um item só no menu; as telas da área (Playbook hoje; pautas, aprovação e
+    // calendário depois) ficam dentro dele.
+    href: "/app/marketing/conteudo",
+    label: "Conteúdo",
+    description: "O conteúdo das redes: as regras da marca, as ideias, as peças e o calendário.",
+    icon: "FileText",
+    group: "marketing",
+    section: "Execução e resultados",
+    sidebar: true,
+  },
+  {
+    href: "/app/marketing/conteudo/playbook",
+    label: "Playbook de Conteúdo",
+    description:
+      "Linhas editoriais, formatos, ganchos que funcionam, grade da semana e indicadores.",
+    icon: "BookOpen",
+    group: "marketing",
+    section: "Execução e resultados",
+  },
+  {
     href: "/app/marketing/geracao-de-demanda",
     label: "Campanhas",
     description: "Campanhas, criativos e textos que trazem clientes.",

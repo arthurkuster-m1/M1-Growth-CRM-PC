@@ -19,9 +19,15 @@ export type FaseDaEstrategia = (typeof FASES_DA_ESTRATEGIA)[number];
 export type TomDaCapa =
   "orange" | "purple" | "blue" | "green" | "pink" | "red" | "yellow" | "brown" | "gray";
 
-export interface ModuloDaEstrategia {
+/**
+ * Onde o módulo mora. Além das fases da Estratégia, há a área de CONTEÚDO, que tem tela própria
+ * (`/app/marketing/conteudo`) e por isso não entra nas galerias da Estratégia.
+ */
+export type AreaDoModulo = FaseDaEstrategia | "conteudo";
+
+export interface ModuloDaEstrategia<Area extends AreaDoModulo = AreaDoModulo> {
   chave: string;
-  fase: FaseDaEstrategia;
+  fase: Area;
   tom: TomDaCapa;
   /** Aparece como cartão LARGO embaixo da galeria da fase, e não como um dos cartões. */
   largo?: boolean;
@@ -48,7 +54,8 @@ export interface ModuloDaEstrategia {
     | "Megaphone"
     | "Handshake"
     | "ShareNetwork"
-    | "InstagramLogo";
+    | "InstagramLogo"
+    | "BookOpen";
 }
 
 export const TOM_DA_FASE: Record<FaseDaEstrategia, TomDaCapa> = {
@@ -57,7 +64,7 @@ export const TOM_DA_FASE: Record<FaseDaEstrategia, TomDaCapa> = {
   "geracao-de-demanda": "blue",
 };
 
-export const MODULOS_DA_ESTRATEGIA: readonly ModuloDaEstrategia[] = [
+export const MODULOS_DA_ESTRATEGIA: readonly ModuloDaEstrategia<FaseDaEstrategia>[] = [
   // 01 | Diagnóstico
   { chave: "mapeamento-do-funil", fase: "diagnostico", tom: "orange", icone: "Funnel" },
   { chave: "posicionamento-zmot", fase: "diagnostico", tom: "orange", icone: "Compass" },
@@ -95,8 +102,20 @@ export const MODULOS_DA_ESTRATEGIA: readonly ModuloDaEstrategia[] = [
   },
 ];
 
+/** O Playbook de Conteúdo: linhas editoriais, formatos, ganchos, grade da semana e indicadores. */
+export const MODULO_DO_PLAYBOOK: ModuloDaEstrategia<"conteudo"> = {
+  chave: "playbook-de-conteudo",
+  fase: "conteudo",
+  tom: "pink",
+  icone: "BookOpen",
+};
+
+/** As páginas em blocos da área de Conteúdo (fora das fases e galerias da Estratégia). */
+export const MODULOS_DE_CONTEUDO: readonly ModuloDaEstrategia<"conteudo">[] = [MODULO_DO_PLAYBOOK];
+
 export const moduloPorChave = (chave: string): ModuloDaEstrategia | undefined =>
-  MODULOS_DA_ESTRATEGIA.find((m) => m.chave === chave);
+  MODULOS_DA_ESTRATEGIA.find((m) => m.chave === chave) ??
+  MODULOS_DE_CONTEUDO.find((m) => m.chave === chave);
 
 /** Os módulos que viram CARTÕES da galeria da fase (o cartão largo fica de fora). */
 export const modulosDaFase = (fase: FaseDaEstrategia): ModuloDaEstrategia[] =>

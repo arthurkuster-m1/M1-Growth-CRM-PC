@@ -1,4 +1,4 @@
-import type { FaseDaEstrategia } from "@/lib/marketing/modulos";
+import type { AreaDoModulo } from "@/lib/marketing/modulos";
 
 /**
  * Os TEXTOS das telas de Marketing. Ficam num lugar só (e passam por `t()`, com espanhol no
@@ -7,7 +7,7 @@ import type { FaseDaEstrategia } from "@/lib/marketing/modulos";
  */
 type Traduz = (texto: string) => string;
 
-export function nomeDaFase(t: Traduz, fase: FaseDaEstrategia): string {
+export function nomeDaFase(t: Traduz, fase: AreaDoModulo): string {
   switch (fase) {
     case "diagnostico":
       return t("01 | Diagnóstico");
@@ -15,6 +15,8 @@ export function nomeDaFase(t: Traduz, fase: FaseDaEstrategia): string {
       return t("02 | Mercado e Oferta");
     case "geracao-de-demanda":
       return t("03 | Geração de Demanda");
+    case "conteudo":
+      return t("Conteúdo");
   }
 }
 
@@ -64,6 +66,11 @@ export function textosDoModulo(
       return {
         titulo: t("Estratégia de marketing"),
         descricao: t("A ideia e a estratégia por trás das campanhas."),
+      };
+    case "playbook-de-conteudo":
+      return {
+        titulo: t("Playbook de Conteúdo"),
+        descricao: t("O que a marca publica, por quê e em que dia: as regras do conteúdo."),
       };
     default:
       return null;

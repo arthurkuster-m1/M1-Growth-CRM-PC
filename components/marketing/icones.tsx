@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ModuloDaEstrategia } from "@/lib/marketing/modulos";
 import {
   Binoculars,
+  BookOpen,
   Briefcase,
   Compass,
   Eye,
@@ -37,6 +38,7 @@ const ICONES: Record<ModuloDaEstrategia["icone"], typeof Rocket> = {
   Handshake,
   ShareNetwork,
   InstagramLogo,
+  BookOpen,
 };
 
 /** O ícone de um módulo, no tamanho pedido. */

@@ -1,3 +1,5 @@
+"use client";
+
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import { CampoNoLugar, emEdicao, type EdicaoNoLugar } from "@/components/marketing/CampoNoLugar";
