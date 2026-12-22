@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { BOTAO, BOTAO_PRINCIPAL, CAMPO, CARTAO } from "@/components/conteudo/Pecas";
+import { BOTAO, BOTAO_PRINCIPAL, BotaoDaBarra, CAMPO, CARTAO } from "@/components/conteudo/Pecas";
 import { AcoesDaColecao } from "@/components/marketing/campanhas/AcoesDaColecao";
 import {
   ColecaoDaCampanha,
@@ -222,17 +222,19 @@ export function Cadastro<T extends ItemDoCadastro>({
 
   return (
     <section className={cn(CARTAO, "grid grid-cols-1 gap-4")}>
-      {podeEditar ? (
-        <div className="flex justify-end">
-          <button type="button" onClick={() => setFicha({ id: null })} className={BOTAO_PRINCIPAL}>
-            <Plus size={16} weight="bold" aria-hidden />
-            {novo}
-          </button>
-        </div>
-      ) : null}
       <ColecaoDaCampanha
         tela={tela}
-        visaoFixa="tabela"
+        tabelaComAbas={{}}
+        acoesDaBarra={
+          podeEditar ? (
+            <BotaoDaBarra
+              principal
+              icone={<Plus size={16} weight="bold" aria-hidden />}
+              rotulo={novo}
+              aoClicar={() => setFicha({ id: null })}
+            />
+          ) : null
+        }
         semAbrir
         itens={itens}
         carregando={false}

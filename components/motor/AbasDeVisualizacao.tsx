@@ -54,6 +54,8 @@ interface Props {
    * botão de criar. Não rola junto com as abas.
    */
   direita?: ReactNode;
+  /** No celular, `direita` desce para uma linha só dela (quando tem botões demais para dividir). */
+  duasLinhasNoCelular?: boolean;
 }
 
 /** O ícone de cada tipo de visualização. */
@@ -140,6 +142,7 @@ export function AbasDeVisualizacao({
   aoCriarModelo,
   aoReordenar,
   direita,
+  duasLinhasNoCelular = false,
 }: Props) {
   const t = useT();
   const rotuloDoTipo = useRotuloDoTipo();
@@ -171,7 +174,12 @@ export function AbasDeVisualizacao({
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-2",
+        duasLinhasNoCelular && "max-md:flex-col max-md:items-stretch",
+      )}
+    >
       <div
         role="tablist"
         aria-label={t("Visualizações")}
@@ -300,7 +308,8 @@ export function AbasDeVisualizacao({
                 className="h-9 w-full rounded-xl border bg-card px-2.5 text-sm outline-hidden focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
               />
               <div
-                className="mt-2 grid grid-cols-2 gap-1.5"
+                hidden={tipos.length < 2}
+                className="mt-2 grid grid-cols-2 gap-1.5 [&[hidden]]:hidden"
                 role="radiogroup"
                 aria-label={t("Tipo de visualização")}
               >
@@ -334,7 +343,16 @@ export function AbasDeVisualizacao({
           </Popover>
         ) : null}
       </div>
-      {direita ? <div className="flex shrink-0 items-center gap-0.5 pb-1">{direita}</div> : null}
+      {direita ? (
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-0.5 pb-1",
+            duasLinhasNoCelular && "max-md:justify-end",
+          )}
+        >
+          {direita}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -7,13 +7,16 @@ import { BarraDeSelecao } from "@/components/motor/BarraDeSelecao";
 import { BuscaEmLupa } from "@/components/motor/BuscaEmLupa";
 import { BarraDeConsulta, type CampoDaBarra } from "@/components/motor/BarraDeConsulta";
 import { ConfigurarVisualizacao } from "@/components/motor/ConfigurarVisualizacao";
+import { MenuDaColuna } from "@/components/motor/MenuDaColuna";
 import { TabelaDoMotor, type ColunaDoMotor } from "@/components/motor/TabelaDoMotor";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/hooks/i18n/useT";
+import { useConsultaEmRascunho } from "@/hooks/motor/useConsultaEmRascunho";
 import { useVisoesSalvas } from "@/hooks/motor/useVisoesSalvas";
 import { useVisualizacao } from "@/hooks/motor/useVisualizacao";
 import {
   aplicarConsulta,
+  OPERADORES_DO_TIPO,
   type CampoConsultavel,
   type ConsultaDaTabela,
 } from "@/lib/motor/consulta";
@@ -32,6 +35,25 @@ import { cn } from "@/lib/utils";
 
 const ID_DA_PADRAO = "padrao";
 const TIPOS = ["galeria", "tabela"] as const;
+const SO_TABELA = ["tabela"] as const;
+
+/** Uma visualização pronta, criada com um clique no "+" das abas. */
+export interface ModeloDeVisao {
+  id: string;
+  nome: string;
+  descricao: string;
+  config: PreferenciasDaTabela;
+}
+
+/** "2026-12-21" como título de grupo: o dia, a semana que começa nele ou o mês. */
+function tituloDaData(dia: string, por: ConsultaDaTabela["agruparPor"]): string {
+  const [a, m, d] = dia.split("-").map(Number) as [number, number, number];
+  if (por !== "mes") {
+    const escrito = dia.split("-").reverse().join("/");
+    return por === "semana" ? `Semana de ${escrito}` : escrito;
+  }
+  return new Date(a, m - 1, d).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
 
 export interface CampoDaColecao<T> extends CampoConsultavel<T> {
   titulo: string;
@@ -73,6 +95,13 @@ interface Props<T extends { id: string; position: number }> {
    * para esta `tela`.
    */
   visaoFixa?: "galeria" | "tabela";
+  /**
+   * TABELA COM ABAS, como no CRM: várias visualizações salvas (sempre em tabela), o menu ao clicar
+   * no título da coluna, e o filtro como rascunho até a pessoa salvar na aba.
+   */
+  tabelaComAbas?: { modelos?: readonly ModeloDeVisao[] };
+  /** Os botões do fim da fila das abas (ex.: "Nova peça"). Só com `tabelaComAbas`. */
+  acoesDaBarra?: ReactNode;
   /** Sem o botão "Abrir" na coluna do título (o item não tem página própria). */
   semAbrir?: boolean;
   /** Controles extras na barra de cima (ex.: o seletor de conjunto). */
@@ -102,6 +131,8 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   destacarId,
   acoesEmMassa,
   visaoFixa,
+  tabelaComAbas,
+  acoesDaBarra,
   semAbrir = false,
   barraExtra,
 }: Props<T>) {
@@ -109,7 +140,18 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   const [busca, setBusca] = useState("");
   const [configurando, setConfigurando] = useState(false);
   // `null` = a primeira aba da ordem (é a que a tela abre).
-  const [aba, setAba] = useState<string | null>(null);
+  // Na tabela com abas, voltar de uma peça reabre a aba em que a pessoa estava.
+  const guardarAbaEm = `aba:${tela}`;
+  const [aba, escolherAba] = useState<string | null>(() =>
+    tabelaComAbas && typeof window !== "undefined" ? sessionStorage.getItem(guardarAbaEm) : null,
+  );
+  const setAba = (id: string | null) => {
+    escolherAba(id);
+    if (!tabelaComAbas) return;
+    if (id) sessionStorage.setItem(guardarAbaEm, id);
+    else sessionStorage.removeItem(guardarAbaEm);
+  };
+  const [filtroAberto, setFiltroAberto] = useState(false);
   const [forcarCartoes, setForcarCartoes] = useState(false);
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(() => new Set());
@@ -137,27 +179,31 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   const ativaId = abaValida ?? ordemDasAbas[0]?.id ?? ID_DA_PADRAO;
   const visaoAtiva = ativaId === ID_DA_PADRAO ? undefined : visoes.find((v) => v.id === ativaId);
   const indiceDaAba = ordemDasAbas.findIndex((a) => a.id === ativaId);
+  const gravarOrdemDasAbas = (ids: readonly string[]) =>
+    ids.forEach((id, k) => {
+      const posicao = (k + 1) * 1000;
+      if (id === ID_DA_PADRAO) padrao.atualizar((p) => ({ ...p, posicao }));
+      else void editarVisao(id, { position: posicao });
+    });
   const moverAba = (direcao: -1 | 1) => {
     const ids = ordemDasAbas.map((a) => a.id);
     const i = ids.indexOf(ativaId);
     const j = i + direcao;
     if (i < 0 || j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-    ids.forEach((id, k) => {
-      const posicao = (k + 1) * 1000;
-      if (id === ID_DA_PADRAO) padrao.atualizar((p) => ({ ...p, posicao }));
-      else void editarVisao(id, { position: posicao });
-    });
+    gravarOrdemDasAbas(ids);
   };
-  const tipoDaAba: TipoDeVisualizacao = visaoFixa
-    ? visaoFixa
+  const tipoFixo = tabelaComAbas ? "tabela" : visaoFixa;
+  const nomeDaPadrao = padrao.preferencias.nome ?? (tabelaComAbas ? "Tudo" : t("Cartões"));
+  const tipoDaAba: TipoDeVisualizacao = tipoFixo
+    ? tipoFixo
     : visaoAtiva
       ? visaoAtiva.type
       : padrao.preferencias.visualizacao === "tabela"
         ? "tabela"
         : "galeria";
-  const vista = visaoFixa
-    ? visaoFixa === "tabela"
+  const vista = tipoFixo
+    ? tipoFixo === "tabela"
       ? "tabela"
       : "cartoes"
     : forcarCartoes
@@ -165,12 +211,20 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
       : tipoDaAba === "tabela"
         ? "tabela"
         : "cartoes";
-  const preferencias: PreferenciasDaTabela =
+  const salvas: PreferenciasDaTabela =
     visaoAtiva && !visaoFixa ? visaoAtiva.config : padrao.preferencias;
   const atualizar = (mudar: (atual: PreferenciasDaTabela) => PreferenciasDaTabela) => {
     if (visaoAtiva && !visaoFixa) salvarConfig(visaoAtiva.id, mudar(visaoAtiva.config));
     else padrao.atualizar(mudar);
   };
+  const rascunho = useConsultaEmRascunho({
+    ativaId,
+    salvas,
+    atualizar,
+    // A aba de fábrica é de cada pessoa; as outras são da empresa, e quem edita é a autora.
+    podeSalvar: visaoAtiva ? podeEditar && visaoAtiva.editavel !== false : true,
+  });
+  const preferencias = tabelaComAbas ? rascunho.preferencias : salvas;
 
   const ordenadosPorPosicao = useMemo(
     () => [...itens].sort((a, b) => a.position - b.position),
@@ -181,14 +235,17 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
     ? ordenadosPorPosicao.filter((i) => semAcento(textoDaBusca(i)).includes(termo))
     : ordenadosPorPosicao;
   const resultado = aplicarConsulta(buscados, campos, preferencias, {
-    hoje: new Date().toISOString().slice(0, 10),
+    // o dia de quem está olhando: em UTC, à noite já seria amanhã
+    hoje: new Date().toLocaleDateString("en-CA"),
   });
   const grupos = resultado.grupos?.map((g) => {
     const campo = campos.find((c) => c.id === preferencias.agrupar);
     const rotulo =
       g.chave === ""
         ? t("Sem valor")
-        : (campo?.opcoes?.find((o) => o.id === g.chave)?.rotulo ?? g.rotulo);
+        : campo?.tipo === "data"
+          ? tituloDaData(g.chave, preferencias.agruparPor)
+          : (campo?.opcoes?.find((o) => o.id === g.chave)?.rotulo ?? g.rotulo);
     return { chave: g.chave || "__vazio", titulo: <strong>{rotulo}</strong>, linhas: g.linhas };
   });
   const camposDaBarra: CampoDaBarra[] = campos.map((c) => ({
@@ -239,6 +296,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   };
 
   function mudarConsulta(c: ConsultaDaTabela) {
+    if (tabelaComAbas) return rascunho.mudarConsulta(c);
     atualizar((p) => ({
       ...p,
       filtros: c.filtros?.length ? c.filtros : undefined,
@@ -248,6 +306,71 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
       ordemDosGrupos: c.agrupar && c.ordemDosGrupos === "desc" ? "desc" : undefined,
     }));
   }
+
+  const consulta: ConsultaDaTabela = {
+    filtros: preferencias.filtros,
+    ordenacao: preferencias.ordenacao,
+    agrupar: preferencias.agrupar,
+    agruparPor: preferencias.agruparPor,
+    ordemDosGrupos: preferencias.ordemDosGrupos,
+  };
+
+  const alternarColuna = (id: string) => {
+    const atual = resolvidas.find((c) => c.id === id);
+    if (!atual || atual.fixa || atual.semOcultar) return;
+    atualizar((p) => alternarVisibilidade(p, resolvidas, id));
+  };
+
+  /** O menu do título da coluna: ordenar, filtrar, agrupar, largura e ocultar. */
+  const menuDaColuna = (coluna: ColunaDoMotor<T>, titulo: ReactNode) => {
+    const campo = campos.find((c) => c.id === coluna.id);
+    const primeira = preferencias.ordenacao?.[0];
+    const agrupada = preferencias.agrupar === coluna.id;
+    return (
+      <MenuDaColuna
+        titulo={titulo}
+        ordenacao={
+          campo && {
+            atual: primeira?.campo === campo.id ? primeira.direcao : null,
+            aoEscolher: (direcao) =>
+              mudarConsulta({
+                ...consulta,
+                ordenacao: direcao ? [{ campo: campo.id, direcao }] : undefined,
+              }),
+          }
+        }
+        aoFiltrar={
+          campo &&
+          (() => {
+            const filtros = preferencias.filtros ?? [];
+            if (!filtros.some((f) => f.campo === campo.id)) {
+              const operador = OPERADORES_DO_TIPO[campo.tipo][0]!;
+              mudarConsulta({ ...consulta, filtros: [...filtros, { campo: campo.id, operador }] });
+            }
+            setFiltroAberto(true);
+          })
+        }
+        agrupamento={
+          campo && !coluna.semOcultar
+            ? {
+                ativo: agrupada,
+                aoAlternar: () =>
+                  mudarConsulta({ ...consulta, agrupar: agrupada ? undefined : campo.id }),
+              }
+            : undefined
+        }
+        aoLarguraPadrao={() =>
+          atualizar((p) => ({
+            ...p,
+            larguras: Object.fromEntries(
+              Object.entries(p.larguras ?? {}).filter(([id]) => id !== coluna.id),
+            ),
+          }))
+        }
+        aoOcultar={coluna.semOcultar ? undefined : () => alternarColuna(coluna.id)}
+      />
+    );
+  };
 
   // A ordem manual só vale quando nada reorganiza a lista (filtro, ordem, grupo, busca).
   const ordemManual =
@@ -358,15 +481,13 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
     </div>
   );
 
-  const abasPorId = new Map([
+  const abasPorId = new Map<string, { id: string; nome: string; tipo: TipoDeVisualizacao }>([
     [
       ID_DA_PADRAO,
       {
         id: ID_DA_PADRAO,
-        nome: padrao.preferencias.nome ?? t("Cartões"),
-        tipo: (padrao.preferencias.visualizacao === "tabela"
-          ? "tabela"
-          : "galeria") as TipoDeVisualizacao,
+        nome: nomeDaPadrao,
+        tipo: tipoFixo ?? (padrao.preferencias.visualizacao === "tabela" ? "tabela" : "galeria"),
       },
     ],
     ...visoes.map((v) => [v.id, { id: v.id, nome: v.name, tipo: v.type }] as const),
@@ -382,42 +503,80 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
       <BuscaEmLupa valor={busca} aoMudar={setBusca} placeholder={t("Buscar")} />
       <BarraDeConsulta
         campos={camposDaBarra}
-        consulta={{
-          filtros: preferencias.filtros,
-          ordenacao: preferencias.ordenacao,
-          agrupar: preferencias.agrupar,
-          agruparPor: preferencias.agruparPor,
-          ordemDosGrupos: preferencias.ordemDosGrupos,
-        }}
+        consulta={consulta}
         aoMudar={mudarConsulta}
+        salvamento={tabelaComAbas ? rascunho.salvamento : undefined}
+        painelDeFiltro={{ aberto: filtroAberto, aoMudar: setFiltroAberto }}
       />
     </>
   );
+  const botaoDasPropriedades = (
+    <button
+      type="button"
+      onClick={() => setConfigurando(true)}
+      className={cn(
+        "ml-1 inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium whitespace-nowrap hover:bg-secondary",
+        // no celular a fila é curta: as propriedades abrem tocando na aba
+        tabelaComAbas && "max-md:hidden",
+      )}
+    >
+      {t("Propriedades")}
+    </button>
+  );
+  const abrirNova = (entrada: Parameters<typeof criarVisao>[0]) =>
+    void criarVisao(entrada).then((v) => {
+      if (v) {
+        setAba(v.id);
+        setForcarCartoes(false);
+      }
+    });
 
   return (
     <div className="grid grid-cols-1 gap-3">
-      {itens.length > 0 ? (
+      {itens.length > 0 || tabelaComAbas ? (
         <>
           {visaoFixa ? null : (
             <AbasDeVisualizacao
               abas={abas}
               ativaId={ativaId}
               podeEditar={podeEditar}
-              tipos={TIPOS}
+              tipos={tabelaComAbas ? SO_TABELA : TIPOS}
               aoEscolher={(id) => {
                 setAba(id);
                 setForcarCartoes(false);
               }}
-              aoCriar={(nome, tipo) =>
-                void criarVisao({ name: nome, type: tipo, config: preferencias }).then((v) => {
-                  if (v) {
-                    setAba(v.id);
-                    setForcarCartoes(false);
-                  }
-                })
+              aoCriar={(nome, tipo) => abrirNova({ name: nome, type: tipo, config: preferencias })}
+              modelos={tabelaComAbas?.modelos}
+              aoCriarModelo={(id) => {
+                const m = tabelaComAbas?.modelos?.find((x) => x.id === id);
+                if (!m) return;
+                // Já existe uma aba com esse nome? Abre essa em vez de duplicar.
+                const existente = visoes.find((v) => v.name === m.nome);
+                if (existente) setAba(existente.id);
+                else abrirNova({ name: m.nome, type: "tabela", config: m.config });
+              }}
+              aoReordenar={
+                tabelaComAbas
+                  ? (id, antesDeId) => {
+                      const ids = ordemDasAbas.map((a) => a.id).filter((x) => x !== id);
+                      ids.splice(antesDeId ? ids.indexOf(antesDeId) : ids.length, 0, id);
+                      gravarOrdemDasAbas(ids);
+                    }
+                  : undefined
               }
               aoConfigurar={() => setConfigurando(true)}
-              direita={acoesDaFila}
+              duasLinhasNoCelular={Boolean(tabelaComAbas)}
+              direita={
+                tabelaComAbas ? (
+                  <>
+                    {acoesDaFila}
+                    {botaoDasPropriedades}
+                    {acoesDaBarra}
+                  </>
+                ) : (
+                  acoesDaFila
+                )
+              }
             />
           )}
           {visaoFixa ? (
@@ -425,13 +584,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
               {barraExtra}
               <div className="ml-auto flex shrink-0 items-center gap-0.5">
                 {acoesDaFila}
-                <button
-                  type="button"
-                  onClick={() => setConfigurando(true)}
-                  className="ml-1 inline-flex h-8 items-center rounded-lg border px-3 text-xs font-medium whitespace-nowrap hover:bg-secondary"
-                >
-                  {t("Propriedades")}
-                </button>
+                {botaoDasPropriedades}
               </div>
             </div>
           ) : barraExtra ? (
@@ -471,14 +624,15 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
           aoRedimensionarColuna={(id, largura) =>
             atualizar((p) => ({ ...p, larguras: { ...p.larguras, [id]: largura } }))
           }
-          aoOrdenarPor={(coluna) =>
-            mudarConsulta({
-              filtros: preferencias.filtros,
-              ordenacao: proximaOrdenacao(preferencias.ordenacao, coluna),
-              agrupar: preferencias.agrupar,
-              agruparPor: preferencias.agruparPor,
-              ordemDosGrupos: preferencias.ordemDosGrupos,
-            })
+          menuDaColuna={tabelaComAbas ? menuDaColuna : undefined}
+          aoOrdenarPor={
+            tabelaComAbas
+              ? undefined
+              : (coluna) =>
+                  mudarConsulta({
+                    ...consulta,
+                    ordenacao: proximaOrdenacao(preferencias.ordenacao, coluna),
+                  })
           }
           ordenacao={preferencias.ordenacao}
           colunasOrdenaveis={new Set(campos.map((c) => c.id))}
@@ -534,9 +688,9 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
       <ConfigurarVisualizacao
         aberto={configurando}
         aoFechar={() => setConfigurando(false)}
-        nome={visaoAtiva?.name ?? padrao.preferencias.nome ?? t("Cartões")}
+        nome={visaoAtiva?.name ?? nomeDaPadrao}
         tipo={tipoDaAba}
-        tipos={TIPOS}
+        tipos={tabelaComAbas ? SO_TABELA : TIPOS}
         podeEditar={podeEditar && (visaoAtiva?.editavel ?? true)}
         ehPadrao={!visaoAtiva || Boolean(visaoFixa)}
         aoArquivar={
@@ -576,11 +730,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
             ),
           }))
         }
-        aoAlternar={(id) => {
-          const atual = resolvidas.find((c) => c.id === id);
-          if (!atual || atual.fixa || atual.semOcultar) return;
-          atualizar((p) => alternarVisibilidade(p, resolvidas, id));
-        }}
+        aoAlternar={alternarColuna}
         aoMostrarTodas={(mostrar) =>
           atualizar((p) => ({
             ...p,
