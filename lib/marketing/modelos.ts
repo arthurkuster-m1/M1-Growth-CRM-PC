@@ -1,4 +1,5 @@
 import { blocoEmBranco, type Bloco } from "@/lib/marketing/blocos";
+import { playbookDeConteudo } from "@/lib/marketing/modelos-conteudo";
 import { estrategiaDeMarketing } from "@/lib/marketing/modelos-estrategia";
 import { centralDeProdutos, oferta } from "@/lib/marketing/modelos-oferta";
 import { planejamentoEmpresarial } from "@/lib/marketing/modelos-planejamento";
@@ -291,6 +292,8 @@ export function modeloDoModulo(chave: string, novoId: NovoId): Bloco[] {
       return branding(novoId);
     case "posicionamento-zmot":
       return posicionamento(novoId);
+    case "playbook-de-conteudo":
+      return playbookDeConteudo(novoId);
     default:
       return generico(novoId);
   }
@@ -399,6 +402,12 @@ export const MODELOS_DE_PAGINA: readonly ModeloDePagina[] = [
     rotulo: "Mapa de posicionamento",
     descricao: "Como a marca é vista",
     montar: posicionamento,
+  },
+  {
+    chave: "playbook-de-conteudo",
+    rotulo: "Playbook de Conteúdo",
+    descricao: "Linhas editoriais, ganchos e grade da semana",
+    montar: playbookDeConteudo,
   },
 ];
 
