@@ -6,7 +6,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import EditorDeNotas, { itensDoMenu } from "@/components/anotacoes/EditorDeNotas";
+import EditorDeNotas, {
+  itensDoMenu,
+  type ControleDoEditor,
+} from "@/components/anotacoes/EditorDeNotas";
+import { textoDoDocumento } from "@/lib/anotacoes/busca";
 import { blocoDoCrmEmBranco } from "@/lib/anotacoes/blocosDoCrm";
 import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
 
@@ -95,5 +99,54 @@ describe("EditorDeNotas", () => {
     expect(ids).not.toContain("diagrama");
     expect(ids).not.toContain("canvas");
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("no roteiro de uma peça há o bloco Anotação, e o gancho entra no começo", async () => {
+    const ids = (comAnotacao: boolean) =>
+      itensDoMenu(null, () => undefined, comAnotacao).map((i) => i.id);
+    expect(ids(true)[0]).toBe("anotacao");
+    expect(ids(false)).not.toContain("anotacao");
+    expect(ids(true)).not.toContain("subpagina");
+
+    let controle: ControleDoEditor | null = null;
+    const aoMudar = vi.fn<(d: Documento) => void>();
+    render(
+      <EditorDeNotas
+        inicial={lerDocumento([
+          { id: "a", tipo: "texto", texto: "Fala" },
+          { id: "b", tipo: "destaque", tom: "anotacao", texto: "Câmera lenta" },
+        ])}
+        editavel
+        semPaginas
+        comAnotacao
+        paginas={[]}
+        paginaId=""
+        aoMudar={aoMudar}
+        aoAbrir={() => undefined}
+        aoCriarSubpagina={async () => null}
+        aoRemoverSubpagina={() => undefined}
+        aoReordenarSubpaginas={() => undefined}
+        aoControle={(c) => {
+          controle = c;
+        }}
+      />,
+    );
+    await screen.findByText("Anotação");
+    expect(aoMudar).not.toHaveBeenCalled();
+    const nos = (t: string) => lerDocumento([{ id: "x", tipo: "texto", texto: t }]);
+    controle!.inserir(nos("Gancho"), "inicio");
+    controle!.inserir(nos("Final"), "fim");
+    const doc = aoMudar.mock.calls.at(-1)![0];
+    expect(doc.map((n) => n.type)).toEqual([
+      "paragraph",
+      "paragraph",
+      "callout",
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(textoDoDocumento(doc)).toBe("Gancho\nFala\nCâmera lenta\nFinal");
+    expect(doc[2]!.attrs?.interna).toBe(true);
+    controle!.inserir(nos("Só isto"), "tudo");
+    expect(textoDoDocumento(aoMudar.mock.calls.at(-1)![0])).toBe("Só isto");
   });
 });

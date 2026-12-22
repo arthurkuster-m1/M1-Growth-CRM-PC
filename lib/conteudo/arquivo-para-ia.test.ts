@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
 import { arquivoDaPeca, nomeDoArquivo } from "@/lib/conteudo/arquivo-para-ia";
 import { copiaParaOCliente, pecaDaLinha, pecaParaOCliente } from "@/lib/conteudo/pecas";
-import { lerTextoDaPagina, textoDaPagina } from "@/lib/marketing/texto-estruturado";
+import { lerTextoDaPagina } from "@/lib/marketing/texto-estruturado";
 
 const PECA = pecaDaLinha({
   id: "p",
@@ -56,8 +57,40 @@ describe("anotações e instruções são só da agência", () => {
       expect(texto).toContain("Salve este post");
     }
   });
+  it("some também a que está dentro de uma coluna, sem quebrar a coluna", () => {
+    const anotacao = {
+      type: "callout",
+      attrs: { icone: "🔥", interna: true },
+      content: [{ type: "paragraph", content: [{ type: "text", text: "SEGREDO" }] }],
+    };
+    const fala = { type: "paragraph", content: [{ type: "text", text: "Oi" }] };
+    const peca = pecaDaLinha({
+      id: "p",
+      titulo: "t",
+      status: "em_revisao",
+      blocos: [
+        {
+          type: "colunas",
+          content: [
+            { type: "coluna", content: [anotacao] },
+            { type: "coluna", content: [fala, anotacao] },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(peca.blocos)).toContain("SEGREDO");
+    expect(pecaParaOCliente(peca).blocos).toEqual([
+      {
+        type: "colunas",
+        content: [
+          { type: "coluna", content: [{ type: "paragraph" }] },
+          { type: "coluna", content: [fala] },
+        ],
+      },
+    ]);
+  });
   it("a anotação sobrevive a copiar e importar o texto", () => {
-    const { texto } = textoDaPagina(PECA.blocos);
+    const { texto } = documentoEmTexto(PECA.blocos);
     expect(lerTextoDaPagina(texto, () => "x").blocos[1]).toMatchObject({ tom: "anotacao" });
     expect(lerTextoDaPagina("> anotação: oi", () => "x").blocos[0]).toMatchObject({
       tom: "anotacao",

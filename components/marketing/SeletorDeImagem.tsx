@@ -2,6 +2,7 @@
 
 import { useContext, useRef, useState } from "react";
 
+import { cabecalhosDoEnvio } from "@/lib/api/cabecalhos-do-envio";
 import { EnderecoDasImagens } from "@/components/marketing/EnderecoDasImagens";
 import { useT } from "@/hooks/i18n/useT";
 import { TAMANHO_MAXIMO_DA_IMAGEM } from "@/lib/marketing/imagens";
@@ -35,7 +36,7 @@ export function SeletorDeImagem({
     try {
       const form = new FormData();
       form.set("file", file);
-      const resposta = await fetch(endereco.envio, { method: "POST", body: form });
+      const resposta = await fetch(endereco.envio, { method: "POST", body: form, headers: cabecalhosDoEnvio(endereco.envio) });
       const corpo = (await resposta.json().catch(() => null)) as {
         data?: { arquivo?: string };
         error?: { message?: string };

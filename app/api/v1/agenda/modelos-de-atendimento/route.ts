@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { documentoOuBlocosSchema } from "@/lib/anotacoes/documento";
 import { LIMITE_DE_PASSOS, lerModeloDoTipo } from "@/lib/agenda/modelos-de-atendimento";
-import { blocosSchema } from "@/lib/marketing/blocos";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -57,7 +57,7 @@ const corpo = z.object({
     )
     .max(LIMITE_DE_PASSOS),
   /** O modelo de blocos do tipo (o editor da página do compromisso abre com ele). */
-  blocos_do_modelo: blocosSchema.optional(),
+  blocos_do_modelo: documentoOuBlocosSchema.optional(),
 });
 
 /** Grava a página de atendimento de UM tipo. Só gerente ou acima. */

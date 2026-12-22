@@ -43,6 +43,7 @@ import { CaretRight, CheckSquare, Cursor, MagnifyingGlass, Code, Columns, Cursor
 import { useToast } from "@/components/anotacoes/ds";
 import { dobrar } from "@/lib/anotacoes/busca";
 import { ajustarCartoes, cartoesDoDocumento, type Documento } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import type { ResumoDaNota } from "@/lib/anotacoes/paginas";
 
 /* ───── cartão de subpágina ───── */
@@ -210,7 +211,7 @@ const ComandoArroba = Extension.create<{ paginas: () => readonly ResumoDaNota[];
 });
 
 const apagar = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
-export function itensDoMenu(criarSubpagina: (() => Promise<string | null>) | null, avisar: Avisar): ItemDoMenu[] {
+export function itensDoMenu(criarSubpagina: (() => Promise<string | null>) | null, avisar: Avisar, comAnotacao = false): ItemDoMenu[] {
   const icone = (n: ReactNode) => n;
   const itens: ItemDoMenu[] = [
     { id: "texto", titulo: "Texto", descricao: "Um parágrafo comum.", palavras: ["paragrafo", "texto", "normal", "text", "p"], icone: icone(<TextAa size={18} />), executar: (e, r) => apagar(e, r).setParagraph().run() },
@@ -236,6 +237,12 @@ export function itensDoMenu(criarSubpagina: (() => Promise<string | null>) | nul
     { id: "botao", titulo: "Botão", descricao: "Um botãozinho colorido na linha, que leva a um link.", palavras: ["botao", "button", "link", "cta", "atalho"], icone: icone(<CursorClick size={18} />), executar: (e, r) => { apagar(e, r).run(); abrirDialogoDoBotao(e); } },
     { id: "divisor", titulo: "Divisor", descricao: "Uma linha para separar partes.", palavras: ["divisor", "linha", "separador", "hr", "divider", "line"], icone: icone(<Minus size={18} />), executar: (e, r) => apagar(e, r).setHorizontalRule().run() },
   ];
+  if (comAnotacao) {
+    itens.unshift({
+      id: "anotacao", titulo: "Anotação", descricao: "Um recado de produção: não faz parte do texto e o cliente não vê.", palavras: ["anotacao", "nota", "recado", "interno", "producao", "cena", "observacao"], icone: icone(<PencilSimple size={18} />),
+      executar: (e, r) => apagar(e, r).insertContent({ type: "callout", attrs: { icone: "📝", interna: true }, content: [{ type: "paragraph" }] }).run(),
+    });
+  }
   if (criarSubpagina) {
     itens.push({
       id: "subpagina", titulo: "Subpágina", descricao: "Uma página dentro desta, como um cartão.", palavras: ["subpagina", "pagina", "page", "nova"], icone: icone(<FileText size={18} />),
@@ -378,7 +385,14 @@ export interface PropsDoEditorDeNotas {
   aoFerramentas?: (f: FerramentasDoEditor) => void;
   /** O texto não é uma página de Anotações (ex.: a peça de conteúdo, o compromisso): sem subpáginas nem menções; o resto é o mesmo. */
   semPaginas?: boolean;
+  /** Mostra no menu "/" o bloco Anotação (o recado interno das peças de conteúdo). */
+  comAnotacao?: boolean;
+  /** As rotas de envio e leitura dos arquivos; sem isto, as das Anotações. */
+  lugar?: LugarDosArquivos;
+  /** Entrega a quem está fora do editor um jeito de pôr conteúdo no texto (importar, inserir um gancho). Ctrl+Z desfaz. */
+  aoControle?: (c: ControleDoEditor) => void;
 }
+export interface ControleDoEditor { inserir: (nos: Documento, onde: "inicio" | "fim" | "tudo") => void }
 
 /**
  * O EDITOR DE ANOTAÇÕES (Tiptap), no estilo Notion: a página é um papel em branco — clique e escreva; "/" abre o menu de blocos
@@ -386,7 +400,7 @@ export interface PropsDoEditorDeNotas {
  * selecionar um trecho mostra a barra de formatação. As SUBPÁGINAS são cartões dentro do texto, na ordem que você arrastar.
  * O documento é o `content` do Tiptap, guardado como veio (`lib/anotacoes/documento.ts`).
  */
-export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, aoMudar, aoAbrir, aoCriarSubpagina, aoMudarIcone, aoRemoverSubpagina, aoRestaurarSubpagina, aoAdotarSubpagina, aoReordenarSubpaginas, compacto, aoPronto, aoFerramentas, semPaginas }: PropsDoEditorDeNotas) {
+export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, aoMudar, aoAbrir, aoCriarSubpagina, aoMudarIcone, aoRemoverSubpagina, aoRestaurarSubpagina, aoAdotarSubpagina, aoReordenarSubpaginas, compacto, aoPronto, aoFerramentas, semPaginas, comAnotacao, lugar, aoControle }: PropsDoEditorDeNotas) {
   // As filhas vivas desta página, na ordem da árvore: o documento é ajustado a elas ao abrir (só nas suas; a página do outro só se lê).
   const conteudo = useMemo(() => {
     if (!editavel) return inicial;
@@ -419,13 +433,13 @@ export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, ao
     TableKit.configure({ table: { resizable: false } }),
     Details.configure({ persist: true }), DetailsSummary, DetailsContent,
     Placeholder.configure({ includeChildren: true, placeholder: ({ node }) => (node.type.name === "heading" ? "Título" : node.type.name === "detailsSummary" ? "Toggle" : "Digite “/” para ver os blocos…") }),
-    Subpagina, Galeria, Citacao, CodigoCompleto, Callout, Indice, Mencao, Colunas, Coluna, ArrastoDeBlocos.configure({ lateral: (ed, o, alvo, lado) => soltarNaLateral(ed, o.de, alvo, lado), lateralPara: (o) => o.nos.childCount === 1 }), Imagem, ArquivoDaNota, CartaoDeLink, ColarLinkDeVideo, AcompanharDigitacao, ...NosVisuais, BlocoCrm, KitMidia.configure({ avisar: (m: string) => ao.current.avisar(m) }), KitDeBlocos, CorDoTexto, BotaoDeTexto, KitTexto,
+    Subpagina, Galeria, Citacao, CodigoCompleto, Callout, Indice, Mencao, Colunas, Coluna, ArrastoDeBlocos.configure({ lateral: (ed, o, alvo, lado) => soltarNaLateral(ed, o.de, alvo, lado), lateralPara: (o) => o.nos.childCount === 1 }), Imagem, ArquivoDaNota, CartaoDeLink, ColarLinkDeVideo, AcompanharDigitacao, ...NosVisuais, BlocoCrm, KitMidia.configure({ avisar: (m: string) => ao.current.avisar(m), ...(lugar ? { lugar } : {}) }), KitDeBlocos, CorDoTexto, BotaoDeTexto, KitTexto,
     KitSelecao.configure({ criarSubpagina: () => ao.current.aoCriarSubpagina() }),
     KitNotion.configure({ criarSubpagina: () => ao.current.aoCriarSubpagina() }),
     KitRecuo,
     Localizar.configure({ aoAbrir: () => abrirLocalizar.current() }),
     ComandoArroba.configure({ paginas: () => ao.current.paginas, atual: () => ao.current.paginaId, ativo: () => ao.current.editavel && !semPaginas }),
-    ComandoBarra.configure({ itens: () => (ao.current.editavel ? itensDoMenu(semPaginas ? null : () => ao.current.aoCriarSubpagina(), (m) => ao.current.avisar(m)) : []) }),
+    ComandoBarra.configure({ itens: () => (ao.current.editavel ? itensDoMenu(semPaginas ? null : () => ao.current.aoCriarSubpagina(), (m) => ao.current.avisar(m), comAnotacao) : []) }),
   ], []);
 
   const editor = useEditor({
@@ -468,6 +482,19 @@ export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, ao
   }, []);
 
   useEffect(() => { editor.setEditable(editavel && !ilegivel); }, [editor, editavel, ilegivel]);
+  useEffect(() => {
+    aoControle?.({
+      inserir: (nos, onde) => {
+        if (editor.isDestroyed || !editor.isEditable || nos.length === 0) return;
+        const { doc } = editor.state;
+        // as linhas vazias do fim ficam depois do que entra, e não no meio
+        let fim = doc.content.size;
+        for (let i = doc.childCount - 1; i >= 0 && doc.child(i).type.name === "paragraph" && doc.child(i).content.size === 0; i--) fim -= doc.child(i).nodeSize;
+        editor.commands.insertContentAt(onde === "inicio" ? 0 : onde === "fim" ? fim : { from: 0, to: doc.content.size }, nos);
+      },
+    });
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [editor]);
   useEffect(() => {
     aoPronto?.(() => {
       // A página começa por um cartão ou bloco: abre uma linha antes dele (senão o que se digita entraria NO LUGAR dele).
@@ -520,7 +547,7 @@ export default function EditorDeNotas({ inicial, editavel, paginas, paginaId, ao
         {editavel && !ilegivel && <DialogoDoBotao editor={editor} />}
         {editavel && !ilegivel && ehCelular() && <BarraDoTeclado editor={editor} criarSubpagina={() => ao.current.aoCriarSubpagina()} />}
         {editavel && !ilegivel && <Lasso editor={editor} papel={papel} modo={selecionando} />}
-        {editavel && !ilegivel && <AlcaDoBloco editor={editor} papel={papel} paginaId={paginaId} criarSubpagina={() => ao.current.aoCriarSubpagina()} />}
+        {editavel && !ilegivel && <AlcaDoBloco editor={editor} papel={papel} paginaId={semPaginas ? "" : paginaId} criarSubpagina={semPaginas ? null : () => ao.current.aoCriarSubpagina()} />}
         {editavel && !ilegivel && (
           <BubbleMenu editor={editor} shouldShow={({ editor: ed, from, to }) => ed.isEditable && from !== to && !("node" in ed.state.selection) && !ed.isActive("codeBlock") && !ed.state.selection.empty && ed.isFocused}>
               <BarraDeTexto editor={editor} criarSubpagina={() => ao.current.aoCriarSubpagina()} />

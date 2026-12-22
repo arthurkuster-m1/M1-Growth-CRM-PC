@@ -12,9 +12,12 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as EventoDe
 import { createPortal } from "react-dom";
 import { useToast, pedirTexto } from "@/components/anotacoes/ds";
 import { prepararImagem } from "@/lib/anotacoes/midia/imagem";
-import { EVENTO_ARQUIVOS, obterArquivos } from "@/lib/anotacoes/midia/arquivos";
+import { EVENTO_ARQUIVOS, LUGAR_DAS_NOTAS, obterArquivos, type LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
 import { ehEnderecoDeImagem, ehImagemDeNota, formatarTamanho, formatoDoArquivo, limitarLargura, TAMANHO_MAXIMO_DO_ARQUIVO, type Alinhamento, type FormatoDoArquivo } from "@/lib/anotacoes/midia/regras";
 import { atributosDeDom } from "./blocos";
+
+/** De onde este editor lê e para onde envia (cada tela tem as suas rotas; ver `KitMidia`). */
+const lugarDe = (editor: Editor): LugarDosArquivos => (editor.storage as unknown as { kitMidia?: { lugar: LugarDosArquivos } }).kitMidia?.lugar ?? LUGAR_DAS_NOTAS;
 
 /* ───── tela cheia ───── */
 function TelaCheia({ src, legenda, aoFechar }: { src: string; legenda: string; aoFechar: () => void }) {
@@ -34,7 +37,7 @@ function TelaCheia({ src, legenda, aoFechar }: { src: string; legenda: string; a
 }
 
 /** O endereço que o <img> usa: o do aparelho (ou baixado do Storage), ou o link de fora. */
-function useEnderecoDaImagem(path: string, url: string): { src: string | null; enviando: boolean; falhou: boolean } {
+function useEnderecoDaImagem(editor: Editor, path: string, url: string): { src: string | null; enviando: boolean; falhou: boolean } {
   const [src, setSrc] = useState<string | null>(ehEnderecoDeImagem(url) && !path ? url : null);
   const [enviando, setEnviando] = useState(false);
   const [falhou, setFalhou] = useState(false);
@@ -42,7 +45,7 @@ function useEnderecoDaImagem(path: string, url: string): { src: string | null; e
     let vivo = true;
     if (!path) { setSrc(ehEnderecoDeImagem(url) ? url : null); return; }
     setFalhou(false);
-    void obterArquivos().then(async (g) => {
+    void obterArquivos(lugarDe(editor)).then(async (g) => {
       if (!g || !vivo) return;
       const u = await g.obterUrl(path);
       if (vivo) { setSrc(u); setFalhou(!u); setEnviando(g.pendente(path)); }
@@ -50,7 +53,7 @@ function useEnderecoDaImagem(path: string, url: string): { src: string | null; e
     const aoMudar = () => { void obterArquivos().then((g) => { if (g && vivo) setEnviando(g.pendente(path)); }); };
     window.addEventListener(EVENTO_ARQUIVOS, aoMudar);
     return () => { vivo = false; window.removeEventListener(EVENTO_ARQUIVOS, aoMudar); };
-  }, [path, url]);
+  }, [editor, path, url]);
   return { src, enviando, falhou };
 }
 
@@ -67,7 +70,7 @@ function ImagemView({ node, updateAttributes, editor }: NodeViewProps) {
   const alinhar = (["esq", "centro", "dir"].includes(String(node.attrs.alinhar)) ? node.attrs.alinhar : "centro") as Alinhamento;
   const largura = limitarLargura(Number(node.attrs.largura ?? 100));
   const legenda = String(node.attrs.legenda ?? "");
-  const { src, enviando, falhou } = useEnderecoDaImagem(path, url);
+  const { src, enviando, falhou } = useEnderecoDaImagem(editor, path, url);
   const [aoVivo, setAoVivo] = useState<number | null>(null);
   const [cheia, setCheia] = useState(false);
   const [comLegenda, setComLegenda] = useState(legenda !== "");
@@ -145,7 +148,7 @@ const ICONE_DO_FORMATO: Record<FormatoDoArquivo, React.ReactNode> = {
   texto: <FileText size={26} weight="duotone" aria-hidden />, outro: <ArquivoIcone size={26} weight="duotone" aria-hidden />,
 };
 
-function ArquivoView({ node }: NodeViewProps) {
+function ArquivoView({ node, editor }: NodeViewProps) {
   const toast = useToast();
   const path = String(node.attrs.path ?? ""), nome = String(node.attrs.nome ?? "arquivo");
   const tamanho = Number(node.attrs.tamanho ?? 0), tipo = String(node.attrs.tipo ?? "");
@@ -158,7 +161,7 @@ function ArquivoView({ node }: NodeViewProps) {
     return () => { vivo = false; window.removeEventListener(EVENTO_ARQUIVOS, ver); };
   }, [path]);
   async function baixar() {
-    const g = await obterArquivos();
+    const g = await obterArquivos(lugarDe(editor));
     if (!g || !(await g.baixar(path, nome))) toast("Não consegui baixar o arquivo agora.");
   }
   return (
@@ -187,7 +190,7 @@ export type Avisar = (mensagem: string) => void;
 
 /** Guarda cada arquivo (fotos são reduzidas) e põe o bloco no texto, na posição pedida (ou onde está o cursor). Devolve quantos entraram. */
 export async function inserirArquivos(editor: Editor, arquivos: File[], avisar: Avisar, posicao?: number): Promise<number> {
-  const g = await obterArquivos();
+  const g = await obterArquivos(lugarDe(editor));
   if (!g) { avisar("Entre de novo no app para enviar arquivos."); return 0; }
   let n = 0;
   const blocos: Record<string, unknown>[] = [];
@@ -231,9 +234,10 @@ export async function inserirImagemPorLink(editor: Editor, avisar: Avisar) {
 }
 
 /** Colar (Ctrl+V) e soltar arquivos do computador no texto. */
-export const KitMidia = Extension.create<{ avisar: Avisar }>({
+export const KitMidia = Extension.create<{ avisar: Avisar; lugar: LugarDosArquivos }, { lugar: LugarDosArquivos }>({
   name: "kitMidia",
-  addOptions() { return { avisar: () => undefined }; },
+  addOptions() { return { avisar: () => undefined, lugar: LUGAR_DAS_NOTAS }; },
+  addStorage() { return { lugar: this.options.lugar }; },
   addProseMirrorPlugins() {
     const editor = this.editor;
     const avisar: Avisar = (m) => this.options.avisar(m);

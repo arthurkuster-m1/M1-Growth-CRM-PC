@@ -8,12 +8,12 @@
 import { z } from "zod";
 
 import {
-  blocosSchema,
-  ehAnotacao,
-  lerBlocos,
-  NOME_DE_IMAGEM,
-  type Bloco,
-} from "@/lib/marketing/blocos";
+  documentoOuBlocosSchema,
+  lerDocumento,
+  semAnotacoes,
+  type Documento,
+} from "@/lib/anotacoes/documento";
+import { NOME_DE_IMAGEM } from "@/lib/marketing/blocos";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 export const STATUS_DA_PECA = [
@@ -243,7 +243,8 @@ const campos = {
   origem: z.enum(ORIGENS).nullable(),
   prioridade: z.enum(PRIORIDADES).nullable(),
   data_prevista: dia.nullable(),
-  blocos: blocosSchema,
+  /** O documento do editor de anotações. Os blocos do formato antigo também entram, convertidos. */
+  blocos: documentoOuBlocosSchema,
   legenda: textoOuNada(10_000),
   criativos: z.array(criativoSchema).max(MAXIMO_DE_CRIATIVOS),
   producao: z.enum(PRODUCOES).nullable(),
@@ -330,7 +331,7 @@ export interface PecaResumida {
 }
 export interface Peca extends PecaResumida {
   /** O roteiro, com as anotações no meio (que o cliente não recebe). */
-  blocos: Bloco[];
+  blocos: Documento;
   legenda: string | null;
   criativos: CriativoDaPeca[];
   /** `null` também para o cliente. */
@@ -388,7 +389,7 @@ export function lerCriativos(bruto: unknown): CriativoDaPeca[] {
 export function pecaDaLinha(l: Record<string, unknown>): Peca {
   return {
     ...resumoDaLinha(l),
-    blocos: lerBlocos(l.blocos),
+    blocos: lerDocumento(l.blocos),
     legenda: texto(l.legenda),
     criativos: lerCriativos(l.criativos),
     producao: umDe(PRODUCOES, l.producao),
@@ -403,7 +404,7 @@ export function copiaParaOCliente(p: Peca) {
     formato: p.formato,
     canais: p.canais,
     linha_editorial: p.linha_editorial,
-    blocos: p.blocos.filter((b) => !ehAnotacao(b)),
+    blocos: semAnotacoes(p.blocos),
     legenda: p.legenda,
     criativos: p.criativos,
   };
@@ -436,7 +437,7 @@ export const semCamposInternos = <T extends PecaResumida>(p: T): T => ({
 /** A peça inteira como o cliente a recebe: sem as anotações nem o recado para a IA. */
 export const pecaParaOCliente = (p: Peca): Peca => ({
   ...semCamposInternos(p),
-  blocos: p.blocos.filter((b) => !ehAnotacao(b)),
+  blocos: semAnotacoes(p.blocos),
   producao: null,
   instrucoes: null,
 });

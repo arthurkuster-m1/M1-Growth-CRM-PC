@@ -115,6 +115,12 @@ export const documentoSchema = z
   .max(MAXIMO_DE_BLOCOS_NA_RAIZ)
   .transform((nos): Documento => sanear(nos));
 
+/** O mesmo, aceitando também os formatos antigos (o de blocos da Estratégia chega de quem importa ou copia texto). */
+export const documentoOuBlocosSchema = z
+  .array(z.unknown())
+  .max(MAXIMO_DE_BLOCOS_NA_RAIZ)
+  .transform((nos): Documento => lerDocumento(nos));
+
 /** Os ids das subpáginas citadas no documento, na ordem em que aparecem (em qualquer nível). */
 export function cartoesDoDocumento(documento: readonly unknown[]): string[] {
   const ids: string[] = [];
@@ -155,6 +161,24 @@ export function ajustarCartoes(documento: Documento, filhas: readonly string[]):
   const novos = filhas.filter((id) => !vistos.has(id)).map((pageId): NoDoDocumento => ({ type: "subpagina", attrs: { pageId } }));
   return [...base, ...novos];
 }
+
+/** O destaque que é recado da agência (nas peças de conteúdo): o cliente nunca o recebe. */
+export const ehAnotacaoInterna = (n: NoDoDocumento): boolean =>
+  n.type === "callout" && Boolean(n.attrs?.interna);
+
+/** O documento sem as anotações internas, em qualquer nível. É o que sai do servidor para o cliente. */
+export function semAnotacoes(documento: Documento): Documento {
+  return documento.flatMap((n): NoDoDocumento[] => {
+    if (ehAnotacaoInterna(n)) return [];
+    if (!Array.isArray(n.content)) return [n];
+    const dentro = semAnotacoes(n.content);
+    // Uma coluna que só tinha a anotação não pode ficar vazia: o editor exige ao menos uma linha.
+    return [{ ...n, content: dentro.length === 0 && n.content.length > 0 ? [{ type: "paragraph" }] : dentro }];
+  });
+}
+
+/** Só linhas vazias (o editor sempre deixa uma): é o mesmo que não ter nada escrito. */
+export const emBranco = (documento: readonly NoDoDocumento[]): boolean => semLinhasVaziasNoFim(documento).length === 0;
 
 /** O documento sem as linhas vazias do fim: o editor sempre deixa uma ao abrir, e ela não é "mudança" (serve para comparar). */
 export function semLinhasVaziasNoFim(documento: readonly NoDoDocumento[]): NoDoDocumento[] {

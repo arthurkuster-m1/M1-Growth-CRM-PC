@@ -20,8 +20,6 @@ import { apiClient } from "@/lib/api/client";
 import { formatCents as formatMoney } from "@/lib/money";
 import { ArrowSquareOut, ChatCircle, Funnel, PencilSimple, Phone } from "@/lib/ui/icons";
 import { blocosDoModelo } from "@/lib/agenda/modelos-de-atendimento";
-import { randomId } from "@/lib/random-id";
-import type { Bloco } from "@/lib/marketing/blocos";
 import { EditorDoCompromisso } from "./EditorDoCompromisso";
 import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { useRouter } from "next/navigation";
@@ -71,7 +69,8 @@ type Detalhe = {
   contact_id: string | null;
   lead_id: string | null;
   cliente: { nome: string | null; telefone: string | null; email: string | null } | null;
-  blocos?: Bloco[] | null;
+  /** O documento do editor; `null` = vale o modelo do tipo. */
+  blocos?: unknown[] | null;
   tipo: { id: string; nome: string; slug: string; cor?: string | null } | null;
   /** Quantas vezes foi reagendado (vira a notinha embaixo do status). */
   reschedule_count?: number;
@@ -463,9 +462,7 @@ function PaginaExistente({
   const etapasDoFunil = oport.data?.etapas ?? [];
   const etapaAtual = etapasDoFunil.find((e) => e.id === oport.data?.lead?.stage_id) ?? null;
   const vendeu = !!venda && VENDIDAS.has(venda.status);
-    const statusUnico = a
-    ? statusDoCompromisso(a, vendeu)
-    : { rotulo: "", cor: "cinza" as CorDaTag };
+  const statusUnico = a ? statusDoCompromisso(a, vendeu) : { rotulo: "", cor: "cinza" as CorDaTag };
   const vezesReagendado = a?.reschedule_count ?? 0;
   const fimDoCompromisso = a
     ? new Intl.DateTimeFormat(tag, {
@@ -616,10 +613,7 @@ function PaginaExistente({
                     )}
                   </div>
                   {vezesReagendado > 0 ? (
-                    <p
-                      data-testid="nota-de-reagendamento"
-                      className="mt-1 text-xs text-text-muted"
-                    >
+                    <p data-testid="nota-de-reagendamento" className="mt-1 text-xs text-text-muted">
                       {vezesReagendado === 1
                         ? t("Reagendado uma vez")
                         : vezesReagendado === 2
@@ -816,7 +810,10 @@ function PaginaExistente({
                       ) : (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm sm:flex-nowrap">
                           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-                            <TituloDaOportunidadeDoCompromisso venda={venda} podeEditar={podeEditar} />
+                            <TituloDaOportunidadeDoCompromisso
+                              venda={venda}
+                              podeEditar={podeEditar}
+                            />
                           </div>
                           {etapaAtual ? (
                             podeEditar && etapasDoFunil.length > 0 ? (
@@ -840,9 +837,7 @@ function PaginaExistente({
                                 }))}
                               />
                             ) : (
-                              <Tag hex={hexDaEtapa(etapaAtual)}>
-                                {etapaAtual.name}
-                              </Tag>
+                              <Tag hex={hexDaEtapa(etapaAtual)}>{etapaAtual.name}</Tag>
                             )
                           ) : venda.etapa ? (
                             <Tag cor="azul">{venda.etapa}</Tag>
@@ -994,10 +989,9 @@ function PaginaExistente({
                 key={a.id}
                 id={a.id}
                 salvos={a.blocos ?? null}
-                modelo={blocosDoModelo(cfg, randomId)}
+                modelo={blocosDoModelo(cfg)}
                 notasAntigas={a.notes}
                 podeEditar={podeEditar}
-                titulo={a.title}
                 aoSalvar={() =>
                   void qc.invalidateQueries({ queryKey: ["agenda", "detalhe", a.id] })
                 }
@@ -1156,7 +1150,8 @@ function TituloDaOportunidadeDoCompromisso({
   const nome = nomeDaVenda(venda);
   const [rascunho, setRascunho] = React.useState<string | null>(null);
   const gravar = useMutation({
-    mutationFn: async (novo: string) => apiClient.patch(`/api/v1/vendas/${venda.id}`, { name: novo }),
+    mutationFn: async (novo: string) =>
+      apiClient.patch(`/api/v1/vendas/${venda.id}`, { name: novo }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["venda-da-oportunidade"] });
       void qc.invalidateQueries({ queryKey: ["agenda"] });

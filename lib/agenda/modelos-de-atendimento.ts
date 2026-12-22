@@ -3,7 +3,7 @@ import {
   modeloDoAtendimento,
   type ModeloDeAtendimento,
 } from "@/lib/agenda/atendimentos";
-import { blocosSchema, type Bloco } from "@/lib/marketing/blocos";
+import { lerDocumento, type Documento } from "@/lib/anotacoes/documento";
 
 /**
  * A PÁGINA DE ATENDIMENTO de cada tipo de compromisso: qual modelo abre, quais blocos aparecem e o
@@ -34,7 +34,7 @@ export interface ModeloDeAtendimentoDoTipo {
    * O MODELO DE BLOCOS do tipo: o que o editor da página do compromisso traz já preenchido (cada
    * compromisso pode adaptá-lo só para si). Ausente = deriva-se do roteiro (`blocosDoModelo`).
    */
-  blocos_do_modelo?: Bloco[];
+  blocos_do_modelo?: Documento;
 }
 
 export const LIMITE_DE_PASSOS = 20;
@@ -79,7 +79,8 @@ export function lerModeloDoTipo(
         .filter((p) => p.titulo !== "")
         .slice(0, LIMITE_DE_PASSOS)
     : base.roteiro;
-  const doModelo = blocosSchema.safeParse(b.blocos_do_modelo);
+  const gravado = Array.isArray(b.blocos_do_modelo) ? b.blocos_do_modelo : null;
+  const doModelo = gravado ? lerDocumento(gravado) : null;
   return {
     modelo,
     blocos: {
@@ -89,28 +90,38 @@ export function lerModeloDoTipo(
       ia: flag("ia"),
     },
     roteiro: passos,
-    ...(doModelo.success ? { blocos_do_modelo: doModelo.data } : {}),
+    // Gravado, mas nada que se entenda: vale o que sai do roteiro.
+    ...(doModelo && (doModelo.length > 0 || gravado?.length === 0)
+      ? { blocos_do_modelo: doModelo }
+      : {}),
   };
 }
 
+const titulo = (text: string) => ({
+  type: "heading",
+  attrs: { level: 2 },
+  content: [{ type: "text", text }],
+});
+
 /**
- * Os blocos com que a página do compromisso ABRE: o modelo de blocos do tipo e, sem ele, um que sai do
+ * O documento com que a página do compromisso ABRE: o modelo do tipo e, sem ele, um que sai do
  * roteiro (cada passo vira um título com a dica, e um espaço para escrever) ou, no atendimento
- * simples, um espaço de anotações. `novoId` cria os ids dos blocos.
+ * simples, um espaço de anotações.
  */
-export function blocosDoModelo(cfg: ModeloDeAtendimentoDoTipo, novoId: () => string): Bloco[] {
+export function blocosDoModelo(cfg: ModeloDeAtendimentoDoTipo): Documento {
   if (cfg.blocos_do_modelo) return cfg.blocos_do_modelo;
-  const blocos: Bloco[] = [];
+  const saida: Documento = [];
   if (cfg.blocos.roteiro) {
     for (const passo of cfg.roteiro) {
-      blocos.push({ id: novoId(), tipo: "titulo", nivel: 2, texto: passo.titulo } as Bloco);
-      if (passo.dica) blocos.push({ id: novoId(), tipo: "texto", texto: passo.dica } as Bloco);
-      blocos.push({ id: novoId(), tipo: "texto", texto: "" } as Bloco);
+      saida.push(titulo(passo.titulo));
+      if (passo.dica) {
+        saida.push({ type: "paragraph", content: [{ type: "text", text: passo.dica }] });
+      }
+      saida.push({ type: "paragraph" });
     }
   }
-  if (cfg.blocos.anotacoes || blocos.length === 0) {
-    blocos.push({ id: novoId(), tipo: "titulo", nivel: 2, texto: "Anotações" } as Bloco);
-    blocos.push({ id: novoId(), tipo: "texto", texto: "" } as Bloco);
+  if (cfg.blocos.anotacoes || saida.length === 0) {
+    saida.push(titulo("Anotações"), { type: "paragraph" });
   }
-  return blocos;
+  return saida;
 }

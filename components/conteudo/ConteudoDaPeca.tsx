@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 
+import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { BOTAO, CAMPO } from "@/components/conteudo/Pecas";
-import { BlocosRender } from "@/components/marketing/BlocosRender";
+import { emBranco } from "@/lib/anotacoes/documento";
+import type { LugarDosArquivos } from "@/lib/anotacoes/midia/arquivos";
+import { cabecalhosDoEnvio } from "@/lib/api/cabecalhos-do-envio";
 import {
   criativoSchema,
   MAXIMO_DE_CRIATIVOS,
@@ -20,16 +23,17 @@ export const baseDasImagensDaPeca = (orgId: string) =>
 
 export const ENVIO_DAS_IMAGENS_DA_PECA = "/api/v1/marketing/conteudo/imagens";
 
-export const rotulosDosBlocos = (orgId: string) => ({
-  antes: "Antes",
-  depois: "Depois",
-  abrirLink: "Abrir link",
+/** As portas dos arquivos do roteiro. Na leitura a empresa também vai no endereço. */
+export const lugarDaPeca = (orgId: string): LugarDosArquivos => ({
+  envio: "/api/v1/marketing/conteudo/arquivos",
+  base: `/api/v1/marketing/conteudo/arquivos/${orgId}/`,
   baseDasImagens: baseDasImagensDaPeca(orgId),
 });
 
 /** O que o cliente lê: os criativos e o texto, sem nada de edição. */
 export function LeituraDaPeca({ peca, orgId }: { peca: Peca; orgId: string }) {
-  if (peca.criativos.length === 0 && peca.blocos.length === 0 && !peca.legenda) {
+  const semRoteiro = emBranco(peca.blocos);
+  if (peca.criativos.length === 0 && semRoteiro && !peca.legenda) {
     return <p className="text-sm text-muted-foreground">Esta peça ainda está em branco.</p>;
   }
   return (
@@ -43,12 +47,17 @@ export function LeituraDaPeca({ peca, orgId }: { peca: Peca; orgId: string }) {
           ))}
         </ul>
       ) : null}
-      {peca.blocos.length > 0 ? (
+      {semRoteiro ? null : (
         <div className="min-w-0 text-base">
           {peca.legenda ? <h3 className="mb-2 text-sm font-semibold">Roteiro</h3> : null}
-          <BlocosRender blocos={peca.blocos} rotulos={rotulosDosBlocos(orgId)} />
+          <EditorDeTexto
+            key={peca.versao}
+            inicial={peca.blocos}
+            editavel={false}
+            lugar={lugarDaPeca(orgId)}
+          />
         </div>
-      ) : null}
+      )}
       {peca.legenda ? (
         <div className="rounded-xl border p-4">
           <h3 className="mb-2 text-sm font-semibold">Legenda</h3>
@@ -131,7 +140,11 @@ export function EditorDeCriativos({
       try {
         const form = new FormData();
         form.set("file", f);
-        const r = await fetch(ENVIO_DAS_IMAGENS_DA_PECA, { method: "POST", body: form });
+        const r = await fetch(ENVIO_DAS_IMAGENS_DA_PECA, {
+          method: "POST",
+          body: form,
+          headers: cabecalhosDoEnvio(ENVIO_DAS_IMAGENS_DA_PECA),
+        });
         const corpo = (await r.json().catch(() => null)) as {
           data?: { arquivo?: string };
           error?: { message?: string };

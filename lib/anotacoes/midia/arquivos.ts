@@ -1,5 +1,5 @@
-import { HEADER_ORG_DA_ABA, orgDaAba } from "@/lib/auth/org-da-aba";
 import { NOME_DE_ARQUIVO_DE_NOTA, TAMANHO_MAXIMO_DO_ARQUIVO } from "@/lib/anotacoes/midia/regras";
+import { cabecalhosDoEnvio } from "@/lib/api/cabecalhos-do-envio";
 import { BASE_DAS_IMAGENS_DO_PAINEL, nomeDeImagemValido } from "@/lib/marketing/imagens";
 
 /**
@@ -11,27 +11,43 @@ import { BASE_DAS_IMAGENS_DO_PAINEL, nomeDeImagemValido } from "@/lib/marketing/
 export const EVENTO_ARQUIVOS = "an-arquivos";
 export const ROTA_DOS_ARQUIVOS = "/api/v1/anotacoes/arquivos";
 
+/** Por onde os arquivos sobem e de onde são lidos: cada tela que usa o editor tem as suas portas. */
+export interface LugarDosArquivos {
+  envio: string;
+  /** Terminam em "/": o nome do arquivo vem depois. */
+  base: string;
+  baseDasImagens: string;
+}
+export const LUGAR_DAS_NOTAS: LugarDosArquivos = {
+  envio: ROTA_DOS_ARQUIVOS,
+  base: `${ROTA_DOS_ARQUIVOS}/`,
+  baseDasImagens: BASE_DAS_IMAGENS_DO_PAINEL,
+};
+/** O compromisso: quem atende também envia; o arquivo mora e é lido junto dos das Anotações. */
+export const LUGAR_DA_AGENDA: LugarDosArquivos = {
+  ...LUGAR_DAS_NOTAS,
+  envio: "/api/v1/agenda/arquivos",
+};
+
 /** O endereço que o navegador mostra; nulo se o nome não é de um arquivo nosso. */
-export function enderecoDoArquivo(path: string): string | null {
-  if (NOME_DE_ARQUIVO_DE_NOTA.test(path)) return `${ROTA_DOS_ARQUIVOS}/${path}`;
+export function enderecoDoArquivo(path: string, lugar = LUGAR_DAS_NOTAS): string | null {
+  if (NOME_DE_ARQUIVO_DE_NOTA.test(path)) return `${lugar.base}${path}`;
   // Imagem que veio de um bloco da Estratégia (página gravada antes da troca do editor).
-  if (nomeDeImagemValido(path)) return `${BASE_DAS_IMAGENS_DO_PAINEL}${path}`;
+  if (nomeDeImagemValido(path)) return `${lugar.baseDasImagens}${path}`;
   return null;
 }
 
-const arquivos = {
+const criar = (lugar: LugarDosArquivos) => ({
   /** Sobe o arquivo e devolve o nome dele. Lança com uma mensagem pronta para a tela. */
   async adicionar(blob: Blob, nome: string, tipo: string): Promise<string> {
     if (blob.size > TAMANHO_MAXIMO_DO_ARQUIVO) throw new Error(`“${nome}” passa de 25 MB.`);
     const form = new FormData();
     form.set("file", new File([blob], nome || "arquivo", { type: tipo || blob.type }));
     const falha = `Não consegui enviar “${nome}”. Confira a internet e tente de novo.`;
-    // A empresa desta aba vai junto: se a sessão trocou de empresa em outra aba, o servidor recusa.
-    const aba = orgDaAba();
-    const resposta = await fetch(ROTA_DOS_ARQUIVOS, {
+    const resposta = await fetch(lugar.envio, {
       method: "POST",
       body: form,
-      headers: aba?.orgId ? { [HEADER_ORG_DA_ABA]: aba.orgId } : undefined,
+      headers: cabecalhosDoEnvio(lugar.envio),
     }).catch(() => null);
     if (!resposta) throw new Error(falha);
     const corpo = (await resposta.json().catch(() => null)) as {
@@ -42,10 +58,10 @@ const arquivos = {
     return corpo.data.arquivo;
   },
   obterUrl(path: string): Promise<string | null> {
-    return Promise.resolve(enderecoDoArquivo(path));
+    return Promise.resolve(enderecoDoArquivo(path, lugar));
   },
   async baixar(path: string, nome: string): Promise<boolean> {
-    const url = enderecoDoArquivo(path);
+    const url = enderecoDoArquivo(path, lugar);
     if (!url) return false;
     const a = document.createElement("a");
     a.href = `${url}?baixar=${encodeURIComponent(nome || "arquivo")}`;
@@ -57,6 +73,6 @@ const arquivos = {
   },
   /** O envio aqui é na hora: nada fica na fila. */
   pendente: (_path: string): boolean => false,
-};
+});
 
-export const obterArquivos = () => Promise.resolve(arquivos);
+export const obterArquivos = (lugar = LUGAR_DAS_NOTAS) => Promise.resolve(criar(lugar));

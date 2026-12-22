@@ -66,7 +66,11 @@ export function nosDoBloco(b: Bloco): No[] {
       return paragrafos(b.texto);
     case "destaque":
       return [
-        { type: "callout", attrs: { icone: ICONE_DO_TOM[b.tom] }, content: paragrafos(b.texto) },
+        {
+          type: "callout",
+          attrs: { icone: ICONE_DO_TOM[b.tom], ...(b.tom === "anotacao" ? { interna: true } : {}) },
+          content: paragrafos(b.texto),
+        },
       ];
     case "lista": {
       const { lista, item } = LISTAS[b.estilo];
