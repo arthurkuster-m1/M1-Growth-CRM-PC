@@ -1,4 +1,4 @@
-import "server-only";
+// Sem `import "server-only"`: o worker carrega este arquivo e, fora do Next, esse pacote não existe.
 
 import { headers } from "next/headers";
 import { z } from "zod";
