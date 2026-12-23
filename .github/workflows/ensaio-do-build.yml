@@ -1,0 +1,71 @@
+name: ensaio-do-build
+
+on:
+  push:
+    branches: [claude/intelligent-archimedes-r3brnr]
+
+permissions:
+  contents: read
+
+# Um build por vez; um push novo cancela o que está em andamento (só o último importa).
+concurrency:
+  group: ensaio-do-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: As variáveis públicas foram configuradas?
+        run: |
+          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_APP_URL; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Falta a variável $v (Settings → Secrets and variables → Actions → Variables)."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/preparar-node
+        # O teto do preâmbulo mora aqui porque passo de composite action não
+        # aceita `timeout-minutes`. Razão e medições: o cabeçalho da action.
+        timeout-minutes: 5
+
+      - name: Copiar para /opt/m1-growth-crm (o mesmo caminho da VPS)
+        run: |
+          sudo mkdir -p /opt/m1-growth-crm
+          sudo chown "$USER" /opt/m1-growth-crm
+          # `node_modules` vai junto: os atalhos do pnpm são relativos, então a cópia funciona.
+          rsync -a --exclude .git ./ /opt/m1-growth-crm/
+
+      # O `next build` passa de 10 GB no pico e o runner tem menos que isso: sem a reserva em disco, a máquina
+      # cai no meio com "The runner has received a shutdown signal" (23/12/2026, três builds seguidos).
+      - name: Reserva de memória em disco
+        run: |
+          free -m
+          sudo fallocate -l 12G /mnt/reserva-do-build || sudo fallocate -l 12G /reserva-do-build
+          for f in /mnt/reserva-do-build /reserva-do-build; do
+            if [ -s "$f" ]; then
+              sudo chmod 600 "$f"
+              sudo mkswap "$f" >/dev/null
+              sudo swapon "$f"
+              break
+            fi
+          done
+          free -m
+          df -h /
+
+      - name: Construir
+        working-directory: /opt/m1-growth-crm
+        run: pnpm build
+
+      - name: Memória no fim
+        if: always()
+        run: free -m
