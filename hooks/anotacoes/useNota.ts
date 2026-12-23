@@ -1,70 +1,109 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { apiClient } from "@/lib/api/client";
+import { useAnotacoesLocais } from "@/hooks/anotacoes/useAnotacoesLocais";
+import type { Documento } from "@/lib/anotacoes/documento";
 import type { NotaAberta } from "@/lib/anotacoes/paginas";
-import { mesmoDocumento, type Documento } from "@/lib/anotacoes/documento";
 
-const ESPERA_PARA_SALVAR_MS = 900;
+const ESPERA_PARA_GRAVAR_MS = 300;
 
 export type EstadoDoSalvamento = "salvo" | "pendente" | "salvando" | "erro";
 
 /**
- * Uma página de anotação aberta: o conteúdo e o salvamento sozinho (depois de uma pausa na
- * digitação e ao sair da página). Sem rascunho nem "publicar": o que está na tela é a única versão.
- * Cada página tem a sua fila, então trocar de página nunca grava o conteúdo de uma na outra.
+ * Uma página de anotação aberta: abre do aparelho NA HORA (a rede só entra se a página nunca foi
+ * baixada) e salva no aparelho a cada pausa da digitação; o envio é do sincronizador. `versao` sobe
+ * quando o texto foi trocado por outro lugar (e você não estava digitando): quem mostra o editor a
+ * usa na `key` para ele reabrir com o texto novo.
  */
 export function useNota(id: string) {
-  const queryClient = useQueryClient();
-  const chave = ["anotacoes", "pagina", id] as const;
-  const rota = `/api/v1/anotacoes/${id}`;
-
-  const consulta = useQuery({
-    queryKey: chave,
-    queryFn: async () => {
-      const r = await apiClient.get<{ data: { page: NotaAberta } }>(rota);
-      return r.data.page;
-    },
-    staleTime: 15_000,
-  });
-
-  const [edicao, setEdicao] = useState<Documento | null>(null);
+  const base = useAnotacoesLocais();
+  const [pagina, setPagina] = useState<NotaAberta | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [falhou, setFalhou] = useState(false);
   const [estado, setEstado] = useState<EstadoDoSalvamento>("salvo");
+  const [edicao, setEdicao] = useState<Documento | null>(null);
+  const [versao, setVersao] = useState(0);
   const pendente = useRef<Documento | null>(null);
-  const editou = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  useEffect(() => {
+    let vivo = true;
+    setPagina(null);
+    setEdicao(null);
+    setFalhou(false);
+    setCarregando(true);
+    setEstado("salvo");
+    pendente.current = null;
+    if (!base) return;
+    const { armazem, sync } = base;
+
+    void (async () => {
+      try {
+        let resumo = armazem.obter(id);
+        if (!resumo) {
+          await sync.sincronizar();
+          resumo = armazem.obter(id);
+        }
+        if (!resumo) {
+          if (vivo) setFalhou(true);
+          return;
+        }
+        let b = await armazem.lerBlocos(id);
+        if (!b && !resumo.novo) {
+          await sync.baixarBlocos(id).catch(() => false);
+          b = await armazem.lerBlocos(id);
+        } else {
+          void sync.sincronizar(); // mostra o que já tem e confere se mudou
+        }
+        if (!vivo) return;
+        if (b) setPagina({ ...resumo, blocks: b.blocks });
+        else setFalhou(true);
+      } catch {
+        if (vivo) setFalhou(true);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+
+    // o texto foi trocado por outro lugar: se você não está digitando, mostra o novo
+    const solta = armazem.assinar((e) => {
+      if (e.tipo !== "blocos" || e.id !== id || e.origem !== "servidor" || pendente.current) return;
+      void armazem.lerBlocos(id).then((novo) => {
+        const resumo = armazem.obter(id);
+        if (!vivo || !novo || !resumo) return;
+        setPagina((atual) => {
+          if (atual) setVersao((v) => v + 1);
+          return { ...resumo, blocks: novo.blocks };
+        });
+        setEdicao(null);
+        setFalhou(false);
+      });
+    });
+    return () => {
+      vivo = false;
+      solta();
+    };
+  }, [id, base]);
+
+  /** Grava no aparelho o que está pendente (não espera a rede). */
   const gravar = useCallback(async (): Promise<boolean> => {
     const alvo = pendente.current;
-    if (!alvo) return true;
+    if (!alvo || !base) return true;
     pendente.current = null;
-    setEstado("salvando");
     try {
-      await apiClient.patch(rota, { blocks: alvo });
-      queryClient.setQueryData<NotaAberta>(chave, (p) => (p ? { ...p, blocks: alvo } : p));
+      await base.armazem.salvarBlocos(id, alvo);
       setEstado(pendente.current ? "pendente" : "salvo");
       return true;
-    } catch (erro) {
-      // Não perde a edição: a próxima tentativa a leva junto.
+    } catch {
       pendente.current = pendente.current ?? alvo;
       setEstado("erro");
-      showApiError(erro);
       return false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rota, queryClient]);
+  }, [id, base]);
 
   const editar = useCallback(
     (blocos: Documento) => {
-      // O editor arruma a página ao abrir (linha vazia no fim): isso não é edição, não grava nada.
-      if (!editou.current) {
-        const salvo = queryClient.getQueryData<NotaAberta>(chave)?.blocks;
-        if (salvo && mesmoDocumento(salvo, blocos)) return;
-        editou.current = true;
-      }
       setEdicao(blocos);
       pendente.current = blocos;
       setEstado("pendente");
@@ -72,32 +111,32 @@ export function useNota(id: string) {
       temporizador.current = setTimeout(() => {
         temporizador.current = undefined;
         void gravar();
-      }, ESPERA_PARA_SALVAR_MS);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gravar, queryClient],
-  );
-
-  // Saiu da página (ou trocou de página) com edição pendente: grava agora.
-  useEffect(
-    () => () => {
-      if (temporizador.current) {
-        clearTimeout(temporizador.current);
-        void gravar();
-      }
+      }, ESPERA_PARA_GRAVAR_MS);
     },
     [gravar],
   );
 
-  const pagina = consulta.data;
+  // Saiu da página, escondeu ou fechou a aba com edição pendente: grava agora.
+  useEffect(() => {
+    const sair = () => {
+      if (!temporizador.current) return;
+      clearTimeout(temporizador.current);
+      temporizador.current = undefined;
+      void gravar();
+    };
+    const oculta = () => {
+      if (document.visibilityState === "hidden") sair();
+    };
+    document.addEventListener("visibilitychange", oculta);
+    window.addEventListener("pagehide", sair);
+    return () => {
+      document.removeEventListener("visibilitychange", oculta);
+      window.removeEventListener("pagehide", sair);
+      sair();
+    };
+  }, [gravar]);
+
   const blocos: Documento = edicao ?? pagina?.blocks ?? [];
 
-  return {
-    pagina,
-    blocos,
-    estado,
-    editar,
-    carregando: consulta.isLoading,
-    falhou: consulta.isError,
-  };
+  return { pagina, blocos, estado, editar, carregando, falhou, versao };
 }

@@ -4,6 +4,13 @@
  */
 import { z } from "zod";
 
+import {
+  alvoDoPeriodo,
+  contextoDasRespostas,
+  respondida,
+  ticketDoCarroChefe,
+  type RespostasDaFase0,
+} from "./onboarding";
 import { MODELOS_DE_VENDA, NICHOS, OBJETIVOS, type Perfil, type PerfilGravado } from "./tipos";
 
 /** Link opcional: vazio vira "sem link"; o resto precisa ser um endereço http(s). */
@@ -97,4 +104,62 @@ export function centavosDoTexto(texto: string): number | null | undefined {
   if (limpo === "") return null;
   const n = Number(limpo.replace(/\./g, "").replace(",", "."));
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined;
+}
+
+const NICHO_DA_RESPOSTA: Record<string, PerfilGravado["nicho"]> = {
+  clinica: "clinica",
+  imobiliaria: "imobiliaria",
+  servico: "servico",
+  loja: "loja",
+  infoproduto: "infoproduto",
+  // O diagnóstico só tem 5 nichos; advocacia e "outro" seguem o caminho de serviços.
+  advocacia: "servico",
+  outro: "servico",
+};
+const MODELO_DA_RESPOSTA: Record<string, PerfilGravado["modelos"][number]> = {
+  reuniao: "agendamento",
+  presencial: "agendamento",
+  whatsapp: "whatsapp",
+  checkout: "checkout",
+  loja: "checkout",
+};
+
+/**
+ * O Perfil do negócio saído das perguntas iniciais. Sem o nicho (C2) não há perfil: `null`. O que as
+ * respostas não dizem fica como estava em `atual`; canal marcado como "não temos" fica sem link.
+ */
+export function perfilDasRespostas(
+  respostas: RespostasDaFase0,
+  atual: PerfilGravado | null,
+): PerfilGravado | null {
+  const texto = (id: string) =>
+    respondida(respostas[id]) && typeof respostas[id]?.valor === "string"
+      ? (respostas[id].valor as string)
+      : null;
+  const nicho = NICHO_DA_RESPOSTA[texto("C2") ?? ""];
+  if (!nicho) return null;
+  const canal = (id: string, antes: string | null | undefined) => {
+    if (respostas[id]?.naoTem) return null;
+    const v = texto(id);
+    if (!v) return antes ?? null;
+    if (/^https?:\/\/\S+$/i.test(v)) return v;
+    const arroba = /^@?([\w.]+)$/.exec(v)?.[1];
+    return id === "A4a" && arroba ? `https://www.instagram.com/${arroba}` : (antes ?? null);
+  };
+  const d1 = respondida(respostas.D1) ? (respostas.D1!.valor as string[]) : null;
+  const leads = alvoDoPeriodo(respostas).leadsNecessarios;
+  return {
+    nicho,
+    modelos: d1
+      ? [...new Set(d1.map((x) => MODELO_DA_RESPOSTA[x]).filter((x) => x !== undefined))]
+      : (atual?.modelos ?? []),
+    jaTemOferta: atual?.jaTemOferta === true || contextoDasRespostas(respostas).tipo === "rapida",
+    objetivo: atual?.objetivo ?? null,
+    ticketMedioCents: ticketDoCarroChefe(respostas) ?? atual?.ticketMedioCents ?? null,
+    metaLeadsMes:
+      leads === null ? (atual?.metaLeadsMes ?? null) : Math.min(1_000_000, Math.ceil(leads / 3)),
+    siteUrl: canal("A3", atual?.siteUrl),
+    instagramUrl: canal("A4a", atual?.instagramUrl),
+    googleNegocioUrl: canal("A4f", atual?.googleNegocioUrl),
+  };
 }

@@ -9,10 +9,17 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
-import { faltandoParaLiberar } from "@/lib/guia/onboarding";
+import { NAO_TEM, faltandoParaLiberar, marcasDosAcessos } from "@/lib/guia/onboarding";
+import { atualizarPerfilPelasRespostas } from "@/lib/guia/perfil-das-respostas-guardado";
 import { SEM_TRILHA, autorizarGuia, lerCorpo } from "@/lib/guia/servidor";
-import { gravarRespostas, lerTrilhaGuardada, mesclarRespostas } from "@/lib/guia/trilha-guardado";
+import {
+  gravarRespostas,
+  lerTrilhaGuardada,
+  marcarItem,
+  mesclarRespostas,
+} from "@/lib/guia/trilha-guardado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +27,7 @@ const entrada = z
   .object({
     valor: z.unknown().optional(),
     naoSei: z.boolean().optional(),
+    naoTem: z.enum(NAO_TEM).optional(),
     por: z.string().max(20).optional(),
   })
   .strict();
@@ -71,6 +79,24 @@ export async function PUT(req: Request): Promise<Response> {
       return fail("guia_sem_migration", SEM_TRILHA, 503, { requestId });
     return fail("internal_error", "Não foi possível salvar as respostas.", 500, { requestId });
   }
+
+  // O Perfil do negócio (diagnóstico, ideias e dossiê) sai das mesmas respostas: ninguém digita duas vezes.
+  await atualizarPerfilPelasRespostas(supabase, orgId, userId, juntas.respostas);
+  // Acesso confirmado na reunião já marca a configuração na trilha (e desmarca se a resposta mudar).
+  const [marcasAntes, marcas] = [atual.respostas, juntas.respostas].map(marcasDosAcessos);
+  await Promise.all(
+    Object.entries(marcas!)
+      .filter(([id, feito]) => marcasAntes![id] !== feito)
+      .map(([id, feito]) =>
+        marcarItem(supabase, orgId, userId, id, feito).catch((e: unknown) =>
+          logger.warn("[guia.onboarding] a marca do acesso não foi gravada", {
+            orgId,
+            item: id,
+            erro: e instanceof Error ? e.message : String(e),
+          }),
+        ),
+      ),
+  );
 
   await audit({
     organizationId: orgId,

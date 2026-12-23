@@ -8,7 +8,15 @@
  */
 import { formatCentsBRL } from "@/lib/money";
 
-import { PERGUNTAS, respondida, type RespostasDaFase0 } from "./onboarding";
+import {
+  PERGUNTAS,
+  carroChefe,
+  produtosDasRespostas,
+  respondida,
+  ticketDoCarroChefe,
+  type RespostasDaFase0,
+} from "./onboarding";
+import { produtoEmTexto } from "./respostas-em-texto";
 
 export const CAMPOS_DO_RAIO_X = [
   { chave: "nicho", rotulo: "Nicho de atuação" },
@@ -68,7 +76,9 @@ const linha = (rotulo: string, valor: string | null) => (valor ? `${rotulo}: ${v
 
 /** O valor automático de cada campo, das respostas da Fase 0. */
 function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
-  const ticket = numero(r, "G6");
+  const ticket = ticketDoCarroChefe(r);
+  const chefe = carroChefe(r);
+  const produtos = produtosDasRespostas(r).map((p) => produtoEmTexto(p, p === chefe));
   const faturamento12 = numero(r, "K2");
   const meta = numero(r, "K5");
   const investimento = numero(r, "K8");
@@ -77,7 +87,10 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
   const fechamentos = rotulos(r, "D1");
   return {
     nicho: rotulos(r, "C2")[0] ?? null,
-    produto: texto(r, "G3") ?? texto(r, "G2") ?? texto(r, "G1"),
+    produto:
+      produtos.length > 0
+        ? produtos.join("\n")
+        : (texto(r, "G3") ?? texto(r, "G2") ?? texto(r, "G1")),
     oferta: juntar([
       linha("Promessa", texto(r, "G11")),
       linha("O que está incluso", texto(r, "G5")),
@@ -92,12 +105,13 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
         : `${formatCentsBRL(Math.round(faturamento12 / 12))} por mês (média dos últimos 12 meses)`,
     meta: meta === null ? null : formatCentsBRL(meta),
     icp: juntar([
-      linha("Idade média", texto(r, "I1")),
+      linha("Quem é", texto(r, "I1")),
       linha("Gênero", rotulos(r, "I2")[0] ?? null),
       linha("Região", texto(r, "I3")),
       linha("Renda e escolaridade", texto(r, "I4")),
       linha("Objetivos de vida", texto(r, "I7")),
       linha("Ganho oculto ao comprar", texto(r, "I8")),
+      linha("Que contato vale a pena", texto(r, "I15")),
     ]),
     dor: texto(r, "I6"),
     objecoes: texto(r, "I10"),
@@ -106,6 +120,9 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
     estrutura: juntar([
       linha("Principal fonte de clientes", texto(r, "E1")),
       linha("Como o cliente fecha", fechamentos.length > 0 ? fechamentos.join(", ") : null),
+      linha("Tempo até fechar", rotulos(r, "D5")[0] ?? null),
+      linha("Quem atende", rotulos(r, "D3a")[0] ?? null),
+      linha("Tempo de resposta", rotulos(r, "D3b")[0] ?? null),
       linha(
         "Investimento atual em marketing",
         investimento === null ? null : `${formatCentsBRL(investimento)} por mês`,

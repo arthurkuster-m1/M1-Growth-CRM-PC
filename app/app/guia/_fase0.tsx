@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { CHAVE_DO_GUIA } from "@/hooks/guia/useDiagnosticoDoGuia";
 import {
   CHAVE_DA_TRILHA,
   useAlterarTravaDaFase0,
@@ -11,203 +13,31 @@ import {
   type EntradaDeResposta,
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { ApiError } from "@/lib/api/types";
-import { formatCentsBRL, parseReaisToCents } from "@/lib/money";
+import { formatCentsBRL } from "@/lib/money";
 import {
   BLOCOS,
+  MOMENTOS,
   OBRIGATORIAS,
+  PRINCIPAIS,
   perguntaPorId,
   perguntasDoBloco,
   progressoDosBlocos,
-  respondida,
+  tratada,
+  type BlocoDaFase0,
   type PerguntaDaFase0,
-  type RespostaDaFase0,
 } from "@/lib/guia/onboarding";
+import { paraLevantar, presencaQueFalta } from "@/lib/guia/respostas-em-texto";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
-import { useQueryClient } from "@tanstack/react-query";
+import { CaretDown, Check, Play } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
-// 16px no celular: evita o zoom do navegador e é legível; campo alto e de largura total.
-const CAMPO =
-  "block w-full min-h-12 rounded-xl border bg-background px-4 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
-/** O valor guardado → o texto que aparece no campo. */
-function textoDoValor(p: PerguntaDaFase0, r: RespostaDaFase0 | undefined): string {
-  if (!respondida(r)) return "";
-  if (p.tipo === "dinheiro" && typeof r?.valor === "number")
-    return (r.valor / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
-  return String(r?.valor ?? "");
-}
-
-/** O texto digitado → o valor para gravar; `undefined` se não deu para ler (não grava). */
-function valorDoTexto(p: PerguntaDaFase0, texto: string): unknown {
-  const t = texto.trim();
-  if (p.tipo === "dinheiro") return parseReaisToCents(t) ?? undefined;
-  if (p.tipo === "numero") return /^\d+$/.test(t) ? Number(t) : undefined;
-  if (p.tipo === "percentual") {
-    const n = Number(t.replace(",", "."));
-    return t !== "" && Number.isFinite(n) ? n : undefined;
-  }
-  return t;
-}
-
-function Campo({
-  p,
-  r,
-  salvar,
-}: {
-  p: PerguntaDaFase0;
-  r: RespostaDaFase0 | undefined;
-  salvar: (id: string, e: EntradaDeResposta) => void;
-}) {
-  const id = `f0-${p.id}`;
-  const naoSei = r?.naoSei === true;
-  const opcoes = p.opcoes ?? [];
-
-  let controle;
-  if (p.tipo === "longo") {
-    controle = (
-      <textarea
-        id={id}
-        rows={4}
-        className={CAMPO}
-        disabled={naoSei}
-        defaultValue={textoDoValor(p, r)}
-        key={textoDoValor(p, r)}
-        onBlur={(e) => {
-          const novo = e.target.value.trim();
-          if (novo === textoDoValor(p, r)) return;
-          salvar(p.id, novo === "" ? null : { valor: novo });
-        }}
-      />
-    );
-  } else if (["texto", "link", "numero", "dinheiro", "percentual"].includes(p.tipo)) {
-    controle = (
-      <input
-        id={id}
-        className={CAMPO}
-        disabled={naoSei}
-        inputMode={p.tipo === "texto" || p.tipo === "link" ? "text" : "decimal"}
-        placeholder={p.tipo === "dinheiro" ? "R$ 0,00" : p.tipo === "percentual" ? "0%" : undefined}
-        defaultValue={textoDoValor(p, r)}
-        key={textoDoValor(p, r)}
-        onBlur={(e) => {
-          const bruto = e.target.value;
-          if (bruto.trim() === textoDoValor(p, r)) return;
-          if (bruto.trim() === "") return salvar(p.id, null);
-          const valor = valorDoTexto(p, bruto);
-          if (valor === undefined) {
-            toast.error("Não consegui ler este valor. Confira o que foi digitado.");
-            return;
-          }
-          salvar(p.id, { valor });
-        }}
-      />
-    );
-  } else if (p.tipo === "escolha" || p.tipo === "sim_nao") {
-    const lista =
-      p.tipo === "sim_nao"
-        ? [
-            { valor: "sim", rotulo: "Sim" },
-            { valor: "nao", rotulo: "Não" },
-          ]
-        : opcoes;
-    const atual =
-      p.tipo === "sim_nao"
-        ? r?.valor === true
-          ? "sim"
-          : r?.valor === false
-            ? "nao"
-            : ""
-        : String(r?.valor ?? "");
-    controle = (
-      <div role="radiogroup" aria-labelledby={`${id}-r`} className="flex flex-wrap gap-2.5">
-        {lista.map((o) => (
-          <button
-            key={o.valor}
-            type="button"
-            role="radio"
-            aria-checked={!naoSei && atual === o.valor}
-            disabled={naoSei}
-            onClick={() =>
-              salvar(p.id, { valor: p.tipo === "sim_nao" ? o.valor === "sim" : o.valor })
-            }
-            className={cn(
-              "min-h-11 rounded-full border px-4 py-2 text-base font-medium transition-colors disabled:opacity-50",
-              !naoSei && atual === o.valor
-                ? "border-primary bg-accent-soft text-primary"
-                : "bg-card hover:border-accent-200",
-            )}
-          >
-            {o.rotulo}
-          </button>
-        ))}
-      </div>
-    );
-  } else {
-    const marcados = Array.isArray(r?.valor) ? (r.valor as string[]) : [];
-    controle = (
-      <div role="group" aria-labelledby={`${id}-r`} className="flex flex-wrap gap-2.5">
-        {opcoes.map((o) => {
-          const ligado = !naoSei && marcados.includes(o.valor);
-          return (
-            <label
-              key={o.valor}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-base font-medium",
-                ligado ? "border-primary bg-accent-soft text-primary" : "bg-card",
-                naoSei && "opacity-50",
-              )}
-            >
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={ligado}
-                disabled={naoSei}
-                onChange={(e) => {
-                  const novos = e.target.checked
-                    ? [...marcados, o.valor]
-                    : marcados.filter((x) => x !== o.valor);
-                  salvar(p.id, novos.length === 0 ? null : { valor: novos });
-                }}
-              />
-              {o.rotulo}
-            </label>
-          );
-        })}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-2" id={`pergunta-${p.id}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <label id={`${id}-r`} htmlFor={id} className="text-base leading-snug font-medium">
-          {p.rotulo}
-          {p.obrigatoria ? (
-            <span className="ml-2 text-xs font-normal text-primary">libera o app</span>
-          ) : null}
-        </label>
-        {!p.obrigatoria ? (
-          <label className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
-              className="accent-primary"
-              checked={naoSei}
-              onChange={(e) => salvar(p.id, e.target.checked ? { naoSei: true } : null)}
-            />
-            Não sei
-          </label>
-        ) : null}
-      </div>
-      {p.ajuda ? <p className="text-sm leading-relaxed text-muted-foreground">{p.ajuda}</p> : null}
-      {controle}
-    </div>
-  );
-}
+import { PerguntaCompleta, aoApertarEnter, primeiroCampoDeTexto } from "./_campo";
+import { ModoGuia, inicioDoGuia } from "./_modo-guia";
 
 /**
- * A FASE 0: as perguntas iniciais, na ordem da reunião (docs/PLANO-TRILHA-FASE-0-E-1-M1.md). Cada
- * resposta salva sozinha. As obrigatórias liberam o app; "Não sei" nas outras vira tarefa na Fase 1.
+ * A FASE 0: as perguntas iniciais em três momentos (antes, na reunião e depois), na ordem da conversa
+ * (docs/PLANO-TRILHA-FASE-0-E-1-M1.md). Cada resposta salva sozinha. Abrir um bloco leva à primeira
+ * pergunta sem resposta dele; o modo guia faz uma pergunta por vez, em tela cheia.
  */
 export function Fase0DoGuia() {
   const q = useTrilhaDoGuia();
@@ -215,7 +45,24 @@ export function Fase0DoGuia() {
   const travaMut = useAlterarTravaDaFase0();
   const qc = useQueryClient();
   const [por, setPor] = useState<"cliente" | "agencia">("agencia");
-  const [aberto, setAberto] = useState<string | null>("antes");
+  const [aberto, setAberto] = useState<BlocoDaFase0 | null>(null);
+  /** Em que pergunta o modo guia começa; `null` = fechado. */
+  const [guiaDesde, setGuiaDesde] = useState<number | null>(null);
+  /** Para onde a tela rola depois de abrir um bloco (`n` muda a cada pedido, mesmo repetido). */
+  const [alvo, setAlvo] = useState<{ id: string; n: number } | null>(null);
+
+  // Roda depois que o bloco novo abriu e o antigo fechou: a posição já é a final.
+  useEffect(() => {
+    if (!alvo) return;
+    const el = document.getElementById(alvo.id);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    // Com o dedo, focar o campo abriria o teclado por cima da pergunta.
+    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+    primeiroCampoDeTexto(el)?.focus({ preventScroll: true });
+  }, [alvo]);
+
+  // As respostas mudam o Perfil do negócio: ao sair daqui, o diagnóstico é relido uma vez.
+  useEffect(() => () => void qc.invalidateQueries({ queryKey: CHAVE_DO_GUIA }), [qc]);
 
   if (q.isLoading) return <div className="h-40 animate-pulse rounded-3xl bg-secondary" aria-busy />;
   if (q.isError || !q.data) {
@@ -256,7 +103,7 @@ export function Fase0DoGuia() {
             rotulo: p?.rotulo ?? "Resposta",
             desfazer: async () => {
               await salvarMut.mutateAsync({
-                [id]: antes ? { valor: antes.valor, naoSei: antes.naoSei, por: antes.por } : null,
+                [id]: antes ?? null,
               });
               await qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA });
             },
@@ -272,70 +119,115 @@ export function Fase0DoGuia() {
 
   const faltam = t.faltando.length;
   const progresso = progressoDosBlocos(t.respostas);
-  const feitasObrigatorias = OBRIGATORIAS.length - faltam;
+  const feitas = PRINCIPAIS.filter((p) => tratada(t.respostas[p.id])).length;
+  const pct = Math.round((100 * feitas) / PRINCIPAIS.length);
   const faltantes = t.faltando
     .map((id) => perguntaPorId(id))
     .filter((x): x is PerguntaDaFase0 => !!x);
+  const levantar = paraLevantar(t.respostas);
+  const presenca = presencaQueFalta(t.respostas);
 
-  function irParaPergunta(p: PerguntaDaFase0) {
-    setAberto(p.bloco);
-    setTimeout(
-      () =>
-        document
-          .getElementById(`pergunta-${p.id}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" }),
-      80,
-    );
+  /** Abre o bloco já na pergunta certa: a pedida, ou a primeira ainda sem resposta. */
+  function abrir(bloco: BlocoDaFase0, perguntaId?: string) {
+    const perguntas = perguntasDoBloco(bloco);
+    const id =
+      perguntaId ?? (perguntas.find((p) => !tratada(t.respostas[p.id])) ?? perguntas[0])?.id ?? "";
+    // Na primeira do bloco, o título dele vai junto para o alto da tela.
+    const ancora = id === perguntas[0]?.id ? `bloco-${bloco}` : `pergunta-${id}`;
+    setAberto(bloco);
+    setAlvo((x) => ({ id: ancora, n: (x?.n ?? 0) + 1 }));
   }
+
+  const listaDePerguntas = (titulo: string, perguntas: readonly PerguntaDaFase0[]) => (
+    <details className="rounded-xl bg-secondary text-base">
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-4 py-3 font-medium">
+        <span>{titulo}</span>
+        <span aria-hidden className="text-muted-foreground">
+          ver
+        </span>
+      </summary>
+      <ul className="grid gap-1 px-2 pb-2">
+        {perguntas.map((p) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              onClick={() => abrir(p.bloco as BlocoDaFase0, p.id)}
+              className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-base hover:bg-card"
+            >
+              {p.rotulo}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 
   return (
     <div className="flex flex-col gap-4">
+      {guiaDesde !== null ? (
+        <ModoGuia
+          inicio={guiaDesde}
+          respostas={t.respostas}
+          salvar={salvar}
+          aoFechar={() => setGuiaDesde(null)}
+        />
+      ) : null}
       <section
         aria-label="Resumo da Fase 0"
-        className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm"
+        className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-xl font-semibold">Perguntas iniciais</h2>
-          <span className="text-base text-muted-foreground">
-            {feitasObrigatorias} de {OBRIGATORIAS.length} obrigatórias
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold">Perguntas iniciais</h2>
+            <p className="text-base text-muted-foreground">
+              {feitas} de {PRINCIPAIS.length} respondidas · {OBRIGATORIAS.length - faltam} de{" "}
+              {OBRIGATORIAS.length} obrigatórias
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGuiaDesde(inicioDoGuia(t.respostas))}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground sm:w-auto"
+          >
+            <Play size={18} weight="fill" aria-hidden />
+            {feitas === 0 ? "Começar o modo guia" : "Continuar no modo guia"}
+          </button>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-secondary">
           <div
             className="h-full rounded-full bg-primary transition-all"
-            style={{ width: `${Math.round((100 * feitasObrigatorias) / OBRIGATORIAS.length)}%` }}
+            style={{ width: `${pct}%` }}
           />
         </div>
         {faltam === 0 ? (
           <p className="rounded-xl bg-success-bg px-4 py-3 text-base text-success-fg">
-            Tudo respondido. O que ficou como "Não sei" vira tarefa na Fase 1.
+            As obrigatórias estão respondidas.
           </p>
         ) : (
-          <details className="rounded-xl bg-secondary text-base">
-            <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-4 py-3 font-medium">
-              <span>
-                {faltam === 1 ? "Falta 1 pergunta" : `Faltam ${faltam} perguntas`} para liberar o
-                app
-              </span>
-              <span aria-hidden className="text-muted-foreground">
-                ver
-              </span>
-            </summary>
-            <ul className="grid gap-1 px-2 pb-2">
-              {faltantes.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => irParaPergunta(p)}
-                    className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-base hover:bg-card"
-                  >
-                    {p.rotulo}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
+          listaDePerguntas(
+            faltam === 1 ? "Falta 1 obrigatória" : `Faltam ${faltam} obrigatórias`,
+            faltantes,
+          )
         )}
+        {levantar.length > 0
+          ? listaDePerguntas(`Para levantar depois: ${levantar.length} com "Não sei"`, levantar)
+          : null}
+        {presenca.quer.length > 0 || presenca.nao.length > 0 ? (
+          <dl className="grid gap-3 rounded-xl border p-4 text-base sm:grid-cols-2">
+            {presenca.quer.length > 0 ? (
+              <div>
+                <dt className="text-sm text-muted-foreground">Oportunidades: ainda não têm</dt>
+                <dd className="font-medium">{presenca.quer.join(", ")}</dd>
+              </div>
+            ) : null}
+            {presenca.nao.length > 0 ? (
+              <div>
+                <dt className="text-sm text-muted-foreground">Fora do plano: sem interesse</dt>
+                <dd className="font-medium">{presenca.nao.join(", ")}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
         {t.alvo.cacCents !== null || t.alvo.vendasNecessarias !== null ? (
           <dl
             className="grid grid-cols-2 gap-3 rounded-xl border p-4 text-base sm:grid-cols-4"
@@ -390,64 +282,146 @@ export function Fase0DoGuia() {
         </p>
       </section>
 
-      {BLOCOS.map((b) => {
-        const prog = progresso.find((x) => x.bloco === b.id)!;
-        const aberta = aberto === b.id;
-        return (
-          <section
-            key={b.id}
-            aria-label={b.titulo}
-            className="rounded-2xl border bg-card shadow-sm"
-          >
-            <button
-              type="button"
-              aria-expanded={aberta}
-              onClick={() => setAberto(aberta ? null : b.id)}
-              className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left"
+      <div className="flex flex-col gap-4">
+        {MOMENTOS.map((m) => {
+          const blocos = BLOCOS.filter((b) => b.momento === m.id);
+          return (
+            <section
+              key={m.id}
+              aria-label={m.titulo}
+              className="rounded-2xl border bg-card shadow-sm"
             >
-              <span className="text-base leading-snug font-semibold">{b.titulo}</span>
-              <span className="shrink-0 text-sm text-muted-foreground">
-                {prog.respondidas}/{prog.total}
-                {prog.naoSei > 0 ? ` · ${prog.naoSei} não sei` : ""}
-              </span>
-            </button>
-            {aberta ? (
-              <div className="grid gap-6 border-t p-4">
-                {"ajuda" in b && b.ajuda ? (
-                  <p className="text-sm leading-relaxed text-muted-foreground">{b.ajuda}</p>
-                ) : null}
-                {b.id === "antes" ? (
-                  <div
-                    role="radiogroup"
-                    aria-label="Quem está respondendo"
-                    className="flex flex-wrap items-center gap-2.5 text-base"
+              <header className="p-4 sm:px-5">
+                <h2 className="text-lg font-semibold">{m.titulo}</h2>
+                <p className="text-sm text-muted-foreground">{m.ajuda}</p>
+              </header>
+              {blocos.map((b) => {
+                const prog = progresso.find((x) => x.bloco === b.id)!;
+                const aberta = aberto === b.id;
+                const completo = prog.respondidas + prog.naoSei === prog.total;
+                const perguntas = perguntasDoBloco(b.id);
+                const proximo = BLOCOS[BLOCOS.findIndex((x) => x.id === b.id) + 1];
+                return (
+                  <section
+                    key={b.id}
+                    id={`bloco-${b.id}`}
+                    aria-label={b.titulo}
+                    className="scroll-mt-20 border-t"
                   >
-                    <span className="text-muted-foreground">Quem está respondendo:</span>
-                    {(["agencia", "cliente"] as const).map((v) => (
+                    <h3>
                       <button
-                        key={v}
                         type="button"
-                        role="radio"
-                        aria-checked={por === v}
-                        onClick={() => setPor(v)}
-                        className={cn(
-                          "min-h-11 rounded-full border px-4 py-2 text-base font-medium",
-                          por === v ? "border-primary bg-accent-soft text-primary" : "bg-card",
-                        )}
+                        aria-expanded={aberta}
+                        onClick={() => (aberta ? setAberto(null) : abrir(b.id))}
+                        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50 sm:px-5"
                       >
-                        {v === "agencia" ? "Agência" : "Cliente"}
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold",
+                            completo
+                              ? "bg-success-bg text-success-fg"
+                              : "bg-secondary text-muted-foreground",
+                          )}
+                        >
+                          {completo ? (
+                            <Check size={18} />
+                          ) : (
+                            prog.total - prog.respondidas - prog.naoSei
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-base leading-snug font-semibold">
+                            {b.titulo}
+                          </span>
+                          <span className="block text-sm text-muted-foreground">
+                            {prog.respondidas} de {prog.total} respondidas
+                            {prog.naoSei > 0 ? ` · ${prog.naoSei} não sei` : ""}
+                          </span>
+                        </span>
+                        <CaretDown
+                          size={18}
+                          aria-hidden
+                          className={cn("shrink-0 transition-transform", aberta && "rotate-180")}
+                        />
                       </button>
-                    ))}
-                  </div>
-                ) : null}
-                {perguntasDoBloco(b.id).map((p) => (
-                  <Campo key={p.id} p={p} r={t.respostas[p.id]} salvar={salvar} />
-                ))}
-              </div>
-            ) : null}
-          </section>
-        );
-      })}
+                    </h3>
+                    {aberta ? (
+                      <div
+                        className="grid gap-3 px-4 pb-5 sm:px-5"
+                        onKeyDown={(e) => aoApertarEnter(e, { textoLongoAvanca: false })}
+                      >
+                        {"ajuda" in b ? (
+                          <p className="rounded-xl bg-secondary px-4 py-3 text-sm leading-relaxed">
+                            {b.ajuda}
+                          </p>
+                        ) : null}
+                        {b.id === "antes" ? (
+                          <div
+                            role="radiogroup"
+                            aria-label="Quem está respondendo"
+                            className="flex flex-wrap items-center gap-2.5 text-base"
+                          >
+                            <span className="text-muted-foreground">Quem está respondendo:</span>
+                            {(["agencia", "cliente"] as const).map((v) => (
+                              <button
+                                key={v}
+                                type="button"
+                                role="radio"
+                                aria-checked={por === v}
+                                onClick={() => setPor(v)}
+                                className={cn(
+                                  "min-h-11 rounded-full border px-4 py-2 text-base font-medium",
+                                  por === v
+                                    ? "border-primary bg-accent-soft text-primary"
+                                    : "bg-card",
+                                )}
+                              >
+                                {v === "agencia" ? "Agência" : "Cliente"}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                        {perguntas.map((p) => (
+                          <div
+                            key={p.id}
+                            id={`pergunta-${p.id}`}
+                            className="scroll-mt-20 rounded-xl border p-4 transition-colors focus-within:border-primary"
+                          >
+                            <PerguntaCompleta p={p} respostas={t.respostas} salvar={salvar} />
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap gap-2.5">
+                          {proximo ? (
+                            <button
+                              type="button"
+                              onClick={() => abrir(proximo.id)}
+                              className="min-h-12 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground"
+                            >
+                              Próximo: {proximo.titulo}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGuiaDesde(
+                                inicioDoGuia(t.respostas, PRINCIPAIS.indexOf(perguntas[0]!)),
+                              )
+                            }
+                            className="min-h-12 rounded-xl border bg-card px-5 text-base font-medium"
+                          >
+                            Seguir daqui no modo guia
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -8,7 +8,12 @@
  * oferta que ainda não vende tira o tráfego pago da frente, e sem verba o pago nem entra.
  */
 import { MOTORES, type MotorId } from "./trilha";
-import { contextoDasRespostas, respondida, type RespostasDaFase0 } from "./onboarding";
+import {
+  contextoDasRespostas,
+  respondida,
+  ticketDoCarroChefe,
+  type RespostasDaFase0,
+} from "./onboarding";
 
 export interface PontuacaoDoMotor {
   motor: MotorId;
@@ -58,7 +63,7 @@ export function recomendarMotores(respostas: RespostasDaFase0): RecomendacaoDeMo
   };
 
   // ticket médio do carro-chefe (G6)
-  const ticket = centavos(respostas, "G6");
+  const ticket = ticketDoCarroChefe(respostas);
   if (ticket !== null) {
     usadas++;
     if (ticket <= 30_000)
@@ -84,7 +89,8 @@ export function recomendarMotores(respostas: RespostasDaFase0): RecomendacaoDeMo
 
   // a oferta já vende? (G0: vendas dos últimos 3 meses contra o ticket)
   const g0 = [respostas.G0a, respostas.G0b, respostas.G0c];
-  if (g0.every((x) => respondida(x)) && ticket !== null) {
+  const ehIdeia = respostas.C6?.valor === "ideia";
+  if (ehIdeia || (g0.every((x) => respondida(x)) && ticket !== null)) {
     usadas++;
     if (contextoDasRespostas(respostas).tipo === "completa") {
       aplicar({ pago: -4, quente: 3, fria: 1 }, "a oferta ainda não vende com regularidade");

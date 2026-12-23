@@ -7,37 +7,39 @@
  * (`guia_onboarding.respostas`); o catálogo mora aqui, versionado e testado.
  *
  * Valores: `texto`/`longo`/`link` = string · `numero` = inteiro ≥ 0 · `dinheiro` = centavos ·
- * `percentual` = 0 a 100 · `escolha` = uma opção · `multipla` = várias opções · `sim_nao` = booleano.
+ * `percentual` = 0 a 100 · `escolha` = uma opção · `multipla` = várias opções · `sim_nao` = booleano ·
+ * `produtos` = lista de `ProdutoDaFase0`.
+ *
+ * Enxugada em 22/12/2026 com o Arthur (de 113 para 43 perguntas). NUNCA apague uma pergunta que já foi
+ * ao ar: mova para `ANTIGAS`. O banco só devolve respostas de ids que existem aqui, e a gravação
+ * seguinte apagaria de vez a resposta de um id que sumiu.
  */
 import { MODELOS_DE_FECHAMENTO, MOTORES, type ModeloDeFechamento, type MotorId } from "./trilha";
 import { trilhaDaRegularidade, type ContextoDaTrilha } from "./trilha-calculos";
 
+/** Quando a pergunta é feita: o cliente antes, a agência na reunião, a agência depois. */
+export const MOMENTOS = [
+  { id: "antes", titulo: "Antes da reunião", ajuda: "O cliente responde, ou a agência por ele." },
+  { id: "reuniao", titulo: "Na reunião", ajuda: "A agência pergunta e já sai com os acessos." },
+  { id: "depois", titulo: "Depois da reunião", ajuda: "Decisões da agência." },
+] as const;
+export type MomentoDaFase0 = (typeof MOMENTOS)[number]["id"];
+
 export const BLOCOS = [
-  {
-    id: "antes",
-    titulo: "Antes da reunião",
-    ajuda: "O cliente preenche ou a agência preenche por ele.",
-  },
-  { id: "visao", titulo: "Visão e expectativas" },
-  { id: "empresa", titulo: "Sobre a empresa" },
-  {
-    id: "vende",
-    titulo: "Como vende",
-    ajuda: "Marque tudo o que se aplica: uma empresa pode ter vários modelos.",
-  },
-  { id: "partida", titulo: "Ponto de partida" },
-  { id: "swot", titulo: "SWOT" },
-  { id: "produtos", titulo: "Produto e oferta" },
-  { id: "autoridade", titulo: "Autoridade e provas" },
-  { id: "publico", titulo: "Público-alvo e qualificação" },
-  { id: "oportunidades", titulo: "Oportunidades e metrificação" },
-  { id: "numeros", titulo: "Números e orçamento" },
-  { id: "restricoes", titulo: "Requisitos e restrições" },
+  { id: "antes", momento: "antes", titulo: "Dados do cliente" },
+  { id: "empresa", momento: "reuniao", titulo: "A empresa" },
+  { id: "produtos", momento: "reuniao", titulo: "Produtos e oferta" },
+  { id: "vende", momento: "reuniao", titulo: "Como vende" },
+  { id: "metas", momento: "reuniao", titulo: "Metas e problemas" },
+  { id: "publico", momento: "reuniao", titulo: "O cliente ideal" },
+  { id: "marca", momento: "reuniao", titulo: "Provas, marca e limites" },
   {
     id: "acessos",
-    titulo: "Acessos e materiais",
-    ajuda: "Nunca peça senha: o acesso é pelo Business Manager.",
+    momento: "reuniao",
+    titulo: "Acessos: conectar agora",
+    ajuda: "Resolva com o cliente ao lado. Nunca peça senha: o acesso é pelo Business Manager.",
   },
+  { id: "agencia", momento: "depois", titulo: "Decisões da agência" },
 ] as const;
 export type BlocoDaFase0 = (typeof BLOCOS)[number]["id"];
 
@@ -50,7 +52,8 @@ export type TipoDePergunta =
   | "percentual"
   | "escolha"
   | "multipla"
-  | "sim_nao";
+  | "sim_nao"
+  | "produtos";
 
 /** O que a resposta faz: molda o app, alimenta o Dossiê, vira tarefa. */
 export type Efeito = "molda" | "dossie" | "tarefa";
@@ -62,20 +65,48 @@ export interface Opcao {
 
 export interface PerguntaDaFase0 {
   id: string;
-  bloco: BlocoDaFase0;
+  /** `antigas` = saiu da lista (dez/2026): não se pergunta mais, mas a resposta dada continua valendo. */
+  bloco: BlocoDaFase0 | "antigas";
   tipo: TipoDePergunta;
   rotulo: string;
+  /** O nome do campo, quando a pergunta tem mais de um (o `rotulo` é o título do conjunto). */
+  campo?: string;
   ajuda?: string;
+  /** Esta é um campo de outra pergunta (o id dela): aparece junto e não conta à parte. */
+  parteDe?: string;
+  /** Aceita "Não temos, mas queremos" e "Não é interesse" (links e canais). */
+  aceitaNaoTem?: boolean;
+  /** Telas para resolver na hora, durante a reunião (abrem em outra aba). */
+  atalhos?: readonly { rotulo: string; href: string }[];
   opcoes?: readonly Opcao[];
   /** Uma das que libera o app: não aceita "Não sei". */
   obrigatoria?: boolean;
   efeitos: readonly Efeito[];
 }
 
+/** Um canal que a empresa não tem: `quer` = pretende ter (oportunidade); `nao` = não é interesse. */
+export const NAO_TEM = ["quer", "nao"] as const;
+export type NaoTem = (typeof NAO_TEM)[number];
+
+export const COBRANCAS = ["unico", "mensal", "sob-consulta"] as const;
+/** Um item da pergunta P1 (tipo `produtos`). */
+export interface ProdutoDaFase0 {
+  nome: string;
+  cobranca: (typeof COBRANCAS)[number];
+  precoCents: number | null;
+  /** Quanto sobra de cada venda, em %. */
+  margem: number | null;
+  vendasMes: number | null;
+  /** O carro-chefe: no máximo um. */
+  chefe: boolean;
+}
+export const MAXIMO_DE_PRODUTOS = 30;
+
 export interface RespostaDaFase0 {
   valor?: unknown;
-  /** "Não sei": vira a tarefa "Levantar X". Não vale nas obrigatórias. */
+  /** "Não sei": entra na lista do que falta levantar. Não vale nas obrigatórias. */
   naoSei?: boolean;
+  naoTem?: NaoTem;
   /** Quem respondeu (só importa no bloco "Antes da reunião"). */
   por?: "cliente" | "agencia";
 }
@@ -86,11 +117,11 @@ export type RespostasDaFase0 = Readonly<Record<string, RespostaDaFase0>>;
 const op = (...pares: Array<readonly [string, string]>): Opcao[] =>
   pares.map(([valor, rotulo]) => ({ valor, rotulo }));
 
-type Extra = { ajuda?: string; opcoes?: readonly Opcao[]; obrigatoria?: boolean };
+type Extra = Partial<Omit<PerguntaDaFase0, "id" | "bloco" | "tipo" | "rotulo" | "efeitos">>;
 
 function q(
   id: string,
-  bloco: BlocoDaFase0,
+  bloco: PerguntaDaFase0["bloco"],
   tipo: TipoDePergunta,
   rotulo: string,
   efeitos: readonly Efeito[],
@@ -105,45 +136,52 @@ const TAREFA = ["tarefa"] as const;
 
 const OPCOES_MOTORES: Opcao[] = MOTORES.map((m) => ({ valor: m.id, rotulo: m.nome }));
 
-export const PERGUNTAS: readonly PerguntaDaFase0[] = [
-  // A. antes da reunião
-  q("A1", "antes", "texto", "Nome da empresa", DOS, { obrigatoria: true }),
-  q("A2", "antes", "texto", "WhatsApp de atendimento (para onde vão os leads)", MOLDA, {
-    obrigatoria: true,
-  }),
-  q("A3", "antes", "link", "Site", DOS),
-  q("A4a", "antes", "texto", "Instagram (link ou @)", DOS),
-  q("A4b", "antes", "link", "Canal do YouTube", DOS),
-  q("A4c", "antes", "link", "LinkedIn", DOS),
-  q("A4d", "antes", "link", "TikTok", DOS),
-  q("A4e", "antes", "link", "Facebook", DOS),
-  q("A4f", "antes", "link", "Google Meu Negócio", DOS),
-  q(
-    "A5",
-    "antes",
-    "longo",
-    "Maiores concorrentes e inspirações (até 3, um por linha, com link)",
-    DOS,
-  ),
-  q("A6", "antes", "link", "Pasta de materiais (logo, imagens, vídeos, referências)", TAREFA),
+const CONEXOES = "/app/connections";
+const BM = { rotulo: "Abrir o Business Manager", href: "https://business.facebook.com/settings" };
 
-  // B. visão e expectativas
-  q("B1", "visao", "longo", "Onde quer chegar em 12 meses? Qual é a visão?", DOS),
-  q("B2", "visao", "escolha", "O que pesa mais: lead qualificado ou volume?", MOLDA, {
+/** As perguntas em uso, na ordem em que são feitas. */
+export const ATIVAS: readonly PerguntaDaFase0[] = [
+  // antes da reunião
+  q("A1", "antes", "texto", "Qual é o nome da empresa?", DOS, { obrigatoria: true }),
+  q("A2", "antes", "texto", "Qual WhatsApp vai receber os contatos?", MOLDA, {
     obrigatoria: true,
-    opcoes: op(
-      ["qualificado", "Lead qualificado"],
-      ["volume", "Volume"],
-      ["equilibrio", "Equilibrado"],
-    ),
+    atalhos: [{ rotulo: "Conectar o WhatsApp", href: CONEXOES }],
   }),
-  q("B3", "visao", "longo", "Metas com clareza: seguidores, faturamento, ticket", DOS),
-  q("B4", "visao", "longo", "Como quer ser visto e lembrado?", DOS),
-  q("B5", "visao", "longo", "Como imagina a rotina, a empresa e a equipe?", DOS),
+  q("A3", "antes", "link", "Onde a empresa está na internet?", DOS, {
+    campo: "Site",
+    ajuda:
+      "O que não existe também é resposta: diga se querem ter ou se não é interesse. Isso define onde vamos trabalhar.",
+    aceitaNaoTem: true,
+  }),
+  q("A4a", "antes", "texto", "Instagram", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A4f", "antes", "link", "Google Meu Negócio", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A4e", "antes", "link", "Facebook", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A4d", "antes", "link", "TikTok", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A4b", "antes", "link", "YouTube", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A4c", "antes", "link", "LinkedIn", DOS, { parteDe: "A3", aceitaNaoTem: true }),
+  q("A5", "antes", "longo", "Quais são os 3 maiores concorrentes ou inspirações?", DOS, {
+    ajuda: "Um por linha, com o link.",
+  }),
+  q("A6", "antes", "link", "Qual é o link da pasta de materiais?", TAREFA, {
+    ajuda: "Logo, fotos, vídeos e referências.",
+  }),
+  q("G0a", "antes", "numero", "Quantas vendas do produto principal em cada mês?", DOS, {
+    campo: "Há 3 meses",
+    ajuda: "Define se o cliente segue a trilha rápida ou a completa.",
+  }),
+  q("G0b", "antes", "numero", "Há 2 meses", DOS, { parteDe: "G0a" }),
+  q("G0c", "antes", "numero", "No último mês", DOS, { parteDe: "G0a" }),
+  q("K2", "antes", "dinheiro", "Quanto faturaram nos últimos 12 meses?", DOS),
+  q("K6", "antes", "percentual", "De cada 100 contatos, quantos viram venda?", MOLDA, {
+    campo: "Contatos que viram venda (%)",
+  }),
+  q("K7", "antes", "dinheiro", "Quanto custa cada contato hoje", MOLDA, { parteDe: "K6" }),
 
-  // C. sobre a empresa
-  q("C1", "empresa", "longo", "Resumo breve sobre a empresa", DOS),
-  q("C2", "empresa", "escolha", "Nicho", MOLDA, {
+  // a empresa
+  q("C1", "empresa", "longo", "O que a empresa faz e para quem?", DOS, { campo: "Resumo" }),
+  q("C4", "empresa", "numero", "Anos de empresa", DOS, { parteDe: "C1" }),
+  q("C4b", "empresa", "numero", "Pessoas na equipe", DOS, { parteDe: "C1" }),
+  q("C2", "empresa", "escolha", "Qual é o nicho?", MOLDA, {
     obrigatoria: true,
     opcoes: op(
       ["clinica", "Clínica ou saúde"],
@@ -155,24 +193,43 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["outro", "Outro"],
     ),
   }),
-  q("C3", "empresa", "escolha", "Momento financeiro da empresa", MOLDA, {
+  q("C6", "empresa", "escolha", "Em que momento está o negócio?", MOLDA, {
     obrigatoria: true,
-    opcoes: op(["estagnada", "Estagnada"], ["crescendo", "Crescendo"], ["declinio", "Em declínio"]),
-  }),
-  q("C4", "empresa", "numero", "Há quantos anos a empresa existe?", DOS),
-  q("C4b", "empresa", "numero", "Quantas pessoas trabalham na empresa?", DOS),
-  q("C5", "empresa", "escolha", "Região de atuação", MOLDA, {
     opcoes: op(
-      ["local", "Local (cidade ou região)"],
-      ["estadual", "Estadual"],
-      ["nacional", "Nacional"],
+      ["ideia", "É uma ideia"],
+      ["comecando", "Começando a vender"],
+      ["vende", "Já vende todo mês"],
+    ),
+  }),
+  q("C5", "empresa", "escolha", "Onde vocês atendem?", MOLDA, {
+    opcoes: op(
+      ["local", "Cidade ou região"],
+      ["estadual", "Estado"],
+      ["nacional", "Brasil todo"],
       ["online", "Online"],
     ),
   }),
 
-  // D. como vende
+  // produtos e oferta
+  q("P1", "produtos", "produtos", "Quais produtos ou serviços vocês vendem?", DOS, {
+    ajuda:
+      "Comece pelos 3 que mais vendem. Marque a estrela no carro-chefe, o que o marketing vai puxar.",
+  }),
+  q("G6", "produtos", "dinheiro", "Quanto o cliente gasta, em média, no carro-chefe?", DOS, {
+    ajuda: "O ticket médio. Em branco, o app usa o preço do carro-chefe.",
+  }),
+  q("G5", "produtos", "longo", "O que está incluso no carro-chefe?", DOS, {
+    campo: "O que inclui (um item por linha)",
+  }),
+  q("H6", "produtos", "longo", "Garantia que podem oferecer", DOS, { parteDe: "G5" }),
+  q("G11", "produtos", "longo", "Que problema ele resolve e que resultado prometem?", DOS, {
+    ajuda: "Só o que dá para cumprir e provar.",
+  }),
+
+  // como vende
   q("D1", "vende", "multipla", "Como o cliente fecha com vocês?", MOLDA, {
     obrigatoria: true,
+    ajuda: "Marque tudo o que se aplica.",
     opcoes: op(
       ["reuniao", "Reunião ou ligação"],
       ["checkout", "Checkout ou link de pagamento"],
@@ -181,8 +238,9 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["loja", "Loja online"],
     ),
   }),
-  q("D2", "vende", "multipla", "Como o lead chega hoje?", MOLDA, {
+  q("D2", "vende", "multipla", "Por onde os contatos chegam hoje?", MOLDA, {
     obrigatoria: true,
+    ajuda: "Marque tudo o que se aplica.",
     opcoes: op(
       ["formulario", "Formulário ou página"],
       ["whatsapp", "WhatsApp"],
@@ -191,12 +249,17 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["presencial", "Presencial"],
     ),
   }),
+  q("E1", "vende", "longo", "De onde vem a maioria dos clientes?", DOS, {
+    campo: "Principal fonte de clientes",
+  }),
+  q("E3", "vende", "longo", "O que já deu mais retorno", DOS, { parteDe: "E1" }),
   q("D3a", "vende", "escolha", "Quem atende os contatos hoje?", MOLDA, {
     obrigatoria: true,
+    campo: "Quem atende",
     opcoes: op(["ninguem", "Ninguém em especial"], ["dono", "O dono"], ["time", "Um time"]),
   }),
-  q("D3b", "vende", "escolha", "Em quanto tempo costuma responder?", MOLDA, {
-    obrigatoria: true,
+  q("D3b", "vende", "escolha", "Em quanto tempo responde", MOLDA, {
+    parteDe: "D3a",
     opcoes: op(
       ["minutos", "Em minutos"],
       ["horas", "Em horas"],
@@ -204,8 +267,7 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["mais", "Mais que isso"],
     ),
   }),
-  q("D4", "vende", "sim_nao", "Tem time comercial?", MOLDA, { obrigatoria: true }),
-  q("D5", "vende", "escolha", "Quanto dura o ciclo de venda?", MOLDA, {
+  q("D5", "vende", "escolha", "Do primeiro contato até fechar, quanto tempo leva?", MOLDA, {
     opcoes: op(
       ["dia", "No mesmo dia"],
       ["dias", "Dias"],
@@ -213,11 +275,6 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["meses", "Meses"],
     ),
   }),
-  q("D6", "vende", "escolha", "Já usa CRM ou planilha?", MOLDA, {
-    obrigatoria: true,
-    opcoes: op(["nenhum", "Nada"], ["planilha", "Planilha"], ["crm", "CRM"]),
-  }),
-  q("D6b", "vende", "texto", "Qual CRM ou planilha?", TAREFA),
   q("D7", "vende", "multipla", "O cliente volta a comprar, assina ou indica?", MOLDA, {
     obrigatoria: true,
     opcoes: op(
@@ -227,43 +284,23 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["nenhum", "Nenhum dos três"],
     ),
   }),
-  q("D8", "vende", "escolha", "Quer usar IA no atendimento?", MOLDA, {
-    obrigatoria: true,
-    opcoes: op(["sim", "Sim"], ["depois", "Mais tarde"], ["nao", "Não"]),
+  q("D6", "vende", "escolha", "Onde guardam os contatos hoje?", MOLDA, {
+    campo: "Onde guardam",
+    opcoes: op(["nenhum", "Em nada"], ["planilha", "Planilha"], ["crm", "CRM"]),
   }),
-  q("D9", "vende", "multipla", "Quais motores de aquisição topa usar?", MOLDA, {
-    obrigatoria: true,
-    ajuda: "O app recomenda um motor principal. Pode ligar quantos quiser.",
-    opcoes: OPCOES_MOTORES,
-  }),
-  q("D10", "vende", "sim_nao", "Alguém aceita aparecer e produzir conteúdo toda semana?", MOLDA),
-  q(
-    "D11",
-    "vende",
-    "escolha",
-    "Quantos compradores em potencial dá para listar pelo nome?",
-    MOLDA,
-    {
-      opcoes: op(
-        ["poucos", "Poucos (menos de mil)"],
-        ["milhares", "Milhares"],
-        ["muitos", "Muitos e dispersos"],
-      ),
-    },
-  ),
+  q("D6b", "vende", "texto", "Qual CRM ou planilha", TAREFA, { parteDe: "D6" }),
+  q("D10", "vende", "sim_nao", "Alguém da empresa topa aparecer em vídeo toda semana?", MOLDA),
 
-  // E. ponto de partida
-  q("E1", "partida", "longo", "Qual a principal fonte de clientes hoje?", DOS),
-  q(
-    "E2",
-    "partida",
-    "longo",
-    "Como o cliente compra? Qual o fluxo atual (anúncios, oferta e marca, posicionamento, vendas, pós-venda)?",
-    DOS,
-  ),
-  q("E3", "partida", "longo", "O que já trouxe mais retorno?", DOS),
-  q("E4", "partida", "longo", "O que já tentaram e deu muito errado?", DOS),
-  q("E5", "partida", "multipla", "Qual o maior gargalo hoje?", MOLDA, {
+  // metas e problemas
+  q("K5", "metas", "dinheiro", "Aonde querem chegar?", MOLDA, {
+    campo: "Meta de faturamento para os próximos 90 dias",
+  }),
+  q("B1", "metas", "longo", "Onde querem estar em 12 meses", DOS, { parteDe: "K5" }),
+  q("K9", "metas", "dinheiro", "Quanto podem investir em anúncios por mês?", MOLDA, {
+    obrigatoria: true,
+  }),
+  q("E5", "metas", "multipla", "Qual é o maior problema hoje?", MOLDA, {
+    campo: "Maior gargalo",
     opcoes: op(
       ["leads", "Poucos leads"],
       ["qualificacao", "Leads desqualificados"],
@@ -274,105 +311,178 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["caixa", "Caixa"],
     ),
   }),
-  q("E5b", "partida", "longo", "Explique o gargalo", DOS),
+  q("E5b", "metas", "longo", "Por que isso acontece", DOS, { parteDe: "E5" }),
+  q("E4", "metas", "longo", "O que já tentaram e deu errado?", DOS),
 
-  // F. SWOT
+  // o cliente ideal
+  q("I1", "publico", "longo", "Quem é o melhor cliente que vocês já tiveram?", DOS, {
+    ajuda: "Pense numa pessoa real: idade, onde mora, o que faz. Não precisa do nome.",
+  }),
+  q("I6", "publico", "longo", "O que estava acontecendo na vida dele para procurar vocês?", DOS, {
+    ajuda: "A dor, o medo e o que fez decidir agora.",
+  }),
+  q("I10", "publico", "longo", "Quais são os 3 motivos que mais fazem alguém não fechar?", DOS, {
+    ajuda: "Um por linha.",
+  }),
+  q("I15", "publico", "longo", "Que contato vale a pena atender? E qual não vale?", MOLDA, {
+    ajuda: "Orçamento mínimo, quem decide, urgência e o que descarta.",
+  }),
+
+  // provas, marca e limites
+  q("H1", "marca", "numero", "Que provas vocês têm?", DOS, { campo: "Clientes já atendidos" }),
+  q("H3", "marca", "sim_nao", "Têm depoimentos em texto?", TAREFA, { parteDe: "H1" }),
+  q("H4", "marca", "sim_nao", "Têm depoimentos em vídeo?", TAREFA, { parteDe: "H1" }),
+  q("H5", "marca", "sim_nao", "Têm caso com resultado para contar?", TAREFA, { parteDe: "H1" }),
+  q("H7", "marca", "longo", "O que fazem diferente dos outros e por que funciona?", DOS),
+  q("B4", "marca", "longo", "Como querem ser vistos e como falam com o cliente?", DOS),
+  q("L2", "marca", "longo", "O que não pode aparecer nem ser prometido?", DOS, {
+    campo: "O que não pode de jeito nenhum",
+  }),
+  q("L1", "marca", "longo", "O que não pode faltar", DOS, { parteDe: "L2" }),
+
+  // acessos, para sair da reunião conectado
+  q("M1", "acessos", "escolha", "A agência já tem acesso ao Business Manager da Meta?", TAREFA, {
+    opcoes: op(
+      ["concedido", "Sim, acesso concedido"],
+      ["tem", "Eles têm, falta conceder"],
+      ["nao", "Não têm Business Manager"],
+    ),
+    atalhos: [BM],
+  }),
+  q("M2", "acessos", "sim_nao", "A conta de anúncios está criada e conectada?", TAREFA, {
+    atalhos: [{ rotulo: "Conectar o Meta Ads", href: `${CONEXOES}?aba=meta-ads` }, BM],
+  }),
+  q("M3", "acessos", "sim_nao", "A Página do Facebook está ligada?", TAREFA, {
+    atalhos: [{ rotulo: "Conectar redes sociais", href: `${CONEXOES}?aba=sociais` }, BM],
+  }),
+  q("M4", "acessos", "sim_nao", "O Instagram está ligado ao Business Manager?", TAREFA, {
+    atalhos: [{ rotulo: "Conectar redes sociais", href: `${CONEXOES}?aba=sociais` }, BM],
+  }),
+  q("M5", "acessos", "sim_nao", "Temos acesso ao domínio e ao DNS?", TAREFA, {
+    ajuda: "Peça um convite no painel onde o domínio foi comprado, nunca a senha.",
+  }),
+
+  // depois da reunião
+  q("S1", "agencia", "multipla", "Quais serviços foram contratados?", DOS, {
+    obrigatoria: true,
+    opcoes: op(
+      ["trafego", "Tráfego pago"],
+      ["social", "Social media"],
+      ["criativos", "Criativos e vídeos"],
+      ["paginas", "Site ou página de captura"],
+      ["crm", "CRM e atendimento"],
+      ["estrategia", "Estratégia e oferta"],
+      ["outro", "Outro"],
+    ),
+  }),
+  q("D9", "agencia", "multipla", "Quais motores de aquisição vamos ligar?", MOLDA, {
+    obrigatoria: true,
+    campo: "Motores",
+    ajuda: "O app recomenda um motor principal. Pode ligar quantos quiser.",
+    opcoes: OPCOES_MOTORES,
+  }),
+  q("D11", "agencia", "escolha", "Quantos compradores dá para listar pelo nome", MOLDA, {
+    parteDe: "D9",
+    opcoes: op(
+      ["poucos", "Poucos (menos de mil)"],
+      ["milhares", "Milhares"],
+      ["muitos", "Muitos e dispersos"],
+    ),
+  }),
+];
+
+/** Saíram da lista, mas o que já foi respondido continua guardado, no Raio-X e no Dossiê. */
+export const ANTIGAS: readonly PerguntaDaFase0[] = [
+  q("B2", "antigas", "escolha", "O que pesa mais: lead qualificado ou volume?", MOLDA, {
+    opcoes: op(
+      ["qualificado", "Lead qualificado"],
+      ["volume", "Volume"],
+      ["equilibrio", "Equilibrado"],
+    ),
+  }),
+  q("B3", "antigas", "longo", "Metas com clareza: seguidores, faturamento, ticket", DOS),
+  q("B5", "antigas", "longo", "Como imagina a rotina, a empresa e a equipe?", DOS),
+  q("C3", "antigas", "escolha", "Momento financeiro da empresa", MOLDA, {
+    opcoes: op(["estagnada", "Estagnada"], ["crescendo", "Crescendo"], ["declinio", "Em declínio"]),
+  }),
+  q("D4", "antigas", "sim_nao", "Tem time comercial?", MOLDA, {}),
+  q("D8", "antigas", "escolha", "Quer usar IA no atendimento?", MOLDA, {
+    opcoes: op(["sim", "Sim"], ["depois", "Mais tarde"], ["nao", "Não"]),
+  }),
+  q(
+    "E2",
+    "antigas",
+    "longo",
+    "Como o cliente compra? Qual o fluxo atual (anúncios, oferta e marca, posicionamento, vendas, pós-venda)?",
+    DOS,
+  ),
   q(
     "F1",
-    "swot",
+    "antigas",
     "longo",
     "Forças: o que fazem bem, o que os diferencia, por que os clientes compram",
     DOS,
   ),
   q(
     "F2",
-    "swot",
+    "antigas",
     "longo",
     "Fraquezas: o que está abaixo do esperado e o que poderia melhorar",
     DOS,
   ),
   q(
     "F3",
-    "swot",
+    "antigas",
     "longo",
     "Oportunidades: lacunas de mercado e recursos para melhorar as fraquezas",
     DOS,
   ),
   q(
     "F4",
-    "swot",
+    "antigas",
     "longo",
     "Ameaças: mudanças no setor, tendências e onde os concorrentes vão melhor",
     DOS,
   ),
-
-  // G. produto e oferta (o carro-chefe; outros produtos entram depois)
-  q("G0a", "produtos", "numero", "Vendas do carro-chefe há 3 meses", DOS, {
-    ajuda: "Define se o cliente segue a trilha rápida ou a completa.",
-  }),
-  q("G0b", "produtos", "numero", "Vendas do carro-chefe há 2 meses", DOS),
-  q("G0c", "produtos", "numero", "Vendas do carro-chefe no último mês", DOS),
-  q("G1", "produtos", "longo", "Quais são os produtos que vendem hoje?", DOS),
+  q("G1", "antigas", "longo", "Quais são os produtos que vendem hoje?", DOS),
   q(
     "G2",
-    "produtos",
+    "antigas",
     "texto",
     "Qual produto tem a maior margem e a maior facilidade de entrega?",
     DOS,
   ),
-  q("G3", "produtos", "texto", "Qual é o carro-chefe (o foco do marketing)?", DOS),
-  q("G4", "produtos", "longo", "Qual é a esteira de produtos e como eles se conectam?", DOS),
-  q("G5", "produtos", "longo", "O que está incluso no carro-chefe?", DOS),
-  q("G6", "produtos", "dinheiro", "Ticket médio do carro-chefe", DOS),
-  q("G7", "produtos", "longo", "Preço, condições, frete e descontos", DOS),
-  q("G8", "produtos", "percentual", "Margem do carro-chefe", DOS),
-  q("G9", "produtos", "numero", "Média de vendas por mês", DOS),
-  q("G10", "produtos", "percentual", "Peso do carro-chefe no faturamento", DOS),
-  q("G11", "produtos", "longo", "Qual é a promessa? (específica e real)", DOS),
-  q("G12", "produtos", "longo", "Quais problemas o produto resolve?", DOS),
-  q("G13", "produtos", "texto", "Quanto tempo leva para o cliente sentir o benefício?", DOS),
-  q("G14", "produtos", "longo", "Quais são as vitórias rápidas depois da compra?", DOS),
-  q("G15", "produtos", "texto", "O que a pessoa gosta de fazer e não precisa parar de fazer?", DOS),
-  q("G16", "produtos", "texto", "O que a pessoa não gosta de fazer e não precisa mais fazer?", DOS),
-
-  // H. autoridade
-  q("H1", "autoridade", "numero", "Quantos clientes já atendeu?", DOS),
-  q("H2", "autoridade", "numero", "Quantos atingiram o resultado e ficaram satisfeitos?", DOS),
-  q("H3", "autoridade", "sim_nao", "Tem depoimentos em texto?", TAREFA),
-  q("H4", "autoridade", "sim_nao", "Tem depoimentos em vídeo?", TAREFA),
-  q(
-    "H5",
-    "autoridade",
-    "sim_nao",
-    "Dá para fazer um estudo de caso de um cliente de sucesso?",
-    TAREFA,
-  ),
-  q("H6", "autoridade", "longo", "Qual garantia pode oferecer?", DOS),
-  q("H7", "autoridade", "longo", "Tem um método próprio? Ele é único?", DOS),
-  q("H8", "autoridade", "longo", "Por que a solução funciona?", DOS),
-
-  // I. público-alvo e qualificação
-  q("I1", "publico", "texto", "Idade média do cliente ideal", DOS),
-  q("I2", "publico", "escolha", "É mais homem, mulher ou equilibrado?", DOS, {
+  q("G3", "antigas", "texto", "Qual é o carro-chefe (o foco do marketing)?", DOS),
+  q("G4", "antigas", "longo", "Qual é a esteira de produtos e como eles se conectam?", DOS),
+  q("G7", "antigas", "longo", "Preço, condições, frete e descontos", DOS),
+  q("G8", "antigas", "percentual", "Margem do carro-chefe", DOS),
+  q("G9", "antigas", "numero", "Média de vendas por mês", DOS),
+  q("G10", "antigas", "percentual", "Peso do carro-chefe no faturamento", DOS),
+  q("G12", "antigas", "longo", "Quais problemas o produto resolve?", DOS),
+  q("G13", "antigas", "texto", "Quanto tempo leva para o cliente sentir o benefício?", DOS),
+  q("G14", "antigas", "longo", "Quais são as vitórias rápidas depois da compra?", DOS),
+  q("G15", "antigas", "texto", "O que a pessoa gosta de fazer e não precisa parar de fazer?", DOS),
+  q("G16", "antigas", "texto", "O que a pessoa não gosta de fazer e não precisa mais fazer?", DOS),
+  q("H2", "antigas", "numero", "Quantos atingiram o resultado e ficaram satisfeitos?", DOS),
+  q("H8", "antigas", "longo", "Por que a solução funciona?", DOS),
+  q("I2", "antigas", "escolha", "É mais homem, mulher ou equilibrado?", DOS, {
     opcoes: op(["homem", "Homem"], ["mulher", "Mulher"], ["equilibrado", "Equilibrado"]),
   }),
-  q("I3", "publico", "texto", "Região ou cidade que mais concentra clientes", DOS),
-  q("I4", "publico", "texto", "Faixa de renda e escolaridade", DOS),
-  q("I5", "publico", "longo", "Quais medos o cliente sente em relação ao problema?", DOS),
-  q("I6", "publico", "longo", "A dor visceral (o medo das 3 da manhã)", DOS),
-  q("I7", "publico", "longo", "Que objetivos de vida ele liga à solução?", DOS),
+  q("I3", "antigas", "texto", "Região ou cidade que mais concentra clientes", DOS),
+  q("I4", "antigas", "texto", "Faixa de renda e escolaridade", DOS),
+  q("I5", "antigas", "longo", "Quais medos o cliente sente em relação ao problema?", DOS),
+  q("I7", "antigas", "longo", "Que objetivos de vida ele liga à solução?", DOS),
   q(
     "I8",
-    "publico",
+    "antigas",
     "longo",
     "O que ele ganha, em status, transformação ou alívio, ao comprar? (o ganho oculto)",
     DOS,
   ),
-  q("I9", "publico", "longo", "Onde busca informação antes de comprar?", DOS),
-  q("I10", "publico", "longo", "As 3 principais objeções antes de fechar", DOS),
-  q("I11", "publico", "longo", "O que já experimentou de soluções concorrentes?", DOS),
-  q("I12", "publico", "longo", "O que faz o cliente perceber que tem o problema (gatilho)?", DOS),
-  q("I13", "publico", "multipla", "O que mais pesa na decisão?", DOS, {
+  q("I9", "antigas", "longo", "Onde busca informação antes de comprar?", DOS),
+  q("I11", "antigas", "longo", "O que já experimentou de soluções concorrentes?", DOS),
+  q("I12", "antigas", "longo", "O que faz o cliente perceber que tem o problema (gatilho)?", DOS),
+  q("I13", "antigas", "multipla", "O que mais pesa na decisão?", DOS, {
     opcoes: op(
       ["preco", "Preço"],
       ["autoridade", "Autoridade"],
@@ -381,45 +491,19 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["status", "Status"],
     ),
   }),
-  q("I14", "publico", "longo", "O que gera confiança nele?", DOS),
-  q(
-    "I15",
-    "publico",
-    "longo",
-    "O que faz um lead ser qualificado? Quais perguntas poderiam estar no formulário?",
-    MOLDA,
-  ),
-  q("I16", "publico", "dinheiro", "BANT: orçamento mínimo que o cliente precisa ter", MOLDA),
-  q("I17", "publico", "texto", "BANT: quem precisa estar na reunião para fechar?", MOLDA),
-  q("I18", "publico", "longo", "BANT: o que indica a necessidade real?", MOLDA),
-  q("I19", "publico", "longo", "BANT: o que indica o prazo (timing) de compra?", MOLDA),
-
-  // J. oportunidades e metrificação
-  q(
-    "J1",
-    "oportunidades",
-    "longo",
-    "Que problema o cliente tem que ainda não estão resolvendo?",
-    DOS,
-  ),
-  q("J2", "oportunidades", "longo", "Como medem os resultados? Quais métricas usam?", DOS),
-  q("J3", "oportunidades", "sim_nao", "Fazem pesquisa com os clientes?", TAREFA),
-
-  // K. números e orçamento
-  q("K1", "numeros", "numero", "Vendas nos últimos 12 meses", DOS),
-  q("K2", "numeros", "dinheiro", "Faturamento nos últimos 12 meses", DOS),
-  q("K3", "numeros", "percentual", "Margem de contribuição (lucro por venda)", DOS),
-  q("K4", "numeros", "dinheiro", "Faturamento do melhor mês", DOS),
-  q("K5", "numeros", "dinheiro", "Meta de faturamento para os próximos 90 dias", MOLDA),
-  q("K6", "numeros", "percentual", "Taxa de conversão atual de lead em venda", MOLDA),
-  q("K7", "numeros", "dinheiro", "Custo atual por lead (CPL)", MOLDA),
-  q("K8", "numeros", "dinheiro", "Quanto investe por mês em marketing hoje", DOS),
-  q("K9", "numeros", "dinheiro", "Verba disponível por mês", MOLDA, { obrigatoria: true }),
-
-  // L. requisitos e restrições
-  q("L1", "restricoes", "longo", "O que precisa estar no projeto (requisitos)?", DOS),
-  q("L2", "restricoes", "longo", "O que não pode estar de jeito nenhum (restrições)?", DOS),
-  q("L3", "restricoes", "escolha", "Existe órgão regulador que limita a comunicação?", MOLDA, {
+  q("I14", "antigas", "longo", "O que gera confiança nele?", DOS),
+  q("I16", "antigas", "dinheiro", "BANT: orçamento mínimo que o cliente precisa ter", MOLDA),
+  q("I17", "antigas", "texto", "BANT: quem precisa estar na reunião para fechar?", MOLDA),
+  q("I18", "antigas", "longo", "BANT: o que indica a necessidade real?", MOLDA),
+  q("I19", "antigas", "longo", "BANT: o que indica o prazo (timing) de compra?", MOLDA),
+  q("J1", "antigas", "longo", "Que problema o cliente tem que ainda não estão resolvendo?", DOS),
+  q("J2", "antigas", "longo", "Como medem os resultados? Quais métricas usam?", DOS),
+  q("J3", "antigas", "sim_nao", "Fazem pesquisa com os clientes?", TAREFA),
+  q("K1", "antigas", "numero", "Vendas nos últimos 12 meses", DOS),
+  q("K3", "antigas", "percentual", "Margem de contribuição (lucro por venda)", DOS),
+  q("K4", "antigas", "dinheiro", "Faturamento do melhor mês", DOS),
+  q("K8", "antigas", "dinheiro", "Quanto investe por mês em marketing hoje", DOS),
+  q("L3", "antigas", "escolha", "Existe órgão regulador que limita a comunicação?", MOLDA, {
     opcoes: op(
       ["nao", "Não"],
       ["saude", "Saúde"],
@@ -428,27 +512,21 @@ export const PERGUNTAS: readonly PerguntaDaFase0[] = [
       ["outro", "Outro"],
     ),
   }),
-
-  // M. acessos e materiais
-  q("M1", "acessos", "escolha", "Business Manager da Meta", TAREFA, {
-    opcoes: op(
-      ["concedido", "Tem e concedeu acesso à agência"],
-      ["tem", "Tem, falta conceder o acesso"],
-      ["nao", "Não tem"],
-    ),
-  }),
-  q("M2", "acessos", "sim_nao", "Conta de anúncios criada", TAREFA),
-  q("M3", "acessos", "sim_nao", "Página do Facebook ligada", TAREFA),
-  q("M4", "acessos", "sim_nao", "Instagram ligado ao Business Manager", TAREFA),
-  q("M5", "acessos", "sim_nao", "Acesso ao domínio e ao DNS", TAREFA),
-  q("M6", "acessos", "sim_nao", "Identidade visual enviada (logo, imagens, vídeos)", TAREFA),
-  q("M7", "acessos", "sim_nao", "Materiais de referência enviados", TAREFA),
+  q("M6", "antigas", "sim_nao", "Identidade visual enviada (logo, imagens, vídeos)", TAREFA),
+  q("M7", "antigas", "sim_nao", "Materiais de referência enviados", TAREFA),
 ];
+
+/** Tudo o que o banco pode guardar. */
+export const PERGUNTAS: readonly PerguntaDaFase0[] = [...ATIVAS, ...ANTIGAS];
+/** O que se conta e se mostra como UMA pergunta. */
+export const PRINCIPAIS: readonly PerguntaDaFase0[] = ATIVAS.filter((p) => !p.parteDe);
 
 const POR_ID = new Map(PERGUNTAS.map((p) => [p.id, p]));
 export const perguntaPorId = (id: string): PerguntaDaFase0 | undefined => POR_ID.get(id);
 export const perguntasDoBloco = (bloco: BlocoDaFase0): PerguntaDaFase0[] =>
-  PERGUNTAS.filter((p) => p.bloco === bloco);
+  PRINCIPAIS.filter((p) => p.bloco === bloco);
+/** Os outros campos da pergunta, na ordem em que aparecem. */
+export const partesDe = (id: string): PerguntaDaFase0[] => ATIVAS.filter((p) => p.parteDe === id);
 export const OBRIGATORIAS: readonly PerguntaDaFase0[] = PERGUNTAS.filter((p) => p.obrigatoria);
 
 // ─── validação ────────────────────────────────────────────────────────────────────────────────
@@ -457,6 +535,19 @@ const ehTexto = (v: unknown, max: number): v is string =>
   typeof v === "string" && v.trim().length > 0 && v.length <= max;
 const ehInteiro = (v: unknown, max: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+
+function ehProduto(v: unknown): v is ProdutoDaFase0 {
+  if (!v || typeof v !== "object") return false;
+  const x = v as Record<string, unknown>;
+  return (
+    ehTexto(x.nome, 200) &&
+    (COBRANCAS as readonly unknown[]).includes(x.cobranca) &&
+    (x.precoCents === null || ehInteiro(x.precoCents, 100_000_000_000)) &&
+    (x.margem === null || (typeof x.margem === "number" && x.margem >= 0 && x.margem <= 100)) &&
+    (x.vendasMes === null || ehInteiro(x.vendasMes, 100_000_000)) &&
+    typeof x.chefe === "boolean"
+  );
+}
 
 /** O valor tem a forma que a pergunta pede? */
 export function valorValido(p: PerguntaDaFase0, v: unknown): boolean {
@@ -486,6 +577,14 @@ export function valorValido(p: PerguntaDaFase0, v: unknown): boolean {
       );
     case "sim_nao":
       return typeof v === "boolean";
+    case "produtos":
+      return (
+        Array.isArray(v) &&
+        v.length > 0 &&
+        v.length <= MAXIMO_DE_PRODUTOS &&
+        v.every(ehProduto) &&
+        v.filter((x) => x.chefe).length <= 1
+      );
   }
 }
 
@@ -495,16 +594,48 @@ export function valorValido(p: PerguntaDaFase0, v: unknown): boolean {
  */
 export function limparResposta(
   p: PerguntaDaFase0,
-  entrada: { valor?: unknown; naoSei?: boolean; por?: string },
+  entrada: { valor?: unknown; naoSei?: boolean; naoTem?: string; por?: string },
 ): RespostaDaFase0 | null {
   const por = entrada.por === "cliente" || entrada.por === "agencia" ? entrada.por : undefined;
   if (entrada.naoSei === true) {
     if (p.obrigatoria) return null;
     return { naoSei: true, ...(por ? { por } : {}) };
   }
+  if (entrada.naoTem !== undefined) {
+    const naoTem = NAO_TEM.find((x) => x === entrada.naoTem);
+    return p.aceitaNaoTem && naoTem ? { naoTem, ...(por ? { por } : {}) } : null;
+  }
   if (!valorValido(p, entrada.valor)) return null;
-  const valor = typeof entrada.valor === "string" ? entrada.valor.trim() : entrada.valor;
+  // Produtos: só os campos conhecidos entram no banco.
+  const valor =
+    p.tipo === "produtos"
+      ? (entrada.valor as ProdutoDaFase0[]).map((x) => ({
+          nome: x.nome.trim(),
+          cobranca: x.cobranca,
+          precoCents: x.precoCents,
+          margem: x.margem,
+          vendasMes: x.vendasMes,
+          chefe: x.chefe,
+        }))
+      : typeof entrada.valor === "string"
+        ? entrada.valor.trim()
+        : entrada.valor;
   return { valor, ...(por ? { por } : {}) };
+}
+
+const PERFIL_POR_ARROBA: Record<string, string> = {
+  A4a: "https://www.instagram.com/",
+  A4b: "https://www.youtube.com/@",
+  A4d: "https://www.tiktok.com/@",
+};
+
+/** O que a pessoa digita na pressa ("aurora.com.br", "@aurora") → um endereço que vale. */
+export function arrumarLink(id: string, texto: string): string {
+  const t = texto.trim();
+  if (/^https?:\/\//i.test(t)) return t;
+  const base = PERFIL_POR_ARROBA[id];
+  if (base && /^@[\w.-]+$/.test(t)) return base + t.slice(1);
+  return /^[^\s@]+\.[^\s@]{2,}$/.test(t) ? `https://${t}` : t;
 }
 
 // ─── o que as respostas dizem ─────────────────────────────────────────────────────────────────
@@ -512,6 +643,10 @@ export function limparResposta(
 /** Tem resposta de verdade (valor preenchido, não "Não sei")? */
 export const respondida = (r: RespostaDaFase0 | undefined): boolean =>
   !!r && r.naoSei !== true && r.valor !== undefined && r.valor !== null;
+
+/** Já foi tratada: tem valor, "Não sei" ou "Não temos". É o que o modo guia pula. */
+export const tratada = (r: RespostaDaFase0 | undefined): boolean =>
+  respondida(r) || r?.naoSei === true || r?.naoTem !== undefined;
 
 /** As obrigatórias que ainda não têm resposta: é o que segura a liberação do app. */
 export function faltandoParaLiberar(respostas: RespostasDaFase0): PerguntaDaFase0[] {
@@ -535,7 +670,7 @@ export function progressoDosBlocos(respostas: RespostasDaFase0): ProgressoDoBloc
     return {
       bloco: b.id,
       total: lista.length,
-      respondidas: lista.filter((p) => respondida(respostas[p.id])).length,
+      respondidas: lista.filter((p) => tratada(respostas[p.id]) && !respostas[p.id]?.naoSei).length,
       naoSei: lista.filter((p) => respostas[p.id]?.naoSei === true).length,
     };
   });
@@ -547,8 +682,57 @@ function lista(r: RespostaDaFase0 | undefined): string[] {
 const numero = (r: RespostaDaFase0 | undefined): number | null =>
   respondida(r) && typeof r?.valor === "number" ? r.valor : null;
 
+export function produtosDasRespostas(respostas: RespostasDaFase0): ProdutoDaFase0[] {
+  const r = respostas.P1;
+  return respondida(r) && Array.isArray(r?.valor) ? (r.valor as ProdutoDaFase0[]) : [];
+}
+
+/** O produto marcado como carro-chefe; com um produto só, é ele. */
+export function carroChefe(respostas: RespostasDaFase0): ProdutoDaFase0 | null {
+  const produtos = produtosDasRespostas(respostas);
+  return produtos.find((p) => p.chefe) ?? (produtos.length === 1 ? produtos[0]! : null);
+}
+
+/** Ticket médio do carro-chefe (G6); sem ele, vale o preço do produto. Centavos. */
+export const ticketDoCarroChefe = (respostas: RespostasDaFase0): number | null =>
+  numero(respostas.G6) ?? carroChefe(respostas)?.precoCents ?? null;
+
+/** Tem time comercial? A pergunta antiga (D4) vale se foi respondida; senão, quem atende (D3a). */
+function temTimeComercial(respostas: RespostasDaFase0): boolean {
+  if (respondida(respostas.D4)) return respostas.D4?.valor === true;
+  return respondida(respostas.D3a) ? respostas.D3a?.valor === "time" : true;
+}
+
 /**
- * O contexto da trilha, vindo das respostas: modelo de fechamento (D1), motores (D9), time (D4) e
+ * As configurações de "Confirmar acessos e materiais" (F1.ON.06) que as respostas já resolvem: quem
+ * confirmou o acesso na reunião não marca de novo na trilha.
+ */
+export function marcasDosAcessos(respostas: RespostasDaFase0): Record<string, boolean> {
+  const sim = (id: string) => respostas[id]?.valor === true;
+  return {
+    "F1.ON.06.c1": respostas.M1?.valor === "concedido",
+    "F1.ON.06.c2": sim("M2") && sim("M3"),
+    "F1.ON.06.c3": sim("M4"),
+    "F1.ON.06.c4": sim("M5"),
+    "F1.ON.06.c5": respondida(respostas.A6),
+  };
+}
+
+/** As linhas para cadastrar os produtos em Produtos e Ofertas (o formato da importação do app). */
+export function produtosParaCadastro(respostas: RespostasDaFase0): Array<Record<string, string>> {
+  const chefe = carroChefe(respostas);
+  const inclui = respondida(respostas.G5) ? String(respostas.G5?.valor).slice(0, 2000) : "";
+  return produtosDasRespostas(respostas).map((p) => ({
+    nome: p.nome,
+    preco: p.precoCents === null ? "" : (p.precoCents / 100).toFixed(2).replace(".", ","),
+    tipo_de_preco: p.precoCents === null ? "sob consulta" : p.cobranca.replace("-", " "),
+    carro_chefe: p === chefe ? "sim" : "não",
+    inclui: p === chefe ? inclui : "",
+  }));
+}
+
+/**
+ * O contexto da trilha, vindo das respostas: modelo de fechamento (D1), motores (D9), time (D3a) e
  * a trilha (G0: vendas dos 3 últimos meses contra o ticket). Sem resposta, o padrão é o mais seguro:
  * trilha completa, nenhum modelo, tráfego pago e com time.
  */
@@ -560,12 +744,15 @@ export function contextoDasRespostas(respostas: RespostasDaFase0): ContextoDaTri
   const motores = lista(respostas.D9).filter((v): v is MotorId => ids.has(v));
   const vendas = [respostas.G0a, respostas.G0b, respostas.G0c].map(numero);
   const historico = vendas.every((v): v is number => v !== null) ? vendas : [];
-  const d4 = respostas.D4;
   return {
-    tipo: trilhaDaRegularidade(numero(respostas.G6), historico),
+    // Negócio que ainda é uma ideia (C6) faz a trilha inteira, com ou sem número digitado.
+    tipo:
+      respostas.C6?.valor === "ideia"
+        ? "completa"
+        : trilhaDaRegularidade(ticketDoCarroChefe(respostas), historico),
     motores: motores.length > 0 ? motores : ["pago"],
     fechamento,
-    temTime: respondida(d4) ? d4?.valor === true : true,
+    temTime: temTimeComercial(respostas),
   };
 }
 
@@ -584,7 +771,7 @@ export interface AlvoDoPeriodo {
  */
 export function alvoDoPeriodo(respostas: RespostasDaFase0): AlvoDoPeriodo {
   const meta = numero(respostas.K5);
-  const ticket = numero(respostas.G6);
+  const ticket = ticketDoCarroChefe(respostas);
   const conv = numero(respostas.K6);
   const cpl = numero(respostas.K7);
   const taxa = conv !== null && conv > 0 ? conv / 100 : null;

@@ -109,15 +109,18 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
   }
-  const { cascade, ...campos } = parsed.data;
+  const { cascade, base, ...campos } = parsed.data;
+  // Mexer na lixeira (mandar ou restaurar) é o único caso que alcança uma página já apagada.
+  const naLixeira = campos.deleted_at !== undefined;
   const orgId = authz.org.orgId;
   const supabase = await createClient();
 
   // Mover e mudar visibilidade precisam enxergar a árvore; o salvamento de conteúdo, não.
-  const precisaDaArvore = campos.parent_id !== undefined || campos.visible_to_client !== undefined;
+  const precisaDaArvore =
+    campos.parent_id !== undefined || campos.visible_to_client !== undefined || naLixeira;
   const arvore = precisaDaArvore ? await resumosDaOrganizacao(supabase, orgId) : [];
   const atual = precisaDaArvore ? arvore.find((n) => n.id === id.data) : undefined;
-  if (precisaDaArvore && (!atual || atual.deleted_at)) {
+  if (precisaDaArvore && (!atual || (atual.deleted_at && !naLixeira))) {
     return fail("not_found", t("Página não encontrada."), 404, { requestId });
   }
 
@@ -167,14 +170,14 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
   if (visibilidade !== undefined && alcance.length === 1)
     atualizacao.visible_to_client = visibilidade;
 
-  const { data, error } = await supabase
+  let consulta = supabase
     .from("notes_pages")
     .update(atualizacao)
     .eq("organization_id", orgId)
-    .eq("id", id.data)
-    .is("deleted_at", null)
-    .select("id, updated_at")
-    .maybeSingle();
+    .eq("id", id.data);
+  if (!naLixeira) consulta = consulta.is("deleted_at", null);
+  if (base) consulta = consulta.eq("updated_at", base);
+  const { data, error } = await consulta.select("id, updated_at").maybeSingle();
   if (error) {
     if (resto.tags !== undefined && faltaAColunaDeTags(error)) {
       return fail(
@@ -188,7 +191,34 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
     }
     return fail("internal_error", t("Erro ao salvar a página."), 500, { requestId });
   }
-  if (!data) return fail("not_found", t("Página não encontrada."), 404, { requestId });
+  if (!data) {
+    // Com `base`, "não achou" também pode ser "mudou em outro lugar": o aparelho resolve.
+    if (base) {
+      let existe = supabase
+        .from("notes_pages")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("id", id.data);
+      if (!naLixeira) existe = existe.is("deleted_at", null);
+      const { data: viva } = await existe.maybeSingle();
+      if (viva) {
+        return fail("conflito", t("Esta página mudou em outro lugar."), 409, { requestId });
+      }
+    }
+    return fail("not_found", t("Página não encontrada."), 404, { requestId });
+  }
+
+  if (naLixeira && Boolean(campos.deleted_at) !== Boolean(atual?.deleted_at)) {
+    await audit({
+      organizationId: orgId,
+      actorUserId: authz.user.id,
+      action: campos.deleted_at ? "notes_page.trashed" : "notes_page.restored",
+      resourceType: "notes_pages",
+      resourceId: notaId,
+      requestId,
+      metadata: { paginas: 1 },
+    });
+  }
 
   // Visibilidade da página e, se pedido, de tudo que está dentro dela.
   if (visibilidade !== undefined && alcance.length > 1) {

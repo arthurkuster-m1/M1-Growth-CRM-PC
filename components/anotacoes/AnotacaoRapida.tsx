@@ -1,6 +1,5 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -16,6 +15,8 @@ import {
 import { useArvoreDeNotas } from "@/hooks/anotacoes/useArvoreDeNotas";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { anotarNoAparelho } from "@/lib/anotacoes/local/rapida";
+import { anotacoesAtuais } from "@/lib/anotacoes/local/sessao";
 import { apiClient } from "@/lib/api/client";
 import { MAXIMO_DA_ANOTACAO_RAPIDA, opcoesDeDestino } from "@/lib/anotacoes/anotacao-rapida";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -68,7 +69,6 @@ export function AnotacaoRapida({ className }: { className?: string }) {
 
 function Formulario({ aoEnviado }: { aoEnviado: () => void }) {
   const t = useT();
-  const queryClient = useQueryClient();
   const { notas } = useArvoreDeNotas();
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -104,17 +104,27 @@ function Formulario({ aoEnviado }: { aoEnviado: () => void }) {
     if (ocupado || !texto.trim()) return;
     setOcupado(true);
     try {
-      const r = await apiClient.post<{ data: { page_id: string } }>("/api/v1/anotacoes/captura", {
-        texto,
-        ...(destino ? { page_id: destino } : {}),
-      });
-      queryClient.removeQueries({ queryKey: ["anotacoes", "pagina", r.data.page_id] });
-      await queryClient.invalidateQueries({ queryKey: ["anotacoes", "arvore"] });
-      window.dispatchEvent(
-        new CustomEvent(EVENTO_ANOTACAO_RAPIDA, { detail: { id: r.data.page_id } }),
-      );
+      const local = anotacoesAtuais();
+      const semInternet = navigator.onLine === false;
+      let paginaId: string;
+      if (local && semInternet) {
+        paginaId = await anotarNoAparelho(local, texto, destino);
+      } else {
+        // o que ainda espera envio sobe antes, para a anotação não bater de frente com ele
+        if (local && local.armazem.pendentes() > 0) await local.sync.sincronizar();
+        const r = await apiClient.post<{ data: { page_id: string } }>("/api/v1/anotacoes/captura", {
+          texto,
+          ...(destino ? { page_id: destino } : {}),
+        });
+        paginaId = r.data.page_id;
+        await local?.sync.sincronizar();
+      }
+      window.dispatchEvent(new CustomEvent(EVENTO_ANOTACAO_RAPIDA, { detail: { id: paginaId } }));
+      const onde = destino === null ? t("a Caixa de entrada") : `“${nomeDoDestino}”`;
       toast.success(
-        `${t("Anotação enviada para")} ${destino === null ? t("a Caixa de entrada") : `“${nomeDoDestino}”`}`,
+        semInternet
+          ? `${t("Anotação guardada no aparelho. Vai para")} ${onde} ${t("quando a internet voltar.")}`
+          : `${t("Anotação enviada para")} ${onde}`,
       );
       setTexto("");
       aoEnviado();

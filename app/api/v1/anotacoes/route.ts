@@ -14,6 +14,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { camposDeBusca } from "@/lib/anotacoes/busca";
 import {
   MAXIMO_DE_PAGINAS,
   consultarComTags,
@@ -53,6 +54,8 @@ export async function GET(): Promise<Response> {
     {
       pages: ((data ?? []) as unknown as ResumoDaNota[]).map(normalizar),
       pode_editar: roleAtLeast(authz.org.role, "manager"),
+      // O aparelho confere: a cópia local é por empresa.
+      org_id: authz.org.orgId,
     },
     { requestId },
   );
@@ -78,7 +81,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
     });
   }
-  const { parent_id, title, position } = parsed.data;
+  const { parent_id, title, position, id, icon, blocks, kind, visible_to_client } = parsed.data;
 
   const supabase = await createClient();
 
@@ -120,13 +123,32 @@ export async function POST(req: NextRequest): Promise<Response> {
         parent_id,
         title,
         position: posicao,
-        visible_to_client: herdada,
+        visible_to_client: visible_to_client ?? herdada,
+        ...(id ? { id } : {}),
+        ...(icon ? { icon } : {}),
+        ...(kind ? { kind } : {}),
+        ...(blocks ? { blocks, ...camposDeBusca(title, blocks) } : {}),
         created_by: authz.user.id,
         updated_by: authz.user.id,
       })
       .select(colunas)
       .single(),
   );
+  // Envio repetido de uma página criada sem internet (a resposta anterior se perdeu).
+  if (error?.code === "23505" && id) {
+    const { data: ja } = await consultarComTags((colunas) =>
+      supabase
+        .from("notes_pages")
+        .select(colunas)
+        .eq("organization_id", authz.org.orgId)
+        .eq("id", id)
+        .maybeSingle(),
+    );
+    if (ja) return ok({ page: normalizar(ja as unknown as ResumoDaNota) }, { requestId });
+  }
+  if (error?.code === "23505" && kind === "inbox") {
+    return fail("caixa_duplicada", t("Já existe uma Caixa de entrada."), 409, { requestId });
+  }
   if (error || !data) {
     return fail("internal_error", t("Erro ao criar a página."), 500, { requestId });
   }

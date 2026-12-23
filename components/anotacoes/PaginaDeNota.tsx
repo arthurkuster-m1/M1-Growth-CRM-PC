@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { FerramentasDoEditor } from "@/components/anotacoes/EditorDeNotas";
+import { avisoDoSalvamento } from "@/components/anotacoes/avisoDoSalvamento";
 import { EditorDeNotasCarregavel } from "@/components/anotacoes/EditorDeNotasCarregavel";
 import { EtiquetasDaNota } from "@/components/anotacoes/EtiquetasDaNota";
 import { Esqueleto } from "@/components/anotacoes/kit-visual";
 import { SeletorDeIcone } from "@/components/anotacoes/SeletorDeIcone";
 import { Switch } from "@/components/ui/switch";
 import { useNota } from "@/hooks/anotacoes/useNota";
+import { useSincronizacao } from "@/hooks/anotacoes/useSincronizacao";
 import { useT } from "@/hooks/i18n/useT";
 import { caminhoDaNota, type ResumoDaNota } from "@/lib/anotacoes/paginas";
 import type { AcoesDasSubpaginas } from "@/lib/anotacoes/subpaginas";
@@ -46,7 +48,8 @@ export function PaginaDeNota({
   subpaginas: AcoesDasSubpaginas;
 }) {
   const t = useT();
-  const { pagina, estado, editar, carregando, falhou } = useNota(id);
+  const { pagina, estado, editar, carregando, falhou, versao } = useNota(id);
+  const sync = useSincronizacao();
   const resumo = notas.find((n) => n.id === id);
   const caminho = caminhoDaNota(notas, id);
   const temFilhas = notas.some((n) => n.parent_id === id && !n.deleted_at);
@@ -123,22 +126,7 @@ export function PaginaDeNota({
     );
   }
 
-  const textoDoEstado =
-    estado === "salvando"
-      ? t("Salvando…")
-      : estado === "pendente"
-        ? t("Alterações não salvas")
-        : estado === "erro"
-          ? t("Não foi possível salvar")
-          : t("Salvo");
-  const tom =
-    estado === "salvando"
-      ? "salvando"
-      : estado === "pendente"
-        ? "aviso"
-        : estado === "erro"
-          ? "erro"
-          : "salvo";
+  const { texto: textoDoEstado, tom } = avisoDoSalvamento(estado, sync);
 
   return (
     <div className="an-pagina" data-testid="pagina-aberta">
@@ -335,6 +323,7 @@ export function PaginaDeNota({
       </header>
 
       <EditorDeNotasCarregavel
+        key={versao}
         inicial={pagina.blocks}
         editavel={podeEditar}
         paginas={notas}

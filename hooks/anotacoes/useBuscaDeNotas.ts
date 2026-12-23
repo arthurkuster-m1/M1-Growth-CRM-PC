@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { anotacoesAtuais } from "@/lib/anotacoes/local/sessao";
 import { apiClient } from "@/lib/api/client";
 
 export interface ResultadoDeBusca {
@@ -26,11 +27,20 @@ export function useBuscaDeNotas(texto: string) {
   const consulta = useQuery({
     queryKey: ["anotacoes", "busca", termo],
     enabled: ativa,
+    networkMode: "always",
+    // Sem internet (ou se o servidor falhar), procura nas páginas guardadas no aparelho.
     queryFn: async () => {
-      const r = await apiClient.get<{ data: { resultados: ResultadoDeBusca[] } }>(
-        `/api/v1/anotacoes/busca?q=${encodeURIComponent(termo)}`,
-      );
-      return r.data.resultados;
+      const local = anotacoesAtuais()?.armazem;
+      if (local && navigator.onLine === false) return local.buscar(termo);
+      try {
+        const r = await apiClient.get<{ data: { resultados: ResultadoDeBusca[] } }>(
+          `/api/v1/anotacoes/busca?q=${encodeURIComponent(termo)}`,
+        );
+        return r.data.resultados;
+      } catch (erro) {
+        if (local) return local.buscar(termo);
+        throw erro;
+      }
     },
     staleTime: 10_000,
   });
