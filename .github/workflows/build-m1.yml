@@ -66,12 +66,22 @@ jobs:
           # `node_modules` vai junto: os atalhos do pnpm são relativos, então a cópia funciona.
           rsync -a --exclude .git ./ /opt/m1-growth-crm/
 
-      # Repositório privado = máquina menor (2 núcleos, ~8 GB): desde 23/12/2026 a etapa "Running
-      # TypeScript" estourava a memória e o GitHub desligava a máquina ("shutdown signal"), sem dizer
-      # por quê. A memória em disco cobre o pico; nenhuma checagem foi pulada.
-      - name: Memória extra em disco
+      # Repositório privado = máquina menor (2 núcleos, ~8 GB, pouco disco): desde 23/12/2026 a etapa
+      # "Running TypeScript" estourava a memória e o GitHub desligava a máquina ("shutdown signal"), sem
+      # dizer por quê. A memória em disco cobre o pico; nenhuma checagem foi pulada. Antes dela sai o que
+      # vem de fábrica e não usamos: sem isso o arquivo de memória enche o disco e a máquina cai do mesmo jeito.
+      - name: Abrir espaço e criar memória extra em disco
         run: |
-          sudo fallocate -l 10G /m1-swap
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          livre=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          echo "livre: ${livre} GB"
+          if [ "$livre" -lt 18 ]; then
+            echo "::error::Só ${livre} GB livres no disco: não cabe a memória extra (8 GB) mais o build."
+            exit 1
+          fi
+          sudo fallocate -l 8G /m1-swap
           sudo chmod 600 /m1-swap
           sudo mkswap /m1-swap
           sudo swapon /m1-swap
