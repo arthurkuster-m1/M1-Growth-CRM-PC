@@ -1,5 +1,10 @@
 import type { ActionCtx } from "@/lib/automation/types";
-import { serviceForEvent, assertServiceBoundarySupabase, type ServiceOrigin } from "./origem";
+import {
+  assertServiceBoundarySupabase,
+  beginServiceAtOrigin,
+  serviceForEvent,
+  type ServiceOrigin,
+} from "./origem";
 import { StaleServiceBoundaryError, type ServiceBoundary } from "./fronteira";
 
 /** O evento conserva a origem; consumir/repetir não concede uma autorização nova. */
@@ -28,6 +33,10 @@ export async function serviceForAutomation(
   let pending = ctx.serviceBoundaries?.get(key);
   if (!pending) {
     pending = (async () => {
+      // A pessoa que montou a automação AUTORIZOU este envio: ele abre a conversa agora, como uma campanha faz.
+      if (ctx.atendimentoNaHora) {
+        return beginServiceAtOrigin(ctx.admin, ctx.organizationId, contactId, sessionId);
+      }
       const boundary = await serviceForEvent(
         ctx.admin,
         ctx.organizationId,

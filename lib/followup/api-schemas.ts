@@ -23,6 +23,10 @@ export const createFollowupFlowSchema = z.strictObject({
   // Superfície do fluxo (default do banco = 'followup'). A tela de Atendimento
   // cria com 'atendimento'; a de Follow-ups, sem o campo.
   surface: z.enum(FOLLOWUP_FLOW_SURFACES).optional(),
+  // Criar já montada (de um modelo, ou com o gatilho escolhido): só em `crm_automation`. Passam pelos mesmos
+  // schemas do PATCH, então nada entra aqui que o editor não pudesse salvar.
+  trigger_config: z.lazy(() => triggerConfigSchema).optional(),
+  draft_graph: flowGraphSchema.optional(),
 });
 
 // `cancel_on_reply` (Task 5.2 — reatividade): se true, um enrollment `waiting_reply`
@@ -87,7 +91,7 @@ export const triggerConfigSchema = z.discriminatedUnion("kind", [
   }),
   // Motor único (docs/PLANO-MOTOR-UNICO-M1.md): o gatilho das AUTOMAÇÕES DE CRM — qualquer evento do
   // `event_log` que as regras já escutavam, com as condições do gatilho (campo/operador/valor) já
-  // aplicadas. Só vale em `surface='crm_automation'`: o publicar recusa em qualquer outra.
+  // aplicadas.
   z.strictObject({
     kind: z.literal("event"),
     params: z.strictObject({

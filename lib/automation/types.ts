@@ -12,6 +12,11 @@ export interface ActionResultDetail {
 export interface ActionCtx {
   /** Privado à execução: nunca vem do payload nem do contexto de condições. */
   serviceBoundaries?: Map<string, Promise<ServiceBoundary>>;
+  /**
+   * Automação em diagrama: a conversa abre (ou reabre) na hora do envio, em vez de ser provada pelo evento de
+   * origem — ver `serviceForAutomation`.
+   */
+  atendimentoNaHora?: boolean;
   admin: SupabaseClient;
   organizationId: string;
   ruleId: string;

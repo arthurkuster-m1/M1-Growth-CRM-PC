@@ -1,0 +1,483 @@
+"use client";
+
+import { CampoDeTempo } from "@/components/automacoes/CampoDeTempo";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useEtapasDoFluxo } from "@/app/app/ai/followups/[id]/_components/EtapasDoFluxo";
+import { etapasPorFunil } from "@/hooks/followup/useEtapasDeGatilho";
+import { usePipelines } from "@/hooks/webhooks/useWebhookSources";
+import { CAMPOS_POR_GATILHO } from "@/lib/automation/campos-por-gatilho";
+import { GATILHO_DE_DATA_DO_FUNIL } from "@/lib/automation/gatilho-de-data-do-funil";
+import {
+  DIRECOES_DO_SILENCIO,
+  GATILHO_ETAPA_PARADA,
+  GATILHO_SILENCIO,
+} from "@/lib/automation/gatilhos-de-tempo";
+import {
+  gravarGatilhoDeEvento,
+  lerGatilhoDeEvento,
+  type Condicao,
+  type GatilhoDeEvento,
+} from "@/lib/automation/gatilho-do-fluxo";
+import { OPERADORES_DAS_CONDICOES } from "@/lib/automation/passos-da-regra";
+import { camposDoFunil } from "@/lib/leads/campos-do-funil";
+import { Plus, Trash } from "@/lib/ui/icons";
+
+const DIRECOES: Record<(typeof DIRECOES_DO_SILENCIO)[number], string> = {
+  sem_atendimento: "O cliente escreveu e a equipe não respondeu",
+  do_cliente: "O cliente não responde",
+  da_equipe: "A equipe não escreve",
+  qualquer: "Ninguém escreve",
+};
+
+type Config = Record<string, unknown>;
+interface Props {
+  config: Config;
+  onChange: (c: Config) => void;
+}
+
+export function FormularioDoGatilho({ config, onChange }: Props) {
+  const g = lerGatilhoDeEvento(config);
+  if (g) return <DoEvento g={g} onChange={(n) => onChange(gravarGatilhoDeEvento(n))} />;
+  return <DaConversa config={config} onChange={onChange} />;
+}
+
+// ─── gatilhos por evento do CRM ──────────────────────────────────────────────
+
+function DoEvento({ g, onChange }: { g: GatilhoDeEvento; onChange: (g: GatilhoDeEvento) => void }) {
+  const funis = usePipelines();
+  const mudarConfig = (patch: Config) => onChange({ ...g, config: { ...g.config, ...patch } });
+  const numero = (v: unknown) => (typeof v === "number" ? String(v) : "");
+  const camposDeData = camposDoFunil(
+    (funis.data?.data ?? []).find((p) => p.id === g.config.pipeline_id)?.settings ?? null,
+  ).filter((c) => c.type === "date");
+  const dias = typeof g.config.dias === "number" ? g.config.dias : 0;
+
+  return (
+    <div className="space-y-5">
+      {(g.evento === GATILHO_SILENCIO || g.evento === GATILHO_ETAPA_PARADA) && (
+        <div className="space-y-2">
+          <Label htmlFor="gatilho-tempo">Depois de quanto tempo</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="gatilho-tempo"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={numero(g.config.dias)}
+              onChange={(e) => mudarConfig({ dias: Number(e.target.value) })}
+            />
+            {g.evento === GATILHO_SILENCIO ? (
+              <Select
+                value={g.config.unidade === "horas" ? "horas" : "dias"}
+                onValueChange={(v) => mudarConfig({ unidade: v })}
+              >
+                <SelectTrigger className="w-36" aria-label="Unidade de tempo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="horas">horas</SelectItem>
+                  <SelectItem value="dias">dias</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="text-sm">dias parado</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {g.evento === GATILHO_SILENCIO && (
+        <div className="space-y-2">
+          <Label htmlFor="gatilho-direcao">Silêncio de quem</Label>
+          <Select
+            value={typeof g.config.direcao === "string" ? g.config.direcao : ""}
+            onValueChange={(v) => mudarConfig({ direcao: v })}
+          >
+            <SelectTrigger id="gatilho-direcao">
+              <SelectValue placeholder="Escolha" />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(DIRECOES) as Array<keyof typeof DIRECOES>).map((d) => (
+                <SelectItem key={d} value={d}>
+                  {DIRECOES[d]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {g.evento === GATILHO_DE_DATA_DO_FUNIL && (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="gatilho-funil">Funil</Label>
+            <Select
+              value={typeof g.config.pipeline_id === "string" ? g.config.pipeline_id : ""}
+              onValueChange={(v) => mudarConfig({ pipeline_id: v, campo: "" })}
+            >
+              <SelectTrigger id="gatilho-funil">
+                <SelectValue placeholder="Escolha o funil" />
+              </SelectTrigger>
+              <SelectContent>
+                {(funis.data?.data ?? []).map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="gatilho-campo">Campo de data</Label>
+            <Select
+              value={typeof g.config.campo === "string" ? g.config.campo : ""}
+              onValueChange={(v) => mudarConfig({ campo: v })}
+              disabled={camposDeData.length === 0}
+            >
+              <SelectTrigger id="gatilho-campo">
+                <SelectValue placeholder="Escolha o campo" />
+              </SelectTrigger>
+              <SelectContent>
+                {camposDeData.map((c) => (
+                  <SelectItem key={c.key} value={c.key}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!!g.config.pipeline_id && !funis.isLoading && camposDeData.length === 0 && (
+              <p className="text-sm text-warning-fg">
+                Este funil ainda não tem campo de data. Crie um em Funis › Campos personalizados.
+              </p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="gatilho-dias">Quando</Label>
+            <div className="flex gap-2">
+              <Input
+                id="gatilho-dias"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={Math.abs(dias)}
+                onChange={(e) =>
+                  mudarConfig({ dias: (dias < 0 ? -1 : 1) * Math.abs(Number(e.target.value)) })
+                }
+              />
+              <Select
+                value={dias < 0 ? "depois" : "antes"}
+                onValueChange={(v) =>
+                  // Zero não tem sinal: «depois» começa em 1 dia.
+                  mudarConfig({ dias: v === "depois" ? -(Math.abs(dias) || 1) : Math.abs(dias) })
+                }
+              >
+                <SelectTrigger className="w-44" aria-label="Antes ou depois da data">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="antes">dias antes</SelectItem>
+                  <SelectItem value="depois">dias depois</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Use 0 para o próprio dia. Dispara uma vez por negócio.
+            </p>
+          </div>
+        </>
+      )}
+
+      <Condicoes g={g} onChange={(condicoes) => onChange({ ...g, condicoes })} />
+    </div>
+  );
+}
+
+function Condicoes({ g, onChange }: { g: GatilhoDeEvento; onChange: (c: Condicao[]) => void }) {
+  const { etapas, carregando } = useEtapasDoFluxo();
+  const campos = CAMPOS_POR_GATILHO[g.evento];
+  const mudar = (i: number, patch: Partial<Condicao>) =>
+    onChange(g.condicoes.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="font-medium">Só se</p>
+        <p className="text-sm text-muted-foreground">
+          {g.condicoes.length === 0
+            ? "Sem condição: vale para todos os casos."
+            : "Todas as condições precisam valer."}
+        </p>
+      </div>
+      {g.condicoes.map((c, i) => {
+        const campo = campos.find((x) => x.value === c.field);
+        const operadores = (
+          campo?.kind === "stage" ? ["eq", "neq"] : ["eq", "neq", "contains"]
+        ) as Condicao["op"][];
+        return (
+          <div key={i} className="space-y-2 rounded-xl border border-border p-3">
+            <div className="flex items-center gap-2">
+              <Select
+                value={c.field}
+                onValueChange={(v) =>
+                  // Outro campo, outro valor: uma tag não é uma etapa.
+                  mudar(i, {
+                    field: v,
+                    op: campos.find((x) => x.value === v)?.op ?? "eq",
+                    value: "",
+                  })
+                }
+              >
+                <SelectTrigger className="min-w-0 flex-1" aria-label="Campo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {campos.map((x) => (
+                    <SelectItem key={x.value} value={x.value}>
+                      {x.label}
+                    </SelectItem>
+                  ))}
+                  {!campo && <SelectItem value={c.field}>{c.field}</SelectItem>}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Remover condição"
+                onClick={() => onChange(g.condicoes.filter((_, j) => j !== i))}
+              >
+                <Trash size={16} aria-hidden />
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Select value={c.op} onValueChange={(v) => mudar(i, { op: v as Condicao["op"] })}>
+                <SelectTrigger className="sm:w-36" aria-label="Comparação">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {operadores.map((o) => (
+                    <SelectItem key={o} value={o}>
+                      {o === "contains" && campo?.lista ? "tem a tag" : OPERADORES_DAS_CONDICOES[o]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {campo?.kind === "stage" ? (
+                <Select value={c.value} onValueChange={(v) => mudar(i, { value: v })}>
+                  <SelectTrigger className="min-w-0 flex-1" aria-label="Etapa">
+                    <SelectValue placeholder={carregando ? "Carregando…" : "Escolha a etapa"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {etapasPorFunil(etapas).map((f) => (
+                      <SelectGroup key={f.id}>
+                        <SelectLabel>{f.nome}</SelectLabel>
+                        {f.etapas.map((e) => (
+                          <SelectItem key={e.stageId} value={e.stageId}>
+                            {e.stageName} · {e.pipelineName}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  className="min-w-0 flex-1"
+                  value={c.value}
+                  aria-label="Valor"
+                  placeholder={campo?.lista ? "nome da tag" : "valor"}
+                  onChange={(e) => mudar(i, { value: e.target.value })}
+                />
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {campos.length > 0 && g.condicoes.length < 10 && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            onChange([...g.condicoes, { field: campos[0]!.value, op: campos[0]!.op, value: "" }])
+          }
+        >
+          <Plus size={16} aria-hidden className="mr-1" />
+          Adicionar condição
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ─── gatilhos da conversa ────────────────────────────────────────────────────
+
+function DaConversa({ config, onChange }: Props) {
+  const { etapas } = useEtapasDoFluxo();
+  const kind = String(config.kind ?? "");
+  const params = (config.params ?? {}) as Config;
+  const mudar = (patch: Config) => {
+    const novos = { ...params, ...patch };
+    for (const k of Object.keys(novos)) if (novos[k] === undefined) delete novos[k];
+    onChange({ ...config, params: novos });
+  };
+  const minutos = typeof params.threshold_minutes === "number" ? params.threshold_minutes : 60;
+  const teto = typeof params.max_silence_minutes === "number" ? params.max_silence_minutes : null;
+  const pausa =
+    typeof params.reentry_pause_minutes === "number" ? params.reentry_pause_minutes : null;
+
+  return (
+    <div className="space-y-5">
+      {kind === "silence" && (
+        <>
+          <CampoDeTempo
+            id="silencio-minimo"
+            rotulo="Depois de quanto tempo sem resposta"
+            minutos={minutos}
+            onChange={(v) => mudar({ threshold_minutes: v })}
+            ajuda="De 5 minutos a 7 dias, contando da última mensagem do cliente."
+          />
+          <Opcional
+            id="silencio-teto"
+            titulo="Só silêncios recentes"
+            texto="Sem isto, ao ligar a automação ela pega também conversas paradas há muito tempo."
+            ligado={teto !== null}
+            onLigar={(l) =>
+              mudar({ max_silence_minutes: l ? Math.min(minutos * 2, 10_080) : undefined })
+            }
+          >
+            <CampoDeTempo
+              id="silencio-maximo"
+              rotulo="No máximo há"
+              minutos={teto ?? 0}
+              onChange={(v) => mudar({ max_silence_minutes: v })}
+            />
+          </Opcional>
+          <Opcional
+            id="silencio-pausa"
+            titulo="Não repetir para a mesma pessoa"
+            texto="Depois que a automação termina, espera um tempo antes de poder recomeçar com ela."
+            ligado={pausa !== null && pausa > 0}
+            onLigar={(l) =>
+              mudar({
+                reentry_pause_minutes: l ? 10_080 : undefined,
+                reentry_pause_basis: undefined,
+              })
+            }
+          >
+            <CampoDeTempo
+              id="silencio-pausa-tempo"
+              rotulo="Esperar"
+              minutos={pausa ?? 0}
+              onChange={(v) => mudar({ reentry_pause_minutes: v })}
+            />
+          </Opcional>
+        </>
+      )}
+      {kind === "inbound_after_silence" && (
+        <CampoDeTempo
+          id="retorno-minimo"
+          rotulo="Sumido há pelo menos"
+          minutos={minutos}
+          onChange={(v) => mudar({ threshold_minutes: v })}
+          ajuda="De 1 hora a 90 dias."
+        />
+      )}
+      {(kind === "silence" || kind === "inbound_after_silence") && (
+        <div className="space-y-2">
+          <Label htmlFor="gatilho-tags">Só quem tem uma destas tags (opcional)</Label>
+          <Input
+            id="gatilho-tags"
+            defaultValue={Array.isArray(params.segments) ? params.segments.join(", ") : ""}
+            placeholder="vip, orçamento"
+            onChange={(e) => {
+              const tags = e.target.value
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean);
+              mudar({ segments: tags.length > 0 ? tags : undefined });
+            }}
+          />
+        </div>
+      )}
+      {kind === "case_opened" && (
+        <Explicacao>
+          Começa quando o agente de IA avisa que precisa de uma pessoa para continuar.
+        </Explicacao>
+      )}
+      {kind === "webhook" && (
+        <Explicacao>
+          Não começa sozinha. Em outra automação, use o passo «Iniciar outra automação» e escolha
+          esta.
+        </Explicacao>
+      )}
+      {kind === "stage_change" && (
+        <Explicacao>
+          Começa quando o lead entra em «
+          {etapas.find((e) => e.stageId === params.stage_id)?.stageName ?? "uma etapa do funil"}».
+          Para mudar a etapa, troque o gatilho por «Lead mudou de etapa».
+        </Explicacao>
+      )}
+      {kind === "lead_created" && <Explicacao>Começa quando um lead novo entra.</Explicacao>}
+      {kind === "appointment_no_show" && (
+        <Explicacao>Começa quando a equipe marca que a pessoa faltou.</Explicacao>
+      )}
+      {kind !== "webhook" && (
+        <Opcional
+          id="parar-na-resposta"
+          titulo="Parar quando o cliente responder"
+          texto="A automação termina assim que ele escrever, para ninguém insistir com quem já voltou."
+          ligado={config.cancel_on_reply === true}
+          onLigar={(l) => {
+            const { cancel_on_reply: _antes, ...resto } = config;
+            onChange(l ? { ...resto, cancel_on_reply: true } : resto);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Explicacao({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-xl bg-info-bg p-3 text-sm text-info-fg">{children}</p>;
+}
+
+export function Opcional({
+  id,
+  titulo,
+  texto,
+  ligado,
+  onLigar,
+  children,
+}: {
+  id: string;
+  titulo: string;
+  texto: string;
+  ligado: boolean;
+  onLigar: (ligado: boolean) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-3 rounded-xl border border-border p-3">
+      <div className="flex items-start justify-between gap-3">
+        <label htmlFor={id} className="min-w-0 cursor-pointer">
+          <span className="block font-medium">{titulo}</span>
+          <span className="block text-sm text-muted-foreground">{texto}</span>
+        </label>
+        <Switch id={id} checked={ligado} onCheckedChange={onLigar} />
+      </div>
+      {ligado && children}
+    </div>
+  );
+}

@@ -1,27 +1,23 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
-import { FlowBuilder } from "@/app/app/ai/followups/[id]/_components/FlowBuilder";
+import { AbrirRegraAntiga } from "@/components/automacoes/AbrirRegraAntiga";
+import { EditorDeAutomacao } from "@/components/automacoes/editor/EditorDeAutomacao";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import type { FollowupFlowDetailRow } from "@/hooks/followup/useFollowupFlow";
 import { rascunhoDoFluxo } from "@/lib/followup/rascunho";
 import { createClient } from "@/lib/supabase/server";
-import { TelaDaAutomacao, type RegraDaTela } from "./_components/TelaDaAutomacao";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Automação" };
 
-const COLUNAS_DA_REGRA =
-  "id, name, trigger_event, conditions, actions, trigger_config, is_active, run_count";
 const COLUNAS_DO_FLUXO =
   "id, name, status, active_version_id, draft_graph, handoff_policy, trigger_config, surface, created_at, updated_at";
 
 /**
- * Abre uma automação. Duas origens, o mesmo endereço:
- *  - um FLUXO de automação de CRM (motor único): o editor de diagrama, com gatilho, condições e passos;
- *  - uma REGRA antiga (ainda não migrada): o diagrama só de leitura.
- * Gerente em diante.
+ * Abre uma automação no editor de diagrama. A que ainda está no formato antigo é convertida quando a pessoa
+ * pede para abrir. Roteiro de atendimento tem tela própria. Gerente em diante.
  */
 export default async function AutomacaoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -39,7 +35,7 @@ export default async function AutomacaoPage({ params }: { params: Promise<{ id: 
     .select(COLUNAS_DO_FLUXO)
     .eq("id", id)
     .eq("organization_id", activeOrg.orgId)
-    .eq("surface", "crm_automation")
+    .in("surface", ["crm_automation", "followup"])
     .maybeSingle();
 
   if (fluxo) {
@@ -64,20 +60,18 @@ export default async function AutomacaoPage({ params }: { params: Promise<{ id: 
       versions_count: versoes?.length ?? 0,
       previous_version_id: versoes?.[1]?.id ?? null,
     };
-    return (
-      <div className="flex h-full flex-col">
-        <FlowBuilder flowId={id} initialData={flow} />
-      </div>
-    );
+    return <EditorDeAutomacao key={id} flow={flow} />;
   }
 
   const { data: regra } = await supabase
     .from("automation_rules")
-    .select(COLUNAS_DA_REGRA)
+    .select("*")
     .eq("id", id)
     .eq("organization_id", activeOrg.orgId)
     .maybeSingle();
   if (!regra) notFound();
 
-  return <TelaDaAutomacao regra={regra as unknown as RegraDaTela} />;
+  if (regra.migrated_to_pointer_id) redirect(`/app/automacoes/${regra.migrated_to_pointer_id}`);
+
+  return <AbrirRegraAntiga id={id} nome={regra.name} />;
 }

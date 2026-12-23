@@ -122,12 +122,14 @@ async function criaComNomeLivre(
 
 export async function migrarRegras(
   db: MigracaoDb,
-  params: { orgId: string; userId: string },
+  /** `ruleId`: só esta regra (a pessoa a abriu na lista). Sem ele, todas. */
+  params: { orgId: string; userId: string; ruleId?: string },
 ): Promise<LinhaDoRelatorio[]> {
-  const { orgId, userId } = params;
+  const { orgId, userId, ruleId } = params;
   const relatorio: LinhaDoRelatorio[] = [];
 
   for (const regra of await db.listaRegras(orgId)) {
+    if (ruleId !== undefined && regra.id !== ruleId) continue;
     const base = { rule_id: regra.id, name: regra.name, is_active: regra.is_active };
 
     // Já migrada. Se a rodada anterior caiu entre desligar a regra e publicar o fluxo, retoma daqui.

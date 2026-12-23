@@ -8,6 +8,8 @@
  */
 import { z } from "zod";
 
+import { PADRAO_DE_EVENTO_PERSONALIZADO } from "@/lib/conversoes/regras-meta";
+
 import {
   GATILHO_DE_DATA_DO_FUNIL,
   configDoGatilhoDeData,
@@ -278,6 +280,17 @@ const acoesFixas = [
     type: z.literal("apply_task_plan"),
     config: z.object({
       plano_id: z.string().trim().min(1).max(64),
+    }),
+  }),
+  // Avisar a Meta (API de Conversões): o nome do evento, padrão ou personalizado — a mesma régua das regras por
+  // etapa (`lib/conversoes/regras-meta.ts`). A compra (`Purchase`) não entra: ela sai sozinha no negócio ganho.
+  z.object({
+    type: z.literal("send_meta_event"),
+    config: z.object({
+      evento: z
+        .string()
+        .regex(PADRAO_DE_EVENTO_PERSONALIZADO, "Escolha o evento da Meta.")
+        .refine((e) => e !== "Purchase", "A compra já é enviada sozinha quando o negócio é ganho."),
     }),
   }),
 ] as const;

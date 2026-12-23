@@ -19,6 +19,7 @@ import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createFollowupFlowSchema } from "@/lib/followup/api-schemas";
+import { cifrarSegredosDoGrafo } from "@/lib/followup/segredos-do-grafo";
 import { grafoInicialDaAutomacao } from "@/lib/followup/grafo-inicial-da-automacao";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -99,6 +100,23 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("not_found", t("Fluxo não encontrado."), 404, { requestId });
   }
 
+  const daAutomacao = parsed.data.surface === "crm_automation";
+  let grafo = null;
+  if (daAutomacao) {
+    grafo = await cifrarSegredosDoGrafo(
+      createAdminClient(),
+      parsed.data.draft_graph ?? grafoInicialDaAutomacao(),
+    );
+    if (grafo === null) {
+      return fail(
+        "encryption_unavailable",
+        t("Não foi possível guardar o segredo do webhook com segurança. Crie a automação sem segredo."),
+        422,
+        { requestId },
+      );
+    }
+  }
+
   const { data: created, error: insErr } = await supabase
     .from("followup_flow_pointers")
     .insert({
@@ -106,7 +124,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       name: parsed.data.name,
       ...(parsed.data.surface !== undefined ? { surface: parsed.data.surface } : {}),
       // Automação de CRM nasce com um caminho (gatilho → fim) para a pessoa continuar de onde clicar.
-      ...(parsed.data.surface === "crm_automation" ? { draft_graph: grafoInicialDaAutomacao() } : {}),
+      ...(grafo ? { draft_graph: grafo } : {}),
+      ...(daAutomacao && parsed.data.trigger_config
+        ? { trigger_config: parsed.data.trigger_config }
+        : {}),
     })
     .select("*")
     .single();

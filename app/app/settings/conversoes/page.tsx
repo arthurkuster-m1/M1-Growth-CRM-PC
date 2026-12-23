@@ -78,6 +78,7 @@ import { RegrasDeConversaoGoogle, type EtapaAberta } from "./_regrasGoogle";
 import { listarRegrasGoogle } from "@/lib/conversoes/regras-google";
 import { RegrasDeConversaoMeta } from "./_regrasMeta";
 import { listarRegrasMeta, rotuloDoEventoDaMeta } from "@/lib/conversoes/regras-meta";
+import { rotulosDosEventosDeAutomacao } from "@/lib/conversoes/evento-de-automacao";
 
 export const metadata = { title: "Conversões" };
 export const dynamic = "force-dynamic";
@@ -160,6 +161,7 @@ export default async function ConversoesPage({
       eventName: r.eventName,
       label: `${rotuloDoEventoDaMeta(r.metaEvent)} (Meta)`,
     })),
+    ...rotulosDosEventosDeAutomacao(),
   ];
   const linhaDaOrganizacao = organizacao.data as { slug: string | null; settings?: unknown } | null;
   const slug = linhaDaOrganizacao?.slug ?? null;

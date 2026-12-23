@@ -64,6 +64,7 @@ import { triggerConfigSchema } from "./api-schemas";
 import type { ItemDeAcaoDeCrm } from "./acao-de-crm";
 import {
   ERRO_FLUXO_SEM_CONTATO,
+  ehAutomacao,
   exigeContato,
   semContato,
   sujeitoDe,
@@ -715,12 +716,12 @@ async function applyResult(
     await db.abrirAvisoRecuperacaoEsgotada?.(avisoEsgotada);
   }
 
-  // Automação (sem contato) que acabou de avançar para "agora": segue nesta rodada, com a trava da linha mantida
-  // para outro relógio não a pegar no meio. Follow-up com contato não entra aqui: o ritmo dele é o do relógio.
+  // Automação que acabou de avançar para "agora": segue nesta rodada, com a trava da linha mantida para outro
+  // relógio não a pegar no meio. Follow-up (sem sujeito de evento) não entra aqui: o ritmo dele é o do relógio.
   const continua =
     !!seguir &&
     !isReplay &&
-    semContato(enrollment) &&
+    ehAutomacao(enrollment) &&
     result.kind === "advance" &&
     result.next_eval_at.getTime() <= clock().getTime();
   if (continua) {
@@ -789,6 +790,7 @@ function itemDeAcaoDeCrm(
     pointer_id: enrollment.pointer_id,
     node_id: node.id,
     source_event_id: enrollment.source_event_id ?? null,
+    contact_id: enrollment.contact_id,
     subject: sujeitoDe(enrollment),
     action: { type: node.config.action.type, config: (node.config.action.config ?? {}) as Record<string, unknown> },
     indice: Math.max(indice, 0),
@@ -899,13 +901,23 @@ async function processEnrollment(
     return;
   }
 
-  const leadRow =
+  // O sujeito do evento manda (o lead que disparou), e o contato completa (nome).
+  const sujeito = sujeitoDe(enrollment);
+  const doContato =
     enrollment.contact_id === null
-      ? ((await db.loadLeadFactsDoSujeito?.(enrollment.organization_id, sujeitoDe(enrollment))) ?? {
-          lead_stage: null,
-          tags: [],
-        })
+      ? null
       : await db.loadLeadFacts(enrollment.organization_id, enrollment.contact_id);
+  const doSujeito =
+    enrollment.contact_id === null || sujeito
+      ? ((await db.loadLeadFactsDoSujeito?.(enrollment.organization_id, sujeito)) ?? null)
+      : null;
+  const leadRow = {
+    lead_stage: null,
+    tags: [],
+    ...doContato,
+    ...doSujeito,
+    contact_name: doContato?.contact_name ?? doSujeito?.contact_name ?? null,
+  };
   const lead: LeadFacts = {
     lead_stage: leadRow.lead_stage,
     tags: leadRow.tags,
@@ -1137,7 +1149,8 @@ async function negocioDoItem(
   pipelineId?: string,
 ): Promise<Record<string, unknown> | null> {
   let contatoId = item.contact_id;
-  if (contatoId === null) {
+  // O LEAD do evento vence o contato: quem tem dois negócios mexeria no errado ("o mais recente").
+  if (contatoId === null || item.subject?.kind === "lead") {
     const sujeito = item.subject ?? null;
     if (!sujeito) return null;
     if (sujeito.kind === "lead") {

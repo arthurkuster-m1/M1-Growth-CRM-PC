@@ -11,7 +11,7 @@ vi.mock("@/lib/automation/engine", () => ({
 
 import {
   adiarAcaoDeCrm,
-  ERRO_EVENTO_DE_ORIGEM_INDISPONIVEL,
+  ERRO_SEM_ORIGEM,
   executarAcaoDeCrm,
   type ItemDeAcaoDeCrm,
 } from "./acao-de-crm";
@@ -25,6 +25,7 @@ function item(extra: Partial<ItemDeAcaoDeCrm> = {}): ItemDeAcaoDeCrm {
     pointer_id: "ptr-1",
     node_id: "n2",
     source_event_id: "ev-1",
+    contact_id: null,
     subject: { kind: "lead", id: "lead-1" },
     action: { type: "add_tag", config: { tags: ["vip"] } },
     indice: 1,
@@ -123,19 +124,52 @@ describe("executarAcaoDeCrm", () => {
     expect(a.consultas).toEqual([]);
   });
 
-  it("sem o evento de origem falha com o motivo (nunca executa no escuro)", async () => {
+  it("sem o evento de origem, usa o sujeito da inscrição — sem inventar um id de evento", async () => {
+    let recebido: ActionCtx | undefined;
+    registro.set("add_tag", {
+      type: "add_tag",
+      execute: async (ctx) => {
+        recebido = ctx;
+        return { type: "add_tag", status: "success" };
+      },
+    });
+    // fluxo que nasceu da conversa (silêncio), e evento que a retenção já apagou
+    await executarAcaoDeCrm(
+      admin(null).client,
+      item({ source_event_id: null, subject: null, contact_id: "c-1" }),
+    );
+    expect(recebido?.event).toMatchObject({ entity_kind: "contact", entity_id: "c-1" });
+    expect(recebido?.event.id).toBeUndefined();
+
+    await executarAcaoDeCrm(admin(null).client, item());
+    expect(recebido?.event).toMatchObject({ entity_kind: "crm_lead", entity_id: "lead-1" });
+  });
+
+  it("sem evento, sem sujeito e sem contato, falha com o motivo (nunca executa no escuro)", async () => {
     const executa = vi.fn(async () => ({ type: "add_tag", status: "success" as const }));
     registro.set("add_tag", { type: "add_tag", execute: executa });
-
-    // a inscrição não guarda o id do evento
-    const semId = await executarAcaoDeCrm(admin(EVENTO).client, item({ source_event_id: null }));
-    // tem o id, mas a linha do event_log não existe mais (retenção)
-    const semLinha = await executarAcaoDeCrm(admin(null).client, item());
-
-    for (const r of [semId, semLinha]) {
-      expect(r).toMatchObject({ status: "failed", error: ERRO_EVENTO_DE_ORIGEM_INDISPONIVEL });
-    }
+    const r = await executarAcaoDeCrm(
+      admin(EVENTO).client,
+      item({ source_event_id: null, subject: null, contact_id: null }),
+    );
+    expect(r).toMatchObject({ status: "failed", error: ERRO_SEM_ORIGEM });
     expect(executa).not.toHaveBeenCalled();
+  });
+
+  it("autoriza a conversa a abrir na hora do envio", async () => {
+    let recebido: ActionCtx | undefined;
+    registro.set("send_whatsapp_message", {
+      type: "send_whatsapp_message",
+      execute: async (ctx) => {
+        recebido = ctx;
+        return { type: "send_whatsapp_message", status: "success" };
+      },
+    });
+    await executarAcaoDeCrm(
+      admin(EVENTO).client,
+      item({ action: { type: "send_whatsapp_message", config: {} } }),
+    );
+    expect(recebido?.atendimentoNaHora).toBe(true);
   });
 
   it("ação que reabriria o próprio gatilho é pulada, não executada", async () => {

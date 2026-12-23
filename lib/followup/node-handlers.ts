@@ -10,6 +10,8 @@ import { parseReplyCount } from "./parse-count";
 import { clampEspera, esperaPlanejadaDe, type EsperaAdaptativa } from "./timing-plan";
 import { fraseDeConfirmacao } from "./vocabulario";
 
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
 export type EnrollmentStatus =
   | "active"
   | "waiting_reply"
@@ -756,9 +758,13 @@ export function processNode(input: {
             node.config.save_to !== undefined
               ? undefined
               : node.config.branches.find((b) => {
-                  const needle = b.pattern.trim().toLowerCase();
-                  if (needle.length === 0) return false;
-                  return b.op === "eq" ? body === needle : body.includes(needle);
+                  // Várias palavras separadas por vírgula valem por qualquer uma; acento não separa "nao" de "não".
+                  const texto = semAcento(body);
+                  return b.pattern.split(",").some((parte) => {
+                    const needle = semAcento(parte.trim().toLowerCase());
+                    if (needle.length === 0) return false;
+                    return b.op === "eq" ? texto === needle : texto.includes(needle);
+                  });
                 });
           const edge = hit
             ? selectEdge(edges, node.id, { type: "branch", branch_id: hit.id })

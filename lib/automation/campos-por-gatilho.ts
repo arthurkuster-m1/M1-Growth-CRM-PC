@@ -1,8 +1,6 @@
 /**
- * OS CAMPOS QUE CADA GATILHO DEIXA FILTRAR — uma lista só para os dois editores (a regra, `RuleEditor`, e a
- * barra «Quando» da automação em diagrama, `GatilhoDaAutomacao`). Duas listas divergiriam, e o que sobra numa
- * e falta na outra é automação que dispara para quem não devia (sem "Etapa de destino", "quando mudar de etapa"
- * vale para QUALQUER etapa).
+ * OS CAMPOS QUE CADA GATILHO DEIXA FILTRAR: a lista que o formulário do gatilho oferece. O que falta aqui é
+ * automação que dispara para quem não devia (sem "Etapa de destino", "mudou de etapa" vale para QUALQUER etapa).
  */
 import type { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
 
