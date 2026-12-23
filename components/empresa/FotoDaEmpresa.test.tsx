@@ -6,25 +6,25 @@ import { FotoDaEmpresa, iniciaisDaEmpresa } from "./FotoDaEmpresa";
 
 describe("FotoDaEmpresa", () => {
   it("iniciais: a 1ª letra das duas primeiras palavras", () => {
-    expect(iniciaisDaEmpresa("Rua Model")).toBe("RM");
+    expect(iniciaisDaEmpresa("Rio Modelo")).toBe("RM");
     expect(iniciaisDaEmpresa("Assessoria M1 Digital")).toBe("AM");
-    expect(iniciaisDaEmpresa("one company")).toBe("OC");
-    expect(iniciaisDaEmpresa("  diary  ")).toBe("D");
+    expect(iniciaisDaEmpresa("olho claro")).toBe("OC");
+    expect(iniciaisDaEmpresa("  dados  ")).toBe("D");
     expect(iniciaisDaEmpresa("")).toBe("?");
   });
 
   it("com logo mostra a imagem; sem logo, as iniciais", () => {
-    const { rerender } = render(<FotoDaEmpresa nome="Rua Model" logoUrl="https://x.test/l.png" />);
-    expect(screen.getByRole("img", { name: "Rua Model" }).getAttribute("src")).toBe(
+    const { rerender } = render(<FotoDaEmpresa nome="Rio Modelo" logoUrl="https://x.test/l.png" />);
+    expect(screen.getByRole("img", { name: "Rio Modelo" }).getAttribute("src")).toBe(
       "https://x.test/l.png",
     );
-    rerender(<FotoDaEmpresa nome="Rua Model" logoUrl={null} />);
+    rerender(<FotoDaEmpresa nome="Rio Modelo" logoUrl={null} />);
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByText("RM")).toBeTruthy();
   });
 
   it("logo que não carrega cai nas iniciais", () => {
-    render(<FotoDaEmpresa nome="Diary Talents" logoUrl="https://x.test/quebrada.png" />);
+    render(<FotoDaEmpresa nome="Dados Teste" logoUrl="https://x.test/quebrada.png" />);
     fireEvent.error(screen.getByRole("img"));
     expect(screen.getByText("DT")).toBeTruthy();
   });

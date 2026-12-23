@@ -6,7 +6,7 @@
 
 ## ESTADO EM 04/11/2026 — VPS NOVA NO AR (leia primeiro; vale mais que as seções antigas sobre Caddy/porta 3001 da VPS velha)
 
-**Onde roda:** VPS Oracle (São Paulo, IP 163.176.43.6, Ubuntu 22.04 **ARM64**, 4 núcleos, 23 GB, swap 4 GB). O n8n (leads das campanhas → Excel) mora na mesma máquina e é **intocável**: projeto Docker próprio em `/home/ubuntu/automacoes`. Proxy = **Nginx Proxy Manager** (contêiner `npm`, painel na porta 81). Nunca reiniciar `npm`; só `docker exec npm nginx -t && docker exec npm nginx -s reload`.
+**Onde roda:** VPS Oracle (São Paulo, Ubuntu 22.04 **ARM64**, 4 núcleos, 23 GB, swap 4 GB). O n8n (leads das campanhas → Excel) mora na mesma máquina e é **intocável**: projeto Docker próprio em `/home/ubuntu/automacoes`. Proxy = **Nginx Proxy Manager** (contêiner `npm`). Nunca reiniciar `npm`; só `docker exec npm nginx -t && docker exec npm nginx -s reload`.
 
 **Endereços:** CRM `https://app.assessoria-m1.com.br` · API do Supabase `https://supabase.assessoria-m1.com.br` (só `/auth /rest /realtime /storage /functions /graphql` `/v1`; o Studio responde 404 por regra do NPM) · n8n `https://n8n.assessoria-m1.com.br`. O host antigo `crm.` foi removido.
 
@@ -16,16 +16,15 @@
 - Redis + SRH em `/opt/m1-whatsapp` (WAHA ainda **não** subiu: Fase 4). Health do app mostra `waha: down` até lá — por isso o monitor aponta o `/login`.
 - Atualização: `git push origin main` → GitHub `build-m1` → release `m1-build-latest` → timer `m1-puxar-build` (2 em 2 min) troca `.next` e reinicia (volta sozinho se falhar). As 3 variáveis públicas do GitHub (Variables) já apontam para o banco novo. Abas abertas dão "Server Reference ID did not match" até recarregar (Ctrl+Shift+R).
 - Rotinas: **39 linhas no crontab do usuário `ubuntu`** chamando `http://127.0.0.1:3001/api/v1/cron/*` com o `INTERNAL_SECRET` (mesma lista de `docker/scheduler/entrypoint.sh`; o script em si está quebrado por aspas num comentário — não usá-lo; refazer o crontab lendo as linhas `minuto|timeout|rota`). Não instalar os timers `deploy/vps/m1-tarefas-repetidas|vendas-recorrentes|campanhas-meta`: já estão na lista (duplicariam).
-- **Backup diário** 03:15 UTC: `/home/ubuntu/backup-diario.sh` (bancos do CRM e do n8n, storage, chaves e as sessões do WhatsApp `waha.tgz`; criptografado com `gpg`, senha em `/home/ubuntu/.senha-backup`) → Cloudflare R2, bucket `m1-backups/diario/`, retenção 14 dias; log em `/home/ubuntu/backups/backup.log`. **Restauração testada** em banco limpo (usuário, empresa, chave de cifra, workflows e credenciais do n8n batem). Credencial do R2 só em `~/.config/rclone/rclone.conf`. A senha do backup precisa existir também no gerenciador de senhas do Arthur.
-- WhatsApp (05/11/2026): WAHA padrão da agência em `127.0.0.1:3100` + uma instância isolada por cliente (`/opt/m1-whatsapp/clientes/<slug>/`, portas 3101 rua-model, 3102 one-company, 3103 diore; criar outra com `/opt/m1-whatsapp/novo-cliente.sh <slug> <porta>`). Chaves só em `/home/ubuntu/segredos-waha.env` e `.env.local` (modo 600). Duas sessões de TESTE conectadas no WAHA padrão (assessoria-m1 e 05-rua-model); instâncias 3101-3103 pausadas e vazias. Serviço `m1-worker` ligado (vigia de sessão, fila de eventos), com a IA DESLIGADA (0 agentes, 0 chaves de IA); decisão do Arthur: IA segue pausada. Detalhes e licença em `deploy/vps/whatsapp/LEIA-ME.md`.
+- **Backup diário** 03:15 UTC (bancos do CRM e do n8n, storage, chaves e sessões do WhatsApp), criptografado e guardado fora da VPS, retenção 14 dias. **Restauração testada** em banco limpo (usuário, empresa, chave de cifra, workflows e credenciais do n8n batem). Credencial só na VPS. A senha do backup precisa existir também no gerenciador de senhas do Arthur.
+- WhatsApp (05/11/2026): WAHA padrão da agência em `127.0.0.1:3100` + uma instância isolada por cliente (`/opt/m1-whatsapp/clientes/<slug>/`, portas a partir de 3101; criar outra com `/opt/m1-whatsapp/novo-cliente.sh <slug> <porta>`). Chaves só na VPS (modo 600). Duas sessões de TESTE conectadas no WAHA padrão (a da agência e a de um cliente); instâncias 3101-3103 pausadas e vazias. Serviço `m1-worker` ligado (vigia de sessão, fila de eventos), com a IA DESLIGADA (0 agentes, 0 chaves de IA); decisão do Arthur: IA segue pausada. Detalhes e licença em `deploy/vps/whatsapp/LEIA-ME.md`.
 - Monitor externo: UptimeRobot (3 monitores verdes).
-- Banco: `baseline.sql` aplicado (install e update, 0 erro), 230+ tabelas, todas com RLS; isolamento entre empresas provado com usuário comum (super-admin enxerga tudo, por desenho). Chave de cifra dos segredos em `private.app_secrets` (nome `nuvemshop_oauth_key`; cópia em `/home/ubuntu/segredos-m1.env`). Dono: arthurkuster2.0@gmail.com, empresa "Assessoria M1".
+- Banco: `baseline.sql` aplicado (install e update, 0 erro), 230+ tabelas, todas com RLS; isolamento entre empresas provado com usuário comum (super-admin enxerga tudo, por desenho). Chave de cifra dos segredos em `private.app_secrets` (nome `nuvemshop_oauth_key`). Dono: o Arthur, empresa "Assessoria M1".
 - Marca: o banco novo começou sem marca; `APP_NAME`/`APP_ACCENT_HEX` no `.env.local` são só semente. Logo e ajuste fino em `/admin/marca` (o Arthur faz pela tela).
 
-**✅ Backup de boot da Oracle:** criado pelo Arthur em 04/11/2026 (nome `boot-m1-antes-da-fase4-2026-11-04`, completo, no volume `M1-Growth-N8N (Boot Volume)`, 100 GB). Eu não vi o console: ele confirmou "feito". Repetir antes de mudanças grandes na VPS.
+**✅ Backup de boot da Oracle:** criado pelo Arthur em 04/11/2026. Eu não vi o console: ele confirmou "feito". Repetir antes de mudanças grandes na VPS.
 
 **Pendências técnicas anotadas:**
-- Porta 81 do NPM aberta para a internet: restringir depois do go-live.
 - `docker/scheduler/entrypoint.sh` quebra no comentário com aspas da tarefa repetida (afeta o agendador em Docker; a VPS não o usa).
 - Advanced do host `app.` no NPM tem `client_max_body_size 100m` + buffers 32k (corrige 502 "upstream sent too big header" nas telas logadas). Se sumir após salvar o host, recolar.
 - `/opt/m1-growth-crm/deploy/vps/m1-puxar-build.sh` ganhou `chown -R ubuntu:ubuntu .next` (o app roda como `ubuntu`, o script como root).
@@ -66,7 +65,7 @@ Escopo desejado (longo): login e-mail/Google, super admin multi-tenant, Estraté
 ## Banco (Supabase de TESTE)
 - Projeto novo `fpxgtidrkcypzbsmchev` (sa-east-1), só do M1. Credenciais só no `.env.local`.
 - **NUNCA tocar, apagar ou apontar para o Supabase `gyskfoxsltgjhagxkbhg`** (é do DeskcommCRM antigo do Arthur).
-- Troque todas as senhas/chaves antes de qualquer uso com dado real (já foram coladas em chat).
+- Troque todas as senhas/chaves de teste antes de qualquer uso com dado real.
 - Migrations próprias: 0582 (status por organização + posição), 0583 (`user_view_preferences`), 0584 (propriedades personalizadas + `custom_fields`). Cada uma existe como arquivo em `supabase/migrations/` E como bloco no fim do `supabase/baseline.sql`. Já aplicadas no banco novo.
 - Para aplicar migration nova: script Node com `pg` lendo a connection string do `.env.local` (não há `psql`), aplicando 2× (idempotência), testando RLS em transação com ROLLBACK. Senha com `#` precisa ser codificada (`%23`) na URL.
 - Acesso ao app: Arthur entra sozinho (login Supabase). **Nunca digite a senha dele em tela de login.**

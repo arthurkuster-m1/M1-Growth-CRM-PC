@@ -33,9 +33,7 @@ A chave em texto puro e o HMAC ficam só em `/home/ubuntu/segredos-waha.env` (mo
 | Cliente | Endereço | Porta |
 |---|---|---|
 | assessoria-m1 (WAHA padrão, stack `m1-whatsapp`) | http://127.0.0.1:3100 | 3100 |
-| rua-model | http://127.0.0.1:3101 | 3101 |
-| one-company | http://127.0.0.1:3102 | 3102 |
-| diore | http://127.0.0.1:3103 | 3103 |
+| uma por cliente (`ls /opt/m1-whatsapp/clientes` na VPS) | http://127.0.0.1:310N | a partir de 3101 |
 
 Próximo cliente: porta 3104, 3105… Conferir: `curl -s -o /dev/null -w "%{http_code}\n" -H "X-Api-Key: <chave>" http://127.0.0.1:<porta>/api/sessions`
 (200 com a chave, 401 sem ela). O app só lê um `WAHA_API_BASE_URL` global; o endereço e a chave de cada empresa entram pela aba
@@ -45,7 +43,7 @@ Conexões quando o campo "WAHA desta empresa" existir. O webhook é verificado c
 ## Teste de carga do WAHA padrão (05/11/2026): 1 WAHA para vários números?
 
 Feito com 2 números de teste reais no WAHA padrão (`127.0.0.1:3100`, imagem `noweb-arm-2026.7.2`): um na empresa
-`assessoria-m1` e outro em `05-rua-model` (a `one-company` não foi usada). Limite de memória elevado a 2048m só durante o teste e
+`assessoria-m1` e outro na empresa de um cliente. Limite de memória elevado a 2048m só durante o teste e
 devolvido a 1280m. Registro bruto (fora do git): `/home/ubuntu/teste-waha.log` na VPS.
 
 | Teste | Resultado | Tempo / observação |

@@ -84,7 +84,7 @@ const admin = (scope: string) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   h.linhaDoAdmin = admin("full");
-  h.org = { id: TENANT, slug: "diore", display_name: "Diore Talents" };
+  h.org = { id: TENANT, slug: "empresa-exemplo", display_name: "Empresa Exemplo" };
   h.membros = [{ user_id: "cccccccc-0000-4000-8000-000000000001", revoked_at: null }];
   h.minhas = [{ organization_id: "dddddddd-0000-4000-8000-000000000009" }];
   h.rpc.mockResolvedValue({ data: { deleted: true }, error: null });
@@ -94,7 +94,7 @@ beforeEach(() => {
 describe("DELETE /admin/tenants/[id]", () => {
   it("support_readonly: 403 e nada apagado", async () => {
     h.linhaDoAdmin = admin("support_readonly");
-    const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
+    const res = await DELETE(pedido({ confirm_name: "Empresa Exemplo" }), ctx);
     expect(res.status).toBe(403);
     expect(h.rpc).not.toHaveBeenCalled();
   });
@@ -108,7 +108,7 @@ describe("DELETE /admin/tenants/[id]", () => {
 
   it("a empresa principal do super-admin (a da agência) não pode ser apagada", async () => {
     h.minhas = [{ organization_id: TENANT }];
-    const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
+    const res = await DELETE(pedido({ confirm_name: "Empresa Exemplo" }), ctx);
     expect(res.status).toBe(403);
     expect(h.rpc).not.toHaveBeenCalled();
   });
@@ -118,13 +118,13 @@ describe("DELETE /admin/tenants/[id]", () => {
       { user_id: h.ator, revoked_at: null },
       { user_id: "cccccccc-0000-4000-8000-000000000001", revoked_at: null },
     ];
-    const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
+    const res = await DELETE(pedido({ confirm_name: "Empresa Exemplo" }), ctx);
     expect(res.status).toBe(200);
     expect(h.rpc).toHaveBeenCalledWith("fn_excluir_organizacao", { p_org: TENANT });
   });
 
   it("nome certo: apaga pela função, remove o usuário órfão e audita sem organization_id", async () => {
-    const res = await DELETE(pedido({ confirm_name: " diore talents " }), ctx);
+    const res = await DELETE(pedido({ confirm_name: " empresa exemplo " }), ctx);
     expect(res.status).toBe(200);
     expect(h.rpc).toHaveBeenCalledWith("fn_excluir_organizacao", { p_org: TENANT });
     expect(h.deleteUser).toHaveBeenCalledWith("cccccccc-0000-4000-8000-000000000001");
@@ -137,7 +137,7 @@ describe("DELETE /admin/tenants/[id]", () => {
 
   it("a função falhou: 500 e nenhum usuário removido", async () => {
     h.rpc.mockResolvedValue({ data: null, error: { code: "23001" } });
-    const res = await DELETE(pedido({ confirm_name: "Diore Talents" }), ctx);
+    const res = await DELETE(pedido({ confirm_name: "Empresa Exemplo" }), ctx);
     expect(res.status).toBe(500);
     expect(h.deleteUser).not.toHaveBeenCalled();
   });

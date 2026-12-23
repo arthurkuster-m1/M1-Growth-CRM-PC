@@ -87,6 +87,6 @@ uso do cadastro de oportunidade: abrir a empresa e editar tudo no lugar, estilo 
 - Observação: a ficha atual ainda conta a integração Nuvemshop (`app/api/v1/admin/tenants/[id]/route.ts`, `health`); isso sai.
 - Prova: typecheck, lint e testes novos (PATCH: permissão, validação, auditoria; ficha). **A prova por tela com Playwright que o
   prompt original pede NÃO se aplica ao combinado com o Arthur** (ele testa sozinho); registrar a linha no roteiro de testes.
-- Produção: existe uma empresa (Assessoria M1, slug `assessoria-m1`, dono `arthurkuster2.0@gmail.com`). Serão criadas por esta tela:
-  Rua Model Management (`05-rua-model`), One Company (`06-one-company`) e Diore Talents (`07-diore`), todas com o Arthur como dono.
+- Produção: existe uma empresa (Assessoria M1, slug `assessoria-m1`, dono: o Arthur). Serão criadas por esta tela:
+  as empresas de três clientes, todas com o Arthur como dono.
 - Sugestão de PRs: (1) Plano + PATCH; (2) ficha; (3) equipe; (4) lista e criar.

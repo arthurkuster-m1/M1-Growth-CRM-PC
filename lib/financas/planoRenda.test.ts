@@ -10,21 +10,21 @@ const l = (nome: string, v: number, status: LinhaPlano["status"]): LinhaPlano =>
 });
 describe("calcularPlano", () => {
   const linhas = [
-    l("GM", 7000, "manter"),
-    l("Rua", 600, "manter"),
-    l("One", 1500, "manter"),
-    l("Diore", 1500, "manter"),
+    l("Cliente A", 5000, "manter"),
+    l("Cliente B", 1000, "manter"),
+    l("Cliente C", 2000, "manter"),
+    l("Cliente D", 2000, "manter"),
     l("Novo 1", 1500, "adicionar"),
     l("Novo 2", 1500, "adicionar"),
     l("Novo 3", 1500, "adicionar"),
   ];
   it("exemplo do pedido: 3 clientes de R$ 1.500", () => {
-    const r = calcularPlano(linhas, 15000_00);
+    const r = calcularPlano(linhas, 14000_00);
     expect(r).toMatchObject({
-      total: 15100_00,
-      garantido: 10600_00,
+      total: 14500_00,
+      garantido: 10000_00,
       ticket: 1500_00,
-      falta: 4400_00,
+      falta: 4000_00,
       clientes: 3,
     });
   });

@@ -110,7 +110,7 @@ passo B.
       (backup diário e sem pausa por inatividade). Avaliar o complemento de recuperação a qualquer momento (PITR).
 - [ ] **[C]** Aplicar o `supabase/baseline.sql` no projeto novo e rodar `bootstrap-owner` (o que o `install.sh` faz),
       com `ON_ERROR_STOP=1`, e conferir o isolamento entre organizações (RLS) com os testes de invariantes.
-- [ ] **[A]** Gerar chaves e senhas **novas** (as de teste foram coladas em chat): Supabase (anon, service role,
+- [ ] **[A]** Gerar chaves e senhas **novas**: Supabase (anon, service role,
       senha do banco), chave de cifra dos segredos (`NUVEMSHOP_OAUTH_ENCRYPTION_KEY`), chave da WAHA, `.env` de produção
       só na VPS, nunca no GitHub.
 - [ ] **[C]** Roteiro de **restauração**: script que faz `pg_dump` diário para um armazenamento externo

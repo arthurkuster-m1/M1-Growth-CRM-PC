@@ -10,7 +10,7 @@
 ## Objetivo de hoje
 
 Colocar o CRM abrindo em **https://app.assessoria-m1.com.br** (também existe `crm.assessoria-m1.com.br`), na VPS Oracle
-de São Paulo (**IP 163.176.43.6**, ARM Ampere), **com o n8n funcionando o tempo todo**. Critério de saída (do plano):
+de São Paulo (ARM Ampere), **com o n8n funcionando o tempo todo**. Critério de saída (do plano):
 o CRM abre no endereço novo, o n8n segue intacto (um lead de teste chega no Excel), o backup roda e foi restaurado uma vez.
 Leads reais, Meta Ads, WhatsApp e Google Agenda vêm DEPOIS (Fase 4).
 
@@ -21,13 +21,13 @@ Leads reais, Meta Ads, WhatsApp e Google Agenda vêm DEPOIS (Fase 4).
 3. **Backups antes de mexer:** exportar os workflows do n8n, copiar o volume de dados do n8n e a **`N8N_ENCRYPTION_KEY`**
    (sem ela as credenciais não abrem numa restauração), levar para fora da VPS. O Arthur tira o backup de boot na Oracle.
 4. **Proxy = Nginx Proxy Manager (NPM), não nginx do sistema.** O `nginx` NÃO está instalado no host; quem atende as portas
-   80/81/443 é o contêiner `npm` (`jc21/nginx-proxy-manager`). Só **acrescentar** hosts novos (pela tela do NPM, porta 81, ou
+   80/81/443 é o contêiner `npm` (`jc21/nginx-proxy-manager`). Só **acrescentar** hosts novos (pela tela do NPM ou
    pela API dele), sem editar nem reiniciar os hosts existentes do n8n. Nunca reiniciar o contêiner `npm`. Conferir o webhook
    do n8n com `curl` depois de cada passo.
 5. **Tudo novo em projeto Docker separado**, rede própria, `mem_limit` em todos os serviços, `restart: unless-stopped`,
    prioridade de OOM favorável ao n8n, swap de 4 GB (hoje não há).
 6. **Studio e Postgres do Supabase nunca expostos à internet.** Só o gateway (Kong/Envoy) em `127.0.0.1`, atrás do NPM.
-7. **Chaves novas** (nada reaproveitado do banco de teste, cujas chaves foram coladas em chat). `.env` só na VPS, modo 600,
+7. **Chaves novas** (nada reaproveitado do banco de teste). `.env` só na VPS, modo 600,
    nunca no git nem no chat.
 8. **Avisar o Arthur antes de cada comando que altera algo**, em português simples. Um passo por vez.
 9. **Plano de volta (I):** `docker compose down` do projeto novo + remover os Proxy Hosts novos do NPM. O n8n nunca foi tocado.
@@ -42,13 +42,8 @@ Leads reais, Meta Ads, WhatsApp e Google Agenda vêm DEPOIS (Fase 4).
 - **n8n:** compose em `/home/ubuntu/automacoes/docker-compose.yml`; dados em `/home/ubuntu/automacoes/n8n_data`
   (montado em `/home/node/.n8n`). **Os workflows e as credenciais ficam no banco Postgres do contêiner `postgres`**
   (`DB_TYPE=postgres`), então o backup precisa de `pg_dump` desse banco, **além** da pasta `n8n_data`.
-- **`N8N_ENCRYPTION_KEY`:** NÃO está nas variáveis do contêiner. Ela está no arquivo `config` (56 bytes, modo 600) dentro de
-  `/home/ubuntu/automacoes/n8n_data`. Copiar esse arquivo para fora da VPS junto com o dump. A string `N8N_ENCRYPTION_KEY`
-  também aparece em `/home/ubuntu/.bash_history`: pode haver a chave no histórico; **não imprimir**, e limpar o histórico
-  depois que o backup estiver guardado.
-- **Portas e firewall:** 22, 80, 81 e 443 abertas (80/81/443 do `npm`). `ufw` inativo; o filtro é o `iptables` com um
-  `REJECT` no fim da cadeia INPUT. Duas consequências: (1) a **porta 81 (painel do NPM) está aberta para a internet**:
-  avisar o Arthur e restringir depois do go-live; (2) um contêiner (o NPM) falando com um serviço no **host** (o app em
+- **`N8N_ENCRYPTION_KEY`:** fica só na VPS; copiar para fora junto com o dump (sem ela as credenciais não abrem). **Não imprimir.**
+- **Portas e firewall:** o filtro é o `iptables`, com um `REJECT` no fim da cadeia INPUT. Consequência: um contêiner (o NPM) falando com um serviço no **host** (o app em
   `127.0.0.1:3001`) **esbarra no REJECT**: ou se libera a porta para a rede Docker (regra de iptables persistida, como na VPS
   atual com o `ufw`), ou se roda o app também em contêiner na mesma rede do NPM. Decidir e testar com `curl` de dentro do `npm`.
   O 127.0.0.1 de dentro do NPM é o próprio NPM, não o host.
@@ -123,7 +118,7 @@ Continue" para `/api/v1/webhooks/in/<token>`, primeiro numa empresa de teste).
 
 ## O que eu (Arthur) preciso decidir ou fazer
 
-- Criar o DNS `api.assessoria-m1.com.br` (ou outro nome) apontando para `163.176.43.6`, sem proxy.
+- Criar o DNS `api.assessoria-m1.com.br` (ou outro nome) apontando para o IP da VPS, sem proxy.
 - Trocar as 3 variáveis públicas no GitHub quando o Claude da VPS pedir.
 - Conta Oracle em Pay As You Go: **feito**.
 - E-mail transacional (Resend) e Google verificado: podem esperar.

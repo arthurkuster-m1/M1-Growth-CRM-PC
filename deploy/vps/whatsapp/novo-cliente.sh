@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cria (ou confere) uma instancia WAHA ISOLADA para um cliente.
-# Uso: novo-cliente.sh <slug> <porta>      ex.: novo-cliente.sh rua-model 3101
+# Uso: novo-cliente.sh <slug> <porta>      ex.: novo-cliente.sh cliente-exemplo 3104
 # Idempotente: rodar de novo nao duplica nada e NAO troca as chaves.
 # Imprime so: slug, endereco e onde esta a chave. Nenhuma chave vai para a tela.
 set -euo pipefail

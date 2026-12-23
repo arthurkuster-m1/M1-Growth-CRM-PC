@@ -5,7 +5,7 @@ import { useState } from "react";
 import { estiloDaTagDoCliente } from "@/lib/agencia/cor-do-cliente";
 import { cn } from "@/lib/utils";
 
-/** As iniciais da empresa: a 1ª letra das duas primeiras palavras ("Rua Model" → "RM"). */
+/** As iniciais da empresa: a 1ª letra das duas primeiras palavras ("Rio Modelo" → "RM"). */
 export function iniciaisDaEmpresa(nome: string): string {
   const palavras = nome
     .trim()

@@ -23,7 +23,7 @@ vi.mock("@/hooks/notifications/useNotificacoesDaPessoa", () => ({
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({
     user: { is_platform_admin: true, support: null },
-    activeOrg: { orgId: "o", name: "Rua Model", role: "admin", interface_settings: undefined },
+    activeOrg: { orgId: "o", name: "Rio Modelo", role: "admin", interface_settings: undefined },
   }),
 }));
 vi.mock("@/lib/navigation/interface", () => ({
@@ -49,7 +49,7 @@ describe("AlertsBell", () => {
     fireEvent.click(screen.getByTestId("alerts-bell"));
     expect(screen.getByText("Conexão do WhatsApp caiu")).toBeTruthy();
     expect(screen.getByText("Escaneie o QR de novo.")).toBeTruthy();
-    expect(screen.getByText(/Rua Model/)).toBeTruthy();
+    expect(screen.getByText(/Rio Modelo/)).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Abrir a Central de avisos" }).getAttribute("href"),
     ).toBe("/app/ai/inbox");
