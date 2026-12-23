@@ -21,6 +21,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       NEXT_TELEMETRY_DISABLED: "1"
+      # A checagem de tipos passa do teto que o Node escolhe sozinho numa máquina de 8 GB (2 GB).
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - name: As variáveis públicas foram configuradas?
         run: |
