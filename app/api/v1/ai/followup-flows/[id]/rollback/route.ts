@@ -70,7 +70,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const { data: version, error: versionErr } = await supabase
     .from("followup_flow_versions")
-    .select("id")
+    .select("id, graph")
     .eq("id", parsed.data.version_id)
     .eq("organization_id", activeOrg.orgId)
     .eq("pointer_id", id)
@@ -82,6 +82,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .from("followup_flow_pointers")
     .update({
       active_version_id: version.id,
+      // O editor mostra o rascunho: sem isto a tela continuaria com o desenho que a pessoa acabou de desfazer.
+      ...(version.graph ? { draft_graph: version.graph } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)

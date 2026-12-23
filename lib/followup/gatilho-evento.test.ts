@@ -39,11 +39,24 @@ const POINTER: PointerDeEvento = {
   conditions: [],
 };
 
+const FRONTEIRA = {
+  organization_id: ORG,
+  contact_id: CONTATO,
+  conversation_id: "66666666-6666-4666-8666-666666666666",
+  service_revision: 1,
+  demanda_id: null,
+  demanda_revision: null,
+};
+
 function cenario(
   opcoes: {
     pointers?: PointerDeEvento[];
     contexto?: Record<string, unknown>;
     jaVivo?: boolean;
+    conversa?: boolean;
+    usaIa?: boolean;
+    agente?: string;
+    semCanal?: boolean;
   } = {},
 ) {
   const inseridos: Array<Record<string, unknown>> = [];
@@ -51,7 +64,15 @@ function cenario(
   const db: GatilhoEventoDb = {
     carregaPointersDeEvento: vi.fn(async () => opcoes.pointers ?? [POINTER]),
     carregaContexto: vi.fn(async () => opcoes.contexto ?? { lead: { tags: ["Google"] } }),
-    carregaNoDeGatilho: vi.fn(async () => ({ id: "n1" })),
+    carregaNoDeGatilho: vi.fn(async () => ({
+      id: "n1",
+      pedeAgente: opcoes.usaIa ?? false,
+      precisaDeConversa: opcoes.conversa ?? false,
+    })),
+    abreAtendimento: vi.fn(async () => (opcoes.semCanal ? null : FRONTEIRA)),
+    decideAgente: vi.fn(async (_o, _p, pede: boolean) =>
+      pede ? { agentId: opcoes.agente ?? null, barrado: !opcoes.agente } : { agentId: null, barrado: false },
+    ),
     insereEnrollment: vi.fn(async (input) => {
       if (opcoes.jaVivo) return { inserted: false, id: null };
       inseridos.push(input);
@@ -77,7 +98,10 @@ describe("aplicaGatilhoDeEvento", () => {
       current_node_id: "n1",
       subject: { kind: "lead", id: LEAD },
       source_event_id: "ev-1",
+      atendimento: null,
+      agent_id: null,
     });
+    expect(c.db.abreAtendimento).not.toHaveBeenCalled();
     expect(c.eventos[0]).toMatchObject({
       event_type: "enrolled_by_event",
       idempotency_key: "gatilho-evento:ev-1",
@@ -223,6 +247,44 @@ describe("aplicaGatilhoDeEvento", () => {
     const r = await aplicaGatilhoDeEvento({ db: c.db }, evento());
     expect(r).toMatchObject({ enrolled: 0, skipped_existing: 1 });
     expect(c.eventos).toEqual([]);
+  });
+});
+
+describe("automação que conversa com o cliente", () => {
+  const contexto = { lead: { tags: [] }, contact: { id: CONTATO } };
+
+  it("nasce com contato e conversa, e mantém o lead do evento como sujeito", async () => {
+    const c = cenario({ conversa: true, contexto });
+    const r = await aplicaGatilhoDeEvento({ db: c.db }, evento());
+    expect(r.enrolled).toBe(1);
+    expect(c.inseridos[0]).toMatchObject({
+      subject: { kind: "lead", id: LEAD },
+      atendimento: FRONTEIRA,
+    });
+  });
+
+  it("sem contato ou sem canal não começa, e conta o motivo", async () => {
+    const semContato = cenario({ conversa: true, contexto: { lead: {} } });
+    expect(await aplicaGatilhoDeEvento({ db: semContato.db }, evento())).toMatchObject({
+      enrolled: 0,
+      sem_conversa: 1,
+    });
+    const semCanal = cenario({ conversa: true, contexto, semCanal: true });
+    expect(await aplicaGatilhoDeEvento({ db: semCanal.db }, evento())).toMatchObject({
+      enrolled: 0,
+      sem_conversa: 1,
+    });
+  });
+
+  it("passo de IA só começa com um agente publicado que o assuma", async () => {
+    const sem = cenario({ conversa: true, usaIa: true, contexto });
+    expect(await aplicaGatilhoDeEvento({ db: sem.db }, evento())).toMatchObject({
+      enrolled: 0,
+      sem_agente: 1,
+    });
+    const com = cenario({ conversa: true, usaIa: true, agente: "agente-1", contexto });
+    await aplicaGatilhoDeEvento({ db: com.db }, evento());
+    expect(com.inseridos[0]).toMatchObject({ agent_id: "agente-1" });
   });
 });
 

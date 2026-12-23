@@ -30,13 +30,13 @@ export const dynamic = "force-dynamic";
 
 const bodySchema = z.discriminatedUnion("acao", [
   z.strictObject({ acao: z.literal("simular") }),
-  z.strictObject({ acao: z.literal("migrar") }),
+  z.strictObject({ acao: z.literal("migrar"), rule_id: z.string().uuid().optional() }),
   z.strictObject({ acao: z.literal("desfazer"), rule_id: z.string().uuid() }),
 ]);
 
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("admin", { requestId, resource: "automation_rules" });
+  const authz = await requireRole("manager", { requestId, resource: "automation_rules" });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { user, org: activeOrg } = authz;
@@ -54,6 +54,13 @@ export async function POST(req: NextRequest): Promise<Response> {
       requestId,
       details: parsed.error.flatten(),
     });
+  }
+
+  // Abrir UMA regra no diagrama é editar a automação (gerente). Mexer em todas de uma vez é do administrador.
+  const soUma = parsed.data.acao === "migrar" && parsed.data.rule_id !== undefined;
+  if (!soUma) {
+    const admin = await requireRole("admin", { requestId, resource: "automation_rules" });
+    if (!admin.ok) return admin.response;
   }
 
   const db = createSupabaseMigracaoDb(createAdminClient());
@@ -82,7 +89,11 @@ export async function POST(req: NextRequest): Promise<Response> {
     return ok({ religada: r.religada }, { requestId });
   }
 
-  const relatorio = await migrarRegras(db, { orgId, userId: user.id });
+  const relatorio = await migrarRegras(db, {
+    orgId,
+    userId: user.id,
+    ruleId: parsed.data.rule_id,
+  });
   const contagem: Record<string, number> = {};
   for (const l of relatorio) contagem[l.resultado] = (contagem[l.resultado] ?? 0) + 1;
   void audit({

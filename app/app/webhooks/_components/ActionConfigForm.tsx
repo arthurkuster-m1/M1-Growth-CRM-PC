@@ -24,6 +24,7 @@ import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import { apiClient } from "@/lib/api/client";
 import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
+import { EVENTOS_DA_META, ehEventoDaMeta, ehNomeDeEventoValido } from "@/lib/conversoes/regras-meta";
 import type { PlanoDeTarefas } from "@/lib/tarefas/plano";
 
 export type ActionItem =
@@ -50,7 +51,8 @@ export type ActionItem =
   // #1752 — a SEQUÊNCIA: o plano mora em `organizations.settings.task_plans`,
   // e o editor só escolhe QUAL deles aplicar. `plano_id` é o id do JSON (não
   // uuid) — mesmos campos do schema da API e da ação `apply_task_plan`.
-  | { type: "apply_task_plan"; config: { plano_id: string } };
+  | { type: "apply_task_plan"; config: { plano_id: string } }
+  | { type: "send_meta_event"; config: { evento: string } };
 
 export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
   switch (type) {
@@ -76,6 +78,8 @@ export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
       };
     case "apply_task_plan":
       return { type, config: { plano_id: "" } };
+    case "send_meta_event":
+      return { type, config: { evento: "" } };
   }
 }
 
@@ -543,14 +547,14 @@ function StartMessageFlowForm({ config, onChange }: FormProps<{ flow_pointer_id:
 
   return (
     <div className="space-y-1">
-      <Label>{t("Fluxo de follow-up")}</Label>
+      <Label>{t("Qual automação iniciar")}</Label>
       <Select
         value={config.flow_pointer_id}
         onValueChange={(v) => onChange({ flow_pointer_id: v })}
         disabled={isLoading}
       >
         <SelectTrigger>
-          <SelectValue placeholder={t("Escolha um fluxo publicado")} />
+          <SelectValue placeholder={t("Escolha a automação")} />
         </SelectTrigger>
         <SelectContent>
           {active.map((f) => (
@@ -562,11 +566,11 @@ function StartMessageFlowForm({ config, onChange }: FormProps<{ flow_pointer_id:
       </Select>
       {!isLoading && active.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          {t("Nenhum fluxo ativo. Publique um follow-up em Follow-ups para usá-lo aqui.")}
+          {t("Nenhuma automação ligada. Ligue primeiro a que você quer iniciar daqui.")}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {t("Só entram fluxos publicados e ativos.")}
+          {t("Só aparecem as que estão ligadas.")}
         </p>
       )}
     </div>
@@ -629,6 +633,68 @@ function ApplyTaskPlanForm({ config, onChange }: FormProps<{ plano_id: string }>
           )}
         </p>
       )}
+    </div>
+  );
+}
+
+const PERSONALIZADO = "__personalizado__";
+
+/**
+ * O evento que vai para o Pixel (API de Conversões). Um dos nomes padrão da Meta, que ensinam o anúncio, ou um
+ * nome próprio, que só aparece nos relatórios.
+ */
+function SendMetaEventForm({ config, onChange }: FormProps<{ evento: string }>) {
+  const padrao = config.evento === "" || ehEventoDaMeta(config.evento);
+  const [personalizado, setPersonalizado] = React.useState(!padrao);
+  const invalido = personalizado && config.evento !== "" && !ehNomeDeEventoValido(config.evento);
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <Label htmlFor="evento-da-meta">Qual evento enviar</Label>
+        <Select
+          value={personalizado ? PERSONALIZADO : config.evento}
+          onValueChange={(v) => {
+            setPersonalizado(v === PERSONALIZADO);
+            onChange({ evento: v === PERSONALIZADO ? "" : v });
+          }}
+        >
+          <SelectTrigger id="evento-da-meta">
+            <SelectValue placeholder="Escolha o evento" />
+          </SelectTrigger>
+          <SelectContent>
+            {EVENTOS_DA_META.map((e) => (
+              <SelectItem key={e.valor} value={e.valor}>
+                {e.rotulo}
+              </SelectItem>
+            ))}
+            <SelectItem value={PERSONALIZADO}>Outro nome (personalizado)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {personalizado && (
+        <div className="space-y-1">
+          <Label htmlFor="evento-personalizado">Nome do evento</Label>
+          <Input
+            id="evento-personalizado"
+            value={config.evento}
+            maxLength={40}
+            placeholder="AgendouConsulta"
+            onChange={(e) => onChange({ evento: e.target.value.trim() })}
+          />
+          <p className={invalido ? "text-sm text-error-fg" : "text-sm text-muted-foreground"}>
+            Comece com uma letra e use só letras, números e “_”, sem espaço nem acento.
+          </p>
+        </div>
+      )}
+      <div className="space-y-2 rounded-xl bg-info-bg p-3 text-sm text-info-fg">
+        <p>
+          Vale para o lead que veio de um anúncio da Meta. Quem chegou por outro caminho é pulado, e cada evento conta
+          uma vez por lead.
+        </p>
+        <p>
+          A compra já é enviada sozinha quando o negócio é ganho. A conexão com a Meta fica em Conexões › Meta Ads.
+        </p>
+      </div>
     </div>
   );
 }
@@ -700,6 +766,13 @@ export function ActionConfigForm({
     case "apply_task_plan":
       return (
         <ApplyTaskPlanForm
+          config={action.config}
+          onChange={(config) => onChange({ type: action.type, config })}
+        />
+      );
+    case "send_meta_event":
+      return (
+        <SendMetaEventForm
           config={action.config}
           onChange={(config) => onChange({ type: action.type, config })}
         />

@@ -190,4 +190,31 @@ describe("match_reply — resposta do lead após wait_started na mesma chave", (
     expect(passos.some((p) => p.current_node_id === "action-6")).toBe(false);
     expect(passos.some((p) => p.status === "waiting_reply")).toBe(true);
   });
+
+  it.each([
+    ["Qual o VALOR?", "action-7"],
+    ["nao quero", "action-7"],
+    ["bom dia", "action-6"],
+  ])("várias palavras por vírgula, sem ligar para acento: «%s»", async (resposta, destino) => {
+    const passos: Array<Record<string, unknown>> = [];
+    const grafo = structuredClone(GRAFO) as unknown as {
+      nodes: Array<{ config: { branches?: Array<{ id: string; op: string; label: string; pattern: string }> } }>;
+    };
+    grafo.nodes[0]!.config.branches = [
+      { id: "br_sim", op: "contains", label: "Preço", pattern: "preço, valor, não" },
+    ];
+    const db = {
+      loadFlowGraph: vi.fn(async () => grafo),
+      loadLeadFacts: vi.fn(async () => ({ lead_stage: null, tags: [] })),
+      loadEnrollmentEvents: vi.fn(async () => EVENTOS),
+      loadLastInboundBody: vi.fn(async () => resposta),
+      loadFlowPointerName: vi.fn(async () => null),
+      insertEnrollmentEvent: vi.fn(async () => ({ inserted: true })),
+      updateEnrollment: vi.fn(async (_id: string, _org: string, patch: Record<string, unknown>) => {
+        passos.push(patch);
+      }),
+    } as unknown as AdminClient;
+    await avancarEnrollmentAtivo({ db, clock: () => NOW, enqueueJob: async () => {} }, enrollment());
+    expect(passos.map((p) => p.current_node_id)).toContain(destino);
+  });
 });

@@ -5,8 +5,8 @@
  * EVENT-DRIVEN, irmão de `gatilho-lead.ts` e `gatilho-etapa.ts`, mas genérico: o fato é qualquer linha do
  * `event_log` que o motor de regras já escutava (`TRIGGER_EVENTS`). Este arquivo reaproveita as MESMAS guardas
  * do motor de regras — anti-laço (`caused_by_rule`), entidade esperada por gatilho (sem rodar 2x o mesmo fato),
- * contato pessoal e condições — e inscreve o fluxo no SUJEITO do evento (lead, contato ou compromisso), SEM
- * contato nem conversa: o envio de mensagem abre a conversa na hora (Fase 3).
+ * contato pessoal e condições — e inscreve o fluxo no SUJEITO do evento (lead, contato ou compromisso). Só o
+ * fluxo que CONVERSA com o cliente (espera a resposta, a IA lê) nasce também com contato e conversa.
  *
  * Eventos APONTADOS (`payload.rule_id`, os relógios por tempo e data) só inscrevem o fluxo de mesmo id.
  *
@@ -15,21 +15,30 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
+import { beginServiceAtOrigin } from "@/lib/atendimento/origem";
 import { evaluateConditions, type RuleCondition } from "@/lib/automation/conditions";
 import { entidadeDoEvento } from "@/lib/automation/engine";
 import { regraDoEvento } from "@/lib/automation/gatilho-de-data-do-funil";
 import type { EventRow } from "@/lib/event-log/dispatcher";
+import { logger } from "@/lib/logger";
 import { ENTIDADE_ESPERADA_POR_GATILHO } from "@/lib/schemas/webhooks";
 import { triggerConfigSchema } from "./api-schemas";
-import { noDeGatilhoDoGrafo } from "./agent-followup-gate";
+import {
+  createSupabaseFollowupGateDb,
+  decidirAgenteDoEnrollmentAutomatico,
+  noDeGatilhoDoGrafo,
+} from "./agent-followup-gate";
 import { flowGraphSchema } from "./graph-schema";
-import type { SujeitoDoFluxo } from "./sujeito-do-fluxo";
+import { grafoPrecisaDeConversa, type SujeitoDoFluxo } from "./sujeito-do-fluxo";
 
 export interface PointerDeEvento {
   id: string;
   organization_id: string;
   active_version_id: string;
   conditions: RuleCondition[];
+  /** Roda sempre com contato e conversa, mesmo que nenhum passo converse. */
+  exigeContato?: boolean;
 }
 
 export interface GatilhoEventoDb {
@@ -41,7 +50,21 @@ export interface GatilhoEventoDb {
   ): Promise<PointerDeEvento[]>;
   /** O contexto que as condições leem (lead, contato, compromisso, evento) — o mesmo do motor de regras. */
   carregaContexto(row: EventRow): Promise<Record<string, unknown>>;
-  carregaNoDeGatilho(orgId: string, versionId: string): Promise<{ id: string } | null>;
+  carregaNoDeGatilho(
+    orgId: string,
+    versionId: string,
+  ): Promise<{ id: string; pedeAgente: boolean; precisaDeConversa: boolean } | null>;
+  /**
+   * A conversa do contato, aberta (ou reaberta) agora. `null` = não há como falar com ele (sem canal, sem
+   * telefone). Só é chamada para fluxo que conversa.
+   */
+  abreAtendimento(orgId: string, contactId: string): Promise<ServiceBoundary | null>;
+  /** O agente de IA que conduz o fluxo; `barrado` quando o fluxo usa IA e nenhum agente publicado o assume. */
+  decideAgente(
+    orgId: string,
+    pointerId: string,
+    pedeAgente: boolean,
+  ): Promise<{ agentId: string | null; barrado: boolean }>;
   insereEnrollment(input: {
     organization_id: string;
     pointer_id: string;
@@ -49,6 +72,9 @@ export interface GatilhoEventoDb {
     current_node_id: string;
     subject: SujeitoDoFluxo;
     source_event_id: string;
+    /** Só em fluxo que conversa com o cliente. */
+    atendimento: ServiceBoundary | null;
+    agent_id: string | null;
   }): Promise<{ inserted: boolean; id: string | null }>;
   insereEventoDoEnrollment(evento: {
     organization_id: string;
@@ -68,6 +94,10 @@ export interface GatilhoEventoSummary {
   skipped_condicao: number;
   enrolled: number;
   skipped_existing: number;
+  /** O fluxo conversa com o cliente e não há com quem (sem contato ou sem canal). */
+  sem_conversa: number;
+  /** O fluxo usa IA e nenhum agente publicado o assume. */
+  sem_agente: number;
 }
 
 export interface GatilhoEventoDeps {
@@ -80,6 +110,8 @@ const vazio = (): GatilhoEventoSummary => ({
   skipped_condicao: 0,
   enrolled: 0,
   skipped_existing: 0,
+  sem_conversa: 0,
+  sem_agente: 0,
 });
 
 const texto = (v: unknown): string | null =>
@@ -161,6 +193,30 @@ export async function aplicaGatilhoDeEvento(
     );
     if (!noDeGatilho) continue;
 
+    // Fluxo que conversa: nasce com contato e conversa, e com o agente se algum passo usa IA.
+    let atendimento: ServiceBoundary | null = null;
+    let agentId: string | null = null;
+    if (pointer.exigeContato || noDeGatilho.precisaDeConversa) {
+      const contatoId = texto((contexto.contact as { id?: unknown } | undefined)?.id);
+      atendimento = contatoId
+        ? await deps.db.abreAtendimento(row.organization_id, contatoId)
+        : null;
+      if (!atendimento) {
+        summary.sem_conversa++;
+        continue;
+      }
+      const agente = await deps.db.decideAgente(
+        row.organization_id,
+        pointer.id,
+        noDeGatilho.pedeAgente,
+      );
+      if (agente.barrado) {
+        summary.sem_agente++;
+        continue;
+      }
+      agentId = agente.agentId;
+    }
+
     const { inserted, id } = await deps.db.insereEnrollment({
       organization_id: row.organization_id,
       pointer_id: pointer.id,
@@ -168,6 +224,8 @@ export async function aplicaGatilhoDeEvento(
       current_node_id: noDeGatilho.id,
       subject: sujeito,
       source_event_id: row.id,
+      atendimento,
+      agent_id: agentId,
     });
     if (!inserted) {
       summary.skipped_existing++;
@@ -196,9 +254,9 @@ export function createSupabaseGatilhoEventoDb(
     async carregaPointersDeEvento(orgId, eventType, soEste) {
       const { data, error } = await admin
         .from("followup_flow_pointers")
-        .select("id, organization_id, active_version_id, trigger_config")
+        .select("id, organization_id, active_version_id, trigger_config, surface")
         .eq("organization_id", orgId)
-        .eq("surface", "crm_automation")
+        .in("surface", ["crm_automation", "followup"])
         .eq("status", "active")
         .not("active_version_id", "is", null);
       if (error) throw new Error(error.message);
@@ -209,6 +267,7 @@ export function createSupabaseGatilhoEventoDb(
         organization_id: string;
         active_version_id: string | null;
         trigger_config: unknown;
+        surface: string;
       }>) {
         if (!row.active_version_id) continue;
         if (soEste !== undefined && row.id !== soEste) continue;
@@ -220,6 +279,8 @@ export function createSupabaseGatilhoEventoDb(
           organization_id: row.organization_id,
           active_version_id: row.active_version_id,
           conditions: parsed.data.params.conditions as RuleCondition[],
+          // Fluxo que nasceu na tela de Follow-ups sempre roda com contato (o banco exige).
+          exigeContato: row.surface !== "crm_automation",
         });
       }
       return pointers;
@@ -236,9 +297,31 @@ export function createSupabaseGatilhoEventoDb(
         .maybeSingle();
       if (error) throw new Error(error.message);
       if (!data) return null;
-      const no = noDeGatilhoDoGrafo(flowGraphSchema.parse(data.graph));
-      return no ? { id: no.id } : null;
+      const graph = flowGraphSchema.parse(data.graph);
+      const no = noDeGatilhoDoGrafo(graph);
+      return no ? { ...no, precisaDeConversa: grafoPrecisaDeConversa(graph) } : null;
     },
+
+    async abreAtendimento(orgId, contactId) {
+      try {
+        return await beginServiceAtOrigin(admin, orgId, contactId);
+      } catch (error) {
+        logger.warn("automacao_sem_conversa", {
+          organization_id: orgId,
+          contact_id: contactId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return null;
+      }
+    },
+
+    decideAgente: (orgId, pointerId, pedeAgente) =>
+      decidirAgenteDoEnrollmentAutomatico(
+        createSupabaseFollowupGateDb(admin),
+        orgId,
+        pointerId,
+        pedeAgente,
+      ),
 
     async insereEnrollment(input) {
       const { data, error } = await admin
@@ -247,16 +330,16 @@ export function createSupabaseGatilhoEventoDb(
           organization_id: input.organization_id,
           pointer_id: input.pointer_id,
           version_id: input.version_id,
-          contact_id: null,
-          conversation_id: null,
-          service_boundary: null,
+          contact_id: input.atendimento?.contact_id ?? null,
+          conversation_id: input.atendimento?.conversation_id ?? null,
+          service_boundary: input.atendimento,
           subject_kind: input.subject.kind,
           subject_id: input.subject.id,
           source_event_id: input.source_event_id,
           current_node_id: input.current_node_id,
           status: "active",
           // Sem horário próprio: o fluxo começa AGORA, e quem diz "agora" é o relógio do BANCO (default now()).
-          agent_id: null,
+          agent_id: input.agent_id,
         })
         .select("id")
         .maybeSingle();

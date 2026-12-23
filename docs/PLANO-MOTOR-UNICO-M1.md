@@ -167,3 +167,18 @@ Como ainda não há dados reais de clientes, o risco é baixo; a simulação ser
 
 **Comportamentos a saber (não são defeito):** a automação não para se o cliente responder ou um atendente assumir (isso é do follow-up); o mesmo lead não entra duas vezes enquanto a automação dele está viva (o segundo evento é ignorado); envio depois de espera longa falha com motivo se o atendimento foi encerrado no meio.
 **As migrations 0706 e 0707** foram testadas sobre o baseline completo (duas vezes cada, sem erro); falta aplicar na VPS.
+
+## 12. Um editor só, no estilo do n8n (23/12/2026)
+
+Pedido do Arthur: uma forma só de montar, sempre em diagrama, com pop-up para editar cada passo. O editor de regras (`RuleEditor`, `RulesTab`), o diagrama só de leitura e a barra «Quando» **saíram do código**.
+
+- **Página inicial** (`/app/automacoes`): tabela (automação, gatilho, o que faz, últimos 30 dias, chave ligar/desligar) + modelos prontos em linhas que expandem («Usar como molde») + abas Execuções e Ajustes. Leitura única em `lib/automation/leitura-das-automacoes.ts` (`GET /api/v1/automacoes` e `/execucoes`).
+- **Editor** (`components/automacoes/editor/`): `EditorDeAutomacao` (estado, salvar, ligar), `Quadro` (React Flow), `JanelaDoPasso` (pop-up), `FormularioDoGatilho`; `Gaveta` escolhe gatilho e passo por categoria. A lógica do desenho é pura e testada: `lib/automation/editor-de-fluxo.ts` (o fim comum fica escondido na tela e volta ao salvar).
+- **Catálogos:** `catalogo-de-gatilhos.ts` (CRM e funil, Tags, WhatsApp e conversa, Agenda, Datas, IA, Outras) e `catalogo-de-passos.ts`. Gatilho ou passo novo entra só aí; um teste confere que todo gatilho oferecido tem motor.
+- **Qualquer gatilho com qualquer passo:** fluxo que conversa nasce com contato, conversa e agente; WhatsApp funciona em todo gatilho.
+- **Meta CAPI como passo** (`send_meta_event`): usa a mesma rotina, credencial, histórico e reenvio de Conversões. Só vale para lead de anúncio da Meta; cada evento conta uma vez por lead, somando etapas do funil e automações.
+- **Regra antiga** continua rodando no motor antigo e aparece na mesma tabela; vira diagrama ao ser aberta (`automation-rules/migrar` com `rule_id`).
+- **Follow-up da IA** abre no mesmo editor (`/app/ai/followups/[id]` redireciona). `FlowCanvas` ficou só para o roteiro de atendimento.
+- **Resposta do cliente:** várias palavras separadas por vírgula, sem diferenciar acento.
+- **Sem migration.**
+- **Pendente:** os testes de navegador antigos do construtor de follow-up (`tests/e2e/followup-*`, `gatilho-de-*`, `pausa-de-reentrada`) ainda descrevem a tela que saiu; não rodam no deploy e precisam ser reescritos para o editor novo.

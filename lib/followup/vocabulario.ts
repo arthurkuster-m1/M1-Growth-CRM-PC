@@ -662,6 +662,7 @@ export const ACOES_DO_CRM: Record<string, string> = {
   start_message_flow: "Iniciar fluxo de mensagem",
   create_task: "Criar tarefa interna (sem mensagem ao cliente)",
   apply_task_plan: "Aplicar um plano de tarefas ao negócio",
+  send_meta_event: "Enviar evento para a Meta (Pixel / CAPI)",
   ai_decide: "A IA decide",
 };
 

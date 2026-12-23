@@ -98,7 +98,7 @@ export function ModelosDialog({ open, onOpenChange, nomesExistentes }: Props) {
         // pessoa lê os textos, ajusta a voz da clínica e publica.
         onSuccess: (criado) => {
           onOpenChange(false);
-          router.push(`/app/ai/followups/${criado.id}`);
+          router.push(`/app/automacoes/${criado.id}`);
         },
         onError: (err: unknown) => {
           setErro({
