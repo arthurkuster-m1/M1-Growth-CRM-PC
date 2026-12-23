@@ -2,7 +2,7 @@
  * Adapter fino que pluga `aplicaGatilhoDeEvento` no dispatcher do `event_log`.
  * A decisão fica em `gatilho-evento.ts`; aqui só a ligação com o client real.
  */
-import { buildContext } from "@/lib/automation/engine";
+import { contextoDasCondicoes } from "@/lib/automation/contexto-das-condicoes";
 import { canalDoEventoDesativado } from "@/lib/channels/desativado";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
@@ -28,7 +28,7 @@ export const followupGatilhoEventoHandler: EventHandler = {
         };
       }
       const summary = await aplicaGatilhoDeEvento(
-        { db: createSupabaseGatilhoEventoDb(admin, (r) => buildContext(admin, r)) },
+        { db: createSupabaseGatilhoEventoDb(admin, (r) => contextoDasCondicoes(admin, r)) },
         row,
       );
       return {

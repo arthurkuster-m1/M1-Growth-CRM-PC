@@ -1,6 +1,6 @@
 # A chave que a VPS usa para baixar o site novo
 
-O repositório é privado, então a VPS precisa de uma chave **só de leitura** do GitHub. Sem ela o
+Quando o repositório está privado, a VPS precisa de uma chave **só de leitura** do GitHub. Sem ela o
 `m1-puxar-build` falha e diz "falta a chave de leitura do GitHub" em `journalctl -u m1-puxar-build`.
 
 1. No GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate

@@ -74,6 +74,7 @@ export function InternalTaskForm({
       <div className="space-y-1 sm:col-span-2">
         <Label htmlFor="internal-task-titulo">{t("Título da tarefa")}</Label>
         <Input
+          data-aceita-variaveis
           id="internal-task-titulo"
           value={config.titulo}
           onChange={(e) => gravar({ ...config, titulo: e.target.value })}

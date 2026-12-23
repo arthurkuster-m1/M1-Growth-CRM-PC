@@ -1,4 +1,3 @@
-import { FaixaEmBreve } from "@/components/shell/FaixaEmBreve";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -59,15 +58,8 @@ export default async function AutomacoesPage() {
               )}
             </p>
           </div>
-          <span className="inline-flex items-center rounded-full bg-white/14 px-3.5 py-1.5 text-xs font-bold text-deep-foreground">
-            {t("Em breve")}
-          </span>
         </div>
       </header>
-      <FaixaEmBreve
-        selo={t("Em breve")}
-        texto={t("Esta área está em construção: pode mudar nas próximas atualizações.")}
-      />
       <AutomacoesClient freioDaIa={freioDaIa} idioma={user.idioma} />
     </div>
   );

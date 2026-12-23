@@ -9,6 +9,8 @@ export interface RuleCondition {
   field: string;
   op: ConditionOp;
   value: string;
+  /** Várias opções (tags): basta UMA delas valer. Quando existe, manda no lugar de `value`. */
+  values?: string[];
 }
 
 export function resolveField(context: Record<string, unknown>, path: string): unknown {
@@ -21,6 +23,13 @@ export function resolveField(context: Record<string, unknown>, path: string): un
 }
 
 function matches(cond: RuleCondition, context: Record<string, unknown>): boolean {
+  if (cond.values && cond.values.length > 0) {
+    const { values, ...uma } = cond;
+    // "Não é nenhuma destas" pede que TODAS falhem; "é uma destas" pede uma.
+    return cond.op === "neq"
+      ? values.every((value) => matches({ ...uma, value }, context))
+      : values.some((value) => matches({ ...uma, value }, context));
+  }
   const raw = resolveField(context, cond.field);
   if (raw === undefined || raw === null) return cond.op === "neq";
   if (cond.op === "contains") {
@@ -37,6 +46,12 @@ function matches(cond: RuleCondition, context: Record<string, unknown>): boolean
     // usa para "Manutenção" pegar os três tipos de atendimento.
     if (Array.isArray(raw)) return raw.some((item) => String(item).toLowerCase() === alvo);
     return String(raw).toLowerCase().includes(alvo);
+  }
+  // Em lista (tags), «é» e «não é» são pertinência, como «tem a tag».
+  if (Array.isArray(raw)) {
+    const alvo = cond.value.toLowerCase();
+    const tem = raw.some((item) => String(item).toLowerCase() === alvo);
+    return cond.op === "eq" ? tem : !tem;
   }
   const equal = String(raw) === cond.value;
   return cond.op === "eq" ? equal : !equal;

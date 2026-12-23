@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 
+import { avisarTagNova } from "@/lib/contacts/avisar-tag-nova";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -165,6 +166,7 @@ export async function POST(
   // A última atividade do cliente passa a ser esta; e, se pedida, a tag da ação (com contador).
   const atualizacao: Record<string, unknown> = { last_activity_at: new Date().toISOString() };
   let tagFinal: string | null = null;
+  let tagsDeAntes: string[] = [];
   if (corpo.data.tag || postas.length > 0) {
     const { data: atual } = await supabase
       .from("contacts")
@@ -173,6 +175,7 @@ export async function POST(
       .eq("organization_id", orgId)
       .maybeSingle();
     let tags = ((atual as { tags: string[] | null } | null)?.tags ?? []) as string[];
+    tagsDeAntes = tags;
     if (corpo.data.tag) tags = somarTagComContador(tags, corpo.data.tag);
     tags = aplicarTagsAutomaticas(tags, automaticas);
     atualizacao.tags = tags;
@@ -187,6 +190,15 @@ export async function POST(
     .update(atualizacao)
     .eq("id", contactId.data)
     .eq("organization_id", orgId);
+  if (Array.isArray(atualizacao.tags)) {
+    await avisarTagNova(createAdminClient(), {
+      organizationId: orgId,
+      contactId: contactId.data,
+      antes: tagsDeAntes,
+      depois: atualizacao.tags as string[],
+      requestId,
+    });
+  }
 
   // As tags automáticas são próprias do funil: ganham a categoria de tags dele (nome do funil e cor).
   if (postas.length > 0) {

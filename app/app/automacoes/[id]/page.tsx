@@ -7,6 +7,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import type { FollowupFlowDetailRow } from "@/hooks/followup/useFollowupFlow";
 import { rascunhoDoFluxo } from "@/lib/followup/rascunho";
+import { versoesSoDeExecucao } from "@/lib/followup/rodadas";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +20,14 @@ const COLUNAS_DO_FLUXO =
  * Abre uma automação no editor de diagrama. A que ainda está no formato antigo é convertida quando a pessoa
  * pede para abrir. Roteiro de atendimento tem tela própria. Gerente em diante.
  */
-export default async function AutomacaoPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function AutomacaoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ vista?: string }>;
+}) {
+  const [{ id }, { vista }] = await Promise.all([params, searchParams]);
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
@@ -39,12 +46,16 @@ export default async function AutomacaoPage({ params }: { params: Promise<{ id: 
     .maybeSingle();
 
   if (fluxo) {
-    const { data: versoes } = await supabase
-      .from("followup_flow_versions")
-      .select("id, created_at")
-      .eq("organization_id", activeOrg.orgId)
-      .eq("pointer_id", id)
-      .order("created_at", { ascending: false });
+    const [{ data: todas }, soDeExecucao] = await Promise.all([
+      supabase
+        .from("followup_flow_versions")
+        .select("id, created_at")
+        .eq("organization_id", activeOrg.orgId)
+        .eq("pointer_id", id)
+        .order("created_at", { ascending: false }),
+      versoesSoDeExecucao(supabase, activeOrg.orgId, id),
+    ]);
+    const versoes = todas?.filter((v) => !soDeExecucao.has(v.id as string));
 
     const draft_graph = await rascunhoDoFluxo(
       supabase,
@@ -60,7 +71,13 @@ export default async function AutomacaoPage({ params }: { params: Promise<{ id: 
       versions_count: versoes?.length ?? 0,
       previous_version_id: versoes?.[1]?.id ?? null,
     };
-    return <EditorDeAutomacao key={id} flow={flow} />;
+    return (
+      <EditorDeAutomacao
+        key={id}
+        flow={flow}
+        vistaInicial={vista === "execucoes" ? "execucoes" : "editor"}
+      />
+    );
   }
 
   const { data: regra } = await supabase

@@ -20,6 +20,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { carregaEtapasCitadas } from "@/lib/followup/etapas-citadas";
 import { triggerConfigSchema, type FollowupFlowSurface } from "@/lib/followup/api-schemas";
+import { erroDaRotina, type Rotina } from "@/lib/automation/rotina";
 import { configDoGatilhoEstaCompleta } from "@/lib/followup/config-do-gatilho";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import {
@@ -105,8 +106,8 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
   // `appointment_no_show` (followup-gatilho-presenca.v1, confirmação humana),
   // `inbound_after_silence` (gatilho-retorno, cliente que voltou) e
   // `lead_created` (gatilho-lead, negócio que acabou de nascer) e
-  // `event` (gatilho-evento).
-  const KINDS_COM_MOTOR = new Set(["manual", "webhook", "silence", "stage_change", "case_opened", "appointment_no_show", "inbound_after_silence", "lead_created", "event"]);
+  // `event` (gatilho-evento) e `rotina` (rotina-sweep).
+  const KINDS_COM_MOTOR = new Set(["manual", "webhook", "silence", "stage_change", "case_opened", "appointment_no_show", "inbound_after_silence", "lead_created", "event", "rotina"]);
   const trigger = (pointer.trigger_config ?? { kind: "manual" }) as {
     kind?: string;
     params?: { stage_id?: string };
@@ -129,6 +130,15 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       422,
       { requestId },
     );
+  }
+
+  if (triggerKind === "rotina") {
+    const lido = triggerConfigSchema.safeParse(pointer.trigger_config);
+    const falta =
+      lido.success && lido.data.kind === "rotina"
+        ? erroDaRotina(lido.data.params as Rotina)
+        : "Complete a rotina antes de publicar.";
+    if (falta) return fail("trigger_event_config_invalida", falta, 422, { requestId });
   }
 
   // Gatilho por EVENTO do CRM. O jsonb não passa pelo Zod do PATCH — o evento e as condições são lidos aqui, pela mesma tupla

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { CampoDeTags } from "@/components/automacoes/CampoDeTags";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -327,6 +328,15 @@ export function ConditionForm({
                   const bruto = e.target.value;
                   trocarValor(idx, /^-?\d+$/.test(bruto.trim()) ? Number(bruto) : bruto);
                 }}
+              />
+            ) : check.field === "tag" ? (
+              <CampoDeTags
+                id={`regra-tag-${idx}`}
+                rotulo="Qual tag"
+                doSistema
+                max={1}
+                escolhidas={check.value ? [String(check.value)] : []}
+                onChange={(tags) => trocarValor(idx, tags[0] ?? "")}
               />
             ) : (
               <Input

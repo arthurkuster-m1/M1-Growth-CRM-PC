@@ -30,6 +30,8 @@ import {
   noDeGatilhoDoGrafo,
 } from "./agent-followup-gate";
 import { flowGraphSchema } from "./graph-schema";
+import type { EnrollmentRow } from "./node-handlers";
+import { abrirRodada } from "./rodadas";
 import { grafoPrecisaDeConversa, type SujeitoDoFluxo } from "./sujeito-do-fluxo";
 
 export interface PointerDeEvento {
@@ -39,7 +41,25 @@ export interface PointerDeEvento {
   conditions: RuleCondition[];
   /** Roda sempre com contato e conversa, mesmo que nenhum passo converse. */
   exigeContato?: boolean;
+  /** Quanto depois do acontecimento começar. Ausente = na hora. */
+  atrasoMinutos?: number;
 }
+
+/** Por que o acontecimento não virou execução: vai para o histórico da automação. */
+export type MotivoDeNaoComecar = "condicao" | "sem_conversa" | "sem_agente" | "ja_andando";
+
+/**
+ * Tag posta na PESSOA (ficha, lista de clientes) ou no NEGÓCIO (card): para quem montou «Lead ganhou uma tag» é a
+ * mesma coisa. O gatilho antigo «Contato ganhou uma tag» continua ouvindo só a pessoa.
+ */
+export function gatilhoOuve(doFluxo: string, doEvento: string): boolean {
+  return (
+    doFluxo === doEvento || (doFluxo === "lead.tag_added" && doEvento === "contact.tag_added")
+  );
+}
+
+/** O mesmo clique pode gravar a tag na pessoa e no negócio: o segundo evento não começa a automação de novo. */
+const JANELA_DE_REPETICAO_MS = 10 * 60_000;
 
 export interface GatilhoEventoDb {
   /** `soEste`: o evento é apontado para UM fluxo (relógios) — só ele vale. */
@@ -71,11 +91,30 @@ export interface GatilhoEventoDb {
     version_id: string;
     current_node_id: string;
     subject: SujeitoDoFluxo;
-    source_event_id: string;
+    /** `null` = não nasceu de um evento (botão «Executar», rotina). */
+    source_event_id: string | null;
+    /** ISO; ausente = agora. */
+    comeca_em?: string;
+    /** ISO; reserva a inscrição para quem a criou rodar já. */
+    claimed_until?: string;
     /** Só em fluxo que conversa com o cliente. */
     atendimento: ServiceBoundary | null;
     agent_id: string | null;
-  }): Promise<{ inserted: boolean; id: string | null }>;
+  }): Promise<{ inserted: boolean; id: string | null; linha?: EnrollmentRow }>;
+  /** Este fluxo já começou pela MESMA tag, gravada na outra ponta (pessoa ↔ negócio)? */
+  jaVeioPelaOutraPonta?(
+    row: EventRow,
+    pointerId: string,
+    sujeitos: SujeitoDoFluxo[],
+  ): Promise<boolean>;
+  /** Anota que o gatilho aconteceu e a automação não começou. */
+  registraNaoComecou?(
+    row: EventRow,
+    pointerId: string,
+    motivo: MotivoDeNaoComecar,
+    sujeito: SujeitoDoFluxo,
+    contactId: string | null,
+  ): Promise<void>;
   insereEventoDoEnrollment(evento: {
     organization_id: string;
     enrollment_id: string;
@@ -182,9 +221,28 @@ export async function aplicaGatilhoDeEvento(
     return { ...summary, matched: false, motivo_de_pular: "contato_pessoal" };
   }
 
+  const idDe = (chave: string) => texto((contexto[chave] as { id?: unknown } | undefined)?.id);
+  const contatoId = idDe("contact");
+  const naoComecou = async (pointerId: string, motivo: MotivoDeNaoComecar) =>
+    deps.db.registraNaoComecou?.(row, pointerId, motivo, sujeito, contatoId);
+  const deTag = row.event_type === "lead.tag_added" || row.event_type === "contact.tag_added";
+  const daMesmaPessoa: SujeitoDoFluxo[] = [
+    ...(contatoId ? [{ kind: "contact" as const, id: contatoId }] : []),
+    ...(idDe("lead") ? [{ kind: "lead" as const, id: idDe("lead")! }] : []),
+  ];
+
   for (const pointer of armados) {
     if (!evaluateConditions(pointer.conditions, contexto)) {
       summary.skipped_condicao++;
+      await naoComecou(pointer.id, "condicao");
+      continue;
+    }
+    if (
+      deTag &&
+      daMesmaPessoa.length > 1 &&
+      (await deps.db.jaVeioPelaOutraPonta?.(row, pointer.id, daMesmaPessoa))
+    ) {
+      summary.skipped_existing++;
       continue;
     }
     const noDeGatilho = await deps.db.carregaNoDeGatilho(
@@ -197,12 +255,12 @@ export async function aplicaGatilhoDeEvento(
     let atendimento: ServiceBoundary | null = null;
     let agentId: string | null = null;
     if (pointer.exigeContato || noDeGatilho.precisaDeConversa) {
-      const contatoId = texto((contexto.contact as { id?: unknown } | undefined)?.id);
       atendimento = contatoId
         ? await deps.db.abreAtendimento(row.organization_id, contatoId)
         : null;
       if (!atendimento) {
         summary.sem_conversa++;
+        await naoComecou(pointer.id, "sem_conversa");
         continue;
       }
       const agente = await deps.db.decideAgente(
@@ -212,6 +270,7 @@ export async function aplicaGatilhoDeEvento(
       );
       if (agente.barrado) {
         summary.sem_agente++;
+        await naoComecou(pointer.id, "sem_agente");
         continue;
       }
       agentId = agente.agentId;
@@ -226,9 +285,13 @@ export async function aplicaGatilhoDeEvento(
       source_event_id: row.id,
       atendimento,
       agent_id: agentId,
+      ...(pointer.atrasoMinutos
+        ? { comeca_em: new Date(Date.now() + pointer.atrasoMinutos * 60_000).toISOString() }
+        : {}),
     });
     if (!inserted) {
       summary.skipped_existing++;
+      await naoComecou(pointer.id, "ja_andando");
       continue;
     }
     summary.enrolled++;
@@ -273,7 +336,7 @@ export function createSupabaseGatilhoEventoDb(
         if (soEste !== undefined && row.id !== soEste) continue;
         const parsed = triggerConfigSchema.safeParse(row.trigger_config);
         if (!parsed.success || parsed.data.kind !== "event") continue;
-        if (parsed.data.params.event_type !== eventType) continue;
+        if (!gatilhoOuve(parsed.data.params.event_type, eventType)) continue;
         pointers.push({
           id: row.id,
           organization_id: row.organization_id,
@@ -281,6 +344,7 @@ export function createSupabaseGatilhoEventoDb(
           conditions: parsed.data.params.conditions as RuleCondition[],
           // Fluxo que nasceu na tela de Follow-ups sempre roda com contato (o banco exige).
           exigeContato: row.surface !== "crm_automation",
+          ...(parsed.data.atraso_minutos ? { atrasoMinutos: parsed.data.atraso_minutos } : {}),
         });
       }
       return pointers;
@@ -338,16 +402,64 @@ export function createSupabaseGatilhoEventoDb(
           source_event_id: input.source_event_id,
           current_node_id: input.current_node_id,
           status: "active",
-          // Sem horário próprio: o fluxo começa AGORA, e quem diz "agora" é o relógio do BANCO (default now()).
+          // Sem horário próprio, começa AGORA, e quem diz "agora" é o relógio do BANCO (default now()).
+          ...(input.comeca_em ? { next_eval_at: input.comeca_em } : {}),
+          ...(input.claimed_until ? { claimed_until: input.claimed_until } : {}),
           agent_id: input.agent_id,
         })
-        .select("id")
+        .select("*")
         .maybeSingle();
       if (error) {
         if (error.code === "23505") return { inserted: false, id: null };
         throw new Error(error.message);
       }
-      return { inserted: true, id: (data as { id: string } | null)?.id ?? null };
+      const linha = (data as EnrollmentRow | null) ?? undefined;
+      return { inserted: true, id: linha?.id ?? null, linha };
+    },
+
+    async jaVeioPelaOutraPonta(row, pointerId, sujeitos) {
+      const recentes = await admin
+        .from("followup_enrollments")
+        .select("source_event_id")
+        .eq("organization_id", row.organization_id)
+        .eq("pointer_id", pointerId)
+        .in(
+          "subject_id",
+          sujeitos.map((s) => s.id),
+        )
+        .not("source_event_id", "is", null)
+        .gte("started_at", new Date(Date.now() - JANELA_DE_REPETICAO_MS).toISOString());
+      if (recentes.error) throw new Error(recentes.error.message);
+      const ids = (recentes.data ?? []).map((r) => r.source_event_id as string);
+      if (ids.length === 0) return false;
+      const eventos = await admin
+        .from("event_log")
+        .select("event_type, payload")
+        .eq("organization_id", row.organization_id)
+        .in("id", ids);
+      if (eventos.error) throw new Error(eventos.error.message);
+      const tagsDe = (p: unknown) => {
+        const t = (p as { added_tags?: unknown } | null)?.added_tags;
+        return Array.isArray(t) ? t.map((x) => String(x).toLowerCase()) : [];
+      };
+      const desta = new Set(tagsDe(row.payload));
+      return (eventos.data ?? []).some(
+        (e) => e.event_type !== row.event_type && tagsDe(e.payload).some((t) => desta.has(t)),
+      );
+    },
+
+    async registraNaoComecou(row, pointerId, motivo, sujeito, contactId) {
+      await abrirRodada(admin, {
+        organization_id: row.organization_id,
+        pointer_id: pointerId,
+        origem: "gatilho",
+        chave: `evento:${row.id}`,
+        contact_id: contactId,
+        encontrados: 1,
+        iniciados: 0,
+        motivo,
+        dados: { evento: row.event_type, alvos: [{ [`${sujeito.kind}_id`]: sujeito.id }] },
+      });
     },
 
     async insereEventoDoEnrollment(evento) {

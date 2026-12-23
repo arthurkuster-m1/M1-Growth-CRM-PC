@@ -90,6 +90,13 @@ const ORIGENS: DeclaracaoDeOrigem[] = [
     produtor: { arquivo: "lib/automation/guarda-do-contato.ts" },
   },
   {
+    arquivo: "lib/automation/actions/send-whatsapp.ts",
+    expressao: "destino.motivo",
+    porque:
+      "o «Para quem» vazio ou que não é telefone vira `motivo` em `ctxDoDestino`, no próprio arquivo; os códigos possíveis são varridos ali mesmo",
+    produtor: { arquivo: "lib/automation/actions/send-whatsapp.ts" },
+  },
+  {
     arquivo: "lib/automation/actions/send-ai-message.ts",
     expressao: "acesso.motivo",
     porque:

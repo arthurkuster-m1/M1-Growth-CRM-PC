@@ -8,7 +8,7 @@ import { fraseDaCondicao } from "@/lib/followup/vocabulario";
 
 /** «Oi {{primeiro_nome}}» lido por gente: «Oi [nome]». */
 export const semChaves = (texto: string) =>
-  texto.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, chave: string) => {
+  texto.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, chave: string) => {
     if (/^(primeiro_nome|nome|contact\.name)$/.test(chave)) return "[nome]";
     return `[${chave.split(".").at(-1)!.replaceAll("_", " ")}]`;
   });
@@ -71,7 +71,7 @@ export function resumoDoPasso(no: NoDoEditor, etapas: ReadonlyMap<string, string
             : "modelo aprovado") ?? null
       );
     case "internal_task":
-      return c.titulo ?? null;
+      return c.titulo ? semChaves(c.titulo) : null;
     case "move_lead":
       return etapas.get(c.stage_id ?? "") ?? null;
     case "edit_lead_tag":
@@ -89,8 +89,13 @@ function resumoDaAcao(
 ): string | null {
   const texto = (v: unknown) => (typeof v === "string" && v ? semChaves(v) : null);
   switch (type) {
-    case "send_whatsapp_message":
-      return texto(config.template);
+    case "send_whatsapp_message": {
+      const para = typeof config.para === "string" ? config.para.trim() : "";
+      const doLead = para === "" || para === "{{telefone}}";
+      return doLead
+        ? texto(config.template)
+        : `para ${semChaves(para)}: ${texto(config.template) ?? ""}`;
+    }
     case "send_ai_message":
       return texto(config.instruction);
     case "add_tag":

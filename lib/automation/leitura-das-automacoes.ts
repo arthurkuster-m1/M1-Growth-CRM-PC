@@ -9,7 +9,17 @@ import { camposDaCondicaoEmFrase } from "@/lib/automation/condicao-em-frase";
 import { gatilhoDoConfig, type CategoriaDeGatilho } from "@/lib/automation/catalogo-de-gatilhos";
 import { identidadeDoPasso, type GrupoDePasso } from "@/lib/automation/catalogo-de-passos";
 import { fraseDoMotivo } from "@/lib/automation/motivos-de-parada";
-import { flowGraphSchema, type FlowGraph } from "@/lib/followup/graph-schema";
+import {
+  saidaDoEvento,
+  type FotoDoLead,
+  type SaidaDoPasso,
+} from "@/lib/automation/variaveis";
+import {
+  flowGraphSchema,
+  type FlowEdge,
+  type FlowGraph,
+  type FlowNode,
+} from "@/lib/followup/graph-schema";
 
 export type EstadoDaAutomacao = "ligada" | "desligada" | "rascunho";
 
@@ -64,7 +74,7 @@ async function nomesDasEtapas(
   return new Map((data ?? []).map((e) => [e.id as string, e.name as string]));
 }
 
-type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string };
+type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string; values?: string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -203,6 +213,13 @@ export async function listarAutomacoes(
 export type SituacaoDaExecucao = "concluida" | "andando" | "esperando" | "falhou" | "parada";
 export type ResultadoDoPasso = "ok" | "pulou" | "falhou" | "esperando";
 
+/** O que passou por um passo: o lead na entrada, o lead na saída e o que o passo produziu. */
+export interface DadosDoPasso {
+  entrada: FotoDoLead | null;
+  saida: FotoDoLead | null;
+  valores: SaidaDoPasso;
+}
+
 export interface PassoExecutado {
   noId: string;
   titulo: string;
@@ -210,10 +227,41 @@ export interface PassoExecutado {
   quando: string;
   resultado: ResultadoDoPasso;
   explicacao: string | null;
+  /** Só no detalhe de uma execução. */
+  dados?: DadosDoPasso;
 }
+
+export type OrigemDaExecucao = "gatilho" | "manual" | "rotina" | "teste";
+
+/** Vezes em que o gatilho rodou sem começar nada, rotinas e testes de um passo: não há lead andando. */
+export interface RodadaDeAutomacao {
+  id: string;
+  automacao: { id: string; nome: string };
+  origem: OrigemDaExecucao;
+  comecou: string;
+  /** «Rodou e não encontrou nenhum lead», «A condição do gatilho não bateu». */
+  resumo: string;
+  tom: "ok" | "nada" | "falhou";
+  encontrados: number;
+  iniciados: number;
+}
+
+export interface LeadDaRodada {
+  nome: string;
+  resultado: ResultadoDoPasso | null;
+  explicacao: string | null;
+}
+
+export type DetalheDaRodada = RodadaDeAutomacao & { leads: LeadDaRodada[] };
+
+export type DetalheDaExecucao = ExecucaoDeAutomacao & {
+  nos: Array<Pick<FlowNode, "id" | "type" | "label" | "position"> & { config: unknown }>;
+  setas: FlowEdge[];
+};
 
 export interface ExecucaoDeAutomacao {
   id: string;
+  origem: OrigemDaExecucao;
   automacao: { id: string; nome: string };
   quem: string;
   situacao: SituacaoDaExecucao;
@@ -248,14 +296,30 @@ const ANDOU = new Set([
   "timing_plan_desistido",
   "action_sent",
   "enrolled_by_event",
+  "enrolled_by_manual",
+  "enrolled_by_rotina",
 ]);
 
 /** Os eventos crus do motor viram a linha do tempo que a pessoa lê: um item por passo, com o resultado. */
 export function linhaDoTempo(
   eventos: readonly EventoDaInscricao[],
   nos: ReadonlyMap<string, { titulo: string; icone: string }>,
+  /** Onde a execução morreu: a falha de um passo não gera evento, só fica na inscrição. */
+  parou?: { noId: string; quando: string; motivo: string | null },
 ): PassoExecutado[] {
   const passos: PassoExecutado[] = [];
+  const guarda = (e: EventoDaInscricao) => {
+    const passo = passos.findLast((x) => x.noId === e.node_id);
+    if (!passo) return;
+    const foto = (e.payload?.dados as FotoDoLead | undefined) ?? null;
+    const valores = saidaDoEvento(e.event_type, e.payload);
+    const d = passo.dados ?? { entrada: null, saida: null, valores: {} };
+    passo.dados = {
+      entrada: d.entrada ?? foto,
+      saida: foto ?? d.saida,
+      valores: { ...d.valores, ...valores },
+    };
+  };
   for (const e of eventos) {
     if (!e.node_id) continue;
     const no = nos.get(e.node_id) ?? { titulo: "Passo", icone: "Lightning" };
@@ -303,9 +367,51 @@ export function linhaDoTempo(
       else if (anterior?.noId !== e.node_id)
         passos.push({ ...base, resultado: "ok", explicacao: null });
     }
+    guarda(e);
+  }
+  if (parou) {
+    const falha = { resultado: "falhou" as const, explicacao: parou.motivo };
+    const anterior = passos.at(-1);
+    if (anterior?.noId === parou.noId) Object.assign(anterior, falha);
+    else {
+      const no = nos.get(parou.noId) ?? { titulo: "Passo", icone: "Lightning" };
+      const entrada = anterior?.dados?.saida ?? null;
+      passos.push({
+        noId: parou.noId,
+        ...no,
+        quando: parou.quando,
+        ...falha,
+        dados: { entrada, saida: null, valores: {} },
+      });
+    }
   }
   return passos;
 }
+
+const COLUNAS_DA_EXECUCAO =
+  "id, pointer_id, version_id, contact_id, subject_kind, subject_id, current_node_id, status, started_at, updated_at, next_eval_at, last_error, cancel_reason, source_event_id, contacts:contact_id(name, display_name, phone_number), followup_flow_pointers!inner(name, surface)";
+
+interface LinhaDaInscricao {
+  id: string;
+  pointer_id: string;
+  version_id: string;
+  contact_id: string | null;
+  subject_kind: string | null;
+  subject_id: string | null;
+  current_node_id: string;
+  status: string;
+  started_at: string;
+  updated_at: string;
+  next_eval_at: string | null;
+  last_error: string | null;
+  cancel_reason: string | null;
+  source_event_id: string | null;
+  contacts: Pessoa | null;
+  followup_flow_pointers: { name: string };
+}
+type Pessoa = { name: string | null; display_name: string | null; phone_number: string | null };
+const nomeDaPessoa = (p: Partial<Pessoa> | null | undefined) =>
+  p?.display_name ?? p?.name ?? p?.phone_number ?? null;
 
 export async function listarExecucoes(
   db: SupabaseClient,
@@ -314,9 +420,7 @@ export async function listarExecucoes(
 ): Promise<ExecucaoDeAutomacao[]> {
   let q = db
     .from("followup_enrollments")
-    .select(
-      "id, pointer_id, version_id, contact_id, subject_kind, subject_id, status, started_at, next_eval_at, last_error, cancel_reason, contacts:contact_id(name, display_name, phone_number), followup_flow_pointers!inner(name, surface)",
-    )
+    .select(COLUNAS_DA_EXECUCAO)
     .eq("organization_id", orgId)
     .in("followup_flow_pointers.surface", ["crm_automation", "followup"])
     .order("started_at", { ascending: false })
@@ -324,39 +428,79 @@ export async function listarExecucoes(
   if (opcoes.automacaoId) q = q.eq("pointer_id", opcoes.automacaoId);
   const { data, error } = await q;
   if (error) throw new Error(error.message);
-  const linhas = (data ?? []) as unknown as Array<{
-    id: string;
-    pointer_id: string;
-    version_id: string;
-    contact_id: string | null;
-    subject_kind: string | null;
-    subject_id: string | null;
-    status: string;
-    started_at: string;
-    next_eval_at: string | null;
-    last_error: string | null;
-    cancel_reason: string | null;
-    contacts: {
-      name: string | null;
-      display_name: string | null;
-      phone_number: string | null;
-    } | null;
-    followup_flow_pointers: { name: string };
-  }>;
-  if (linhas.length === 0) return [];
+  const montadas = await montarExecucoes(db, orgId, (data ?? []) as unknown as LinhaDaInscricao[]);
+  // Os dados de cada passo só vão no detalhe: na lista seriam o cadastro inteiro de cada lead.
+  return montadas.map(({ execucao }) => ({
+    ...execucao,
+    passos: execucao.passos.map(({ dados: _dados, ...p }) => p),
+  }));
+}
 
-  const idsDe = (kind: string) => [
-    ...new Set(
-      linhas.flatMap((l) => (l.subject_kind === kind && l.subject_id ? [l.subject_id] : [])),
+export async function detalheDaExecucao(
+  db: SupabaseClient,
+  orgId: string,
+  id: string,
+): Promise<DetalheDaExecucao | null> {
+  const { data, error } = await db
+    .from("followup_enrollments")
+    .select(COLUNAS_DA_EXECUCAO)
+    .eq("organization_id", orgId)
+    .in("followup_flow_pointers.surface", ["crm_automation", "followup"])
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const [m] = await montarExecucoes(db, orgId, [data as unknown as LinhaDaInscricao]);
+  return m ? { ...m.execucao, nos: m.grafo?.nodes ?? [], setas: m.grafo?.edges ?? [] } : null;
+}
+
+async function buscarPorIds(
+  db: SupabaseClient,
+  orgId: string,
+  tabela: string,
+  colunas: string,
+  ids: string[],
+): Promise<Array<Record<string, unknown>>> {
+  if (ids.length === 0) return [];
+  const r = await db.from(tabela).select(colunas).eq("organization_id", orgId).in("id", ids);
+  if (r.error) throw new Error(r.error.message);
+  return (r.data ?? []) as unknown as Array<Record<string, unknown>>;
+}
+
+/** O nome de cada lead, contato e compromisso, por id. */
+async function nomesDosSujeitos(
+  db: SupabaseClient,
+  orgId: string,
+  ids: { leads: string[]; contatos: string[]; compromissos: string[] },
+): Promise<Map<string, string>> {
+  const [leads, contatos, compromissos] = await Promise.all([
+    buscarPorIds(db, orgId, "crm_leads", "id, title", [...new Set(ids.leads)]),
+    buscarPorIds(
+      db,
+      orgId,
+      "contacts",
+      "id, name, display_name, phone_number",
+      [...new Set(ids.contatos)],
     ),
-  ];
-  const buscar = async (tabela: string, colunas: string, ids: string[]) => {
-    if (ids.length === 0) return [];
-    const r = await db.from(tabela).select(colunas).eq("organization_id", orgId).in("id", ids);
-    if (r.error) throw new Error(r.error.message);
-    return (r.data ?? []) as unknown as Array<Record<string, unknown>>;
-  };
-  const [eventos, versoes, leads, contatos, compromissos] = await Promise.all([
+    buscarPorIds(db, orgId, "calendar_appointments", "id, title", [...new Set(ids.compromissos)]),
+  ]);
+  const nomes = new Map<string, string>();
+  for (const l of leads) nomes.set(l.id as string, (l.title as string | null) ?? "Lead sem nome");
+  for (const c of contatos) nomes.set(c.id as string, nomeDaPessoa(c) ?? "Contato sem nome");
+  for (const a of compromissos)
+    nomes.set(a.id as string, (a.title as string | null) ?? "Compromisso");
+  return nomes;
+}
+
+async function montarExecucoes(
+  db: SupabaseClient,
+  orgId: string,
+  linhas: LinhaDaInscricao[],
+): Promise<Array<{ execucao: ExecucaoDeAutomacao; grafo: FlowGraph | null }>> {
+  if (linhas.length === 0) return [];
+  const idsDe = (kind: string) =>
+    linhas.flatMap((l) => (l.subject_kind === kind && l.subject_id ? [l.subject_id] : []));
+  const [eventos, versoes, nomes] = await Promise.all([
     db
       .from("followup_enrollment_events")
       .select("enrollment_id, node_id, event_type, payload, created_at")
@@ -367,43 +511,39 @@ export async function listarExecucoes(
       )
       .order("created_at", { ascending: true })
       .limit(5000),
-    buscar("followup_flow_versions", "id, graph", [...new Set(linhas.map((l) => l.version_id))]),
-    buscar("crm_leads", "id, title", idsDe("lead")),
-    buscar("contacts", "id, name, display_name, phone_number", idsDe("contact")),
-    buscar("calendar_appointments", "id, title", idsDe("appointment")),
+    buscarPorIds(db, orgId, "followup_flow_versions", "id, graph", [
+      ...new Set(linhas.map((l) => l.version_id)),
+    ]),
+    nomesDosSujeitos(db, orgId, {
+      leads: idsDe("lead"),
+      contatos: idsDe("contact"),
+      compromissos: idsDe("appointment"),
+    }),
   ]);
   if (eventos.error) throw new Error(eventos.error.message);
 
-  const nosDaVersao = new Map(
+  const grafos = new Map(
     versoes.map((v) => {
       const g = flowGraphSchema.safeParse(v.graph);
-      return [
-        v.id as string,
-        new Map(
-          (g.success ? g.data.nodes : []).map((n) => {
-            const { titulo, icone } = identidadeDoPasso(n.type, n.config);
-            return [
-              n.id,
-              n.type === "trigger"
-                ? { titulo: "Começou", icone: "Play" }
-                : { titulo: n.label || titulo, icone },
-            ];
-          }),
-        ),
-      ];
+      return [v.id as string, g.success ? g.data : null];
     }),
   );
-  const nomes = new Map<string, string>();
-  for (const l of leads) nomes.set(l.id as string, (l.title as string | null) ?? "Lead sem nome");
-  for (const c of contatos) {
-    nomes.set(
-      c.id as string,
-      String(c.display_name ?? c.name ?? c.phone_number ?? "Contato sem nome"),
-    );
-  }
-  for (const a of compromissos)
-    nomes.set(a.id as string, (a.title as string | null) ?? "Compromisso");
-
+  const nosDaVersao = new Map(
+    [...grafos].map(([id, g]) => [
+      id,
+      new Map(
+        (g?.nodes ?? []).map((n) => {
+          const { titulo, icone } = identidadeDoPasso(n.type, n.config);
+          return [
+            n.id,
+            n.type === "trigger"
+              ? { titulo: "Começou", icone: "Play" }
+              : { titulo: n.label || titulo, icone },
+          ];
+        }),
+      ),
+    ]),
+  );
   const porInscricao = new Map<string, EventoDaInscricao[]>();
   for (const e of (eventos.data ?? []) as EventoDaInscricao[]) {
     const lista = porInscricao.get(e.enrollment_id) ?? [];
@@ -411,24 +551,153 @@ export async function listarExecucoes(
     porInscricao.set(e.enrollment_id, lista);
   }
 
-  return linhas.map((l) => ({
-    id: l.id,
-    automacao: { id: l.pointer_id, nome: l.followup_flow_pointers.name },
-    quem:
-      (l.subject_id ? nomes.get(l.subject_id) : undefined) ??
-      l.contacts?.display_name ??
-      l.contacts?.name ??
-      l.contacts?.phone_number ??
-      "Registro apagado",
-    situacao: SITUACAO[l.status] ?? "andando",
-    comecou: l.started_at,
-    proximoPassoEm: l.status === "completed" ? null : l.next_eval_at,
-    erro:
+  return linhas.map((l) => {
+    const seus = porInscricao.get(l.id) ?? [];
+    const comecouPor = seus.find((e) => e.event_type.startsWith("enrolled_by_"))?.event_type;
+    const erro =
       l.status === "dead" || l.last_error
         ? fraseDoMotivo(undefined, l.last_error ?? l.cancel_reason)
         : l.status === "cancelled"
           ? l.cancel_reason
-          : null,
-    passos: linhaDoTempo(porInscricao.get(l.id) ?? [], nosDaVersao.get(l.version_id) ?? new Map()),
-  }));
+          : null;
+    return {
+      grafo: grafos.get(l.version_id) ?? null,
+      execucao: {
+        id: l.id,
+        origem:
+          comecouPor === "enrolled_by_manual"
+            ? "manual"
+            : comecouPor === "enrolled_by_rotina"
+              ? "rotina"
+              : "gatilho",
+        automacao: { id: l.pointer_id, nome: l.followup_flow_pointers.name },
+        quem:
+          (l.subject_id ? nomes.get(l.subject_id) : undefined) ??
+          nomeDaPessoa(l.contacts) ??
+          "Registro apagado",
+        situacao: SITUACAO[l.status] ?? "andando",
+        comecou: l.started_at,
+        proximoPassoEm: l.status === "completed" ? null : l.next_eval_at,
+        erro,
+        passos: linhaDoTempo(
+          seus,
+          nosDaVersao.get(l.version_id) ?? new Map(),
+          l.status === "dead"
+            ? { noId: l.current_node_id, quando: l.updated_at, motivo: erro }
+            : undefined,
+        ),
+      },
+    };
+  });
+}
+
+// ─── rodadas (migration 0738) ────────────────────────────────────────────────
+
+const COLUNAS_DA_RODADA =
+  "id, pointer_id, origem, encontrados, iniciados, motivo, dados, created_at, followup_flow_pointers!inner(name)";
+
+interface LinhaDaRodada {
+  id: string;
+  pointer_id: string;
+  origem: OrigemDaExecucao;
+  encontrados: number;
+  iniciados: number;
+  motivo: string | null;
+  dados: {
+    passo?: { nome?: string };
+    alvos?: Array<{
+      lead_id?: string | null;
+      contact_id?: string | null;
+      appointment_id?: string | null;
+      resultado?: ResultadoDoPasso;
+      explicacao?: string | null;
+    }>;
+    cortado?: boolean;
+  } | null;
+  created_at: string;
+  followup_flow_pointers: { name: string };
+}
+
+const NAO_COMECOU: Record<string, string> = {
+  condicao: "O gatilho aconteceu, mas a condição dele não bateu com este lead.",
+  sem_conversa: "O gatilho aconteceu, mas o lead não tem conversa e a automação precisa de uma.",
+  sem_agente: "O gatilho aconteceu, mas a automação precisa de um agente de IA publicado.",
+  ja_andando: "O gatilho aconteceu, mas este lead já estava dentro da automação.",
+  ninguem: "Rodou e não encontrou nenhum lead. Confira as condições do gatilho.",
+  falhou: "Rodou, mas parou no gatilho por um erro.",
+};
+const leads = (n: number) => `${n} ${n === 1 ? "lead" : "leads"}`;
+
+function lerRodada(l: LinhaDaRodada): RodadaDeAutomacao {
+  const nada = l.iniciados === 0;
+  const resumo =
+    l.origem === "teste"
+      ? `Teste do passo «${l.dados?.passo?.nome ?? "Passo"}» com ${leads(l.encontrados)}.`
+      : l.motivo && NAO_COMECOU[l.motivo]
+        ? NAO_COMECOU[l.motivo]!
+        : `Encontrou ${leads(l.encontrados)} e começou em ${l.iniciados}.`;
+  return {
+    id: l.id,
+    automacao: { id: l.pointer_id, nome: l.followup_flow_pointers.name },
+    origem: l.origem,
+    comecou: l.created_at,
+    resumo: l.dados?.cortado ? `${resumo} Há mais leads do que cabem em uma rodada.` : resumo,
+    tom: l.motivo === "falhou" || (l.origem === "teste" && nada) ? "falhou" : nada ? "nada" : "ok",
+    encontrados: l.encontrados,
+    iniciados: l.iniciados,
+  };
+}
+
+/** Sem a tabela (servidor sem a 0738) a lista mostra só as execuções, como antes. */
+export async function listarRodadas(
+  db: SupabaseClient,
+  orgId: string,
+  opcoes: { automacaoId?: string; limite?: number } = {},
+): Promise<RodadaDeAutomacao[]> {
+  let q = db
+    .from("automacao_rodadas")
+    .select(COLUNAS_DA_RODADA)
+    .eq("organization_id", orgId)
+    // A manual e a do gatilho que começaram já aparecem como execuções, uma por lead.
+    .or("iniciados.eq.0,origem.in.(rotina,teste)")
+    .order("created_at", { ascending: false })
+    .limit(opcoes.limite ?? 50);
+  if (opcoes.automacaoId) q = q.eq("pointer_id", opcoes.automacaoId);
+  const { data, error } = await q;
+  if (error) return [];
+  return ((data ?? []) as unknown as LinhaDaRodada[]).map(lerRodada);
+}
+
+export async function detalheDaRodada(
+  db: SupabaseClient,
+  orgId: string,
+  id: string,
+): Promise<DetalheDaRodada | null> {
+  const { data, error } = await db
+    .from("automacao_rodadas")
+    .select(COLUNAS_DA_RODADA)
+    .eq("organization_id", orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const linha = data as unknown as LinhaDaRodada;
+  const alvos = linha.dados?.alvos ?? [];
+  const nomes = await nomesDosSujeitos(db, orgId, {
+    leads: alvos.flatMap((a) => a.lead_id ?? []),
+    contatos: alvos.flatMap((a) => a.contact_id ?? []),
+    compromissos: alvos.flatMap((a) => a.appointment_id ?? []),
+  });
+  return {
+    ...lerRodada(linha),
+    leads: alvos.map((a) => ({
+      nome:
+        nomes.get(a.contact_id ?? "") ??
+        nomes.get(a.lead_id ?? "") ??
+        nomes.get(a.appointment_id ?? "") ??
+        "Registro apagado",
+      resultado: a.resultado ?? null,
+      explicacao: a.explicacao ?? null,
+    })),
+  };
 }

@@ -29,8 +29,9 @@ import {
   type NoDoEditor,
   type Saida,
 } from "@/lib/automation/editor-de-fluxo";
+import type { ResultadoDoPasso } from "@/lib/automation/leitura-das-automacoes";
 import type { FlowNode } from "@/lib/followup/graph-schema";
-import { Copy, Plus, Trash, Warning, X } from "@/lib/ui/icons";
+import { Check, Clock, Copy, Plus, Trash, Warning, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { COR, Icone } from "../icones";
@@ -44,7 +45,21 @@ export interface AparenciaDoNo {
   problema: string | null;
   /** Texto de cada saída, na ordem de `saidasVisiveis`. */
   saidas: string[];
+  /** Como o passo se saiu na última vez que rodou, no selo do canto. */
+  resultado?: { tom: ResultadoDoPasso; texto?: string } | null;
+  /** Numa execução, o passo por onde o lead não passou. */
+  apagado?: boolean;
 }
+
+const TOM: Record<
+  ResultadoDoPasso,
+  { cor: string; borda: string; icone: typeof Check; nome: string }
+> = {
+  ok: { cor: "bg-success", borda: "border-success", icone: Check, nome: "Feito" },
+  pulou: { cor: "bg-warning", borda: "border-warning", icone: Warning, nome: "Pulou" },
+  falhou: { cor: "bg-destructive", borda: "border-destructive", icone: X, nome: "Falhou" },
+  esperando: { cor: "bg-info-fg", borda: "border-info-fg", icone: Clock, nome: "Esperando" },
+};
 
 interface Acoes {
   abrir: (id: string) => void;
@@ -54,7 +69,7 @@ interface Acoes {
   soltar: (setaId: string) => void;
 }
 
-const AcoesDoQuadro = createContext<Acoes | null>(null);
+const AcoesDoQuadro = createContext<(Acoes & { somenteLeitura: boolean }) | null>(null);
 const useAcoes = () => useContext(AcoesDoQuadro)!;
 
 const LADO = 96;
@@ -75,7 +90,7 @@ type DadosDoNo = {
   sozinho: boolean;
 };
 type NoRF = Node<DadosDoNo, "passo">;
-type SetaRF = Edge<{ saida: Saida; deVarias: boolean }, "seta">;
+type SetaRF = Edge<{ saida: Saida; deVarias: boolean; percorrida: boolean }, "seta">;
 
 function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
   const { no, aparencia: a, ligadas, sozinho } = data;
@@ -83,10 +98,15 @@ function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
   const gatilho = no.type === "trigger";
   const saidas = saidasVisiveis(no as FlowNode);
   const altura = alturaDo(saidas.length);
+  const tom = a.resultado ? TOM[a.resultado.tom] : null;
 
   return (
-    <div className="group relative" style={{ width: LADO, height: altura }}>
-      {!gatilho && (
+    <div
+      // Sem arrastar nem selecionar, o React Flow desliga o clique do nó: aqui ele abre os dados.
+      className={cn("group pointer-events-auto relative", a.apagado && "opacity-45")}
+      style={{ width: LADO, height: altura }}
+    >
+      {!gatilho && !acoes.somenteLeitura && (
         <div
           className={cn(
             "absolute -top-11 left-1/2 z-10 flex -translate-x-1/2 gap-1 rounded-full border border-border bg-card p-1 opacity-0 shadow-sm transition-opacity",
@@ -107,7 +127,7 @@ function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
         type="button"
         onClick={() => acoes.abrir(no.id)}
         data-testid={`no-${no.id}`}
-        aria-label={`Configurar: ${a.titulo}`}
+        aria-label={`${acoes.somenteLeitura ? "Ver dados" : "Configurar"}: ${a.titulo}`}
         className={cn(
           "grid h-full w-full place-items-center border-2 bg-card shadow-sm transition-[box-shadow,border-color] hover:shadow-md",
           gatilho ? "rounded-l-[48px] rounded-r-2xl" : "rounded-2xl",
@@ -115,7 +135,10 @@ function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
             ? "border-warning"
             : selected
               ? "border-primary"
-              : "border-border hover:border-primary",
+              : tom
+                ? tom.borda
+                : "border-border hover:border-primary",
+          acoes.somenteLeitura && selected && "ring-4 ring-primary/25",
         )}
       >
         <span className={cn("grid h-14 w-14 place-items-center rounded-2xl", COR[a.cor])}>
@@ -129,6 +152,20 @@ function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
           className="pointer-events-none absolute right-1.5 bottom-1.5 grid h-6 w-6 place-items-center rounded-full bg-warning text-white"
         >
           <Warning size={14} aria-hidden />
+        </span>
+      )}
+
+      {tom && !a.problema && (
+        <span
+          data-testid={`resultado-${no.id}`}
+          title={tom.nome}
+          className={cn(
+            "pointer-events-none absolute -top-2.5 -right-2.5 flex h-6 min-w-6 items-center justify-center gap-1 rounded-full px-1 text-xs font-bold text-white",
+            tom.cor,
+          )}
+        >
+          <tom.icone size={14} weight="bold" aria-hidden />
+          {a.resultado?.texto && <span className="pr-1">{a.resultado.texto}</span>}
         </span>
       )}
 
@@ -179,7 +216,7 @@ function CartaoDoPasso({ data, selected }: NodeProps<NoRF>) {
                 {rotulo}
               </span>
             )}
-            {!ligadas[i] && (
+            {!ligadas[i] && !acoes.somenteLeitura && (
               <div
                 className="absolute left-full flex -translate-y-1/2 items-center"
                 style={{ top: y, paddingLeft: PONTO / 2 }}
@@ -248,37 +285,44 @@ function SetaComMais(p: EdgeProps<SetaRF>) {
         markerEnd={p.markerEnd}
         interactionWidth={28}
         style={{
-          stroke: p.selected ? "var(--color-primary)" : "var(--color-text-muted)",
-          strokeWidth: 2,
+          stroke: p.selected
+            ? "var(--color-primary)"
+            : p.data?.percorrida
+              ? "var(--color-success)"
+              : "var(--color-text-muted)",
+          strokeWidth: p.data?.percorrida ? 3 : 2,
+          opacity: acoes.somenteLeitura && !p.data?.percorrida ? 0.4 : 1,
         }}
       />
-      <EdgeLabelRenderer>
-        <div
-          className="nodrag nopan pointer-events-auto absolute flex gap-1"
-          style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
-        >
-          <button
-            type="button"
-            aria-label="Inserir passo aqui"
-            title="Inserir passo aqui"
-            onClick={() => p.data && acoes.adicionar(p.data.saida)}
-            className="grid h-6 w-6 place-items-center rounded-md border border-border-strong bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:text-primary"
+      {!acoes.somenteLeitura && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-auto absolute flex gap-1"
+            style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
           >
-            <Plus size={14} aria-hidden />
-          </button>
-          {p.selected && (
             <button
               type="button"
-              aria-label="Desligar os dois passos"
-              title="Desligar os dois passos"
-              onClick={() => acoes.soltar(p.id)}
-              className="grid h-6 w-6 place-items-center rounded-md border border-border-strong bg-card text-muted-foreground shadow-sm hover:border-destructive hover:text-destructive"
+              aria-label="Inserir passo aqui"
+              title="Inserir passo aqui"
+              onClick={() => p.data && acoes.adicionar(p.data.saida)}
+              className="grid h-6 w-6 place-items-center rounded-md border border-border-strong bg-card text-muted-foreground shadow-sm transition-colors hover:border-primary hover:text-primary"
             >
-              <X size={14} aria-hidden />
+              <Plus size={14} aria-hidden />
             </button>
-          )}
-        </div>
-      </EdgeLabelRenderer>
+            {p.selected && (
+              <button
+                type="button"
+                aria-label="Desligar os dois passos"
+                title="Desligar os dois passos"
+                onClick={() => acoes.soltar(p.id)}
+                className="grid h-6 w-6 place-items-center rounded-md border border-border-strong bg-card text-muted-foreground shadow-sm hover:border-destructive hover:text-destructive"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            )}
+          </div>
+        </EdgeLabelRenderer>
+      )}
     </>
   );
 }
@@ -296,6 +340,9 @@ interface Props extends Acoes {
   onSelecionarSeta: (id: string | null) => void;
   /** `lembrar: false` = arrastar, que não vira um passo do «Desfazer» a cada pixel. */
   onMudar: (d: Desenho, lembrar?: boolean) => void;
+  /** As setas por onde a execução passou. */
+  percorridas?: ReadonlySet<string>;
+  somenteLeitura?: boolean;
 }
 
 function QuadroInterno({
@@ -305,6 +352,8 @@ function QuadroInterno({
   setaSelecionada,
   onSelecionarSeta,
   onMudar,
+  percorridas,
+  somenteLeitura = false,
   ...acoes
 }: Props) {
   const { fitView } = useReactFlow();
@@ -382,11 +431,12 @@ function QuadroInterno({
             data: {
               saida: { origem: e.source, condition: e.condition },
               deVarias: saidasVisiveis(origem as FlowNode).length > 1,
+              percorrida: percorridas?.has(e.id) ?? false,
             },
           },
         ];
       }),
-    [desenho, setaSelecionada],
+    [desenho, setaSelecionada, percorridas],
   );
 
   // Passo novo ou removido: o quadro volta a mostrar tudo. No celular tudo não cabe: mostra o começo, ou o passo novo.
@@ -402,7 +452,7 @@ function QuadroInterno({
       const novo = antes.current.length > 0 ? nos.filter((n) => !antes.current.includes(n.id)) : [];
       antes.current = nos.map((n) => n.id);
       let foco: string[] | null = null;
-      if (window.innerWidth < 640 && nos.length > 2) {
+      if (window.innerWidth < 640 && nos.length > 2 && !somenteLeitura) {
         const alvo = novo.length === 1 ? novo[0]!.id : null;
         foco = alvo
           ? [alvo, ...setas.filter((e) => e.target === alvo).map((e) => e.source)]
@@ -418,7 +468,7 @@ function QuadroInterno({
       });
     }, 30);
     return () => window.clearTimeout(id);
-  }, [ids, fitView]);
+  }, [ids, fitView, somenteLeitura]);
 
   const saidaDo = useCallback(
     (noId: string | null, handleId: string | null | undefined): Saida | null => {
@@ -430,10 +480,13 @@ function QuadroInterno({
   );
 
   return (
-    <AcoesDoQuadro.Provider value={acoes}>
+    <AcoesDoQuadro.Provider value={{ ...acoes, somenteLeitura }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        nodesDraggable={!somenteLeitura}
+        nodesConnectable={!somenteLeitura}
+        elementsSelectable={!somenteLeitura}
         nodeTypes={TIPOS_DE_NO}
         edgeTypes={TIPOS_DE_SETA}
         onNodesChange={(mudancas) => {

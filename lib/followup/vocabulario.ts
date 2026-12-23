@@ -617,7 +617,16 @@ export const GATILHOS: Record<TipoDeGatilho, string> = {
   conversation_end: "Fim da conversa",
   // Automação de CRM (motor único): o evento exato e as condições moram nos parâmetros do gatilho.
   event: "Quando acontecer algo no CRM",
+  rotina: "Rotina, a cada tanto tempo",
 };
+
+/** De quanto em quanto tempo a automação de rotina roda. */
+export const FREQUENCIAS_DA_ROTINA = {
+  horas: "A cada tantas horas",
+  dias: "A cada tantos dias",
+  semana: "Em dias da semana",
+  mes: "Em dias do mês",
+} as const;
 
 /**
  * O que dispara uma automação de CRM (`trigger_config.params.event_type`), na frase que a tela das regras já

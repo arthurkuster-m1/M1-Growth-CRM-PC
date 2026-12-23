@@ -178,7 +178,7 @@ const NASCE_DONE_NA_ORIGEM: Record<string, { onde: string[]; porque: string }> =
 const NAMESPACE_ABERTO: Record<string, { onde: string; expressao: string }> = {
   "<target da regra de automacao>": {
     onde: "lib/automation/actions/add-tag.ts",
-    expressao: "p_event_type: target.event",
+    expressao: "p_event_type: alvo.event",
   },
 };
 

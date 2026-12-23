@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ehEmBreve } from "./em-breve";
 
 describe("áreas marcadas Em breve", () => {
-  it("Automações e Agente de IA", () => {
-    expect(ehEmBreve("/app/automacoes")).toBe(true);
+  it("Automações e Agente de IA já saíram", () => {
+    expect(ehEmBreve("/app/automacoes")).toBe(false);
     expect(ehEmBreve("/app/ai")).toBe(false);
   });
   it("o resto não", () => {

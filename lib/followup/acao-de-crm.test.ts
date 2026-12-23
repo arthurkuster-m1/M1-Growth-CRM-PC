@@ -109,7 +109,9 @@ describe("executarAcaoDeCrm", () => {
     const a = admin(EVENTO);
     await executarAcaoDeCrm(a.client, item());
     for (const c of a.consultas) expect(c.filtros).toContainEqual(["organization_id", ORG]);
-    expect(a.consultas.map((c) => c.tabela)).toEqual(["event_log", "followup_flow_pointers"]);
+    expect(a.consultas.map((c) => c.tabela)).toEqual(
+      expect.arrayContaining(["event_log", "followup_flow_pointers", "followup_enrollment_events"]),
+    );
   });
 
   it("ação desconhecida falha sem tocar no banco", async () => {

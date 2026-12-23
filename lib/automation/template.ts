@@ -45,10 +45,31 @@ function campoPersonalizadoDoLead(context: Record<string, unknown>, nome: string
   return Array.isArray(valor) ? valor.join(", ") : valor;
 }
 
+/**
+ * `{{etapa}}`, `{{tags}}`, `{{valor}}`...: o retrato do lead que as automações em diagrama montam
+ * (`lib/automation/foto-do-lead.ts`). Só depois de tudo o que já existia, para nenhum texto antigo mudar.
+ */
+function daFoto(context: Record<string, unknown>, nome: string): unknown {
+  if (nome.includes(".")) return undefined;
+  const foto = context.foto as Record<string, unknown> | undefined;
+  if (!foto) return undefined;
+  // `renderTemplate` corta a primeira palavra; negócio sem contato só tem o nome no retrato.
+  if (nome === "primeiro_nome") return foto.nome;
+  const campos = foto.campos as Record<string, unknown> | undefined;
+  const valor = Object.hasOwn(foto, nome)
+    ? foto[nome]
+    : campos && Object.hasOwn(campos, nome)
+      ? campos[nome]
+      : undefined;
+  return Array.isArray(valor) ? valor.join(", ") : typeof valor === "object" ? undefined : valor;
+}
+
 export function renderTemplate(template: string, context: Record<string, unknown>): string {
-  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, path: string) => {
+  return template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_m, path: string) => {
     const resolved =
-      resolveField(context, ALIASES[path] ?? path) ?? campoPersonalizadoDoLead(context, path);
+      resolveField(context, ALIASES[path] ?? path) ??
+      campoPersonalizadoDoLead(context, path) ??
+      daFoto(context, path);
     // `{{primeiro_nome}}` = primeira palavra do nome, como no Inbox e na campanha.
     const texto = String(resolved ?? "");
     return path === "primeiro_nome" ? (texto.trim().split(/\s+/)[0] ?? "") : texto;

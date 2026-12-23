@@ -11,14 +11,25 @@ import {
   configDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
 import type { EventoDeGatilho } from "@/lib/automation/catalogo-de-gatilhos";
+import { erroDaRotina, type Rotina } from "@/lib/automation/rotina";
 import { triggerConfigSchema } from "@/lib/followup/api-schemas";
 
-export type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string };
+export type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string; values?: string[] };
 
 export interface GatilhoDeEvento {
   evento: EventoDeGatilho;
   condicoes: Condicao[];
   config: Record<string, unknown>;
+  /** Quanto depois do acontecimento começar; ausente = na hora. */
+  atrasoMinutos?: number;
+}
+
+/** A rotina gravada (`kind: "rotina"`), ou `null`. */
+export function lerRotina(triggerConfig: unknown): Rotina | null {
+  const c = triggerConfig as { kind?: unknown; params?: unknown } | null;
+  if (c?.kind !== "rotina") return null;
+  const p = (c.params ?? {}) as Partial<Rotina>;
+  return { ...p, frequencia: p.frequencia ?? "dias", conditions: p.conditions ?? [] };
 }
 
 /** O gatilho por evento do CRM; `null` quando é de outro tipo ou não foi escolhido. */
@@ -26,7 +37,12 @@ export function lerGatilhoDeEvento(triggerConfig: unknown): GatilhoDeEvento | nu
   const lido = triggerConfigSchema.safeParse(triggerConfig);
   if (!lido.success || lido.data.kind !== "event") return null;
   const { event_type, conditions, config } = lido.data.params;
-  return { evento: event_type, condicoes: conditions as Condicao[], config: config ?? {} };
+  return {
+    evento: event_type,
+    condicoes: conditions as Condicao[],
+    config: config ?? {},
+    ...(lido.data.atraso_minutos ? { atrasoMinutos: lido.data.atraso_minutos } : {}),
+  };
 }
 
 export function gravarGatilhoDeEvento(g: GatilhoDeEvento): Record<string, unknown> {
@@ -37,6 +53,7 @@ export function gravarGatilhoDeEvento(g: GatilhoDeEvento): Record<string, unknow
       conditions: g.condicoes,
       ...(Object.keys(g.config).length > 0 ? { config: g.config } : {}),
     },
+    ...(g.atrasoMinutos ? { atraso_minutos: g.atrasoMinutos } : {}),
   };
 }
 
@@ -44,6 +61,13 @@ export function gravarGatilhoDeEvento(g: GatilhoDeEvento): Record<string, unknow
 export function erroDoGatilho(triggerConfig: unknown): string | null {
   const kind = (triggerConfig as { kind?: unknown } | null)?.kind;
   if (kind === undefined || kind === "manual") return "Escolha o que dispara esta automação.";
+  const rotina = lerRotina(triggerConfig);
+  if (rotina) {
+    const falta = erroDaRotina(rotina);
+    if (falta) return falta;
+    if (rotina.conditions.some((c) => c.value.trim() === ""))
+      return "Preencha ou remova a condição sem valor.";
+  }
   const lido = triggerConfigSchema.safeParse(triggerConfig);
   if (!lido.success) return "Complete a configuração do gatilho.";
   const g = lerGatilhoDeEvento(triggerConfig);
@@ -64,6 +88,10 @@ export function erroDoGatilho(triggerConfig: unknown): string | null {
 
 /** Aviso (não impede) quando o gatilho vale para muito mais casos do que o nome sugere. */
 export function avisoDoGatilho(triggerConfig: unknown): string | null {
+  const rotina = lerRotina(triggerConfig);
+  if (rotina && rotina.conditions.length === 0) {
+    return "Sem condição, começa em todos os leads em aberto (até 500 por vez).";
+  }
   const g = lerGatilhoDeEvento(triggerConfig);
   if (!g) return null;
   const tem = (campo: string) => g.condicoes.some((c) => c.field === campo);

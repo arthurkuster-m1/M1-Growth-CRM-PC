@@ -19,8 +19,10 @@ import { ApiError } from "@/lib/api/types";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { avisarTagNova } from "@/lib/contacts/avisar-tag-nova";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { tagEhAutomatica } from "@/lib/tags/categorias";
 import { createClient } from "@/lib/supabase/server";
 
@@ -130,6 +132,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       .select("id, tags")
       .eq("organization_id", orgId)
       .in("id", ids);
+    const admin = createAdminClient();
     let atualizados = 0;
     for (const c of (data ?? []) as Array<{ id: string; tags: string[] | null }>) {
       const juntas = [...new Set([...(c.tags ?? []), ...novas])];
@@ -139,7 +142,15 @@ export async function POST(req: NextRequest): Promise<Response> {
         .update({ tags: juntas })
         .eq("id", c.id)
         .eq("organization_id", orgId);
-      if (!error) atualizados += 1;
+      if (error) continue;
+      atualizados += 1;
+      await avisarTagNova(admin, {
+        organizationId: orgId,
+        contactId: c.id,
+        antes: c.tags ?? [],
+        depois: juntas,
+        requestId,
+      });
     }
     await audit({
       organizationId: orgId,

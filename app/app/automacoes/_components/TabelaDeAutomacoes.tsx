@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { ConfirmarExclusao } from "@/components/automacoes/ConfirmarExclusao";
+import { ExecutarAutomacao } from "@/components/automacoes/ExecutarAutomacao";
 import { Selo } from "@/components/automacoes/icones";
 import { quando } from "@/components/automacoes/quando";
 import { Button } from "@/components/ui/button";
@@ -33,13 +34,13 @@ import {
 } from "@/hooks/automacoes/useAutomacoes";
 import { CATEGORIAS_DE_GATILHO } from "@/lib/automation/catalogo-de-gatilhos";
 import type { LinhaDeAutomacao } from "@/lib/automation/leitura-das-automacoes";
-import { DotsThree, MagnifyingGlass, Plus } from "@/lib/ui/icons";
+import { DotsThree, MagnifyingGlass, Play, Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { FilaDePassos } from "./ModelosProntos";
 
 const COLUNAS =
-  "md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.6fr)_minmax(0,1fr)_132px_44px]";
+  "md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_132px_116px_44px]";
 
 const semAcento = (s: string) =>
   s
@@ -57,6 +58,7 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
   const excluir = useExcluirAutomacao();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState("todas");
+  const [aExecutar, setAExecutar] = useState<{ id: string; nome: string } | null>(null);
   const [aExcluir, setAExcluir] = useState<LinhaDeAutomacao | null>(null);
 
   const linhas = useMemo(() => {
@@ -74,6 +76,11 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
     if (l.origem === "fluxo") router.push(`/app/automacoes/${l.id}`);
     // A do formato antigo vira diagrama na primeira vez que é aberta.
     else converter.mutate(l.id, { onSuccess: (id) => router.push(`/app/automacoes/${id}`) });
+  };
+
+  const executar = (l: LinhaDeAutomacao) => {
+    if (l.origem === "fluxo") setAExecutar({ id: l.id, nome: l.nome });
+    else converter.mutate(l.id, { onSuccess: (id) => setAExecutar({ id, nome: l.nome }) });
   };
 
   return (
@@ -166,6 +173,7 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
             <span>O que faz</span>
             <span>Últimos 30 dias</span>
             <span>Status</span>
+            <span />
             <span />
           </div>
           <ul className="divide-y divide-border">
@@ -262,6 +270,26 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
                   </span>
                 </label>
 
+                <div className="relative order-6 col-span-2 md:order-none md:col-span-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full px-3 md:h-10"
+                    disabled={l.passos.length === 0 || !l.gatilho || converter.isPending}
+                    title={
+                      l.passos.length === 0 || !l.gatilho
+                        ? "Escolha o gatilho e um passo antes de executar"
+                        : undefined
+                    }
+                    onClick={() => executar(l)}
+                    aria-label={`Executar ${l.nome}`}
+                    data-testid={`executar-${l.id}`}
+                  >
+                    <Play size={16} aria-hidden className="mr-1.5" />
+                    Executar
+                  </Button>
+                </div>
+
                 <div className="absolute top-14 right-2 md:relative md:top-auto md:right-auto">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -298,6 +326,14 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
         </>
       )}
 
+      {aExecutar && (
+        <ExecutarAutomacao
+          automacaoId={aExecutar.id}
+          nome={aExecutar.nome}
+          onFechar={() => setAExecutar(null)}
+          onExecutada={() => router.push(`/app/automacoes/${aExecutar.id}?vista=execucoes`)}
+        />
+      )}
       <ConfirmarExclusao
         nome={aExcluir?.nome ?? ""}
         aberta={aExcluir !== null}

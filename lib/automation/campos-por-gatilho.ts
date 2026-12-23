@@ -72,6 +72,14 @@ const AGENDAMENTO_FIELDS: CampoDoGatilho[] = [
   { value: "contact.tags", label: "Tags do contato", op: "contains", lista: true },
 ];
 
+/** Quem a rotina percorre: os leads em aberto, filtrados por onde estão e pelas tags. */
+export const CAMPOS_DA_ROTINA: CampoDoGatilho[] = [
+  LEAD_FIELDS[1]!,
+  { value: "lead.stage_id", label: "Etapa do lead", op: "eq", kind: "stage" },
+  LEAD_FIELDS[0]!,
+  ...LEAD_FIELDS.slice(2),
+];
+
 // ponytail: etapa de destino usa o funil default (cobre o caso comum de 1
 // funil); se o produto ganhar múltiplos funis relevantes aqui, trocar por um
 // seletor de funil antes do de etapa.

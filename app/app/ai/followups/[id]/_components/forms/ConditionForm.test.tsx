@@ -8,6 +8,7 @@
  * Estes testes guardam COMPORTAMENTO (o que desce no onChange), não o texto do
  * arquivo — trocar a implementação sem perder a propriedade continua verde.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +42,16 @@ const POR_REGRA: ConfigOf<"condition"> = {
 
 function renderizar(config: ConfigOf<"condition">, ramosLigados: string[] = []) {
   const gravados: ConfigOf<"condition">[] = [];
-  render(<ConditionForm config={config} onChange={(c) => gravados.push(c)} ramosLigados={ramosLigados} />);
+  // O campo de tags lê o cadastro pelo React Query.
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ConditionForm
+        config={config}
+        onChange={(c) => gravados.push(c)}
+        ramosLigados={ramosLigados}
+      />
+    </QueryClientProvider>,
+  );
   return gravados;
 }
 
@@ -50,7 +60,7 @@ describe("ConditionForm — o modo sobrevive a uma edição qualquer", () => {
     const user = usuario();
     const gravados = renderizar(POR_REGRA);
 
-    await user.type(screen.getAllByLabelText("Valor")[0]!, "x");
+    await user.click(screen.getByRole("button", { name: "Tirar a tag vip" }));
 
     expect(gravados.length).toBeGreaterThan(0);
     expect(gravados.at(-1)!.branching).toBe("per_check");
@@ -83,8 +93,9 @@ describe("ConditionForm — o modo sobrevive a uma edição qualquer", () => {
     };
     const gravados = renderizar(v1);
 
-    await user.type(screen.getByLabelText("Valor"), "x");
+    await user.click(screen.getByRole("button", { name: "Tirar a tag vip" }));
 
+    expect(gravados.at(-1)).toMatchObject({ checks: [{ field: "tag", value: "" }] });
     expect(gravados.at(-1)).not.toHaveProperty("branching");
   });
 });
@@ -226,7 +237,7 @@ describe("ConditionForm — a regra nasce e muda sem decidir sozinha", () => {
     const user = usuario();
     const gravados = renderizar(POR_REGRA);
 
-    const campo = screen.getAllByLabelText("Valor")[1]!;
+    const campo = screen.getByLabelText("Valor");
     await user.clear(campo);
     await user.type(campo, "5");
 

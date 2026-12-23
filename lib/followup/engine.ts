@@ -50,11 +50,14 @@ import {
   type AvisoRecuperacaoEsgotada,
 } from "./no-show-recuperacao-esgotada";
 import { interpolarDestino, persistirRespostaFollowupSupabase } from "./persistir-resposta";
+import { dadosDoFluxo, tituloComVariaveis } from "./dados-do-fluxo";
 import { criarTarefaInterna as criarTarefaNoCrm } from "@/lib/tarefas/criar-tarefa";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { getAction } from "@/lib/automation/actions";
 import type { ActionResultDetail } from "@/lib/automation/types";
+import { lerFoto, unirTags } from "@/lib/automation/foto-do-lead";
+import type { FotoDoLead, SaidaDoPasso } from "@/lib/automation/variaveis";
 // Efeito de import: registra a ação `add_tag` no MESMO mapa que o motor de
 // automação usa. A tag do follow-up é a tag da automação — não uma segunda.
 import "@/lib/automation/actions/add-tag";
@@ -166,6 +169,8 @@ export interface AdminClient {
     contact_name?: string | null;
     custom_fields?: Record<string, unknown>;
   }>;
+  /** O retrato do lead agora, para o histórico da automação mostrar os dados de cada passo. */
+  fotografar?(enrollment: EnrollmentRow): Promise<FotoDoLead | null>;
   loadEnrollmentEvents(enrollmentId: string): Promise<EnrollmentEventRef[]>;
   /** Latest inbound `messages.body` for the contact (optionally scoped to the enrollment conversation). */
   loadLastInboundBody(
@@ -196,6 +201,8 @@ export interface AdminClient {
    * deve poder observar.
    */
   criarTarefaInterna?(item: {
+    /** O que os passos anteriores produziram, quando não há histórico (teste de um passo). */
+    passos?: Readonly<Record<string, SaidaDoPasso>>;
     organization_id: string;
     contact_id: string | null;
     /** O sujeito do evento, quando o fluxo não tem contato (automação de CRM). */
@@ -203,7 +210,7 @@ export interface AdminClient {
     enrollment_id: string;
     /** O config do nó, já validado pelo `flowGraphSchema.parse`. */
     config: Extract<FlowNode, { type: "internal_task" }>["config"];
-  }): Promise<void>;
+  }): Promise<ActionResultDetail | void>;
   /**
    * Nó `move_lead` (#2065): move o card para outra etapa. Mesma razão de
    * `criarTarefaInterna` — opcional, o tick nunca trava; omitida, o nó AVANÇA
@@ -217,7 +224,7 @@ export interface AdminClient {
     subject?: SujeitoDoFluxo | null;
     enrollment_id: string;
     config: Extract<FlowNode, { type: "move_lead" }>["config"];
-  }): Promise<void>;
+  }): Promise<ActionResultDetail | void>;
   /**
    * Nó `crm_action` (motor único): até quando a ação pede para esperar (janela de envio, limite diário), ou
    * `null` se pode rodar agora. Opcional; omitida, a ação nunca adia.
@@ -239,7 +246,7 @@ export interface AdminClient {
     subject?: SujeitoDoFluxo | null;
     enrollment_id: string;
     config: Extract<FlowNode, { type: "edit_lead_tag" }>["config"];
-  }): Promise<void>;
+  }): Promise<ActionResultDetail | void>;
   /**
    * Régua de recuperação de falta esgotada sem resposta — abre um item na
    * Central referenciando o COMPROMISSO. Opcional: só a produção precisa; os
@@ -480,113 +487,39 @@ async function applyResult(
 
   const idemKey = `${node.id}:${enrollment.steps_taken}`;
   const wantedType = eventTypeFor(result);
+  const fotografa = async (): Promise<FotoDoLead | null> => {
+    if (!ehAutomacao(enrollment) || !db.fotografar) return null;
+    try {
+      return await db.fotografar(enrollment);
+    } catch (err) {
+      // O retrato é para a pessoa ler depois: a falta dele nunca segura a automação.
+      logger.warn("automacao_sem_foto", {
+        organization_id: enrollment.organization_id,
+        enrollment_id: enrollment.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  };
+  const foto = await fotografa();
   const { inserted } = await db.insertEnrollmentEvent({
     organization_id: enrollment.organization_id,
     enrollment_id: enrollment.id,
     node_id: node.id,
     event_type: wantedType,
-    payload: eventPayload(result),
+    payload: {
+      ...eventPayload(result),
+      ...(foto ? { dados: foto } : {}),
+      ...(foto && respostaParaGravar ? { resposta: respostaParaGravar.slice(0, 2000) } : {}),
+    },
     idempotency_key: idemKey,
   });
   const isReplay = !inserted;
 
-  // Nó `internal_task` (#1540): a tarefa nasce AQUI, depois do evento do passo
-  // ter sido gravado — o idempotency_key é a trava. Sem `isReplay`, o tick que
-  // reprocessa a inscrição criaria a segunda tarefa para o mesmo silêncio, e a
-  // diferença não se vê na tela (é só mais uma linha na lista).
-  if (result.kind === "advance" && !isReplay && node.type === "internal_task") {
+  /** O que a ação do passo fez de verdade, com o retrato do lead DEPOIS dela: é a saída do passo. */
+  const registraResultado = async (resultado: ActionResultDetail) => {
     try {
-      await db.criarTarefaInterna?.({
-        organization_id: enrollment.organization_id,
-        contact_id: enrollment.contact_id,
-        subject: sujeitoDe(enrollment),
-        enrollment_id: enrollment.id,
-        config: node.config,
-      });
-    } catch (err) {
-      // Falha de gravação não pode reverter o avanço (o enrollment avançaria
-      // de novo no tick seguinte e tentaria a MESMA tarefa — a trava é o
-      // evento, que já está gravado). O warn é o que o suporte lê.
-      logger.warn("followup_internal_task_failed", {
-        organization_id: enrollment.organization_id,
-        enrollment_id: enrollment.id,
-        node_id: node.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // ── #2065: os dois nós de ACAO que não falam com o cliente ──────────────
-  //
-  // Mesma forma e MESMO motivo do `internal_task` acima: a escrita nasce DEPOIS
-  // do evento do passo, porque o `idempotency_key` (`${nó}:${passo}`) é a trava
-  // — um replay do tick não move o card duas vezes nem grava a tag duas vezes.
-  // E, como ali, falha de gravação não reverteria o avanço: o enrollment já
-  // avança e o warn é o que o suporte lê (o tick seguinte não tenta de novo, é
-  // a trava do evento que impede).
-  if (result.kind === "advance" && !isReplay && node.type === "move_lead") {
-    try {
-      await db.moverLeadNoFunil?.({
-        organization_id: enrollment.organization_id,
-        contact_id: enrollment.contact_id,
-        subject: sujeitoDe(enrollment),
-        enrollment_id: enrollment.id,
-        config: node.config,
-      });
-    } catch (err) {
-      logger.warn("followup_move_lead_failed", {
-        organization_id: enrollment.organization_id,
-        enrollment_id: enrollment.id,
-        node_id: node.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-  if (result.kind === "advance" && !isReplay && node.type === "edit_lead_tag") {
-    try {
-      await db.editarTagDoLead?.({
-        organization_id: enrollment.organization_id,
-        contact_id: enrollment.contact_id,
-        subject: sujeitoDe(enrollment),
-        enrollment_id: enrollment.id,
-        config: node.config,
-      });
-    } catch (err) {
-      logger.warn("followup_edit_lead_tag_failed", {
-        organization_id: enrollment.organization_id,
-        enrollment_id: enrollment.id,
-        node_id: node.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // ── Motor único (Fase 3): a ação de automação de CRM ─────────────────────
-  //
-  // Mesma forma do `edit_lead_tag`: a ação nasce DEPOIS do evento do passo, e a chave de idempotência
-  // (`${nó}:${passo}`) é a trava — replay do tick não manda a mensagem duas vezes (na dúvida, nunca duas).
-  // Diferente dele, o RESULTADO é gravado como evento próprio: "executou", "pulou" ou "falhou" é o que a
-  // pessoa lê no histórico da automação, e uma ação que não saiu NÃO pode parecer feita. O fluxo segue
-  // mesmo assim, como as regras seguem para a próxima ação.
-  if (result.kind === "advance" && !isReplay && node.type === "crm_action" && acaoDeCrm) {
-    let resultado: ActionResultDetail;
-    try {
-      resultado = (await db.executarAcaoDeCrm?.(acaoDeCrm)) ?? {
-        type: acaoDeCrm.action.type,
-        status: "skipped",
-        error: "executor_indisponivel",
-      };
-    } catch (err) {
-      const mensagem = err instanceof Error ? err.message : String(err);
-      logger.warn("followup_crm_action_failed", {
-        organization_id: enrollment.organization_id,
-        enrollment_id: enrollment.id,
-        node_id: node.id,
-        error: mensagem,
-      });
-      resultado = { type: acaoDeCrm.action.type, status: "failed", error: mensagem };
-    }
-    try {
+      const depois = await fotografa();
       await db.insertEnrollmentEvent({
         organization_id: enrollment.organization_id,
         enrollment_id: enrollment.id,
@@ -597,6 +530,7 @@ async function applyResult(
           status: resultado.status,
           ...(resultado.error ? { error: resultado.error.slice(0, MAX_ERROR_LEN) } : {}),
           ...(resultado.detail ? { detail: resultado.detail } : {}),
+          ...(depois ? { dados: depois } : {}),
         },
         idempotency_key: `${idemKey}:acao`,
       });
@@ -608,6 +542,109 @@ async function applyResult(
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  };
+  /** A tarefa, a etapa e a tag de um follow-up comum seguem sem registro próprio, como sempre. */
+  const registraPasso = async (
+    type: string,
+    fazer: () => Promise<ActionResultDetail | void> | undefined,
+    aviso: string,
+  ) => {
+    let resultado: ActionResultDetail;
+    try {
+      resultado = (await fazer()) ?? { type, status: "success" };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      logger.warn(aviso, {
+        organization_id: enrollment.organization_id,
+        enrollment_id: enrollment.id,
+        node_id: node.id,
+        error,
+      });
+      resultado = { type, status: "failed", error };
+    }
+    if (ehAutomacao(enrollment) || node.type === "crm_action") await registraResultado(resultado);
+  };
+
+  // Nó `internal_task` (#1540): a tarefa nasce AQUI, depois do evento do passo
+  // ter sido gravado — o idempotency_key é a trava. Sem `isReplay`, o tick que
+  // reprocessa a inscrição criaria a segunda tarefa para o mesmo silêncio, e a
+  // diferença não se vê na tela (é só mais uma linha na lista).
+  if (result.kind === "advance" && !isReplay && node.type === "internal_task") {
+    // Falha de gravação não pode reverter o avanço (o enrollment avançaria
+    // de novo no tick seguinte e tentaria a MESMA tarefa — a trava é o
+    // evento, que já está gravado). O warn é o que o suporte lê.
+    const { config } = node;
+    await registraPasso(
+      "create_task",
+      () =>
+        db.criarTarefaInterna?.({
+          organization_id: enrollment.organization_id,
+          contact_id: enrollment.contact_id,
+          subject: sujeitoDe(enrollment),
+          enrollment_id: enrollment.id,
+          config,
+        }),
+      "followup_internal_task_failed",
+    );
+  }
+
+  // ── #2065: os dois nós de ACAO que não falam com o cliente ──────────────
+  //
+  // Mesma forma e MESMO motivo do `internal_task` acima: a escrita nasce DEPOIS
+  // do evento do passo, porque o `idempotency_key` (`${nó}:${passo}`) é a trava
+  // — um replay do tick não move o card duas vezes nem grava a tag duas vezes.
+  // E, como ali, falha de gravação não reverteria o avanço: o enrollment já
+  // avança e o warn é o que o suporte lê (o tick seguinte não tenta de novo, é
+  // a trava do evento que impede).
+  if (result.kind === "advance" && !isReplay && node.type === "move_lead") {
+    const { config } = node;
+    await registraPasso(
+      "move_lead",
+      () =>
+        db.moverLeadNoFunil?.({
+          organization_id: enrollment.organization_id,
+          contact_id: enrollment.contact_id,
+          subject: sujeitoDe(enrollment),
+          enrollment_id: enrollment.id,
+          config,
+        }),
+      "followup_move_lead_failed",
+    );
+  }
+  if (result.kind === "advance" && !isReplay && node.type === "edit_lead_tag") {
+    const { config } = node;
+    await registraPasso(
+      "add_tag",
+      () =>
+        db.editarTagDoLead?.({
+          organization_id: enrollment.organization_id,
+          contact_id: enrollment.contact_id,
+          subject: sujeitoDe(enrollment),
+          enrollment_id: enrollment.id,
+          config,
+        }),
+      "followup_edit_lead_tag_failed",
+    );
+  }
+
+  // ── Motor único (Fase 3): a ação de automação de CRM ─────────────────────
+  //
+  // Mesma forma do `edit_lead_tag`: a ação nasce DEPOIS do evento do passo, e a chave de idempotência
+  // (`${nó}:${passo}`) é a trava — replay do tick não manda a mensagem duas vezes (na dúvida, nunca duas).
+  // Diferente dele, o RESULTADO é gravado como evento próprio: "executou", "pulou" ou "falhou" é o que a
+  // pessoa lê no histórico da automação, e uma ação que não saiu NÃO pode parecer feita. O fluxo segue
+  // mesmo assim, como as regras seguem para a próxima ação.
+  if (result.kind === "advance" && !isReplay && node.type === "crm_action" && acaoDeCrm) {
+    await registraPasso(
+      acaoDeCrm.action.type,
+      async () =>
+        (await db.executarAcaoDeCrm?.(acaoDeCrm)) ?? {
+          type: acaoDeCrm.action.type,
+          status: "skipped",
+          error: "executor_indisponivel",
+        },
+      "followup_crm_action_failed",
+    );
   }
 
   // Corrida clássica: completeTurn grava `action_sent` com a chave N:steps e
@@ -1087,6 +1124,45 @@ async function processEnrollment(
   );
 }
 
+/** Anda com UMA inscrição até ela esperar, terminar ou falhar. Nunca lança: a falha fica nela. */
+async function rodarAteParar(
+  deps: TickDeps,
+  reclamado: EnrollmentRow,
+  summary: TickSummary,
+): Promise<void> {
+  let enrollment = reclamado;
+  try {
+    for (let passo = 1; ; passo++) {
+      // No último passo permitido não pede continuação: a trava é solta e o próximo relógio retoma.
+      const seguir: Continuacao | undefined =
+        passo < MAX_PASSOS_SEGUIDOS ? { proximo: null } : undefined;
+      await processEnrollment(deps, enrollment, summary, undefined, seguir);
+      if (!seguir?.proximo) break;
+      enrollment = seguir.proximo;
+    }
+  } catch (err) {
+    try {
+      // Nunca deixa uma falha de UM enrollment derrubar o tick inteiro.
+      await applyHandlerFailure(deps, enrollment, errorMessage(err), summary);
+    } catch {
+      // Até a escrita de falha falhou (DB fora do ar no meio do tick) — o
+      // enrollment fica com o claim até o lease expirar e um tick futuro
+      // tenta de novo; nunca deixa isso derrubar os OUTROS enrollments do lote.
+    }
+  }
+}
+
+/** Botão «Executar»: roda já uma inscrição recém-criada, que nasceu reservada (`claimed_until`) para o relógio
+ *  não a pegar ao mesmo tempo. */
+export async function rodarInscricaoAgora(
+  deps: TickDeps,
+  enrollment: EnrollmentRow,
+): Promise<TickSummary> {
+  const summary: TickSummary = { claimed: 1, advanced: 0, scheduled: 0, failed: 0, dead: 0 };
+  await rodarAteParar(deps, enrollment, summary);
+  return summary;
+}
+
 export async function runFollowupTick(deps: TickDeps, opts?: { limit?: number }): Promise<TickSummary> {
   const summary: TickSummary = { claimed: 0, advanced: 0, scheduled: 0, failed: 0, dead: 0 };
 
@@ -1111,26 +1187,7 @@ export async function runFollowupTick(deps: TickDeps, opts?: { limit?: number })
   summary.claimed = claimed.length;
 
   for (const reclamado of claimed) {
-    let enrollment = reclamado;
-    try {
-      for (let passo = 1; ; passo++) {
-        // No último passo permitido não pede continuação: a trava é solta e o próximo relógio retoma.
-        const seguir: Continuacao | undefined =
-          passo < MAX_PASSOS_SEGUIDOS ? { proximo: null } : undefined;
-        await processEnrollment(deps, enrollment, summary, undefined, seguir);
-        if (!seguir?.proximo) break;
-        enrollment = seguir.proximo;
-      }
-    } catch (err) {
-      try {
-        // Nunca deixa uma falha de UM enrollment derrubar o tick inteiro.
-        await applyHandlerFailure(deps, enrollment, errorMessage(err), summary);
-      } catch {
-        // Até a escrita de falha falhou (DB fora do ar no meio do tick) — o
-        // enrollment fica com o claim até o lease expirar e um tick futuro
-        // tenta de novo; nunca deixa isso derrubar os OUTROS enrollments do lote.
-      }
-    }
+    await rodarAteParar(deps, reclamado, summary);
   }
 
   return summary;
@@ -1189,9 +1246,23 @@ async function negocioDoItem(
   return (data as unknown as Record<string, unknown> | null) ?? null;
 }
 
-export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
-  const revisions=new Map<string,number>();
+export function createSupabaseAdminClient(
+  admin: SupabaseClient,
+  /** Inscrições que não vieram do claim (botão «Executar»): sem a revisão delas nenhuma escrita passa. */
+  jaReservadas: readonly EnrollmentRow[] = [],
+): AdminClient {
+  const revisions = new Map<string, number>(
+    jaReservadas.map((e) => [e.id, Number(e.revision ?? 0)]),
+  );
   return {
+    fotografar(enrollment) {
+      const sujeito = sujeitoDe(enrollment);
+      return lerFoto(admin, enrollment.organization_id, {
+        contactId: enrollment.contact_id ?? (sujeito?.kind === "contact" ? sujeito.id : null),
+        leadId: sujeito?.kind === "lead" ? sujeito.id : null,
+        appointmentId: sujeito?.kind === "appointment" ? sujeito.id : null,
+      });
+    },
     async assertServiceBoundary(enrollment) { if(enrollment.contact_id===null)return; if(!revisions.has(enrollment.id) && enrollment.revision!==undefined) revisions.set(enrollment.id,enrollment.revision); await assertServiceBoundarySupabase(admin, enrollment.service_boundary ?? null); },
     async retornoQueSeguraOFluxo(enrollment) {
       if (enrollment.contact_id === null) return null;
@@ -1239,7 +1310,7 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
-        admin.from("contacts").select("name").eq("organization_id", orgId).eq("id", contactId).maybeSingle(),
+        admin.from("contacts").select("name, tags").eq("organization_id", orgId).eq("id", contactId).maybeSingle(),
       ]);
       if (leadErr) throw new Error(leadErr.message);
       if (contactErr) throw new Error(contactErr.message);
@@ -1249,7 +1320,8 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
           : {};
       return {
         lead_stage: lead?.stage_id ?? null,
-        tags: lead?.tags ?? [],
+        // A tag mora na pessoa (ficha) ou no negócio (card): para a condição, tanto faz.
+        tags: unirTags(contact?.tags, lead?.tags),
         contact_name: contact?.name ?? null,
         custom_fields: custom,
       };
@@ -1268,17 +1340,29 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
         ? await negocioDoItem(
             admin,
             { organization_id: orgId, contact_id: null, subject: sujeito },
-            "stage_id, tags, custom_fields",
+            "stage_id, tags, custom_fields, contact_id",
           )
         : null;
+      const contatoId =
+        (lead?.contact_id as string | null | undefined) ??
+        (sujeito?.kind === "contact" ? sujeito.id : null);
+      const { data: contato, error: contatoErr } = contatoId
+        ? await admin
+            .from("contacts")
+            .select("name, tags")
+            .eq("organization_id", orgId)
+            .eq("id", contatoId)
+            .maybeSingle()
+        : { data: null, error: null };
+      if (contatoErr) throw new Error(contatoErr.message);
       const custom =
         lead?.custom_fields && typeof lead.custom_fields === "object" && !Array.isArray(lead.custom_fields)
           ? (lead.custom_fields as Record<string, unknown>)
           : {};
       return {
         lead_stage: (lead?.stage_id as string | null | undefined) ?? null,
-        tags: (lead?.tags as string[] | null | undefined) ?? [],
-        contact_name: null,
+        tags: unirTags(contato?.tags, lead?.tags),
+        contact_name: (contato?.name as string | null | undefined) ?? null,
         custom_fields: custom,
       };
     },
@@ -1365,10 +1449,19 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
       // contato — e `dono_do_lead` sem dono é `sem_dono`, recusa registrada,
       // nunca tarefa órfã na lista.
       const lead = await negocioDoItem(admin, item, "id");
+      let titulo = item.config.titulo;
+      if (titulo.includes("{{")) {
+        const dados = await dadosDoFluxo(admin, {
+          ...item,
+          contactId: item.contact_id ?? (item.subject?.kind === "contact" ? item.subject.id : null),
+          leadId: (lead as { id: string } | null)?.id ?? null,
+        });
+        titulo = tituloComVariaveis(titulo, { ...dados });
+      }
 
       const resultado = await criarTarefaNoCrm(admin, {
         organizationId: item.organization_id,
-        titulo: item.config.titulo,
+        titulo,
         venceEmDias: item.config.vence_em_dias,
         atribuirA: item.config.atribuir_a,
         prioridade: item.config.prioridade,
@@ -1383,7 +1476,9 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
           enrollment_id: item.enrollment_id,
           motivo: resultado.codigo,
         });
+        return { type: "create_task", status: "skipped", detail: { reason: resultado.codigo } };
       }
+      return { type: "create_task", status: "success", detail: { titulo } };
     },
     /**
      * #2065 — nó `move_lead`: move o card para outra etapa REUSANDO o escritor
@@ -1421,7 +1516,7 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
           enrollment_id: item.enrollment_id,
           motivo: "sem_negocio_no_funil",
         });
-        return;
+        return { type: "move_lead", status: "skipped", detail: { reason: "sem_negocio_no_funil" } };
       }
       const handlerCtx: HandlerCtx = {
         organization_id: item.organization_id,
@@ -1450,13 +1545,12 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
       const lead = await negocioDoItem(admin, item, "*");
 
       const context: Record<string, unknown> = {};
+      if (lead) context.lead = lead;
       const contatoDoItem =
-        item.contact_id ?? (item.subject?.kind === "contact" ? item.subject.id : null);
-      if (lead) {
-        context.lead = lead;
-      } else if (contatoDoItem !== null) {
-        // Sem negócio, a `add_tag` grava no CONTATO — é o alvo dela, não um
-        // fallback inventado aqui.
+        (lead?.contact_id as string | null | undefined) ??
+        item.contact_id ??
+        (item.subject?.kind === "contact" ? item.subject.id : null);
+      if (contatoDoItem) {
         const { data: contato, error: contatoErr } = await admin
           .from("contacts")
           .select("*")
@@ -1484,6 +1578,7 @@ export function createSupabaseAdminClient(admin: SupabaseClient): AdminClient {
       if (resultado.status === "failed") {
         throw new Error(resultado.error ?? "add_tag_failed");
       }
+      return resultado;
     },
     async abrirAvisoRecuperacaoEsgotada(item) {
       // ── A GUARDA DE ANONIMIZAÇÃO DESTA PORTA (issue #701) ──

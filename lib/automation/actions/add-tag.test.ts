@@ -37,19 +37,23 @@ const COM_LEAD_E_CONTATO = {
 };
 
 describe("add_tag: onde a tag fica", () => {
-  it("sem `alvo`, no lead quando o evento traz um (o de sempre)", async () => {
+  it("na pessoa e no negócio: a ficha, o filtro e o card mostram a mesma coisa", async () => {
     const { ctx, updates } = ctxCom(COM_LEAD_E_CONTATO);
-    await getAction("add_tag")!.execute(ctx, { tags: ["x"] });
-    expect(updates).toEqual([{ tabela: "crm_leads", tags: ["x"] }]);
+    const r = await getAction("add_tag")!.execute(ctx, { tags: ["x"] });
+    expect(updates).toEqual([
+      { tabela: "contacts", tags: ["velha", "x"] },
+      { tabela: "crm_leads", tags: ["x"] },
+    ]);
+    expect(r).toMatchObject({ status: "success", detail: { added: ["x"] } });
   });
 
-  it("com alvo 'contato', no contato — onde a ficha e o filtro do Inbox leem", async () => {
-    const { ctx, updates } = ctxCom(COM_LEAD_E_CONTATO);
-    await getAction("add_tag")!.execute(ctx, { tags: ["x"], alvo: "contato" });
-    expect(updates).toEqual([{ tabela: "contacts", tags: ["velha", "x"] }]);
+  it("grava na forma do cadastro (minúscula) e não repete a que já existe em outra caixa", async () => {
+    const { ctx, updates } = ctxCom({ contact: { id: "c1", tags: ["VIP"] } });
+    await getAction("add_tag")!.execute(ctx, { tags: ["Vip", " Nova "] });
+    expect(updates).toEqual([{ tabela: "contacts", tags: ["VIP", "nova"] }]);
   });
 
-  it("alvo 'contato' sem contato no contexto cai no lead, em vez de perder a tag", async () => {
+  it("sem contato, só no negócio", async () => {
     const { ctx, updates } = ctxCom({ lead: { id: "l1", tags: [] } });
     await getAction("add_tag")!.execute(ctx, { tags: ["x"], alvo: "contato" });
     expect(updates).toEqual([{ tabela: "crm_leads", tags: ["x"] }]);

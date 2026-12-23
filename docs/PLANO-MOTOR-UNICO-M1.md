@@ -182,3 +182,16 @@ Pedido do Arthur: uma forma só de montar, sempre em diagrama, com pop-up para e
 - **Resposta do cliente:** várias palavras separadas por vírgula, sem diferenciar acento.
 - **Sem migration.**
 - **Pendente:** os testes de navegador antigos do construtor de follow-up (`tests/e2e/followup-*`, `gatilho-de-*`, `pausa-de-reentrada`) ainda descrevem a tela que saiu; não rodam no deploy e precisam ser reescritos para o editor novo.
+
+## 13. Execuções, variáveis e execução à mão, como no n8n (23/12/2026)
+
+Pedido do Arthur: ver tudo o que rodou nó por nó com os dados, executar à mão (inteira ou um passo), prazo e rotina no gatilho, tags do cadastro. **Migration 0738 (`automacao_rodadas`), aplicar na VPS à mão**; sem ela tudo funciona, só não aparecem as vezes em que o gatilho não começou nada, e a rotina não roda (a chave única que impede rodar em dobro mora lá).
+
+- **Tag:** `lead.tag_added` ouve a tag posta na pessoa e no negócio (`gatilhoOuve`; o mesmo clique nas duas pontas conta uma vez, `jaVeioPelaOutraPonta`). «Adicionar tag» grava nos dois. As portas que gravavam sem avisar (lote, importação, atividades, disparo, anti no-show) passam por `lib/contacts/avisar-tag-nova.ts`.
+- **Cadastro de tags** = `GET /api/v1/tags/existentes`: tags em leads e contatos + com categoria + citadas em automações (`lib/tags/tags-das-automacoes.ts`). Campo único: `components/automacoes/CampoDeTags.tsx`.
+- **Prazo:** `atraso_minutos` no gatilho por evento; a inscrição nasce com `next_eval_at` no futuro. **Rotina:** `kind: "rotina"` (`lib/automation/rotina.ts`, puro; `lib/followup/rotina-sweep.ts`, no cron do minuto): sem guardar a última vez, cada rodada tem chave única e quem perde 15 min pula.
+- **Variáveis:** `lib/automation/variaveis.ts` (o retrato do lead, `{{telefone}}`, e o que cada passo produziu, `{{passos.<id>.<campo>}}`). Valem na mensagem, em «Para quem», no pedido para a IA e no título da tarefa: campo de texto que aceita leva `data-aceita-variaveis`.
+- **«Para quem» do WhatsApp** (`config.para`): vazio ou `{{telefone}}` = o lead; outro número vira contato na hora do envio, e as travas (bloqueio, consentimento) valem para quem recebe.
+- **Execuções** (`Execucoes.tsx`): o diagrama que rodou (`Quadro somenteLeitura`) e, por passo, entrada e saída (`payload.dados` dos eventos). Anonimizar ou excluir o contato apaga esses dados (trigger da 0738).
+- **Executar:** `POST /automacoes/[id]/testar` (`gatilho` = só lê; `passo` = roda de verdade só ele, 10 leads no que envia, 50 no resto) e `POST /automacoes/[id]/executar` (a automação inteira, até 200 leads, o que está SALVO, ligada ou não). O que atravessa o diagrama no editor é puro: `lib/automation/teste-no-editor.ts`.
+- **Limite:** passo que depende da conversa (esperar resposta, IA classificar) não roda sozinho; só na automação inteira.

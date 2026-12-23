@@ -74,6 +74,10 @@ const ESCRITORES: Record<string, { agenda: "agora" | "futuro" | "nenhum"; nota: 
     agenda: "agora",
     nota: "o enrollment nasce vencido — o insert omite a coluna e o default now() do banco decide (0147).",
   },
+  "gatilho-evento.ts": {
+    agenda: "futuro",
+    nota: "sem prazo, o insert omite a coluna e o default now() do banco decide (0147); só escreve quando o gatilho tem prazo («começar 5 minutos depois»).",
+  },
   "silence-sweep.ts": {
     agenda: "agora",
     nota: "mesmo caso do gatilho de etapa: nasce vencido, insert omite a coluna.",

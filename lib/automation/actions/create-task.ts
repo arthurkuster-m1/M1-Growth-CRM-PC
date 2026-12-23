@@ -13,6 +13,7 @@
  * "criam tarefa", só que um esquece o audit.
  */
 import { registerAction } from "@/lib/automation/actions";
+import { tituloComVariaveis } from "@/lib/followup/dados-do-fluxo";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { criarTarefaInterna, type AtribuicaoDaTarefa } from "@/lib/tarefas/criar-tarefa";
 
@@ -20,7 +21,8 @@ async function execute(
   ctx: ActionCtx,
   config: Record<string, unknown>,
 ): Promise<ActionResultDetail> {
-  const titulo = typeof config.titulo === "string" ? config.titulo : "";
+  const titulo =
+    typeof config.titulo === "string" ? tituloComVariaveis(config.titulo, ctx.context) : "";
   const venceEmDias = typeof config.vence_em_dias === "number" ? config.vence_em_dias : null;
   const prioridade = typeof config.prioridade === "string" ? config.prioridade : null;
   const atribuirA = atribuicao(config.atribuir_a);
@@ -66,7 +68,7 @@ async function execute(
   return {
     type: "create_task",
     status: "success",
-    detail: { task_id: resultado.tarefa_id, assigned_to: resultado.assigned_to },
+    detail: { titulo, task_id: resultado.tarefa_id, assigned_to: resultado.assigned_to },
   };
 }
 

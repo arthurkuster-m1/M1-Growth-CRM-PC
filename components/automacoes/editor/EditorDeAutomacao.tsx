@@ -41,7 +41,6 @@ import type { FollowupFlowDetailRow } from "@/hooks/followup/useFollowupFlow";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { configInicialDoGatilho, gatilhoDoConfig } from "@/lib/automation/catalogo-de-gatilhos";
-import { identidadeDoPasso } from "@/lib/automation/catalogo-de-passos";
 import {
   abrirDesenho,
   arrumar,
@@ -62,22 +61,23 @@ import {
   gravarGatilhoDeEvento,
   lerGatilhoDeEvento,
 } from "@/lib/automation/gatilho-do-fluxo";
+import { semTestesDepoisDe, type Testes } from "@/lib/automation/teste-no-editor";
 import type { FlowGraph, FlowNode } from "@/lib/followup/graph-schema";
 import {
   validateFlowForPublish,
   type PublishValidationError,
 } from "@/lib/followup/validate-publish";
-import { fraseDaCondicao } from "@/lib/followup/vocabulario";
-import { ArrowLeft, ArrowsClockwise, DotsThree, Plus, Warning } from "@/lib/ui/icons";
+import { ArrowLeft, ArrowsClockwise, DotsThree, Play, Plus, Warning } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { ConfirmarExclusao } from "../ConfirmarExclusao";
 import { Execucoes } from "../Execucoes";
+import { ExecutarAutomacao } from "../ExecutarAutomacao";
 import { GavetaDeGatilhos, GavetaDePassos } from "../Gaveta";
+import { aparenciaDo } from "./aparencia";
 import { Opcional } from "./FormularioDoGatilho";
-import { JanelaDoGatilho, JanelaDoPasso } from "./JanelaDoPasso";
+import { GatilhoAberto, PassoAberto } from "./NoAberto";
 import { Quadro, type AparenciaDoNo } from "./Quadro";
-import { resumoDoGatilho, resumoDoPasso } from "./resumo";
 
 type Config = Record<string, unknown>;
 type Politica = FollowupFlowDetailRow["handoff_policy"];
@@ -93,15 +93,26 @@ const FRASE_DO_ERRO: Partial<Record<PublishValidationError["code"], string>> = {
   unreachable_node: "Este passo não está ligado a nada. Ligue-o a outro passo ou exclua.",
 };
 
-export function EditorDeAutomacao({ flow }: { flow: FollowupFlowDetailRow }) {
+export type VistaDoEditor = "editor" | "execucoes";
+
+export function EditorDeAutomacao(props: {
+  flow: FollowupFlowDetailRow;
+  vistaInicial?: VistaDoEditor;
+}) {
   return (
     <EtapasDoFluxoProvider>
-      <Editor flow={flow} />
+      <Editor {...props} />
     </EtapasDoFluxoProvider>
   );
 }
 
-function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
+function Editor({
+  flow,
+  vistaInicial = "editor",
+}: {
+  flow: FollowupFlowDetailRow;
+  vistaInicial?: VistaDoEditor;
+}) {
   const router = useRouter();
   const qc = useQueryClient();
   const { etapas, nomes } = useEtapasDoFluxo();
@@ -122,13 +133,16 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
   const [ocupado, setOcupado] = useState(false);
   const [passado, setPassado] = useState<Desenho[]>([]);
 
-  const [vista, setVista] = useState<"editor" | "execucoes">("editor");
+  const [vista, setVista] = useState<VistaDoEditor>(vistaInicial);
   const [aberto, setAberto] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState<Saida | null>(null);
   const [trocandoGatilho, setTrocandoGatilho] = useState(false);
   const [seta, setSeta] = useState<string | null>(null);
   const [ajustes, setAjustes] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+  const [executando, setExecutando] = useState(false);
+  /** O resultado de cada passo executado sozinho aqui no editor. */
+  const [testes, setTestes] = useState<Testes>({});
   /** Só depois da primeira tentativa de ligar o desenho aponta os erros de publicação. */
   const [errosDoServidor, setErrosDoServidor] = useState<PublishValidationError[]>([]);
 
@@ -155,6 +169,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
     if (!anterior) return;
     setPassado((p) => p.slice(0, -1));
     setDesenho(anterior);
+    setTestes({});
     setAberto(null);
     marcarMudanca();
   }, [passado, marcarMudanca]);
@@ -184,35 +199,27 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
   const aparencias = useMemo(() => {
     const m = new Map<string, AparenciaDoNo>();
     for (const no of desenho.nos) {
-      const problema = problemas.get(no.id) ?? null;
-      if (no.type === "trigger") {
-        const g = gatilhoDoConfig(gatilho);
-        m.set(no.id, {
-          icone: g?.icone ?? "Lightning",
-          cor: g?.categoria ?? "outras",
-          titulo: g?.titulo ?? "Escolher gatilho",
-          resumo: g ? resumoDoGatilho(gatilho, nomesDasEtapas) : null,
-          problema,
-          saidas: [""],
-        });
-        continue;
-      }
-      const id = identidadeDoPasso(no.type, no.config);
+      const feitos = testes[no.id];
       m.set(no.id, {
-        icone: id.icone,
-        cor: id.grupo,
-        titulo: no.label || id.titulo,
-        resumo: problema ? null : resumoDoPasso(no, nomesDasEtapas),
-        problema,
-        saidas: saidasVisiveis(no as unknown as FlowNode).map(
-          (s) =>
-            s.label ??
-            (s.check ? fraseDaCondicao(s.check.field, s.check.op, s.check.value, nomes) : "Outros"),
-        ),
+        ...aparenciaDo(no, gatilho, {
+          etapas: nomesDasEtapas,
+          nomes,
+          problema: problemas.get(no.id),
+        }),
+        resultado: feitos
+          ? {
+              tom: feitos.some((f) => f.resultado === "falhou")
+                ? "falhou"
+                : feitos.some((f) => f.resultado === "pulou") || feitos.length === 0
+                  ? "pulou"
+                  : "ok",
+              texto: String(feitos.length),
+            }
+          : null,
       });
     }
     return m;
-  }, [desenho.nos, gatilho, nomesDasEtapas, nomes, problemas]);
+  }, [desenho.nos, gatilho, nomesDasEtapas, nomes, problemas, testes]);
 
   // ─── salvar e ligar ────────────────────────────────────────────────────────
 
@@ -302,7 +309,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
     }
   };
 
-  const executar = async (fn: () => Promise<void>) => {
+  const umPorVez = async (fn: () => Promise<void>) => {
     if (ocupado) return;
     setOcupado(true);
     try {
@@ -313,7 +320,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
   };
 
   const salvar = () =>
-    executar(async () => {
+    umPorVez(async () => {
       if (ligada && !conferir()) return;
       if (!(await gravar())) return;
       if (!ligada) {
@@ -323,8 +330,16 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
       }
     });
 
+  /** Roda a automação inteira: vale o que está salvo, então salva antes. */
+  const abrirExecutar = () =>
+    umPorVez(async () => {
+      if (!conferir()) return;
+      if (mudou && (!(await gravar()) || (ligada && !(await publicar())))) return;
+      setExecutando(true);
+    });
+
   const ligar = (querLigada: boolean) =>
-    executar(async () => {
+    umPorVez(async () => {
       if (!querLigada) {
         try {
           await apiClient.post(`/api/v1/ai/followup-flows/${flow.id}/disable`, {});
@@ -342,7 +357,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
     });
 
   const voltarVersao = () =>
-    executar(async () => {
+    umPorVez(async () => {
       if (!versaoAnterior) return;
       try {
         await apiClient.post(`/api/v1/ai/followup-flows/${flow.id}/rollback`, {
@@ -353,6 +368,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
         );
         const lido = abrirDesenho(data.draft_graph);
         setDesenho(lido.desenho);
+        setTestes({});
         setSettings(lido.settings);
         setPassado([]);
         setMudou(false);
@@ -385,8 +401,15 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
 
   const excluirPasso = (id: string) => {
     setAberto(null);
+    setTestes((t) => semTestesDepoisDe(desenho, t, id));
     mudarDesenho(removerPasso(desenho, id));
   };
+
+  const renomear = (id: string, label: string) =>
+    mudarDesenho(
+      { ...desenho, nos: desenho.nos.map((n) => (n.id === id ? { ...n, label } : n)) },
+      false,
+    );
 
   const noAberto = desenho.nos.find((n) => n.id === aberto) ?? null;
   const semGatilho = !gatilhoDoConfig(gatilho);
@@ -415,7 +438,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
             setNome(e.target.value);
             marcarMudanca();
           }}
-          className="h-11 min-w-0 flex-1 border-transparent bg-transparent text-base font-semibold shadow-none hover:border-border sm:max-w-sm"
+          className="h-11 min-w-0 flex-1 basis-[calc(100%-7.5rem)] border-transparent bg-transparent text-base font-semibold shadow-none hover:border-border sm:max-w-sm sm:basis-0"
         />
         <div
           role="tablist"
@@ -444,10 +467,19 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
             </button>
           ))}
         </div>
-        <label className="flex h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-          <span
-            className={cn("hidden sm:inline", ligada ? "text-success-fg" : "text-muted-foreground")}
-          >
+        <Button
+          type="button"
+          variant="outline"
+          className="order-2 h-11 px-3 sm:order-none"
+          disabled={ocupado}
+          onClick={() => void abrirExecutar()}
+          data-testid="executar-tudo"
+        >
+          <Play size={16} aria-hidden className="mr-1.5" />
+          Executar
+        </Button>
+        <label className="order-2 flex h-11 cursor-pointer items-center gap-2 text-sm font-medium sm:order-none">
+          <span className={cn(ligada ? "text-success-fg" : "text-muted-foreground")}>
             {ligada ? "Ligada" : "Desligada"}
           </span>
           <Switch
@@ -460,7 +492,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
         </label>
         <Button
           type="button"
-          className="h-11"
+          className="order-2 ml-auto h-11 sm:order-none sm:ml-0"
           disabled={!mudou || ocupado}
           onClick={salvar}
           data-testid="salvar-automacao"
@@ -473,7 +505,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
               type="button"
               variant="ghost"
               size="icon"
-              className="h-11 w-11"
+              className="order-1 h-11 w-11 shrink-0 sm:order-none"
               aria-label="Mais opções"
             >
               <DotsThree size={22} aria-hidden />
@@ -508,7 +540,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
 
       {vista === "execucoes" ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-[1400px]">
             <Execucoes automacaoId={flow.id} />
           </div>
         </div>
@@ -596,6 +628,7 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
               ? gravarGatilhoDeEvento({ ...evento, condicoes: condicaoSugerida(evento.evento) })
               : base,
           );
+          setTestes({});
           marcarMudanca();
           setAberto(desenho.nos.find((n) => n.type === "trigger")!.id);
         }}
@@ -619,11 +652,17 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
       />
 
       {noAberto?.type === "trigger" && !trocandoGatilho && (
-        <JanelaDoGatilho
+        <GatilhoAberto
+          automacaoId={flow.id}
+          no={noAberto}
           config={gatilho}
           problema={problemas.get(noAberto.id) ?? null}
+          testes={testes}
+          onTestes={setTestes}
+          onNome={(label) => renomear(noAberto.id, label)}
           onChange={(c) => {
             setGatilho(c);
+            setTestes({});
             marcarMudanca();
           }}
           onTrocar={() => {
@@ -634,30 +673,35 @@ function Editor({ flow }: { flow: FollowupFlowDetailRow }) {
         />
       )}
       {noAberto && noAberto.type !== "trigger" && (
-        <JanelaDoPasso
+        <PassoAberto
           key={noAberto.id}
+          automacaoId={flow.id}
           no={noAberto}
+          desenho={desenho}
+          gatilho={gatilho}
+          titulos={aparencias}
           problema={problemas.get(noAberto.id) ?? null}
-          ramosLigados={saidasVisiveis(noAberto as unknown as FlowNode)
-            .filter((s) =>
-              desenho.setas.some((e) =>
-                mesmaSaida({ origem: noAberto.id, condition: s.condition }, e),
-              ),
-            )
-            .map((s) => s.id)}
           deFollowup={flow.surface === "followup"}
-          onNome={(label) =>
-            mudarDesenho(
-              {
-                ...desenho,
-                nos: desenho.nos.map((n) => (n.id === noAberto.id ? { ...n, label } : n)),
-              },
-              false,
-            )
-          }
-          onChange={(c) => mudarDesenho(comConfig(desenho, noAberto.id, c), false)}
+          testes={testes}
+          onTestes={setTestes}
+          onNome={(label) => renomear(noAberto.id, label)}
+          onChange={(c) => {
+            setTestes((t) => semTestesDepoisDe(desenho, t, noAberto.id));
+            mudarDesenho(comConfig(desenho, noAberto.id, c), false);
+          }}
           onExcluir={() => excluirPasso(noAberto.id)}
           onFechar={() => setAberto(null)}
+        />
+      )}
+      {executando && (
+        <ExecutarAutomacao
+          automacaoId={flow.id}
+          nome={nome}
+          onFechar={() => setExecutando(false)}
+          onExecutada={() => {
+            setExecutando(false);
+            setVista("execucoes");
+          }}
         />
       )}
 

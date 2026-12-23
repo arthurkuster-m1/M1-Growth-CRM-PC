@@ -1,8 +1,9 @@
 /** As condições e o tempo de um gatilho na frase curta que a lista e o diagrama mostram. Puro. */
 import { DIRECOES_EM_FRASE } from "@/lib/automation/gatilhos-de-tempo-em-frase";
 import { CAMPOS_DAS_CONDICOES, OPERADORES_DAS_CONDICOES } from "@/lib/automation/passos-da-regra";
+import { rotinaEmFrase, type Rotina } from "@/lib/automation/rotina";
 
-type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string };
+type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string; values?: string[] };
 
 const plural = (n: number, um: string, muitos: string) => `${n} ${n === 1 ? um : muitos}`;
 
@@ -15,8 +16,10 @@ function duracao(minutos: number): string {
 function tempo(config: unknown): string | null {
   const c = config as {
     kind?: string;
+    atraso_minutos?: number;
     params?: { event_type?: string; threshold_minutes?: number; config?: Record<string, unknown> };
   } | null;
+  if (c?.kind === "rotina") return rotinaEmFrase(c.params as Partial<Rotina>);
   if (typeof c?.params?.threshold_minutes === "number")
     return `depois de ${duracao(c.params.threshold_minutes)}`;
   const p = c?.params?.config;
@@ -38,13 +41,15 @@ export function camposDaCondicaoEmFrase(
   condicoes: readonly Condicao[],
   etapas: ReadonlyMap<string, string>,
 ): string | null {
+  const atraso = (config as { atraso_minutos?: unknown } | null)?.atraso_minutos;
   const partes = [
     tempo(config),
     ...condicoes.map((c) => {
       const campo = CAMPOS_DAS_CONDICOES[c.field] ?? c.field;
-      const valor = etapas.get(c.value) ?? c.value;
+      const valor = c.values?.length ? c.values.join("” ou “") : (etapas.get(c.value) ?? c.value);
       return `${campo} ${OPERADORES_DAS_CONDICOES[c.op]} “${valor}”`;
     }),
+    typeof atraso === "number" ? `começa ${duracao(atraso)} depois` : null,
   ].filter((x): x is string => !!x);
   return partes.length > 0 ? partes.join(" · ") : null;
 }

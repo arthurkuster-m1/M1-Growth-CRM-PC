@@ -188,6 +188,8 @@ export const conditionSchema = z.object({
   field: z.string().min(1).max(200),
   op: z.enum(["eq", "neq", "contains"]),
   value: z.string().max(500),
+  /** Várias opções (tags): basta uma valer. `value` guarda as mesmas em texto, para quem só lê. */
+  values: z.array(z.string().min(1).max(60)).max(20).optional(),
 });
 
 /**
@@ -205,7 +207,12 @@ export const conditionSchema = z.object({
  */
 const acoesFixas = [
   z.object({ type: z.literal("create_or_move_lead"), config: z.object({ pipeline_id: z.string().uuid(), stage_id: z.string().uuid() }) }),
-  z.object({ type: z.literal("send_whatsapp_message"), config: z.object({ channel_session_id: z.string().uuid(), template: z.string().min(1).max(2000) }) }),
+  z.object({ type: z.literal("send_whatsapp_message"), config: z.object({
+    channel_session_id: z.string().uuid(),
+    template: z.string().min(1).max(2000),
+    /** Para quem vai: um número ou uma variável (`{{telefone}}`). Ausente = o próprio lead. */
+    para: z.string().trim().max(200).optional(),
+  }) }),
   z.object({
     type: z.literal("add_tag"),
     config: z.object({

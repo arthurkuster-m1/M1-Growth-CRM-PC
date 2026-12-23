@@ -22,7 +22,11 @@ export const CATEGORIAS_DE_GATILHO = [
   { id: "tags", titulo: "Tags", descricao: "Alguém ganhou uma tag" },
   { id: "conversa", titulo: "WhatsApp e conversa", descricao: "Mensagens, respostas e silêncio" },
   { id: "agenda", titulo: "Agenda", descricao: "Horário marcado, confirmado, remarcado ou falta" },
-  { id: "datas", titulo: "Datas", descricao: "Aniversário e datas guardadas no lead" },
+  {
+    id: "datas",
+    titulo: "Rotina e datas",
+    descricao: "A cada tantas horas ou dias, no aniversário e em datas do lead",
+  },
   { id: "ia", titulo: "Inteligência artificial", descricao: "O que o agente de IA faz ou pede" },
   { id: "outras", titulo: "Outras", descricao: "Iniciada por outra automação" },
 ] as const;
@@ -32,7 +36,8 @@ export type CategoriaDeGatilho = (typeof CATEGORIAS_DE_GATILHO)[number]["id"];
 /** Como o gatilho é guardado: um evento do CRM, ou um acompanhamento da conversa. */
 export type ReferenciaDoGatilho =
   | { tipo: "evento"; evento: EventoDeGatilho }
-  | { tipo: "conversa"; kind: "silence" | "inbound_after_silence" | "case_opened" | "webhook" };
+  | { tipo: "conversa"; kind: "silence" | "inbound_after_silence" | "case_opened" | "webhook" }
+  | { tipo: "rotina" };
 
 export interface GatilhoDoCatalogo {
   id: string;
@@ -90,8 +95,13 @@ export const GATILHOS: readonly GatilhoDoCatalogo[] = [
     "Estava ganho ou perdido e voltou",
   ),
   ev("lead.assigned", "crm", "UserCircle", "Responsável mudou", "O lead passou para outra pessoa"),
-  ev("lead.tag_added", "tags", "Tag", "Lead ganhou uma tag", "A tag foi posta no negócio"),
-  ev("contact.tag_added", "tags", "Tag", "Contato ganhou uma tag", "A tag foi posta na pessoa"),
+  ev(
+    "lead.tag_added",
+    "tags",
+    "Tag",
+    "Lead ganhou uma tag",
+    "Na ficha, na lista de clientes ou no card do funil",
+  ),
   ev(
     "message.received",
     "conversa",
@@ -171,6 +181,14 @@ export const GATILHOS: readonly GatilhoDoCatalogo[] = [
     "Faltou ao horário",
     "A equipe marcou como falta",
   ),
+  {
+    id: "rotina",
+    categoria: "datas",
+    titulo: "Rotina",
+    descricao: "A cada tantas horas ou dias, em dias da semana ou em dias do mês",
+    icone: "ArrowsClockwise",
+    ref: { tipo: "rotina" },
+  },
   ev("contact.birthday", "datas", "Cake", "Aniversário", "No dia do aniversário do contato"),
   ev(
     "lead.date_field_due",
@@ -197,7 +215,7 @@ export const GATILHOS: readonly GatilhoDoCatalogo[] = [
   },
 ];
 
-/** Gatilhos do follow-up antigo que repetem outro: mostrados com o nome certo, sem poder ser escolhidos. */
+/** Gatilhos antigos que repetem outro: mostrados com o nome certo, sem poder ser escolhidos. */
 const GATILHOS_ANTIGOS: Record<string, Omit<GatilhoDoCatalogo, "ref">> = {
   lead_created: {
     id: "lead_created",
@@ -205,6 +223,13 @@ const GATILHOS_ANTIGOS: Record<string, Omit<GatilhoDoCatalogo, "ref">> = {
     titulo: "Lead novo",
     descricao: "",
     icone: "UserPlus",
+  },
+  "contact.tag_added": {
+    id: "contact.tag_added",
+    categoria: "tags",
+    titulo: "Contato ganhou uma tag",
+    descricao: "",
+    icone: "Tag",
   },
   stage_change: {
     id: "stage_change",
@@ -250,6 +275,9 @@ export function configInicialDoGatilho(g: GatilhoDoCatalogo): Record<string, unk
       kind: "event",
       params: { event_type: g.ref.evento, conditions: [], ...(config ? { config } : {}) },
     };
+  }
+  if (g.ref.tipo === "rotina") {
+    return { kind: "rotina", params: { frequencia: "dias", a_cada: 1, hora: "09:00", conditions: [] } };
   }
   if (g.ref.kind === "silence") {
     return { kind: "silence", params: { threshold_minutes: 60 }, cancel_on_reply: true };

@@ -6,6 +6,7 @@ import { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
 import { triggerConfigSchema } from "./api-schemas";
 import {
   aplicaGatilhoDeEvento,
+  gatilhoOuve,
   sujeitoDoEvento,
   type GatilhoEventoDb,
   type PointerDeEvento,
@@ -247,6 +248,49 @@ describe("aplicaGatilhoDeEvento", () => {
     const r = await aplicaGatilhoDeEvento({ db: c.db }, evento());
     expect(r).toMatchObject({ enrolled: 0, skipped_existing: 1 });
     expect(c.eventos).toEqual([]);
+  });
+});
+
+describe("tag, prazo e registro do que não começou", () => {
+  it("«Lead ganhou uma tag» ouve a tag posta na pessoa e no negócio; o gatilho antigo, só a da pessoa", () => {
+    expect(gatilhoOuve("lead.tag_added", "contact.tag_added")).toBe(true);
+    expect(gatilhoOuve("lead.tag_added", "lead.tag_added")).toBe(true);
+    expect(gatilhoOuve("contact.tag_added", "lead.tag_added")).toBe(false);
+    expect(gatilhoOuve("lead.created", "contact.tag_added")).toBe(false);
+  });
+
+  it("a mesma tag gravada nas duas pontas começa a automação uma vez só", async () => {
+    const c = cenario({ contexto: { lead: { id: LEAD }, contact: { id: CONTATO } } });
+    c.db.jaVeioPelaOutraPonta = vi.fn(async () => true);
+    const r = await aplicaGatilhoDeEvento({ db: c.db }, evento());
+    expect(r).toMatchObject({ enrolled: 0, skipped_existing: 1 });
+    expect(c.inseridos).toHaveLength(0);
+  });
+
+  it("com prazo no gatilho, a execução nasce marcada para depois", async () => {
+    const c = cenario({ pointers: [{ ...POINTER, atrasoMinutos: 5 }] });
+    const antes = Date.now();
+    await aplicaGatilhoDeEvento({ db: c.db }, evento());
+    const espera = Date.parse(String(c.inseridos[0]!.comeca_em)) - antes;
+    expect(espera).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(espera).toBeLessThan(6 * 60_000);
+  });
+
+  it("condição que não bate fica registrada nas execuções, com o motivo", async () => {
+    const c = cenario({
+      pointers: [
+        { ...POINTER, conditions: [{ field: "lead.tags", op: "contains", value: "outra" }] },
+      ],
+    });
+    c.db.registraNaoComecou = vi.fn(async () => {});
+    await aplicaGatilhoDeEvento({ db: c.db }, evento());
+    expect(c.db.registraNaoComecou).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ev-1" }),
+      "p1",
+      "condicao",
+      { kind: "lead", id: LEAD },
+      null,
+    );
   });
 });
 

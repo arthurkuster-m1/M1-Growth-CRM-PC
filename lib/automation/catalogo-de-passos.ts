@@ -121,7 +121,7 @@ export const PASSOS: readonly PassoDoCatalogo[] = [
       target: "last_reply",
     }),
   },
-  acao("add_tag", "crm", "Tag", "Adicionar tag", "No lead ou no contato", { tags: [] }),
+  acao("add_tag", "crm", "Tag", "Adicionar tag", "Uma ou mais tags do cadastro, na ficha do lead", { tags: [] }),
   acao(
     "create_or_move_lead",
     "crm",

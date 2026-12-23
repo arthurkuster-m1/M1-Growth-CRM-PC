@@ -4,6 +4,7 @@ import { useT } from "@/hooks/i18n/useT";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { CampoDeTags } from "@/components/automacoes/CampoDeTags";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -29,7 +30,7 @@ import type { PlanoDeTarefas } from "@/lib/tarefas/plano";
 
 export type ActionItem =
   | { type: "create_or_move_lead"; config: { pipeline_id: string; stage_id: string } }
-  | { type: "send_whatsapp_message"; config: { channel_session_id: string; template: string } }
+  | { type: "send_whatsapp_message"; config: { channel_session_id: string; template: string; para?: string } }
   | {
       type: "send_ai_message";
       config: { agent_id: string; channel_session_id: string; instruction: string };
@@ -155,7 +156,7 @@ const TEMPLATE_VARS = [
 function SendWhatsappForm({
   config,
   onChange,
-}: FormProps<{ channel_session_id: string; template: string }>) {
+}: FormProps<{ channel_session_id: string; template: string; para?: string }>) {
   const t = useT();
   const { data: sessions } = useChannelSessions();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -183,7 +184,7 @@ function SendWhatsappForm({
   return (
     <div className="space-y-2">
       <div className="space-y-1">
-        <Label>{t("Número de WhatsApp")}</Label>
+        <Label>{t("Enviar pelo número")}</Label>
         <Select
           value={config.channel_session_id}
           onValueChange={(v) => onChange({ ...config, channel_session_id: v })}
@@ -206,6 +207,21 @@ function SendWhatsappForm({
         ) : null}
       </div>
       <div className="space-y-1">
+        <Label htmlFor="whatsapp-para">{t("Para quem")}</Label>
+        <Input
+          id="whatsapp-para"
+          data-aceita-variaveis
+          maxLength={200}
+          value={config.para ?? "{{telefone}}"}
+          onChange={(e) => onChange({ ...config, para: e.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "{{telefone}} é o número do próprio lead. Você pode usar outra variável ou escrever um número com DDD, como o de um vendedor.",
+          )}
+        </p>
+      </div>
+      <div className="space-y-1">
         <Label>{t("Mensagem")}</Label>
         <div className="flex flex-wrap gap-1">
           {[...TEMPLATE_VARS, ...camposDoFormulario].map((v) => (
@@ -221,6 +237,7 @@ function SendWhatsappForm({
           ))}
         </div>
         <Textarea
+          data-aceita-variaveis
           ref={textareaRef}
           rows={4}
           value={config.template}
@@ -309,6 +326,7 @@ function SendAiMessageForm({
       <div className="space-y-1">
         <Label htmlFor="ai-instruction">{t("O que a IA deve fazer com os dados")}</Label>
         <Textarea
+          data-aceita-variaveis
           id="ai-instruction"
           rows={4}
           maxLength={1000}
@@ -331,35 +349,15 @@ function AddTagForm({
   config,
   onChange,
 }: FormProps<{ tags: string[]; alvo?: "lead" | "contato" }>) {
-  const t = useT();
-  const [text, setText] = React.useState(config.tags.join(", "));
   return (
-    <div className="space-y-1">
-      <Label>{t("Tags (separadas por vírgula)")}</Label>
-      <Input
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const tags = e.target.value
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean);
-          onChange({ ...config, tags });
-        }}
-        placeholder="boas-vindas, novo-lead"
-      />
-      <label className="mt-2 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={config.alvo === "contato"}
-          onChange={(e) => {
-            const { alvo: _alvo, ...resto } = config;
-            onChange(e.target.checked ? { ...resto, alvo: "contato" } : resto);
-          }}
-        />
-        {t("Pôr a tag no contato (aparece na ficha, na lista e no filtro do Inbox)")}
-      </label>
-    </div>
+    <CampoDeTags
+      id="acao-tags"
+      rotulo="Tags para adicionar"
+      ajuda="Aparecem na ficha, na lista de clientes e no card do funil. Pode escolher mais de uma."
+      escolhidas={config.tags}
+      max={10}
+      onChange={(tags) => onChange({ tags })}
+    />
   );
 }
 
@@ -410,6 +408,7 @@ function CreateTaskForm({
       <div className="space-y-1 sm:col-span-2">
         <Label>{t("Título da tarefa")}</Label>
         <Input
+          data-aceita-variaveis
           value={config.titulo}
           onChange={(e) => onChange({ ...config, titulo: e.target.value })}
           placeholder={t("Ligar para {{contact.name}} sobre {{lead.title}}")}

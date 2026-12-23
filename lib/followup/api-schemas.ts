@@ -5,6 +5,7 @@
  * live in `validate-publish.ts`. This file only covers request bodies.
  */
 import { z } from "zod";
+import { rotinaSchema } from "@/lib/automation/rotina";
 import { conditionSchema, TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
 import { flowGraphSchema } from "./graph-schema";
 import { MAX_THRESHOLD_MINUTES, MIN_THRESHOLD_MINUTES } from "./gap-de-retorno";
@@ -35,6 +36,9 @@ export const createFollowupFlowSchema = z.strictObject({
 // política de REAÇÃO À RESPOSTA, ortogonal a como o fluxo foi disparado — vale
 // pros kinds igualmente. Default false quando ausente (fluxos existentes
 // continuam acordando o classify, comportamento inalterado).
+/** 90 dias: o mesmo teto do passo «Esperar». */
+export const MAX_ATRASO_MINUTOS = 129_600;
+
 const CANCEL_ON_REPLY = { cancel_on_reply: z.boolean().optional() };
 
 export const triggerConfigSchema = z.discriminatedUnion("kind", [
@@ -101,8 +105,13 @@ export const triggerConfigSchema = z.discriminatedUnion("kind", [
       // silêncio, funil, campo...). Lidos pelos relógios (`lead-time-triggers`, `lead-date-field-due`).
       config: z.record(z.string(), z.unknown()).optional(),
     }),
+    // Quanto tempo DEPOIS do acontecimento a automação começa. Ausente = na hora.
+    atraso_minutos: z.number().int().min(1).max(MAX_ATRASO_MINUTOS).optional(),
     ...CANCEL_ON_REPLY,
   }),
+  // ROTINA: quem dispara é o relógio, e a automação começa em cada lead em aberto que cumpre as condições
+  // (`lib/automation/rotina.ts`).
+  z.strictObject({ kind: z.literal("rotina"), params: rotinaSchema, ...CANCEL_ON_REPLY }),
   z.strictObject({
     kind: z.literal("conversation_end"),
     params: z.strictObject({}),

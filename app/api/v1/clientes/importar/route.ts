@@ -24,6 +24,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { avisarTagNova } from "@/lib/contacts/avisar-tag-nova";
 import { CSV_MAX_DATA_ROWS } from "@/lib/contacts/csv";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -362,11 +363,20 @@ export async function POST(req: NextRequest): Promise<Response> {
             patch.source_metadata = { ...meta, origem_manual: { ...atual, ...orig.manual } };
           }
           if (Object.keys(patch).length > 0) {
-            await supabase
+            const { error: erroDoPatch } = await supabase
               .from("contacts")
               .update(patch)
               .eq("id", contactId)
               .eq("organization_id", orgId);
+            if (patch.tags && !erroDoPatch) {
+              await avisarTagNova(createAdminClient(), {
+                organizationId: orgId,
+                contactId,
+                antes: existente.tags,
+                depois: novasTags,
+                requestId,
+              });
+            }
           }
           resumo.contatos_atualizados += 1;
         } else {
@@ -400,6 +410,13 @@ export async function POST(req: NextRequest): Promise<Response> {
           }
           contactId = (criado as { id: string }).id;
           resumo.contatos_criados += 1;
+          await avisarTagNova(createAdminClient(), {
+            organizationId: orgId,
+            contactId,
+            antes: [],
+            depois: tags,
+            requestId,
+          });
         }
         jaVistos.set(chaveDaLinha, contactId);
       }

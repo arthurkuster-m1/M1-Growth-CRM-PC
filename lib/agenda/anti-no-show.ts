@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { avisarTagNova } from "@/lib/contacts/avisar-tag-nova";
 import { HORAS_PARA_AVISAR_SEM_CONFIRMACAO } from "@/lib/agenda/resposta-de-confirmacao";
 import { ALVO_DE_VINCULO_DO_AGENDAMENTO } from "@/lib/agenda/tipos";
 import { somarTagComContador } from "@/lib/leads/acoes-do-lead";
@@ -132,6 +133,12 @@ export async function aplicarFluxoAntiNoShow(
           .update({ tags: novas })
           .eq("organization_id", input.organizationId)
           .eq("id", input.contactId);
+        await avisarTagNova(admin, {
+          organizationId: input.organizationId,
+          contactId: input.contactId,
+          antes: atuais,
+          depois: novas,
+        });
       }
     }
 

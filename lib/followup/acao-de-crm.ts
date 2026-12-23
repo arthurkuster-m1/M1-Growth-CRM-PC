@@ -14,8 +14,10 @@ import { getAction } from "@/lib/automation/actions";
 import "@/lib/automation/actions/register-all";
 import { buildContext } from "@/lib/automation/engine";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
+import type { SaidaDoPasso } from "@/lib/automation/variaveis";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { acoesQueFechamLaco } from "@/lib/schemas/webhooks";
+import { dadosDoFluxo } from "./dados-do-fluxo";
 import type { SujeitoDoFluxo } from "./sujeito-do-fluxo";
 
 export interface ItemDeAcaoDeCrm {
@@ -33,6 +35,8 @@ export interface ItemDeAcaoDeCrm {
   indice: number;
   /** TODAS as ações do fluxo, na ordem do grafo — também entram no id da entrega do webhook. */
   acoes: ReadonlyArray<{ type: string; config: Record<string, unknown> }>;
+  /** O que cada passo anterior produziu, quando quem chama já sabe (teste de um passo). Ausente = lê do histórico. */
+  passos?: Readonly<Record<string, SaidaDoPasso>>;
 }
 
 export const ERRO_SEM_ORIGEM = "evento_de_origem_indisponivel";
@@ -106,6 +110,17 @@ async function montaCtx(
     .eq("organization_id", item.organization_id)
     .eq("id", item.pointer_id)
     .maybeSingle();
+  const context = await completaComLead(
+    admin,
+    item.organization_id,
+    await buildContext(admin, row),
+  );
+  const id = (chave: string) => (context[chave] as { id?: string } | undefined)?.id ?? null;
+  const dados = await dadosDoFluxo(admin, {
+    ...item,
+    contactId: id("contact"),
+    leadId: id("lead"),
+  });
   return {
     admin,
     serviceBoundaries: new Map(),
@@ -118,7 +133,7 @@ async function montaCtx(
     ruleId: `followup:${item.enrollment_id}`,
     ruleName: (data as { name?: string } | null)?.name ?? "Automação",
     event: row,
-    context: await completaComLead(admin, item.organization_id, await buildContext(admin, row)),
+    context: { ...context, ...dados },
     requestId: `${item.enrollment_id}:${item.node_id}`,
     actionIndex: item.indice,
     ruleActions: item.acoes,

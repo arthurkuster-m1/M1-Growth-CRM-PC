@@ -12,6 +12,11 @@ export const MOTIVO_DA_PARADA: Record<string, string> = {
   no_contact: "Esse lead entrou sem contato vinculado, então não havia para quem escrever.",
   contact_blocked: "O contato pediu para não receber mensagens (opt-out).",
   no_phone: "O contato não tem telefone cadastrado.",
+  sem_numero_de_destino:
+    "O campo «Para quem» ficou vazio para este lead: a variável escolhida não tem valor nele.",
+  numero_invalido:
+    "O número de «Para quem» não é um telefone válido. Use DDD e número, por exemplo 11 99999-8888.",
+  sem_negocio_no_funil: "Este contato não tem negócio no funil da etapa escolhida.",
   missing_config: "Falta preencher alguma configuração desta ação — abra a automação e revise.",
   fora_da_janela_de_envio:
     "Está fora da janela de envio configurada para esse número. A mensagem sai sozinha quando ela reabrir.",

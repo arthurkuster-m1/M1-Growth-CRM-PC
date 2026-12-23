@@ -344,6 +344,10 @@ export const AUDIT_ACTIONS = [
   "followup_flow.deleted",
   "followup_flow.duplicated",
   "followup_flow.rolled_back",
+  // Automações: botão «Executar» (a automação inteira ou um passo) e a rodada do gatilho de rotina.
+  "automacao.executada",
+  "automacao.passo_testado",
+  "automacao.rotina_rodou",
   "followup.worker_run",
   "followup.silence_sweep_run",
   // Roteiros de atendimento encerrados por prazo (0397) — só quando houve efeito.

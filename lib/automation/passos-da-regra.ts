@@ -24,6 +24,7 @@ export const CAMPOS_DAS_CONDICOES: Record<string, string> = {
   "conversation.inbound_count": "Nº da mensagem do cliente",
   "event.event_type_name": "Tipo de atendimento",
   "event.to_stage_id": "Etapa de destino",
+  "lead.stage_id": "Etapa do lead",
   "event.added_tags": "Tag adicionada",
   "event.erro.codigo": "Código do erro",
   "lead.source_metadata.utm_source": "Origem",

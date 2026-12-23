@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { avisarTagNova } from "@/lib/contacts/avisar-tag-nova";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { aplicarTagsAutomaticas } from "@/lib/leads/tags-automaticas";
 import { logger } from "@/lib/logger";
@@ -89,6 +90,12 @@ export async function registrarEnvioDoDisparo(
           .update({ tags })
           .eq("organization_id", input.organizationId)
           .eq("id", input.contactId);
+        await avisarTagNova(admin, {
+          organizationId: input.organizationId,
+          contactId: input.contactId,
+          antes: atuais,
+          depois: tags,
+        });
       }
     }
     return "registrado";

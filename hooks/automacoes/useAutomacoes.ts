@@ -6,10 +6,16 @@ import { toast } from "sonner";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
+import type { AlvoDoGatilho, LeadsDoGatilho } from "@/lib/automation/leads-do-gatilho";
 import type {
+  DetalheDaExecucao,
+  DetalheDaRodada,
   ExecucaoDeAutomacao,
   LinhaDeAutomacao,
+  RodadaDeAutomacao,
 } from "@/lib/automation/leitura-das-automacoes";
+import type { ItemTestado } from "@/lib/automation/testar-passo";
+import type { SaidaDoPasso } from "@/lib/automation/variaveis";
 import type { FlowGraph } from "@/lib/followup/graph-schema";
 
 const LISTA = ["automacoes", "lista"] as const;
@@ -28,11 +34,103 @@ export function useExecucoes(automacaoId?: string) {
     queryKey: ["automacoes", "execucoes", automacaoId ?? "todas"],
     queryFn: async () =>
       (
-        await apiClient.get<{ data: ExecucaoDeAutomacao[] }>(
-          `/api/v1/automacoes/execucoes${automacaoId ? `?automacao=${automacaoId}` : ""}`,
-        )
+        await apiClient.get<{
+          data: { execucoes: ExecucaoDeAutomacao[]; rodadas: RodadaDeAutomacao[] };
+        }>(`/api/v1/automacoes/execucoes${automacaoId ? `?automacao=${automacaoId}` : ""}`)
       ).data,
     refetchInterval: 15_000,
+  });
+}
+
+/** Uma execução por dentro: o diagrama que rodou e os dados de cada passo. */
+export function useDetalheDaExecucao(id: string | null) {
+  return useQuery({
+    queryKey: ["automacoes", "execucao", id],
+    enabled: id !== null,
+    queryFn: async () =>
+      (await apiClient.get<{ data: DetalheDaExecucao }>(`/api/v1/automacoes/execucoes/${id}`)).data,
+    refetchInterval: (q) =>
+      q.state.data?.situacao === "andando" || q.state.data?.situacao === "esperando"
+        ? 10_000
+        : false,
+  });
+}
+
+export function useDetalheDaRodada(id: string | null) {
+  return useQuery({
+    queryKey: ["automacoes", "rodada", id],
+    enabled: id !== null,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: DetalheDaRodada }>(
+          `/api/v1/automacoes/execucoes/${id}?tipo=rodada`,
+        )
+      ).data,
+  });
+}
+
+/** Quem o gatilho pegaria agora. Sem `gatilho`, o que está salvo. */
+export const buscarLeadsDoGatilho = async (
+  automacaoId: string,
+  gatilho?: Record<string, unknown>,
+): Promise<LeadsDoGatilho> =>
+  (
+    await apiClient.post<{ data: LeadsDoGatilho }>(`/api/v1/automacoes/${automacaoId}/testar`, {
+      acao: "gatilho",
+      ...(gatilho ? { gatilho } : {}),
+    })
+  ).data;
+
+export const buscarLeadPorNome = async (
+  automacaoId: string,
+  busca: string,
+): Promise<LeadsDoGatilho> =>
+  (
+    await apiClient.post<{ data: LeadsDoGatilho }>(`/api/v1/automacoes/${automacaoId}/testar`, {
+      acao: "buscar",
+      busca,
+    })
+  ).data;
+
+export const executarPasso = async (
+  automacaoId: string,
+  no: unknown,
+  itens: ReadonlyArray<IdsDoLead & { passos: Record<string, SaidaDoPasso> }>,
+): Promise<ItemTestado[]> =>
+  (
+    await apiClient.post<{ data: { itens: ItemTestado[] } }>(
+      `/api/v1/automacoes/${automacaoId}/testar`,
+      {
+        acao: "passo",
+        no,
+        itens: itens.map(({ contact_id, lead_id, appointment_id, passos }) => ({
+          contact_id,
+          lead_id,
+          appointment_id,
+          passos,
+        })),
+      },
+    )
+  ).data.itens;
+
+export type IdsDoLead = Pick<AlvoDoGatilho, "contact_id" | "lead_id" | "appointment_id">;
+
+export function useExecutarAutomacao() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, alvos }: { id: string; alvos: readonly IdsDoLead[] }) =>
+      (
+        await apiClient.post<{
+          data: { iniciados: number; nao_comecaram: Record<string, number> };
+        }>(`/api/v1/automacoes/${id}/executar`, {
+          alvos: alvos.map(({ contact_id, lead_id, appointment_id }) => ({
+            contact_id,
+            lead_id,
+            appointment_id,
+          })),
+        })
+      ).data,
+    onSettled: () => qc.invalidateQueries({ queryKey: ["automacoes"] }),
   });
 }
 

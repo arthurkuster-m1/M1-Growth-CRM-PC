@@ -483,7 +483,8 @@ function evaluateCheck(
 
   if (Array.isArray(actual)) {
     // 'tag' é multi-valorado: eq/contains viram "está entre as tags"; gte/lte não fazem sentido.
-    const included = actual.includes(String(check.value));
+    const alvo = String(check.value).toLowerCase();
+    const included = actual.some((tag) => tag.toLowerCase() === alvo);
     if (check.op === "eq" || check.op === "contains") return included;
     if (check.op === "neq") return !included;
     return false;
@@ -523,6 +524,18 @@ function evaluateCondition(
 ): boolean {
   const results = config.checks.map((check) => evaluateCheck(check, lead));
   return config.combinator === "and" ? results.every(Boolean) : results.some(Boolean);
+}
+
+/** Por qual saída da condição este lead sai: o teste de um passo no editor usa a MESMA avaliação do motor. */
+export function ramoDaCondicao(
+  config: Extract<FlowNode, { type: "condition" }>["config"],
+  lead: LeadFacts,
+): FlowEdge["condition"] {
+  if (config.branching !== "per_check") {
+    return { type: "cond_result", value: evaluateCondition(config, lead) };
+  }
+  const id = config.checks.find((c) => c.id !== undefined && evaluateCheck(c, lead))?.id;
+  return id === undefined ? { type: "always" } : { type: "branch", branch_id: id };
 }
 
 /**

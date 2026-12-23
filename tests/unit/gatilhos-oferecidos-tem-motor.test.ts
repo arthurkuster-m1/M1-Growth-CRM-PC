@@ -18,6 +18,7 @@ import {
   gatilhoDoConfig,
 } from "@/lib/automation/catalogo-de-gatilhos";
 import { triggerConfigSchema } from "@/lib/followup/api-schemas";
+import { gatilhoOuve } from "@/lib/followup/gatilho-evento";
 import { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
 
 const PUBLISH = path.join(process.cwd(), "app/api/v1/ai/followup-flows/[id]/publish/route.ts");
@@ -28,7 +29,11 @@ function kindsComMotor(): string[] {
 }
 
 const kindsOferecidos = () =>
-  new Set(GATILHOS.map((g) => (g.ref.tipo === "evento" ? "event" : g.ref.kind)));
+  new Set(
+    GATILHOS.map((g) =>
+      g.ref.tipo === "evento" ? "event" : g.ref.tipo === "rotina" ? "rotina" : g.ref.kind,
+    ),
+  );
 
 /** Têm motor, mas o catálogo os oferece como evento do CRM: criar pelos dois jeitos seria ter o mesmo em dobro. */
 const SUBSTITUIDOS: Record<string, string> = {
@@ -58,7 +63,9 @@ describe("o catálogo de gatilhos e o publish falam da mesma lista", () => {
 
   it("todo evento do CRM que o motor escuta está no catálogo", () => {
     const ids = new Set(GATILHOS.map((g) => g.id));
-    expect(TRIGGER_EVENTS.filter((e) => !ids.has(e))).toEqual([]);
+    // Quem não está no catálogo só passa se um gatilho oferecido também o ouve (a tag posta na pessoa).
+    const ouvido = (e: string) => [...ids].some((id) => gatilhoOuve(id, e));
+    expect(TRIGGER_EVENTS.filter((e) => !ouvido(e))).toEqual([]);
   });
 
   it("todo gatilho nasce com uma configuração que o servidor aceita e que a tela reconhece", () => {

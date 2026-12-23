@@ -15,6 +15,7 @@ import { protecaoAgendaSupabase } from "@/lib/agenda/protecao-followup";
  * este repo já pagou antes: conserto por instância, não por classe.
  */
 import { registerAction } from "@/lib/automation/actions";
+import { renderTemplate } from "@/lib/automation/template";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { serviceForAutomation } from "@/lib/atendimento/origem-automacao";
 import { assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
@@ -53,7 +54,7 @@ async function postponeUntil(ctx: ActionCtx, config: Record<string, unknown>): P
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const sessionId = typeof config.channel_session_id === "string" ? config.channel_session_id : null;
   const agentId = typeof config.agent_id === "string" ? config.agent_id : null;
-  const instrucao = typeof config.instruction === "string" ? config.instruction.trim() : "";
+  const instrucao = typeof config.instruction === "string" ? renderTemplate(config.instruction, ctx.context).trim() : "";
   if (!sessionId || !agentId || !instrucao) {
     return { type: TIPO, status: "failed", error: "missing_config" };
   }
