@@ -41,6 +41,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
       NEXT_TELEMETRY_DISABLED: "1"
+      # A checagem de tipos passa do teto que o Node escolhe sozinho numa máquina de 8 GB (2 GB).
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - name: As variáveis públicas foram configuradas?
         run: |
@@ -64,6 +66,24 @@ jobs:
           sudo chown "$USER" /opt/m1-growth-crm
           # `node_modules` vai junto: os atalhos do pnpm são relativos, então a cópia funciona.
           rsync -a --exclude .git ./ /opt/m1-growth-crm/
+
+      # O `next build` passa de 10 GB no pico e o runner tem menos que isso: sem a reserva em disco, a máquina
+      # cai no meio com "The runner has received a shutdown signal" (23/12/2026, três builds seguidos).
+      - name: Reserva de memória em disco
+        run: |
+          df -BG / && free -m
+          # Ferramentas do Android que vêm na máquina e este projeto não usa: ocupam o disco da reserva.
+          sudo rm -rf /usr/local/lib/android
+          livre=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+          tamanho=$((livre - 8))
+          if [ "$tamanho" -gt 10 ]; then tamanho=10; fi
+          if [ "$tamanho" -ge 2 ]; then
+            sudo fallocate -l "${tamanho}G" /reserva-do-build
+            sudo chmod 600 /reserva-do-build
+            sudo mkswap /reserva-do-build
+            sudo swapon /reserva-do-build
+          fi
+          df -BG / && free -m
 
       - name: Construir
         working-directory: /opt/m1-growth-crm
