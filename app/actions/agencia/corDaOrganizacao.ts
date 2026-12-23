@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { ehSuperAdminPleno } from "@/lib/agencia/acesso";
 import { ehHexValido } from "@/lib/agencia/cor-do-cliente";
-import { loadAuthUser } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -19,6 +19,7 @@ export async function definirCorDaOrganizacao(
   const user = await loadAuthUser();
   if (!user) return { ok: false, error: "auth_required" };
   if (!ehSuperAdminPleno(user)) return { ok: false, error: "forbidden" };
+  if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
   const db = createAdminClient();
   const { data } = await db.from("organizations").select("settings").eq("id", orgId).maybeSingle();
   if (!data) return { ok: false, error: "not_found" };

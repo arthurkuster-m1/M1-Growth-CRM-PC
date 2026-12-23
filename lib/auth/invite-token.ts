@@ -14,8 +14,16 @@ import { z } from "zod";
 import { interfaceSettingsSchema, type InterfaceSettings } from "@/lib/navigation/interface";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-const SECRET = (): string =>
-  process.env.INVITE_TOKEN_SECRET ?? process.env.INTERNAL_SECRET ?? "dev-fallback";
+/**
+ * Em produção não há reserva: com "dev-fallback", que está escrito neste arquivo, qualquer um
+ * assinaria um convite de administrador. Sem segredo configurado, convite nenhum vale.
+ */
+const SECRET = (): string => {
+  const segredo = process.env.INVITE_TOKEN_SECRET || process.env.INTERNAL_SECRET;
+  if (segredo) return segredo;
+  if (process.env.NODE_ENV === "production") throw new Error("invite_token_secret_ausente");
+  return "dev-fallback";
+};
 
 export interface InvitePayload {
   interface_settings?: InterfaceSettings;

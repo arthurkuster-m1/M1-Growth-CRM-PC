@@ -14,6 +14,7 @@ import {
 import { marcaDaInstalacao } from "@/lib/branding/instalacao";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { logger } from "@/lib/logger";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ const CABECALHOS = {
  * sobre transparente — nunca num ladrilho cheio.
  */
 export async function GET(request: Request) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = ipDoCliente(request.headers) ?? "local";
   const chave = createHash("sha256").update(ip).digest("hex");
   const limite = await checkRateLimit(`notification-badge:${chave}`, 60, 60);
   if (!limite.allowed) return fail("rate_limited", "Muitas leituras de ícone.", 429);

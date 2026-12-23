@@ -26,6 +26,7 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       return fail(
         "reactivation_not_pending",
         `${t("Esta sugestão já foi")} ${
-          (existe as { status: string }).status === "expired" ? t("encerrada pelo prazo") : t("decidida")
+          (existe as { status: string }).status === "expired"
+            ? t("encerrada pelo prazo")
+            : t("decidida")
         }.`,
         409,
         { requestId },
@@ -133,22 +136,25 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .gt("next_run_at", new Date().toISOString())
       .maybeSingle();
     if (!pendente) {
-      const { error: cronErr } = await supabase.from("cron_jobs").insert({
-        organization_id: orgId,
-        contact_id: contactId,
-        kind: "at",
-        job_kind: "followup_turn",
-        // Agora: a pessoa acabou de autorizar. Adiar seria transformar uma
-        // decisão em promessa, que é o que a wave inteira combate.
-        next_run_at: new Date().toISOString(),
-        payload: {
-          reason: "Retomada de contato autorizada por um humano",
-          promise: null,
-          promised_at: null,
-          source: "reactivation",
-          proposal_id,
-        },
-      });
+      // A fila só aceita gravação do servidor (migration 0736); `orgId` vem da sessão.
+      const { error: cronErr } = await createAdminClient()
+        .from("cron_jobs")
+        .insert({
+          organization_id: orgId,
+          contact_id: contactId,
+          kind: "at",
+          job_kind: "followup_turn",
+          // Agora: a pessoa acabou de autorizar. Adiar seria transformar uma
+          // decisão em promessa, que é o que a wave inteira combate.
+          next_run_at: new Date().toISOString(),
+          payload: {
+            reason: "Retomada de contato autorizada por um humano",
+            promise: null,
+            promised_at: null,
+            source: "reactivation",
+            proposal_id,
+          },
+        });
       envioAgendado = !cronErr;
     }
   }

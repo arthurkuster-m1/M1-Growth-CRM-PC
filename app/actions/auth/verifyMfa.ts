@@ -8,6 +8,8 @@ import { safeNext } from "@/lib/auth/safe-next";
 import { createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/audit";
 import { cookieSecure } from "@/lib/supabase/cookie-secure";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { authRateLimited, AUTH_LIMITS } from "@/lib/auth/rate-limit";
 
 export type VerifyMfaResult =
   | { ok: false; error: "mfa_invalid" }
@@ -23,14 +25,14 @@ const MAX_ATTEMPTS = 3;
  * stored in a short-lived cookie. After 3 failures within 60s, the user is
  * locked out and must wait.
  *
- * Note: per-cookie counter is MVP. Hardening = Upstash Redis sliding window
- * keyed on user_id + IP.
+ * O cookie só dá a resposta rápida na tela; quem barra de verdade é
+ * `authRateLimited`, contado no servidor por conta e por IP.
  */
 export async function verifyMfa(code: string, next?: string): Promise<VerifyMfaResult> {
   const supabase = await createClient();
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   const {
@@ -57,6 +59,11 @@ export async function verifyMfa(code: string, next?: string): Promise<VerifyMfaR
 
   if (!/^\d{6}$/.test(code)) {
     return { ok: false, error: "mfa_invalid" };
+  }
+
+  // O contador acima mora num cookie, que quem ataca apaga. Este fica no servidor, por conta.
+  if (await authRateLimited("mfa", user.id, AUTH_LIMITS.mfa)) {
+    return { ok: false, error: "mfa_locked", retry_in_seconds: AUTH_LIMITS.mfa.windowSec };
   }
 
   // Issue challenge + verify.

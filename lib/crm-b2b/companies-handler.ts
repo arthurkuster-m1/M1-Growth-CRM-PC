@@ -1,3 +1,4 @@
+import { contemOTermo } from "@/lib/http/termo-de-busca";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
@@ -10,11 +11,7 @@ import {
 } from "@/lib/brasil-api/client";
 import { enrichCompanyFromBrasilApi } from "@/lib/crm-b2b/enrich";
 import { formatCnpj, normalizeCnpj } from "@/lib/crm-b2b/normalize";
-import {
-  companyCreateSchema,
-  companyPatchSchema,
-  type CompanyCreate,
-} from "@/lib/crm-b2b/schemas";
+import { companyCreateSchema, companyPatchSchema, type CompanyCreate } from "@/lib/crm-b2b/schemas";
 
 type SB = SupabaseClient;
 
@@ -49,8 +46,10 @@ export async function listCompaniesHandler(
     .limit(limit + 1);
 
   if (opts.search?.trim()) {
-    const s = `%${opts.search.trim()}%`;
-    q = q.or(`trade_name.ilike.${s},legal_name.ilike.${s},cnpj.ilike.${s},normalized_cnpj.ilike.${s}`);
+    const s = contemOTermo(opts.search);
+    q = q.or(
+      `trade_name.ilike.${s},legal_name.ilike.${s},cnpj.ilike.${s},normalized_cnpj.ilike.${s}`,
+    );
   }
 
   const { data, error } = await q;

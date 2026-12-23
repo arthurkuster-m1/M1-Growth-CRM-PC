@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { mfaEmDivida, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { ensureTenantForUser } from "@/lib/auth/provision";
 import { decidirConviteDoSignup } from "@/lib/auth/convite-no-signup";
@@ -67,6 +67,8 @@ export async function recoverOrganization(name: string): Promise<RecoverOrganiza
   if (!parsed.success) return { ok: false, error: "validation_error" };
 
   const user = await requireAuth();
+  // Senha sem a segunda etapa não mostra as empresas da pessoa (migration 0736) e não cria outra.
+  if (await mfaEmDivida()) redirect("/login/mfa?next=/app");
   const activeOrg = await resolveActiveOrg(user);
   if (activeOrg) redirect("/app");
 

@@ -45,6 +45,12 @@ export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
     redirect("/login?next=/admin");
   }
 
+  // Antes da linha de `platform_admins`: com o fator pendente o banco a esconde (migration 0736) e
+  // o dono cairia em "sem acesso" em vez de na tela do código.
+  if (await mfaEmDivida()) {
+    redirect("/login/mfa?next=/admin");
+  }
+
   // platform_admins RLS: only platform admins read; non-admins get null → forbid.
   const { data: paRow } = await supabase
     .from("platform_admins")
@@ -90,12 +96,14 @@ export { EscritaDePlatformAdminNegada };
  * REDIRECIONADO); as duas recusas novas LANÇAM `EscritaDePlatformAdminNegada`.
  */
 export async function requirePlatformAdminEscrita(): Promise<PlatformAdminContext> {
+  // Primeiro a segunda etapa: `requirePlatformAdmin` responderia com um redirecionamento, e quem
+  // chama uma escrita precisa do código `mfa_required`.
+  if (await mfaEmDivida()) {
+    throw new EscritaDePlatformAdminNegada("mfa_required");
+  }
   const ctx = await requirePlatformAdmin();
   if (ctx.platformAdmin.scope !== "full") {
     throw new EscritaDePlatformAdminNegada("forbidden_scope");
-  }
-  if (await mfaEmDivida()) {
-    throw new EscritaDePlatformAdminNegada("mfa_required");
   }
   return ctx;
 }
@@ -110,6 +118,7 @@ export function falhaDaEscritaDePlatformAdmin(
   requestId?: string,
   mensagemDeRecusa = "Platform admin required",
 ): NextResponse<ApiError> {
-  if (err instanceof EscritaDePlatformAdminNegada) return fail(err.code, err.message, 403, { requestId });
+  if (err instanceof EscritaDePlatformAdminNegada)
+    return fail(err.code, err.message, 403, { requestId });
   return fail("forbidden", mensagemDeRecusa, 403, { requestId });
 }

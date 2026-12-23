@@ -15,6 +15,7 @@ import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
 import { audit, hashEmail } from "@/lib/audit";
 import { authRateLimited, AUTH_LIMITS } from "@/lib/auth/rate-limit";
 import { env } from "@/lib/env";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type SignUpResult =
   | {
@@ -94,7 +95,7 @@ export async function signUp(
   const hdrs = await headers();
   const origin = hdrs.get("origin") ?? env.NEXT_PUBLIC_APP_URL;
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   // Criar conta é fluxo raro por pessoa: teto baixo por IP evita fábrica de
@@ -163,7 +164,8 @@ export async function signUp(
           // Mesmos motivos do caminho de baixo, para a trilha continuar
           // distinguível sem mapa novo: `conta_ja_existe_com_convite` já é o
           // vocabulário de quem chega com convite na mão.
-          reason: criada.motivo === "conta_ja_existe" ? "conta_ja_existe_com_convite" : criada.motivo,
+          reason:
+            criada.motivo === "conta_ja_existe" ? "conta_ja_existe_com_convite" : criada.motivo,
           detalhe: criada.detalhe ?? null,
           via: "admin_convite",
         },

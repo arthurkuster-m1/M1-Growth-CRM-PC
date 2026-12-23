@@ -21,6 +21,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventoDaEtapa, VALORES_DE_CATEGORIA } from "@/lib/conversoes/regras-google";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type SalvarRegrasResult =
   | { ok: true }
@@ -161,7 +162,7 @@ export async function salvarRegrasDeConversaoGoogle(
     resourceType: "google_ads_conversion_rules",
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     metadata: {
       ligadas: ligadas.length,

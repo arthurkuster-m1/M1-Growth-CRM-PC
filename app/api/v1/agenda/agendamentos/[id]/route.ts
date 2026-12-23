@@ -77,7 +77,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   const delivery = meetingDeliverySchema.safeParse(data.meeting_delivery);
   const deliveryJob =
     delivery.success && delivery.data.state === "queued" && data.meeting_delivery_job_id
-      ? await db
+      ? await createAdminClient()
           .from("job_queue")
           .select("status")
           .eq("organization_id", org)
@@ -239,7 +239,9 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     : ((blocosLinha.data as { blocos?: unknown } | null)?.blocos ?? null);
   const vezesReagendado = blocosLinha.error
     ? 0
-    : Number((blocosLinha.data as { reschedule_count?: number | null } | null)?.reschedule_count ?? 0);
+    : Number(
+        (blocosLinha.data as { reschedule_count?: number | null } | null)?.reschedule_count ?? 0,
+      );
   const cliente = cli.data as {
     name?: string | null;
     display_name?: string | null;

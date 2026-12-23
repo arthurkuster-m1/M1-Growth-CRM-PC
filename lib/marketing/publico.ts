@@ -165,17 +165,17 @@ export async function empresaDoLink(link: LinkResolvido): Promise<EmpresaDoLink>
   const admin = createAdminClient();
   const { data } = await admin
     .from("organizations")
-    .select("name, locale, settings")
+    .select("display_name, locale, settings")
     .eq("id", link.organizationId)
     .maybeSingle();
-  const org = data as { name?: string; locale?: string; settings?: unknown } | null;
+  const org = data as { display_name?: string; locale?: string; settings?: unknown } | null;
   const marca = resolverMarcaDaOrganizacao(
     (org?.settings as Record<string, unknown> | null) ?? null,
     await marcaDaInstalacao(),
     env,
   );
   return {
-    nome: org?.name?.trim() || marca.name,
+    nome: org?.display_name?.trim() || marca.name,
     idioma: (org?.locale as Idioma | undefined) ?? IDIOMA_PADRAO,
     logoUrl: marca.origens.logoUrl === "organizacao" ? marca.logoUrl : null,
     cssDaMarca:

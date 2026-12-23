@@ -192,32 +192,34 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
   const [{ data: paRow, error: paErro }, { data: rawMemberships, error: membErro }] =
     await lembrarPorUsuario(
       user.id,
-      "permissoes",
+      // Por nível da sessão: com a segunda etapa pendente o banco não devolve cargo nenhum
+      // (migration 0736), e essa resposta não pode valer depois de a pessoa provar o fator.
+      `permissoes:${user.aal ?? "-"}`,
       () =>
-    Promise.all([
-      supabase
-        .from("platform_admins")
-        .select("user_id, scope, revoked_at")
-        .eq("user_id", user.id)
-        .is("revoked_at", null)
-        .maybeSingle(),
-      supabase
-        .from("user_organizations")
-        .select(
-          // Dois embeds do MESMO `organizations`, como manda o PostgREST quando a
-          // mesma relação aparece duas vezes: `organizations(...)` continua sendo
-          // o que a membership sempre trouxe (nome, IDIOMA e FUSO da empresa — o
-          // idioma decide a tela inteira e não pode depender de um embed que a
-          // issue #1341 acabou de engordar), e o alias traz só as portas da EMPRESA.
-          // `timezone` veio do main (fuso da organização nas listas, #1290) e convive
-          // com o alias: um embed por relação, sem renomear o que já existia.
-          "organization_id, role, interface_settings, accepted_at, organizations(display_name, locale, timezone, currency, country, status, suspended_kind), interface_da_empresa:organizations(interface_settings), cor_da_agencia:organizations(agencia_cor:settings->>agencia_cor), logo_da_org:organizations(logo_path:settings->branding->>logo_path)",
-        )
-        .eq("user_id", user.id)
-        .is("revoked_at", null)
-        .order("accepted_at", { ascending: true, nullsFirst: true })
-        .order("organization_id", { ascending: true }),
-    ]),
+        Promise.all([
+          supabase
+            .from("platform_admins")
+            .select("user_id, scope, revoked_at")
+            .eq("user_id", user.id)
+            .is("revoked_at", null)
+            .maybeSingle(),
+          supabase
+            .from("user_organizations")
+            .select(
+              // Dois embeds do MESMO `organizations`, como manda o PostgREST quando a
+              // mesma relação aparece duas vezes: `organizations(...)` continua sendo
+              // o que a membership sempre trouxe (nome, IDIOMA e FUSO da empresa — o
+              // idioma decide a tela inteira e não pode depender de um embed que a
+              // issue #1341 acabou de engordar), e o alias traz só as portas da EMPRESA.
+              // `timezone` veio do main (fuso da organização nas listas, #1290) e convive
+              // com o alias: um embed por relação, sem renomear o que já existia.
+              "organization_id, role, interface_settings, accepted_at, organizations(display_name, locale, timezone, currency, country, status, suspended_kind), interface_da_empresa:organizations(interface_settings), cor_da_agencia:organizations(agencia_cor:settings->>agencia_cor), logo_da_org:organizations(logo_path:settings->branding->>logo_path)",
+            )
+            .eq("user_id", user.id)
+            .is("revoked_at", null)
+            .order("accepted_at", { ascending: true, nullsFirst: true })
+            .order("organization_id", { ascending: true }),
+        ]),
       ([a, b]) => !a.error && !b.error,
     );
 
@@ -263,7 +265,8 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
       organization_id: row.organization_id,
       organization_name: org?.display_name ?? "—",
       agencia_cor:
-        (Array.isArray(row.cor_da_agencia) ? row.cor_da_agencia[0] : row.cor_da_agencia)?.agencia_cor ?? null,
+        (Array.isArray(row.cor_da_agencia) ? row.cor_da_agencia[0] : row.cor_da_agencia)
+          ?.agencia_cor ?? null,
       logo_url: urlDaLogoDaEmpresa(
         row.organization_id,
         (Array.isArray(row.logo_da_org) ? row.logo_da_org[0] : row.logo_da_org)?.logo_path ?? null,
@@ -282,9 +285,7 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
     };
   });
 
-  const support = await lembrarPorUsuario(user.id, "suporte", () =>
-    readSupportContext(supabase),
-  );
+  const support = await lembrarPorUsuario(user.id, "suporte", () => readSupportContext(supabase));
   const fullName = (user.user_metadata?.full_name as string | undefined) ?? null;
   const avatarUrl = (user.user_metadata?.avatar_url as string | undefined) ?? null;
   const locale = (user.user_metadata?.locale as string | undefined) ?? null;
@@ -560,6 +561,7 @@ export async function mfaEmDivida(): Promise<boolean> {
   // fator ignorado na sessão — o mesmo que não ter.
   //
   // Cadastrar e provar são perguntas diferentes. Quem TEM fator prova, sempre.
-  if (!(await isMfaEnrolled())) return false;
-  return (await sessionAal()) !== "aal2";
+  // `aal2` se responde pelo token, sem rede; só quem não provou paga a consulta dos fatores.
+  if ((await sessionAal()) === "aal2") return false;
+  return isMfaEnrolled();
 }

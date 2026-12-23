@@ -10,11 +10,11 @@ import { logger } from "@/lib/logger";
 import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type UpdateMetaAppResult =
   /** `verifyToken` SÓ vem quando o token acabou de ser gerado — é a única vez que ele sai do servidor. */
-  | { ok: true; verifyToken?: string }
-  | { ok: false; error: string; details?: unknown };
+  { ok: true; verifyToken?: string } | { ok: false; error: string; details?: unknown };
 
 /**
  * O app da Meta DESTA INSTALAÇÃO: App Secret gravado pelo dono, verify token
@@ -130,7 +130,7 @@ async function gravar(
     // trilha ficaria sem a linha — sem sintoma em tela nenhuma.
     resourceId: null,
     requestId: cabecalhos.get("x-request-id") ?? undefined,
-    ip: cabecalhos.get("x-forwarded-for") ?? undefined,
+    ip: ipDoCliente(cabecalhos) ?? undefined,
     userAgent: cabecalhos.get("user-agent") ?? undefined,
     actingAsPlatformAdmin: true,
     // O QUE mudou, jamais o valor — nem o verify token recém-gerado.
@@ -164,10 +164,18 @@ async function oQueEstaGravado(): Promise<
     .eq("id", 1)
     .maybeSingle();
   if (error) {
-    logger.warn("[meta.app] não deu para ler o que está gravado; nada foi alterado", { codigo: error.code });
-    return { ok: false, recusa: { ok: false, error: "leitura_do_app_falhou", details: { codigo: error.code } } };
+    logger.warn("[meta.app] não deu para ler o que está gravado; nada foi alterado", {
+      codigo: error.code,
+    });
+    return {
+      ok: false,
+      recusa: { ok: false, error: "leitura_do_app_falhou", details: { codigo: error.code } },
+    };
   }
-  const linha = data as { app_secret_encrypted?: string | null; verify_token_encrypted?: string | null } | null;
+  const linha = data as {
+    app_secret_encrypted?: string | null;
+    verify_token_encrypted?: string | null;
+  } | null;
   return {
     ok: true,
     temSegredo: texto(linha?.app_secret_encrypted) !== "",

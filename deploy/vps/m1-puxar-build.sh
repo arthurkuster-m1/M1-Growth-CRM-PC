@@ -12,9 +12,6 @@
 # do GitHub, e o git recusa pasta de outro usuário. Foi assim que a pasta ficou parada de 05/11 a 22/12/2026
 # sem nenhum aviso.
 #
-# O repositório é PRIVADO (dez/2026): o build só baixa com uma chave do GitHub, só de leitura (Contents: Read-only, só neste
-# repositório), guardada em `/etc/m1/github-token` (dono root, modo 600). Chave vencida ou ausente aparece como ERRO.
-#
 # Este arquivo é COPIADO para a VPS: mudou aqui, reinstale com
 #   sudo install -m 755 /opt/m1-growth-crm/deploy/vps/m1-puxar-build.sh /usr/local/bin/m1-puxar-build.sh
 set -euo pipefail
@@ -22,7 +19,6 @@ set -euo pipefail
 REPO="${M1_REPO:-arthurkuster-m1/M1-Growth-CRM-PC}"
 DIR="${M1_DIR:-/opt/m1-growth-crm}"
 ESTADO="${M1_ESTADO:-/var/lib/m1-build}"
-CHAVE="${M1_CHAVE:-/etc/m1/github-token}"
 TRAVA="${M1_TRAVA:-/var/lock/m1-puxar-build.lock}"
 ESPERA_DO_WORKER="${M1_ESPERA_DO_WORKER:-45}"
 mkdir -p "$ESTADO"
@@ -37,6 +33,34 @@ como_dono() {
   if [ "$(id -un)" = "$DONO" ]; then "$@"; else runuser -u "$DONO" -- env HOME="$CASA" "$@"; fi
 }
 
+# O repositório é PRIVADO: sem chave o GitHub responde 404. A chave é um token "fine-grained" só deste
+# repositório, com a permissão Contents em leitura, num arquivo que só o root lê (deploy/vps/LEIA-ME-PUXADOR.md).
+CHAVE="${M1_CHAVE_DO_GITHUB:-/etc/m1-github-token}"
+github() { # a chave vai por arquivo, nunca na linha de comando (que qualquer usuário vê no `ps`)
+  if [ -s "$CHAVE" ]; then
+    curl -H @<(printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$CHAVE")") "$@"
+  else
+    curl "$@"
+  fi
+}
+
+json=$(github -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/tags/m1-build-latest") || {
+  if [ -s "$CHAVE" ]; then
+    echo "[m1] ERRO: o GitHub não entregou o build. A chave de $CHAVE venceu ou perdeu a permissão?" >&2
+  else
+    echo "[m1] ERRO: falta a chave de leitura do GitHub em $CHAVE; o site NÃO está sendo atualizado." >&2
+  fi
+  exit 1
+}
+leitura() { python3 -c "$1" <<<"$json"; }
+sha=$(leitura 'import json,sys; print(((json.load(sys.stdin).get("body") or "").strip().splitlines() or [""])[0])')
+# `url` (a da API), não `browser_download_url`: num repositório privado só ela aceita a chave.
+url=$(leitura 'import json,sys
+for a in json.load(sys.stdin).get("assets", []):
+    if a["name"] == "m1-build.tgz" and a.get("state") == "uploaded":
+        print(a["url"])')
+[ -n "$sha" ] && [ -n "$url" ] || exit 0 # o arquivo novo ainda está subindo: a próxima rodada pega
+
 falhou=0
 erro() {
   echo "[m1] ERRO: $*" >&2
@@ -46,44 +70,11 @@ erro() {
 tmp=$(mktemp -d /var/tmp/m1-build.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 
-# A chave vai por arquivo de configuração, nunca na linha de comando (que qualquer usuário da máquina lê no `ps`).
-# No download o GitHub redireciona para outro endereço, e o curl não repassa a chave para lá.
-github() {
-  if [ -s "$CHAVE" ]; then
-    curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' <"$CHAVE")") "$@"
-  else
-    curl "$@"
-  fi
-}
-
-# Sem internet: fica quieto e tenta na próxima. Recusa do GitHub: avisa, senão a VPS para de atualizar em silêncio.
-codigo=$(github -sS --max-time 20 -o "$tmp/release.json" -w '%{http_code}' \
-  "https://api.github.com/repos/$REPO/releases/tags/m1-build-latest") || exit 0
-case "$codigo" in
-  200) ;;
-  401 | 403 | 404)
-    erro "o GitHub recusou a leitura do build (código $codigo); confira a chave em $CHAVE (existe? venceu?)"
-    exit 1
-    ;;
-  *) exit 0 ;;
-esac
-json=$(cat "$tmp/release.json")
-leitura() { python3 -c "$1" <<<"$json"; }
-sha=$(leitura 'import json,sys; print(((json.load(sys.stdin).get("body") or "").strip().splitlines() or [""])[0])')
-url=$(leitura 'import json,sys
-for a in json.load(sys.stdin).get("assets", []):
-    if a["name"] == "m1-build.tgz" and a.get("state") == "uploaded":
-        print(a["url"])')
-[ -n "$sha" ] && [ -n "$url" ] || exit 0
-
 build_novo=0
 if [ "$sha" != "$(cat "$ESTADO/ultimo-sha" 2>/dev/null || true)" ]; then
   build_novo=1
   echo "[m1] build novo: $sha"
-  github -fsSL --max-time 900 -H "Accept: application/octet-stream" -o "$tmp/m1-build.tgz" "$url" || {
-    erro "não consegui baixar o build do GitHub"
-    exit 1
-  }
+  github -fsSL --max-time 900 -H "Accept: application/octet-stream" -o "$tmp/m1-build.tgz" "$url"
   tar -tzf "$tmp/m1-build.tgz" >/dev/null # o arquivo veio inteiro?
   mkdir "$tmp/x"
   tar -xzf "$tmp/m1-build.tgz" -C "$tmp/x"

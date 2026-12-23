@@ -1,9 +1,15 @@
+import { contemOTermo } from "@/lib/http/termo-de-busca";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createTenantSchema } from "@/lib/schemas/tenant-creation";
 import { issueInvite } from "@/lib/auth/issue-invite";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
-import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin, requirePlatformAdminEscrita, type PlatformAdminContext } from "@/lib/auth/requirePlatformAdmin";
+import {
+  falhaDaEscritaDePlatformAdmin,
+  requirePlatformAdmin,
+  requirePlatformAdminEscrita,
+  type PlatformAdminContext,
+} from "@/lib/auth/requirePlatformAdmin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
@@ -22,7 +28,14 @@ const querySchema = z.object({
   ids: z
     .string()
     .optional()
-    .transform((v) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []))
+    .transform((v) =>
+      v
+        ? v
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [],
+    )
     .pipe(z.array(z.string().uuid()).max(500)),
 });
 
@@ -108,7 +121,9 @@ export async function GET(req: NextRequest) {
   }
 
   if (q) {
-    query = query.or(`display_name.ilike.%${q}%,slug::text.ilike.%${q}%,cnpj.ilike.%${q}%`);
+    query = query.or(
+      ["display_name", "slug::text", "cnpj"].map((c) => `${c}.ilike.${contemOTermo(q)}`).join(","),
+    );
   }
 
   if (cursorPayload) {

@@ -30,11 +30,10 @@ publica() { # novo commit na origem + build dele
 mkdir "$T/bin"
 cat >"$T/bin/curl" <<FIM
 #!/usr/bin/env bash
-echo "\$*" >>"$T/linhas"
-[ "\$1" = "-K" ] && cat "\$2" >>"$T/cabecalhos"
-saida() { while [ "\$1" != "-o" ]; do shift; done; echo "\$2"; }
+case "\$1 \$2" in "-H @"*) echo "chave: \$(cat "\${2#@}")" >>"$T/chaves"; ps -o args= -p \$\$ >>"$T/linhas" ;; esac
+[ -f "$T/privado" ] && [ ! -s "$T/chave" ] && case "\$*" in *releases/tags*) exit 22 ;; esac
 case "\$*" in
-  *releases/tags*) cp "$T/release.json" "\$(saida "\$@")"; cat "$T/codigo" 2>/dev/null || printf 200 ;;
+  *releases/tags*) cat "$T/release.json" ;;
   *localhost:3001*) printf 200 ;;
   *) while [ "\$1" != "-o" ]; do shift; done; cp "$T/m1-build.tgz" "\$2" ;;
 esac
@@ -55,8 +54,8 @@ chmod 755 "$T/bin/"*
 touch "$T/chamadas" && chmod 666 "$T/chamadas"
 
 roda() {
-  : >"$T/chamadas"; rm -f "$T/linhas" "$T/cabecalhos"
-  PATH="$T/bin:$PATH" M1_DIR="$T/app" M1_ESTADO="$T/estado" M1_TRAVA="$T/trava" M1_CHAVE="$T/chave" M1_ESPERA_DO_WORKER=0 M1_PAUSA_DO_APP=0 \
+  : >"$T/chamadas"
+  PATH="$T/bin:$PATH" M1_CHAVE_DO_GITHUB="$T/chave" M1_DIR="$T/app" M1_ESTADO="$T/estado" M1_TRAVA="$T/trava" M1_ESPERA_DO_WORKER=0 M1_PAUSA_DO_APP=0 \
     bash "$SCRIPT" >"$T/saida" 2>&1
   SAIDA=$?
 }
@@ -99,11 +98,12 @@ rm "$T/caindo"; roda
 confere "tenta de novo na rodada seguinte" '[ $SAIDA = 0 ] && [ "$(cat "$T/estado/worker-sha")" = "$SHA" ]'
 
 echo "repositório privado"
-printf 404 >"$T/codigo"; roda
-confere "recusa do GitHub vira erro, não silêncio" '[ $SAIDA = 1 ] && grep -q "recusou" "$T/saida" && [ ! -s "$T/chamadas" ]'
-rm "$T/codigo"; echo chave-de-teste >"$T/chave"; publica v4b; roda
-confere "baixa com a chave" '[ $SAIDA = 0 ] && [ "$(grep -c "Bearer chave-de-teste" "$T/cabecalhos")" = 2 ]'
-confere "a chave não aparece na linha de comando nem no registro" '! grep -q chave-de-teste "$T/linhas" "$T/saida"'
+touch "$T/privado"; roda
+confere "sem a chave, avisa e falha (não sai calado)" '[ $SAIDA = 1 ] && grep -q "falta a chave de leitura" "$T/saida"'
+echo "segredo-de-teste" >"$T/chave"; publica v4b; roda
+confere "com a chave, baixa e atualiza" '[ $SAIDA = 0 ] && grep -q v4b "$T/app/.next/BUILD_ID"'
+confere "a chave vai na consulta e no download" '[ "$(grep -c "Bearer segredo-de-teste" "$T/chaves")" = 2 ]'
+confere "a chave não aparece na linha de comando" '[ -s "$T/linhas" ] && ! grep -q segredo-de-teste "$T/linhas" && ! grep -q segredo-de-teste "$T/saida"'
 
 if [ "$(id -u)" = 0 ]; then
   echo "serviço root, pasta de outro usuário"

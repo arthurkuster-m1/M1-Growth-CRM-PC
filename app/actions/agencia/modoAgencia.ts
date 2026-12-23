@@ -9,7 +9,7 @@ import {
   ehSuperAdminPleno,
 } from "@/lib/agencia/acesso";
 import { ORIGENS_DOS_LEADS } from "@/lib/agencia/campanhas";
-import { loadAuthUser } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cookieSecure } from "@/lib/supabase/cookie-secure";
@@ -68,6 +68,7 @@ export async function definirOrigemDosLeads(orgId: string, origem: string): Prom
   const membro = user.organizations.find((m) => m.organization_id === orgId);
   const pode = (membro && ROLE_RANK[membro.role] >= ROLE_RANK.manager) || ehSuperAdminPleno(user);
   if (!pode) return { ok: false, error: "forbidden" };
+  if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
   const db = createAdminClient();
   const { data } = await db.from("organizations").select("settings").eq("id", orgId).maybeSingle();
   if (!data) return { ok: false, error: "not_found" };

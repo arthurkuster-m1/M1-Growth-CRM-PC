@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/auth/schemas";
 import { audit } from "@/lib/audit";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type UpdatePasswordResult = {
   ok: false;
@@ -24,9 +25,7 @@ export type UpdatePasswordResult = {
  * e-mail via /auth/confirm). Ao concluir, encerra a sessão e redireciona para
  * /login?reset=success — o usuário prova a senha nova num login limpo.
  */
-export async function updatePassword(
-  input: ResetPasswordInput,
-): Promise<UpdatePasswordResult> {
+export async function updatePassword(input: ResetPasswordInput): Promise<UpdatePasswordResult> {
   const parsed = resetPasswordSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -44,7 +43,7 @@ export async function updatePassword(
 
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   // Conta com MFA: a sessão de recovery entra em AAL1, mas o GoTrue recusa a

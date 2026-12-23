@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { mfaEmDivida, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { RecoverOrganizationForm } from "@/components/auth/RecoverOrganizationForm";
@@ -24,6 +24,9 @@ export const dynamic = "force-dynamic";
 
 export default async function GetStartedPage() {
   const user = await requireAuth();
+  // Com a segunda etapa pendente o banco não mostra empresa nenhuma (migration 0736): "sem empresa"
+  // aqui seria mentira.
+  if (await mfaEmDivida()) redirect("/login/mfa?next=/app");
   const activeOrg = await resolveActiveOrg(user);
   // Quem já tem organização não passa por aqui: sem isto, a tela viraria um
   // "abra outra empresa" alcançável por quem digitasse a URL.
@@ -57,12 +60,10 @@ export default async function GetStartedPage() {
 
   return (
     <IdiomaProvider locale={user.idioma}>
-      <main className="bg-muted/40 flex min-h-screen items-center justify-center px-4 py-10">
+      <main className="flex min-h-screen items-center justify-center bg-muted/40 px-4 py-10">
         <div className="w-full max-w-md space-y-6 rounded-lg border bg-background p-6 shadow-sm">
           <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              {marca.nome}
-            </p>
+            <p className="text-xs tracking-wider text-muted-foreground uppercase">{marca.nome}</p>
             <h1 className="text-2xl font-semibold tracking-tight">
               {pedido === "pending"
                 ? t("Pedido enviado")

@@ -21,6 +21,8 @@ import {
   type AnuncioDoMeta,
   type MetricasDoAnuncio,
 } from "@/lib/plataformas-de-anuncio/meta/anuncios";
+import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
+import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
 
 /**
  * Os criativos que vêm do Meta (C4): IMPORTAR os anúncios das campanhas atreladas (nome, título,
@@ -104,6 +106,9 @@ async function guardarImagem(
 ): Promise<string | null> {
   try {
     if (!/^https:\/\//i.test(endereco)) return null;
+    // O endereço vem do Meta, mas quem busca é o servidor: nunca um destino da rede interna.
+    assertSafeOutboundUrl(endereco);
+    await assertDestinoResolvidoSeguro(new URL(endereco).hostname);
     const resp = await fetch(endereco, { signal: AbortSignal.timeout(15_000) });
     if (!resp.ok) return null;
     const declarado = Number(resp.headers.get("content-length") ?? 0);

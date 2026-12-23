@@ -23,6 +23,7 @@ import {
   type FalhaDaApiGoogle,
 } from "@/lib/plataformas-de-anuncio/google/api-google-ads";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 type ErroDeAcesso =
   "validation_failed" | "unauthenticated" | "forbidden_tenant" | "forbidden_role" | "mfa_required";
@@ -87,7 +88,7 @@ export async function criarAcaoDeConversaoGoogle(
     resourceType: "ad_platform_connections",
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     metadata: {
       conversion_action_id: criada.dados.id,

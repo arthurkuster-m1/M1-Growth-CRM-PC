@@ -13,6 +13,7 @@ import {
   interfaceTemDestino,
   type InterfaceSettings,
 } from "@/lib/navigation/interface";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type InterfaceDaEmpresaResult = { ok: true } | { ok: false; error: string };
 
@@ -27,7 +28,9 @@ export type InterfaceDaEmpresaResult = { ok: true } | { ok: false; error: string
  * alcança, e desmarcar uma área aqui apenas a esconde — link contextual, aviso e
  * busca continuam abrindo o que o papel autoriza.
  */
-export async function atualizarInterfaceDaEmpresa(input: InterfaceSettings): Promise<InterfaceDaEmpresaResult> {
+export async function atualizarInterfaceDaEmpresa(
+  input: InterfaceSettings,
+): Promise<InterfaceDaEmpresaResult> {
   const parsed = interfaceSettingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "validation_failed" };
 
@@ -60,7 +63,7 @@ export async function atualizarInterfaceDaEmpresa(input: InterfaceSettings): Pro
   const supabase = createAdminClient();
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   const { error } = await supabase

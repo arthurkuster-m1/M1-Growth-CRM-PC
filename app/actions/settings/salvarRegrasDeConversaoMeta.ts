@@ -18,6 +18,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventoDaEtapaMeta, PADRAO_DE_EVENTO_PERSONALIZADO } from "@/lib/conversoes/regras-meta";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type SalvarRegrasMetaResult =
   | { ok: true }
@@ -138,7 +139,7 @@ export async function salvarRegrasDeConversaoMeta(
     resourceType: "meta_ads_conversion_rules",
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     metadata: {
       ligadas: ligadas.length,

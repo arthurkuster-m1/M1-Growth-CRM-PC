@@ -7,6 +7,7 @@ import { type NextRequest } from "next/server";
 
 import { entregarImagem } from "@/lib/marketing/entregar-imagem";
 import { acessoPermitido, resolverLink } from "@/lib/marketing/publico";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET(
 ): Promise<Response> {
   const { token, arquivo } = await params;
   const cabecalhos = await headers();
-  const ip = cabecalhos.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = ipDoCliente(cabecalhos) ?? "local";
   if (!(await acessoPermitido(ip))) return new Response(null, { status: 429 });
 
   const link = await resolverLink(token);

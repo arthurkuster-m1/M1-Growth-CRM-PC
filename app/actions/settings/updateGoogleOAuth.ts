@@ -8,10 +8,10 @@ import { audit } from "@/lib/audit";
 import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type UpdateGoogleOAuthResult =
-  | { ok: true }
-  | { ok: false; error: string; details?: unknown };
+  { ok: true } | { ok: false; error: string; details?: unknown };
 
 /**
  * Cadastra o app OAuth do Google DESTA INSTALAÇÃO — sem SSH e sem editar `.env`.
@@ -120,7 +120,7 @@ export async function updateGoogleOAuth(input: GoogleOAuthInput): Promise<Update
     // e a trilha ficaria sem a linha — sem sintoma em tela nenhuma.
     resourceId: null,
     requestId: cabecalhos.get("x-request-id") ?? undefined,
-    ip: cabecalhos.get("x-forwarded-for") ?? undefined,
+    ip: ipDoCliente(cabecalhos) ?? undefined,
     userAgent: cabecalhos.get("user-agent") ?? undefined,
     actingAsPlatformAdmin: true,
     metadata: {

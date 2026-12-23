@@ -67,7 +67,12 @@ function preparar(cenario: Cenario): void {
   } as unknown as AuthUser;
 
   vi.mocked(loadAuthUser).mockResolvedValue(user);
-  vi.mocked(orgAtivaSemPortao).mockResolvedValue({ orgId: ORG_ID, name: "Org", role: cenario.role, org_status: "active" });
+  vi.mocked(orgAtivaSemPortao).mockResolvedValue({
+    orgId: ORG_ID,
+    name: "Org",
+    role: cenario.role,
+    org_status: "active",
+  });
   vi.mocked(createClient).mockResolvedValue(
     montarStub(cenario) as unknown as Awaited<ReturnType<typeof createClient>>,
   );
@@ -233,7 +238,9 @@ describe("requireRole — os caminhos que não passam pela leitura paralela", ()
   it("platform admin FULL com opt-in e sessão aal2 passa sem ler papel", async () => {
     preparar({ role: "viewer", temFator: true, aal: "aal2", isPlatformAdmin: true });
     const stub = montarStub({ role: "viewer", temFator: true, aal: "aal2" });
-    vi.mocked(createClient).mockResolvedValue(stub as unknown as Awaited<ReturnType<typeof createClient>>);
+    vi.mocked(createClient).mockResolvedValue(
+      stub as unknown as Awaited<ReturnType<typeof createClient>>,
+    );
     const r = await requireRole("admin", { allowPlatformAdmin: true });
     expect(r.ok).toBe(true);
     expect(stub.rpc).not.toHaveBeenCalled();
@@ -307,6 +314,9 @@ describe("requireRole — a leitura paralela não vaza nem guarda nada", () => {
     const r = await requireRole("admin");
     expect(r.ok).toBe(false);
     expect(stub.rpc).toHaveBeenCalledTimes(2);
-    expect(stub.auth.mfa.listFactors).toHaveBeenCalledTimes(2);
+    // O nível da sessão é relido a cada chamada. Os fatores só são consultados quando a sessão ainda
+    // não provou o segundo: com `aal2` a resposta sai do token, sem rede.
+    expect(stub.auth.mfa.getAuthenticatorAssuranceLevel).toHaveBeenCalledTimes(2);
+    expect(stub.auth.mfa.listFactors).toHaveBeenCalledTimes(1);
   });
 });

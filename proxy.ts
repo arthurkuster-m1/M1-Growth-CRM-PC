@@ -165,6 +165,14 @@ export async function proxy(request: NextRequest) {
   if (isAdminSurface && pathname.startsWith("/admin") && pathname !== "/admin/forbidden") {
     const { data: isAdmin, error } = await supabase.rpc("fn_is_platform_admin");
     if (error || !isAdmin) {
+      // Sessão só com senha de quem TEM a segunda etapa: o banco não confirma o cargo até ela
+      // ser provada (migration 0736). A saída é a tela do código, não "sem acesso".
+      if (user.aal !== "aal2") {
+        const { data: fatores } = await supabase.auth.mfa.listFactors();
+        if (fatores?.totp?.some((f) => f.status === "verified")) {
+          return NextResponse.redirect(new URL("/login/mfa?next=/admin", request.url));
+        }
+      }
       return NextResponse.redirect(new URL("/admin/forbidden", request.url));
     }
   }

@@ -8,6 +8,8 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida } from "@/lib/auth/server";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { ehSuperAdminPleno } from "@/lib/agencia/acesso";
 
 /**
  * Libera, para UMA organização, as contas de anúncio do Meta que o token dela pode usar.
@@ -42,7 +44,8 @@ export async function liberarContasDeAnuncio(
 
   const authUser = await loadAuthUser();
   if (!authUser) return { ok: false, error: "unauthenticated" };
-  if (!authUser.is_platform_admin || supportWriteError(authUser.support)) {
+  // `support_readonly` lê o painel e não muda nada: escrita exige o acesso pleno.
+  if (!ehSuperAdminPleno(authUser) || supportWriteError(authUser.support)) {
     return { ok: false, error: "forbidden_role" };
   }
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
@@ -69,7 +72,7 @@ export async function liberarContasDeAnuncio(
     resourceType: "ad_insights_connections",
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     metadata: { restringir: parsed.data.restringir, contas: parsed.data.contas },
   });

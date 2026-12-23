@@ -7,7 +7,8 @@
  * never name an arbitrary org id.
  */
 import { supportWriteError } from "@/lib/impersonate/support";
-import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
+import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
+import { ROLE_RANK, type Role } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ehOperante } from "@/lib/organizacao/operante";
 import { redirect } from "next/navigation";
@@ -38,10 +39,25 @@ export interface OnboardingCtx {
   email: string;
 }
 
+/**
+ * O assistente escreve com service role (convite, agente, quadro), então o cargo tem de ser
+ * conferido AQUI: sem isto um "Somente leitura" chamava a action direto e emitia convite de
+ * administrador. A segunda etapa entra junto, como em `requireRole`.
+ */
+async function exigirAdministrador(role: string): Promise<void> {
+  if ((ROLE_RANK[role as Role] ?? 0) < ROLE_RANK.admin) {
+    throw new OnboardingError("forbidden", "Só um administrador configura a empresa.");
+  }
+  if (await mfaEmDivida()) {
+    throw new OnboardingError("forbidden", "Confirme a verificação em duas etapas.");
+  }
+}
+
 export async function requireOnboardingCtx(orgIdDaAba?: string): Promise<OnboardingCtx> {
   const user = await loadAuthUser();
   if (!user) throw new OnboardingError("auth_required", "Auth required.");
-  if (supportWriteError(user.support)) throw new OnboardingError("forbidden", "Acompanhamento somente leitura ou encerrado.");
+  if (supportWriteError(user.support))
+    throw new OnboardingError("forbidden", "Acompanhamento somente leitura ou encerrado.");
 
   // A aba de boas-vindas foi aberta para UMA organização. Trocar de org ativa
   // em outra aba (o cookie `active_org`) NÃO pode redirecionar este submit
@@ -55,6 +71,7 @@ export async function requireOnboardingCtx(orgIdDaAba?: string): Promise<Onboard
       // A mesma régua do `resolveActiveOrg`: org não operante não recebe
       // escrita — este caminho não passa por ele, então repete o portão.
       if (!ehOperante(membro.org_status)) redirect("/account-suspended");
+      await exigirAdministrador(membro.role);
       return {
         userId: user.id,
         orgId: membro.organization_id,
@@ -68,11 +85,15 @@ export async function requireOnboardingCtx(orgIdDaAba?: string): Promise<Onboard
     // do onboarding já expulsa essas sessões (`app/onboarding/layout.tsx`,
     // `if (user.support) redirect(...)`), então a recusa não corta o suporte.
     // Se aquele redirect sair, o teste "acompanhamento ... é recusado" mostra.
-    throw new OnboardingError("forbidden", "A organização desta aba não está mais entre os seus vínculos.");
+    throw new OnboardingError(
+      "forbidden",
+      "A organização desta aba não está mais entre os seus vínculos.",
+    );
   }
 
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) throw new OnboardingError("no_active_org", "Sem organização ativa.");
+  await exigirAdministrador(activeOrg.role);
   return {
     userId: user.id,
     orgId: activeOrg.orgId,

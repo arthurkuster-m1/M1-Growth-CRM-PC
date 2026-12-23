@@ -3,13 +3,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const estado = vi.hoisted(() => ({ linha: null as unknown, erro: null as unknown }));
 const adminClient = {
   from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: estado.linha, error: estado.erro }) }) }),
+    select: () => ({
+      eq: () => ({ maybeSingle: async () => ({ data: estado.linha, error: estado.erro }) }),
+    }),
   }),
 };
 vi.mock("@/lib/channels/health", () => ({ listarConexoesCaidas: async () => [] }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => adminClient }));
 vi.mock("@/lib/auth/server", () => ({
-  loadAuthUser: async () => ({ id: "user-1", idioma: "pt-BR", is_platform_admin: false, support: null, organizations: [] }),
+  mfaEmDivida: vi.fn(async () => false),
+  loadAuthUser: async () => ({
+    id: "user-1",
+    idioma: "pt-BR",
+    is_platform_admin: false,
+    support: null,
+    organizations: [],
+  }),
   resolveActiveOrg: async () => ({ orgId: "org-1", role: "admin", interface_settings: null }),
   isMfaEnrolled: async () => true,
   requiresMfa: async () => false,
@@ -24,7 +33,9 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined })
 vi.mock("@/lib/branding/instalacao", () => ({ marcaDaInstalacao: async () => ({}) }));
 vi.mock("@/lib/branding/organizacao", () => ({
   resolverMarcaDaOrganizacao: () => ({
-    name: "Deskcomm", logoUrl: null, cor: "#000000",
+    name: "Deskcomm",
+    logoUrl: null,
+    cor: "#000000",
     origens: { nome: "instalacao", logoUrl: "instalacao", cor: "instalacao" },
   }),
 }));

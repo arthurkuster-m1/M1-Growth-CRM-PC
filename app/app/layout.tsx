@@ -5,7 +5,13 @@ import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { EmbutidoDaAgencia } from "@/components/agencia/EmbutidoDaAgencia";
 import { HEADER_CLIENTE_DA_AGENCIA, HEADER_EMBUTIDO } from "@/lib/agencia/cliente-da-aba";
-import { isMfaEnrolled, loadAuthUser, requiresMfa, resolveActiveOrg } from "@/lib/auth/server";
+import {
+  isMfaEnrolled,
+  loadAuthUser,
+  mfaEmDivida,
+  requiresMfa,
+  resolveActiveOrg,
+} from "@/lib/auth/server";
 import { DEFAULT_VISIBILITY_MODE, roleAtLeast, type VisibilityMode } from "@/lib/auth/types";
 import { clientePelaAgendaLigado } from "@/lib/schemas/settings";
 import { AuthProvider } from "@/hooks/auth/AuthProvider";
@@ -44,6 +50,9 @@ export const viewport: Viewport = {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await loadAuthUser();
   if (!user) redirect("/login");
+  // Quem TEM a segunda etapa e entrou só com a senha não vê nada até prová-la: o banco já não
+  // devolve empresa nenhuma (migration 0736), e sem isto a pessoa cairia em "criar empresa".
+  if (await mfaEmDivida()) redirect("/login/mfa?next=/app");
 
   let activeOrg = await resolveActiveOrg(user);
 

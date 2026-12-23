@@ -18,6 +18,8 @@ export type UsuarioDaSessao = {
   id: string;
   email?: string;
   user_metadata?: Record<string, unknown>;
+  /** `aal2` = a segunda etapa foi provada nesta sessão. */
+  aal?: string;
 };
 
 export type LeituraDaSessao = {
@@ -29,10 +31,16 @@ export async function usuarioDaSessao(auth: SupabaseClient["auth"]): Promise<Lei
   if (typeof auth.getClaims === "function") {
     const { data, error } = await auth.getClaims();
     const claims = data?.claims as
-      { sub?: string; email?: string; user_metadata?: Record<string, unknown> } | undefined;
+      | { sub?: string; email?: string; aal?: string; user_metadata?: Record<string, unknown> }
+      | undefined;
     if (claims?.sub) {
       return {
-        user: { id: claims.sub, email: claims.email, user_metadata: claims.user_metadata },
+        user: {
+          id: claims.sub,
+          email: claims.email,
+          user_metadata: claims.user_metadata,
+          aal: claims.aal,
+        },
         error: null,
       };
     }

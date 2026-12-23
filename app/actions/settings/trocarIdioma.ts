@@ -7,6 +7,7 @@ import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { audit } from "@/lib/audit";
 import { IDIOMAS, type Idioma } from "@/lib/i18n/idiomas";
 import { createClient } from "@/lib/supabase/server";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 /**
  * Troca o idioma da interface pelo seletor do topo.
@@ -48,7 +49,7 @@ export async function trocarIdioma(
     resourceType: "user",
     resourceId: authUser.id,
     requestId: hdrs.get("x-request-id"),
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: ipDoCliente(hdrs),
     userAgent: hdrs.get("user-agent") ?? null,
     metadata: { locale: idioma, origem: "seletor_do_topo" },
   });

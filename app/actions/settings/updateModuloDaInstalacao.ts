@@ -13,6 +13,7 @@ import {
   moduloLigado,
 } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type UpdateModuloResult = { ok: true } | { ok: false; error: string };
 
@@ -66,7 +67,7 @@ export async function updateModuloDaInstalacao(
     resourceType: "platform_config",
     metadata: { modulo, de: antes, para: ligado },
     requestId: hdrs.get("x-request-id"),
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: ipDoCliente(hdrs),
     userAgent: hdrs.get("user-agent"),
   });
 

@@ -86,6 +86,7 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
   loadAuthUser: vi.fn(async () => ({
     id: USER,
     email: "dono@qa.local",
@@ -125,7 +126,10 @@ function clienteFalso() {
       limit: () => b,
       single: () => resolver(),
       maybeSingle: () =>
-        resolver().then((r) => ({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data })),
+        resolver().then((r) => ({
+          ...r,
+          data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data,
+        })),
       then: (ok: (r: Resposta) => unknown, no?: (e: unknown) => unknown) => resolver().then(ok, no),
     };
     return b;
@@ -155,12 +159,16 @@ function montarBanco(opts: { onboardedAt: string | null }) {
   responder = (c) => {
     if (c.table !== "organizations") throw new Error(`tabela não dublada no teste: ${c.table}`);
     if (c.op === "select") {
-      return { data: { onboarding_state: linha.onboarding_state, onboarded_at: linha.onboarded_at }, error: null };
+      return {
+        data: { onboarding_state: linha.onboarding_state, onboarded_at: linha.onboarded_at },
+        error: null,
+      };
     }
     const idBate = String(c.filtros.id ?? "") === linha.id;
     const filtroOnboarded = c.filtros["is:onboarded_at"];
     const onboardedBate =
-      !("is:onboarded_at" in c.filtros) || (filtroOnboarded === null && linha.onboarded_at === null);
+      !("is:onboarded_at" in c.filtros) ||
+      (filtroOnboarded === null && linha.onboarded_at === null);
     if (!idBate || !onboardedBate) return { data: [], error: null };
     escritas.push({ ...(c.payload ?? {}) });
     linha = { ...linha, ...(c.payload as Partial<Linha>) };
@@ -189,7 +197,9 @@ async function executar(formData: FormData) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mundo.membros = [{ organization_id: ORG, organization_name: "Org Antiga", role: "admin", org_status: "active" }];
+  mundo.membros = [
+    { organization_id: ORG, organization_name: "Org Antiga", role: "admin", org_status: "active" },
+  ];
   mundo.redirects = [];
 });
 
@@ -200,7 +210,13 @@ describe("patchOnboardingState: organização já configurada não é regravada"
 
     const erro = await patchOnboardingState(
       ORG,
-      { welcome: { accepted_at: "2026-02-02T00:00:00.000Z", timezone: "America/Sao_Paulo", display_name: "Clínica Nova" } },
+      {
+        welcome: {
+          accepted_at: "2026-02-02T00:00:00.000Z",
+          timezone: "America/Sao_Paulo",
+          display_name: "Clínica Nova",
+        },
+      },
       { display_name: "Clínica Nova", timezone: "America/Sao_Paulo" },
       { soNoWizard: true },
     ).then(
@@ -222,7 +238,13 @@ describe("patchOnboardingState: organização já configurada não é regravada"
 
     await patchOnboardingState(
       ORG,
-      { welcome: { accepted_at: "2026-02-02T00:00:00.000Z", timezone: "America/Sao_Paulo", display_name: "Clínica Nova" } },
+      {
+        welcome: {
+          accepted_at: "2026-02-02T00:00:00.000Z",
+          timezone: "America/Sao_Paulo",
+          display_name: "Clínica Nova",
+        },
+      },
       { display_name: "Clínica Nova", timezone: "America/Sao_Paulo" },
       { soNoWizard: true },
     );

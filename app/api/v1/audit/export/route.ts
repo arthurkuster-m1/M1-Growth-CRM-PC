@@ -28,7 +28,9 @@ const HEADER = [
 
 function csvEscape(v: unknown): string {
   if (v === null || v === undefined) return "";
-  const s = typeof v === "string" ? v : JSON.stringify(v);
+  const bruto = typeof v === "string" ? v : JSON.stringify(v);
+  // Célula que começa assim é FÓRMULA no Excel; o apóstrofo a mantém como texto.
+  const s = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }

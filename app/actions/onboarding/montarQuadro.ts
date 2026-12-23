@@ -22,8 +22,17 @@ import {
   validarProposta,
   type PropostaDeFunil,
 } from "@/lib/onboarding/proposta-de-funil";
-import { escolherPacotePorTexto, sugerirFunil, type Sugestao } from "@/lib/onboarding/sugerir-funil";
-import { requireOnboardingCtx, patchOnboardingState, loadOnboardingState, OnboardingError } from "./_shared";
+import {
+  escolherPacotePorTexto,
+  sugerirFunil,
+  type Sugestao,
+} from "@/lib/onboarding/sugerir-funil";
+import {
+  requireOnboardingCtx,
+  patchOnboardingState,
+  loadOnboardingState,
+  OnboardingError,
+} from "./_shared";
 
 /** O funil que o gatilho semeou — o que a pessoa tem antes deste passo. */
 export interface QuadroAtual {
@@ -192,7 +201,11 @@ export async function aplicarQuadro(formData: FormData): Promise<ResultadoDoQuad
   try {
     ctx = await requireOnboardingCtx();
   } catch (err) {
-    if (err instanceof OnboardingError) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
+    if (err instanceof OnboardingError)
+      return {
+        ok: false,
+        erro: err.code === "forbidden" ? err.message : "Sua sessão expirou. Entre de novo.",
+      };
     throw err;
   }
 
@@ -257,7 +270,11 @@ export async function aplicarQuadro(formData: FormData): Promise<ResultadoDoQuad
       funil: { pipeline_id: atual.pipelineId, origem, etapas: proposta.etapas.length },
     });
   } catch (err) {
-    if (err instanceof OnboardingError) return { ok: false, erro: "Salvei o quadro, mas não consegui registrar o passo. Tente continuar de novo." };
+    if (err instanceof OnboardingError)
+      return {
+        ok: false,
+        erro: "Salvei o quadro, mas não consegui registrar o passo. Tente continuar de novo.",
+      };
     throw err;
   }
 

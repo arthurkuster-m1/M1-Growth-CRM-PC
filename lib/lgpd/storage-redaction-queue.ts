@@ -25,6 +25,18 @@ interface QueueRow {
   attempts: number;
 }
 
+/**
+ * O arquivo é mesmo da empresa dona da linha? Este worker apaga com service role, que atravessa
+ * empresas; todo caminho nosso começa pelo id da organização. Linha que aponte para fora é
+ * recusada, não importa quem a gravou.
+ */
+export function caminhoEhDaOrganizacao(caminho: string, organizationId: string): boolean {
+  return (
+    caminho.startsWith(`${organizationId}/`) &&
+    !caminho.split("/").some((parte) => parte === ".." || parte === ".")
+  );
+}
+
 const MAX_ATTEMPTS = 3;
 const DEFAULT_BATCH = 50;
 
@@ -62,10 +74,26 @@ export async function drainStorageRedactionQueue(
     stats.attempted++;
     const nextAttempts = row.attempts + 1;
 
+    if (!caminhoEhDaOrganizacao(row.object_path, row.organization_id)) {
+      await admin
+        .from("storage_redaction_queue")
+        .update({
+          status: "failed",
+          attempts: nextAttempts,
+          processed_at: new Date().toISOString(),
+          error_message: "path_outside_organization",
+        })
+        .eq("id", row.id);
+      stats.failed++;
+      logger.error("[lgpd-redact-worker] caminho fora da organização recusado", {
+        queue_id: row.id,
+        organization_id: row.organization_id,
+      });
+      continue;
+    }
+
     try {
-      const { error: removeErr } = await admin.storage
-        .from(row.bucket)
-        .remove([row.object_path]);
+      const { error: removeErr } = await admin.storage.from(row.bucket).remove([row.object_path]);
 
       if (removeErr) {
         // Treat "not found" as deleted (idempotent / object already gone).

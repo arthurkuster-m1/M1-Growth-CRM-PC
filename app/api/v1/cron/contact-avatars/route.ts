@@ -29,6 +29,8 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
 import { autorizaCron } from "@/lib/auth/cron-auth";
+import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
+import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
 
 export const dynamic = "force-dynamic";
 
@@ -185,6 +187,9 @@ async function handle(req: NextRequest): Promise<Response> {
         continue;
       }
 
+      // Endereço vindo de fora, buscado pelo servidor: destino interno é recusado (cai no catch).
+      assertSafeOutboundUrl(profilePictureURL);
+      await assertDestinoResolvidoSeguro(new URL(profilePictureURL).hostname);
       const img = await fetch(profilePictureURL);
       if (!img.ok) {
         await carimbar(null);
