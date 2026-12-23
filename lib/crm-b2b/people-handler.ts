@@ -1,3 +1,4 @@
+import { contemOTermo } from "@/lib/http/termo-de-busca";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
@@ -40,7 +41,7 @@ export async function listPeopleHandler(
     .limit(limit);
 
   if (opts.search?.trim()) {
-    const s = `%${opts.search.trim()}%`;
+    const s = contemOTermo(opts.search);
     q = q.or(`full_name.ilike.${s},email.ilike.${s}`);
   }
 

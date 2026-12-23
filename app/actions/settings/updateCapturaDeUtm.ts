@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 /**
  * Salva PARA ONDE o endereço de captura de UTM manda quem clicou no botão da
@@ -104,8 +105,12 @@ export async function updateCapturaDeUtm(
   // Tabelas literais permitem conferir cada alvo de conflito contra o schema real.
   const { error } =
     tabela === "google_ads_landing_pages"
-      ? await admin.from("google_ads_landing_pages").upsert(valores, { onConflict: "organization_id" })
-      : await admin.from("meta_ads_landing_pages").upsert(valores, { onConflict: "organization_id" });
+      ? await admin
+          .from("google_ads_landing_pages")
+          .upsert(valores, { onConflict: "organization_id" })
+      : await admin
+          .from("meta_ads_landing_pages")
+          .upsert(valores, { onConflict: "organization_id" });
 
   if (error) return { ok: false, error: "erro_ao_gravar", details: error.message };
 
@@ -117,7 +122,7 @@ export async function updateCapturaDeUtm(
     resourceType: tabela,
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     // O número vai no registro porque é ele que decide para onde o tráfego
     // pago é mandado — quem trocou, e para qual, é a pergunta de auditoria.

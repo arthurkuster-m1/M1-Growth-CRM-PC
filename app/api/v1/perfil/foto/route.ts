@@ -20,6 +20,7 @@ import { logger } from "@/lib/logger";
 import { caminhoDaFotoNaUrl, caminhoNovoDaFoto, TAMANHO_MAXIMO_DA_FOTO } from "@/lib/perfil/foto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ async function registrar(req: NextRequest, requestId: string, userId: string, ac
     resourceType: "user",
     resourceId: userId,
     requestId,
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: ipDoCliente(req.headers),
     userAgent: req.headers.get("user-agent"),
     metadata: { fields_changed: ["avatar_url"], foto: acao },
   });

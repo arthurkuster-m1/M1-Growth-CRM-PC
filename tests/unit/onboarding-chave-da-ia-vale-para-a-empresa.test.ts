@@ -57,6 +57,7 @@ let orgIdAtualizado: string | null = null;
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
   loadAuthUser: vi.fn(async () => ({ id: USER, email: "dono@qa.local", full_name: "Dono" })),
   resolveActiveOrg: vi.fn(async () => ({ orgId: ORG, name: "QA", role: "admin" })),
 }));
@@ -131,7 +132,10 @@ interface Mundo {
 
 function montarBanco(mundo: Mundo = {}) {
   const modelos = mundo.modelosPorProvedor ?? { anthropic: "claude-sonnet-5" };
-  const settingsAtuais = mundo.settings === undefined ? { llm: { provider: "anthropic", default_model: "claude-sonnet-5" } } : mundo.settings;
+  const settingsAtuais =
+    mundo.settings === undefined
+      ? { llm: { provider: "anthropic", default_model: "claude-sonnet-5" } }
+      : mundo.settings;
 
   responder = (c) => {
     if (c.table === "ai_models") {
@@ -320,7 +324,9 @@ describe("onboarding: a IA escolhida no passo da chave vale para a empresa intei
     // ponto sem escolha própria passaria a pedir texto a quem só devolve nota.
     montarBanco();
 
-    const r = await salvarChaveDaIa(formulario({ provider: "typesafe", api_key: "apikey_de_teste_1234567" }));
+    const r = await salvarChaveDaIa(
+      formulario({ provider: "typesafe", api_key: "apikey_de_teste_1234567" }),
+    );
 
     expect(r.ok).toBe(false);
     expect(guardarCredencial).not.toHaveBeenCalled();

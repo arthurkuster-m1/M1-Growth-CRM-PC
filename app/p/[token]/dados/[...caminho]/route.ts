@@ -17,6 +17,7 @@ import {
   ROTAS_PUBLICAS,
 } from "@/lib/dashboards/painel-publico";
 import { acessoPermitido, empresaDoLink, resolverLink } from "@/lib/marketing/publico";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function GET(
   const rota = caminho.join("/");
   if (!(ROTAS_PUBLICAS as readonly string[]).includes(rota)) return nao();
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = ipDoCliente(await headers()) ?? "local";
   if (!(await acessoPermitido(ip))) return nao();
 
   const link = await resolverLink(token);

@@ -33,14 +33,33 @@ como_dono() {
   if [ "$(id -un)" = "$DONO" ]; then "$@"; else runuser -u "$DONO" -- env HOME="$CASA" "$@"; fi
 }
 
-json=$(curl -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/tags/m1-build-latest") || exit 0
+# O repositório é PRIVADO: sem chave o GitHub responde 404. A chave é um token "fine-grained" só deste
+# repositório, com a permissão Contents em leitura, num arquivo que só o root lê (deploy/vps/LEIA-ME-PUXADOR.md).
+CHAVE="${M1_CHAVE_DO_GITHUB:-/etc/m1-github-token}"
+github() { # a chave vai por arquivo, nunca na linha de comando (que qualquer usuário vê no `ps`)
+  if [ -s "$CHAVE" ]; then
+    curl -H @<(printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$CHAVE")") "$@"
+  else
+    curl "$@"
+  fi
+}
+
+json=$(github -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases/tags/m1-build-latest") || {
+  if [ -s "$CHAVE" ]; then
+    echo "[m1] ERRO: o GitHub não entregou o build. A chave de $CHAVE venceu ou perdeu a permissão?" >&2
+  else
+    echo "[m1] ERRO: falta a chave de leitura do GitHub em $CHAVE; o site NÃO está sendo atualizado." >&2
+  fi
+  exit 1
+}
 leitura() { python3 -c "$1" <<<"$json"; }
 sha=$(leitura 'import json,sys; print(((json.load(sys.stdin).get("body") or "").strip().splitlines() or [""])[0])')
+# `url` (a da API), não `browser_download_url`: num repositório privado só ela aceita a chave.
 url=$(leitura 'import json,sys
 for a in json.load(sys.stdin).get("assets", []):
     if a["name"] == "m1-build.tgz" and a.get("state") == "uploaded":
-        print(a["browser_download_url"])')
-[ -n "$sha" ] && [ -n "$url" ] || exit 0
+        print(a["url"])')
+[ -n "$sha" ] && [ -n "$url" ] || exit 0 # o arquivo novo ainda está subindo: a próxima rodada pega
 
 falhou=0
 erro() {
@@ -55,7 +74,7 @@ build_novo=0
 if [ "$sha" != "$(cat "$ESTADO/ultimo-sha" 2>/dev/null || true)" ]; then
   build_novo=1
   echo "[m1] build novo: $sha"
-  curl -fsSL --max-time 900 -o "$tmp/m1-build.tgz" "$url"
+  github -fsSL --max-time 900 -H "Accept: application/octet-stream" -o "$tmp/m1-build.tgz" "$url"
   tar -tzf "$tmp/m1-build.tgz" >/dev/null # o arquivo veio inteiro?
   mkdir "$tmp/x"
   tar -xzf "$tmp/m1-build.tgz" -C "$tmp/x"

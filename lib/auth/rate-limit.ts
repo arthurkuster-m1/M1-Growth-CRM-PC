@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 
 import { checkRateLimit, peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export interface AuthRateLimits {
   /** Tentativas por IP na janela. */
@@ -35,20 +36,14 @@ export interface AuthRateLimits {
 /**
  * IP do cliente, ou `null` quando não dá para saber.
  *
- * `x-forwarded-for` é o header do proxy; `x-real-ip` é o que Nginx costuma setar
- * sozinho em configurações simples. Nenhum dos dois é confiável contra spoofing —
- * mas o uso aqui é rate limit, onde forjar o header só isola o atacante em outro
- * balde, nunca dá acesso.
+ * A escolha do cabeçalho mora em `lib/http/ip-do-cliente.ts`: só o que o proxy escreveu, nunca
+ * o primeiro salto, que quem ataca escolhe.
  *
  * `null` em vez de uma string sentinela: "não sei de onde veio" precisa ser
  * inexprimível como se fosse uma origem, senão vira balde compartilhado.
  */
 async function clientIp(): Promise<string | null> {
-  const hdrs = await headers();
-  const encaminhado = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (encaminhado) return encaminhado;
-  const real = hdrs.get("x-real-ip")?.trim();
-  return real || null;
+  return ipDoCliente(await headers());
 }
 
 function opaque(value: string): string {
@@ -86,7 +81,11 @@ export async function authRateLimited(
   // CONTA (`contaBloqueadaPorFalhas`), que não depende de IP nenhum e é justamente o
   // desenhado para o ataque distribuído.
   if (ip !== null) {
-    const byIp = await checkRateLimit(`auth:${action}:ip:${opaque(ip)}`, limits.ip, limits.windowSec);
+    const byIp = await checkRateLimit(
+      `auth:${action}:ip:${opaque(ip)}`,
+      limits.ip,
+      limits.windowSec,
+    );
     if (!byIp.allowed) return true;
   }
 
@@ -138,6 +137,9 @@ export const AUTH_LIMITS = {
   signup: { ip: 20, windowSec: 3600 },
   reset: { ip: 30, id: 3, windowSec: 3600 },
   invite_accept: { ip: 60, windowSec: 3600 },
+  // A segunda etapa: 6 algarismos que mudam a cada 30s. 10 por 5 min não atrapalha quem erra.
+  mfa: { ip: 60, id: 10, windowSec: 300 },
+  recoveryCode: { ip: 20, id: 5, windowSec: 3600 },
   // Recuperação do primeiro acesso: o teto mais apertado da lista, e de
   // propósito. Cada acerto CRIA uma organização, e o caminho legítimo é
   // usado UMA vez na vida de uma conta — 3 por hora por identidade já é
@@ -158,7 +160,10 @@ export const __LOGIN_IP_DEFAULT_PARA_TESTE = LOGIN_IP_DEFAULT;
  * Efeito: N senhas erradas trancam a conta pela janela, inclusive contra quem
  * distribui as tentativas por muitos IPs. Acertar na 3ª não custa nada.
  */
-export async function contaBloqueadaPorFalhas(email: string, limits: AuthRateLimits): Promise<boolean> {
+export async function contaBloqueadaPorFalhas(
+  email: string,
+  limits: AuthRateLimits,
+): Promise<boolean> {
   if (limits.id === undefined) return false;
   const atual = await peekRateLimit(`auth:login_fail:id:${opaque(email)}`, limits.windowSec);
   return atual >= limits.id;
@@ -236,7 +241,10 @@ export async function tokenFailureLimited(
 ): Promise<boolean> {
   try {
     const ip = await clientIp();
-    if (ip !== null && (await peekRateLimit(tokenFailureIpKey(ip), limits.windowSec)) >= limits.ip) {
+    if (
+      ip !== null &&
+      (await peekRateLimit(tokenFailureIpKey(ip), limits.windowSec)) >= limits.ip
+    ) {
       return true;
     }
     if (

@@ -24,12 +24,17 @@
 
 import { isIP } from "node:net";
 
-/** O primeiro salto do `x-forwarded-for`, ou o `x-real-ip`. `null` = sem proxy à frente. */
-export function ipDoCliente(headers: Headers): string | null {
-  const encaminhado = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (encaminhado) return encaminhado;
+/**
+ * O `x-real-ip`, que o Nginx SOBRESCREVE com quem abriu a conexão; na falta dele, o ÚLTIMO salto
+ * do `x-forwarded-for`, que é o que o proxy acrescentou. `null` = sem proxy à frente.
+ *
+ * Nunca o PRIMEIRO salto: ele vem de quem fez a requisição, e trocá-lo a cada tentativa dava um
+ * balde de limite novo por tentativa — o teto por IP não valia nada.
+ */
+export function ipDoCliente(headers: { get(nome: string): string | null }): string | null {
   const real = headers.get("x-real-ip")?.trim();
-  return real || null;
+  if (real) return real;
+  return headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { mfaEmDivida, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { Stepper } from "./_components/Stepper";
 import { OutrasOrganizacoes } from "./_components/OutrasOrganizacoes";
@@ -16,6 +16,7 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 
 export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAuth();
+  if (await mfaEmDivida()) redirect("/login/mfa?next=/app");
   const activeOrg = await resolveActiveOrg(user);
   // Acompanhamento observa a organização incompleta no shell com saída explícita.
   if (user.support) redirect("/app");

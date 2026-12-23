@@ -22,6 +22,7 @@ import {
 } from "@/lib/conversoes/regras-meta";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export interface RegraMetaDaEtapa {
   stageId: string;
@@ -153,7 +154,7 @@ export async function salvarRegraMetaDaEtapa(
     resourceType: "meta_ads_conversion_rules",
     resourceId: null,
     requestId: hdrs.get("x-request-id") ?? undefined,
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? undefined,
+    ip: ipDoCliente(hdrs) ?? undefined,
     userAgent: hdrs.get("user-agent") ?? undefined,
     metadata: { stage_id, enabled, meta_event },
   });

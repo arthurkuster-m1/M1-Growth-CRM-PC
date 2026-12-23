@@ -69,6 +69,7 @@ vi.mock("@/lib/auth/rate-limit", () => ({
   AUTH_LIMITS: { org_recovery: { tokens: 3, window: "1 h" } },
 }));
 vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
   requireAuth: vi.fn(async () => USUARIO),
   resolveActiveOrg: vi.fn(async () => null),
 }));

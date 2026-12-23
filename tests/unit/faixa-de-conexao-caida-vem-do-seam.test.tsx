@@ -42,6 +42,7 @@ vi.mock("@/lib/channels/health", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => adminClient }));
 vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
   loadAuthUser: async () => ({
     id: "user-1",
     idioma: "pt-BR",
@@ -80,7 +81,11 @@ vi.mock("@/lib/branding/organizacao", () => ({
 Object.assign(adminClient, {
   from: () => ({
     select: () => ({
-      eq: () => ({ maybeSingle: async () => ({ data: { onboarded_at: "2026-01-01", status: "active", settings: null } }) }),
+      eq: () => ({
+        maybeSingle: async () => ({
+          data: { onboarded_at: "2026-01-01", status: "active", settings: null },
+        }),
+      }),
     }),
   }),
 });

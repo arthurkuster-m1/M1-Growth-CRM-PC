@@ -13,6 +13,7 @@ import {
   type ContagensApagadas,
 } from "@/lib/settings/apagar-dados-operacionais";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 const entradaSchema = z.object({ confirmNome: z.string().min(1).max(200) });
 
@@ -96,7 +97,7 @@ export async function apagarDadosOperacionaisDaOrganizacao(input: {
     resourceType: "organization",
     resourceId: activeOrg.orgId,
     requestId: hdrs.get("x-request-id"),
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: ipDoCliente(hdrs),
     userAgent: hdrs.get("user-agent") ?? null,
     bypassedRls: true,
     actingAsPlatformAdmin: authUser.is_platform_admin,

@@ -126,6 +126,13 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           // SAMEORIGIN (era DENY): o Modo agência mostra a página de cada cliente dentro da própria aplicação.
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          // Um ano. Sem `includeSubDomains`: os outros endereços do domínio não são deste app.
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+          // Só as regras que não dependem de onde vêm scripts e imagens (GTM, Meta, Storage…).
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+          },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // microphone=(self): o gravador de voz do composer (PTT estilo WhatsApp)
           // usa getUserMedia({audio}); microphone=() bloquearia em TODA origem,

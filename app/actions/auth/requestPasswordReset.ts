@@ -7,6 +7,7 @@ import { forgotPasswordSchema, type ForgotPasswordInput } from "@/lib/auth/schem
 import { audit, hashEmail } from "@/lib/audit";
 import { authRateLimited, AUTH_LIMITS } from "@/lib/auth/rate-limit";
 import { env } from "@/lib/env";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type RequestPasswordResetResult =
   | { ok: true }
@@ -34,9 +35,11 @@ export async function requestPasswordReset(
   }
 
   const hdrs = await headers();
-  const origin = hdrs.get("origin") ?? env.NEXT_PUBLIC_APP_URL;
+  // Sempre o endereço da instalação. O cabeçalho `Origin` é de quem faz o pedido, e o link do
+  // e-mail leva a chave da troca de senha: não pode apontar para um endereço escolhido por ele.
+  const origin = env.NEXT_PUBLIC_APP_URL;
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   // Sem teto, este endpoint é uma metralhadora de e-mail contra terceiros e um

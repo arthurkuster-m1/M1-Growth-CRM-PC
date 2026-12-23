@@ -27,6 +27,7 @@ import {
   resolverLink,
   retratosDaPagina,
 } from "@/lib/marketing/publico";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export default async function PaginaPublicaPage({
   params: Promise<{ token: string; modulo: string }>;
 }) {
   const { token, modulo: chave } = await params;
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const ip = ipDoCliente(await headers()) ?? "local";
   if (!(await acessoPermitido(ip))) notFound();
 
   const link = await resolverLink(token);

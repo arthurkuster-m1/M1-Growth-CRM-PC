@@ -61,8 +61,18 @@ interface Membro {
   role: string;
   org_status: string;
 }
-const mA: Membro = { organization_id: ORG_A, organization_name: "Org A", role: "admin", org_status: "active" };
-const mB: Membro = { organization_id: ORG_B, organization_name: "Org B", role: "admin", org_status: "active" };
+const mA: Membro = {
+  organization_id: ORG_A,
+  organization_name: "Org A",
+  role: "admin",
+  org_status: "active",
+};
+const mB: Membro = {
+  organization_id: ORG_B,
+  organization_name: "Org B",
+  role: "admin",
+  org_status: "active",
+};
 
 /** O mundo de cada caso: quem o usuário é, e o destino de cada `redirect`. */
 const mundo = vi.hoisted(() => ({
@@ -93,6 +103,7 @@ vi.mock("@/lib/supabase/server", () => ({
   },
 }));
 vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
   loadAuthUser: vi.fn(async () => ({
     id: USER,
     email: "dono@qa.local",
@@ -245,7 +256,12 @@ describe("onboarding/welcome: boas-vindas gravam na organização da aba, não n
     // Hoje o layout do onboarding expulsa a sessão de suporte antes desta
     // tela; se aquele redirect sair, este caso mostra que o envio é recusado.
     mundo.membros = [];
-    mundo.support = { organization_id: ORG_A, name: "Org A", status: "active", access_mode: "full" };
+    mundo.support = {
+      organization_id: ORG_A,
+      name: "Org A",
+      status: "active",
+      access_mode: "full",
+    };
     montarBanco();
 
     const r = await acceptWelcome(formulario(ORG_A));

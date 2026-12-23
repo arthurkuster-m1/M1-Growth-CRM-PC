@@ -8,10 +8,9 @@ import { invalidarMarcaDaInstalacao } from "@/lib/branding/instalacao";
 import { normalizarHex } from "@/lib/branding/rampa";
 import { platformBrandingSchema, type PlatformBrandingInput } from "@/lib/schemas/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
-export type UpdateBrandingResult =
-  | { ok: true }
-  | { ok: false; error: string; details?: unknown };
+export type UpdateBrandingResult = { ok: true } | { ok: false; error: string; details?: unknown };
 
 /**
  * Troca a marca da INSTALAÇÃO — nome, logo, cor e o selo — sem SSH e sem
@@ -71,9 +70,7 @@ export type UpdateBrandingResult =
  * anti-pattern nº 3 do CLAUDE.md. O registro desta mutação é o `audit()` abaixo,
  * que tem consumidor real (`/admin/audit`).
  */
-export async function updateBranding(
-  input: PlatformBrandingInput,
-): Promise<UpdateBrandingResult> {
+export async function updateBranding(input: PlatformBrandingInput): Promise<UpdateBrandingResult> {
   const parsed = platformBrandingSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "validation_failed", details: parsed.error.flatten() };
@@ -85,7 +82,7 @@ export async function updateBranding(
 
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   const valores = {

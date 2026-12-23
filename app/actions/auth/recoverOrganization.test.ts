@@ -41,7 +41,11 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-vi.mock("@/lib/auth/server", () => ({ requireAuth: vi.fn(), resolveActiveOrg: vi.fn() }));
+vi.mock("@/lib/auth/server", () => ({
+  mfaEmDivida: vi.fn(async () => false),
+  requireAuth: vi.fn(),
+  resolveActiveOrg: vi.fn(),
+}));
 vi.mock("@/lib/auth/provision", () => ({ ensureTenantForUser: vi.fn() }));
 vi.mock("@/lib/auth/politica-de-cadastro", () => ({
   modoDeCadastro: vi.fn(async () => "aberto"),

@@ -24,12 +24,14 @@ publica() { # novo commit na origem + build dele
   SHA=$(git -C "$T/origem" rev-parse HEAD)
   rm -rf "$T/pacote" && mkdir -p "$T/pacote/.next" && echo "$1" >"$T/pacote/.next/BUILD_ID"
   tar -czf "$T/m1-build.tgz" -C "$T/pacote" .next
-  printf '{"body":"%s","assets":[{"name":"m1-build.tgz","state":"uploaded","browser_download_url":"http://build/x.tgz"}]}' "$SHA" >"$T/release.json"
+  printf '{"body":"%s","assets":[{"name":"m1-build.tgz","state":"uploaded","url":"http://build/x.tgz"}]}' "$SHA" >"$T/release.json"
 }
 
 mkdir "$T/bin"
 cat >"$T/bin/curl" <<FIM
 #!/usr/bin/env bash
+case "\$1 \$2" in "-H @"*) echo "chave: \$(cat "\${2#@}")" >>"$T/chaves"; ps -o args= -p \$\$ >>"$T/linhas" ;; esac
+[ -f "$T/privado" ] && [ ! -s "$T/chave" ] && case "\$*" in *releases/tags*) exit 22 ;; esac
 case "\$*" in
   *releases/tags*) cat "$T/release.json" ;;
   *localhost:3001*) printf 200 ;;
@@ -53,7 +55,7 @@ touch "$T/chamadas" && chmod 666 "$T/chamadas"
 
 roda() {
   : >"$T/chamadas"
-  PATH="$T/bin:$PATH" M1_DIR="$T/app" M1_ESTADO="$T/estado" M1_TRAVA="$T/trava" M1_ESPERA_DO_WORKER=0 M1_PAUSA_DO_APP=0 \
+  PATH="$T/bin:$PATH" M1_CHAVE_DO_GITHUB="$T/chave" M1_DIR="$T/app" M1_ESTADO="$T/estado" M1_TRAVA="$T/trava" M1_ESPERA_DO_WORKER=0 M1_PAUSA_DO_APP=0 \
     bash "$SCRIPT" >"$T/saida" 2>&1
   SAIDA=$?
 }
@@ -94,6 +96,14 @@ touch "$T/caindo"; roda
 confere "não dá o worker por atualizado" '[ $SAIDA = 1 ] && grep -q "não ficou de pé" "$T/saida" && [ "$(cat "$T/estado/worker-sha")" != "$SHA" ]'
 rm "$T/caindo"; roda
 confere "tenta de novo na rodada seguinte" '[ $SAIDA = 0 ] && [ "$(cat "$T/estado/worker-sha")" = "$SHA" ]'
+
+echo "repositório privado"
+touch "$T/privado"; roda
+confere "sem a chave, avisa e falha (não sai calado)" '[ $SAIDA = 1 ] && grep -q "falta a chave de leitura" "$T/saida"'
+echo "segredo-de-teste" >"$T/chave"; publica v4b; roda
+confere "com a chave, baixa e atualiza" '[ $SAIDA = 0 ] && grep -q v4b "$T/app/.next/BUILD_ID"'
+confere "a chave vai na consulta e no download" '[ "$(grep -c "Bearer segredo-de-teste" "$T/chaves")" = 2 ]'
+confere "a chave não aparece na linha de comando" '[ -s "$T/linhas" ] && ! grep -q segredo-de-teste "$T/linhas" && ! grep -q segredo-de-teste "$T/saida"'
 
 if [ "$(id -u)" = 0 ]; then
   echo "serviço root, pasta de outro usuário"

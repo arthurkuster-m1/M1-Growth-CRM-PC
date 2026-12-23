@@ -55,7 +55,8 @@ interface Definicao {
 
 function definicoes(sql: string): Definicao[] {
   const achadas: Definicao[] = [];
-  const re = /create\s+(?:or\s+replace\s+)?function\s+(?:"public"|public)\s*\.\s*"?([a-z_][a-z0-9_]*)"?\s*\(/gi;
+  const re =
+    /create\s+(?:or\s+replace\s+)?function\s+(?:"public"|public)\s*\.\s*"?([a-z_][a-z0-9_]*)"?\s*\(/gi;
   for (let m = re.exec(sql); m !== null; m = re.exec(sql)) {
     const abre = /\$([a-z_]*)\$/i.exec(sql.slice(m.index, m.index + 1200));
     if (!abre) continue;
@@ -137,17 +138,43 @@ function intermediariasSemGuarda(sql: string): Intermediaria[] {
  * Remova daqui — a asserção de que as declaradas continuam existindo reprova.
  */
 const SEM_GUARDA_DECLARADAS = new Map<string, string>([
-  ["fn_conversation_assign #1", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
-  ["fn_conversation_assign #2", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
-  ["fn_conversation_assign #3", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
-  ["fn_conversation_assign #4", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
-  ["fn_conversation_assign #5", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
+  [
+    "fn_conversation_assign #1",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
+  [
+    "fn_conversation_assign #2",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
+  [
+    "fn_conversation_assign #3",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
+  [
+    "fn_conversation_assign #4",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
+  [
+    "fn_conversation_assign #5",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
   ["emit_event #1", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
-  ["fn_mesclar_contatos #1", "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)"],
+  [
+    "fn_mesclar_contatos #1",
+    "sem `fn_support_write_allowed`; a guarda nasceu depois (linha 18687)",
+  ],
   ["fn_agenda_settings #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
-  ["fn_appointment_change_core #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
+  [
+    "fn_appointment_change_core #1",
+    "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)",
+  ],
   ["fn_google_selection #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
   ["fn_google_resolve #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
+  ["fn_user_org_ids #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois, e a final é a 0736"],
+  [
+    "fn_user_role_in_org #1",
+    "sem `fn_session_mfa_proven`; a guarda nasceu depois, e a final é a 0736",
+  ],
 ]);
 
 const SINTETICO = `

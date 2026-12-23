@@ -13,6 +13,7 @@ import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 /**
  * TROCAR O CÓDIGO COLADO POR TOKENS E GRAVAR NA CONTA DA EMPRESA.
@@ -106,7 +107,7 @@ export async function conectarLoginCodex(
     resourceId: gravado.id,
     metadata: { provedor: "openai-assinatura" },
     requestId: hdrs.get("x-request-id"),
-    ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: ipDoCliente(hdrs),
     userAgent: hdrs.get("user-agent"),
   });
 
@@ -148,7 +149,7 @@ export async function desconectarLoginCodexAgora(): Promise<DesconectarLoginCode
       resourceId: linha.id,
       metadata: { provedor: "openai-assinatura" },
       requestId: hdrs.get("x-request-id"),
-      ip: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      ip: ipDoCliente(hdrs),
       userAgent: hdrs.get("user-agent"),
     });
   }

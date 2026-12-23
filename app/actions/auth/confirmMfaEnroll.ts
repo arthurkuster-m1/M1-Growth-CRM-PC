@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { generateRecoveryCodes, hashRecoveryCode } from "@/lib/auth/recovery-codes";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 
 export type ConfirmMfaEnrollResult =
   | { ok: true; recovery_codes: string[] }
@@ -27,7 +28,7 @@ export async function confirmMfaEnroll(
   const supabase = await createClient();
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");
-  const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  const ip = ipDoCliente(hdrs);
   const userAgent = hdrs.get("user-agent") ?? null;
 
   const {
@@ -62,15 +63,11 @@ export async function confirmMfaEnroll(
     code_hash: hashRecoveryCode(c),
   }));
 
-  // Try user-scoped first (RLS policy `recovery_codes_self` permits insert
-  // where user_id = auth.uid()). Fall back to admin if RLS rejects (e.g. AAL
-  // policy mismatch).
-  let { error: insertErr } = await supabase.from("user_recovery_codes").insert(rows);
-  if (insertErr && isServiceRoleConfigured()) {
-    const admin = createAdminClient();
-    const r = await admin.from("user_recovery_codes").insert(rows);
-    insertErr = r.error;
-  }
+  // Só o servidor grava nesta tabela (migration 0736): se a pessoa pudesse, quem tivesse a senha
+  // inventaria um código e desligaria a segunda etapa com ele.
+  const { error: insertErr } = isServiceRoleConfigured()
+    ? await createAdminClient().from("user_recovery_codes").insert(rows)
+    : { error: { message: "service_role_ausente" } };
   if (insertErr) {
     console.error("[confirmMfaEnroll] failed to insert recovery codes:", insertErr.message);
   }
