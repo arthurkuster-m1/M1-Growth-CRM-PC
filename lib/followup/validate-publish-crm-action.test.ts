@@ -41,8 +41,9 @@ describe("publicar um fluxo com nó crm_action", () => {
     expect(validateFlowForPublish(grafo(TAG), { surface: "crm_automation" })).toEqual({ ok: true });
   });
 
-  it("é recusado no follow-up e no roteiro de atendimento (o motor deles não o executa)", () => {
-    for (const surface of ["followup", "atendimento"] as const) {
+  it("é recusado no roteiro de atendimento (o motor dele não o executa), e aceito no follow-up", () => {
+    expect(validateFlowForPublish(grafo(TAG), { surface: "followup" })).toEqual({ ok: true });
+    for (const surface of ["atendimento"] as const) {
       const r = validateFlowForPublish(grafo(TAG), { surface });
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.errors.map((e) => e.node_id)).toContain("n2");

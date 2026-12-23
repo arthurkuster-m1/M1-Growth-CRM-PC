@@ -5,7 +5,7 @@
  * transformam um período em evento para quem o pediu. Antes só liam `automation_rules`; agora leem as DUAS
  * fontes, na mesma forma:
  *   - as regras ativas (o que existia);
- *   - os fluxos de automação de CRM ativos (`surface='crm_automation'`, gatilho `event`) desse tipo de
+ *   - os fluxos em diagrama ativos (automação ou follow-up, gatilho `event`) desse tipo de
  *     evento, com `id` = id do fluxo e `trigger_config` = `params.config`.
  *
  * O evento sai "apontado" (`payload.rule_id`) para o `id` devolvido aqui: o motor de regras só roda a regra
@@ -39,7 +39,7 @@ export async function carregaRegrasDeRelogio(
   const { data: fluxos, error: erroFluxos } = await admin
     .from("followup_flow_pointers")
     .select("id, organization_id, trigger_config")
-    .eq("surface", "crm_automation")
+    .in("surface", ["crm_automation", "followup"])
     .eq("status", "active")
     .not("active_version_id", "is", null);
   if (erroFluxos) return { data: null, error: erroFluxos };

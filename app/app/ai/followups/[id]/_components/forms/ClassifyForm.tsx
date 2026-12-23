@@ -19,6 +19,7 @@ import {
   opcoes,
   type AlvoDaClassificacao,
 } from "@/lib/followup/vocabulario";
+import { CampoDeTempo } from "@/components/automacoes/CampoDeTempo";
 import { useT } from "@/hooks/i18n/useT";
 
 import { msToMin, minToMs, type ConfigOf } from "./shared";
@@ -82,7 +83,7 @@ export function ClassifyForm({
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Label htmlFor="classify-classes">{t("Classes (separadas por vírgula)")}</Label>
+        <Label htmlFor="classify-classes">{t("Caminhos possíveis (separados por vírgula)")}</Label>
         <Input
           id="classify-classes"
           value={classesText}
@@ -94,14 +95,11 @@ export function ClassifyForm({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="classify-grace">{t(ESPERA_PELA_RESPOSTA.rotulo)}</Label>
-        <Input
+        <CampoDeTempo
           id="classify-grace"
-          type="number"
-          min={ESPERA_PELA_RESPOSTA.minimoMinutos}
-          value={graceMin}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+          rotulo="Esperar a resposta por"
+          minutos={graceMin}
+          onChange={(v) => {
             setGraceMin(v);
             commit({ classesText, graceMin: v, target, hint });
           }}

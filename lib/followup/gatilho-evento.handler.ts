@@ -36,7 +36,8 @@ export const followupGatilhoEventoHandler: EventHandler = {
         status: summary.enrolled > 0 ? "ok" : "skipped",
         detail:
           `armados=${summary.pointers_armados} enrolled=${summary.enrolled} ` +
-          `ja_vivo=${summary.skipped_existing} condicao=${summary.skipped_condicao}` +
+          `ja_vivo=${summary.skipped_existing} condicao=${summary.skipped_condicao} ` +
+          `sem_conversa=${summary.sem_conversa} sem_agente=${summary.sem_agente}` +
           (summary.motivo_de_pular ? ` pulou=${summary.motivo_de_pular}` : ""),
       };
     } catch (err) {

@@ -172,11 +172,10 @@ function cicloDoEncadeamento(
  * recusava em silêncio; a recusa aqui é o erro que a pessoa lê no editor.
  */
 export const NOS_DA_SUPERFICIE: Record<FollowupFlowSurface, readonly NodeType[]> = {
-  followup: ['trigger', 'wait', 'condition', 'ai_classify', 'match_reply', 'repeat', 'action', 'internal_task', 'move_lead', 'edit_lead_tag', 'end'],
-  // Automação de CRM: SÓ o que roda sem conversa (o fluxo é do objeto do evento, não do contato). Mensagem,
-  // resposta do cliente e IA que classifica entram pelo nó `crm_action` (enviar WhatsApp, mensagem da IA...),
-  // que abre a conversa na hora de enviar.
-  crm_automation: ['trigger', 'wait', 'condition', 'repeat', 'internal_task', 'move_lead', 'edit_lead_tag', 'crm_action', 'end'],
+  followup: ['trigger', 'wait', 'condition', 'ai_classify', 'match_reply', 'repeat', 'action', 'internal_task', 'move_lead', 'edit_lead_tag', 'crm_action', 'end'],
+  // A automação (o diagrama único): tudo o que o follow-up faz e as ações de CRM. O que conversa com o cliente
+  // (mensagem na conversa, esperar resposta, IA que lê) faz a inscrição nascer com contato (`gatilho-evento.ts`).
+  crm_automation: ['trigger', 'wait', 'condition', 'ai_classify', 'match_reply', 'repeat', 'action', 'internal_task', 'move_lead', 'edit_lead_tag', 'crm_action', 'end'],
   atendimento: ['trigger', 'collect', 'skill', 'end'],
 };
 
@@ -188,6 +187,12 @@ export const NOS_DA_SUPERFICIE: Record<FollowupFlowSurface, readonly NodeType[]>
  * fluxo interno, já teriam sido recusadas por `no_fora_da_superficie`.
  */
 const NOS_QUE_ENVIAM: readonly NodeType[] = ['action'];
+/** As ações de automação que chegam ao cliente. */
+const ACOES_QUE_FALAM_COM_O_CLIENTE: readonly string[] = [
+  'send_whatsapp_message',
+  'send_ai_message',
+  'start_message_flow',
+];
 
 /**
  * SOMENTE INTERNO (#1540): o fluxo marcou que não fala com o cliente, e tem nó
@@ -204,7 +209,9 @@ function validarSomenteInterno(
   if (graph.settings?.somente_interno !== true) return;
   const enviadores = new Set(NOS_QUE_ENVIAM);
   for (const n of [...graph.nodes].sort(byId)) {
-    if (!enviadores.has(n.type)) continue;
+    const enviaPelaAcao =
+      n.type === 'crm_action' && ACOES_QUE_FALAM_COM_O_CLIENTE.includes(n.config.action.type);
+    if (!enviadores.has(n.type) && !enviaPelaAcao) continue;
     errors.push({
       node_id: n.id,
       code: 'interno_com_envio',

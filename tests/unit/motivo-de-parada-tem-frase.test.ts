@@ -16,7 +16,7 @@ import {
  * ─── O defeito que originou esta guarda (issue #1090) ───────────────────────
  *
  * A aba Atividade traduz o `detail.reason` de cada ação por um mapa escrito à
- * mão (`MOTIVO_DA_PARADA`, em `app/app/webhooks/_components/ActivityTab.tsx`).
+ * mão (`MOTIVO_DA_PARADA`, em `lib/automation/motivos-de-parada.ts`).
  * Mapa e código moram em arquivos diferentes, e nada ligava os dois: o dia em
  * que `assign_owner` passou a emitir `membro_indeterminado` (PR #1010), o mapa
  * não soube, e quem opera a automação passou a ler `membro_indeterminado` — o
@@ -56,7 +56,7 @@ import {
  */
 
 const RAIZ = join(__dirname, "..", "..");
-const TELA = "app/app/webhooks/_components/ActivityTab.tsx";
+const TELA = "lib/automation/motivos-de-parada.ts";
 const RAIZ_DAS_FIXTURES = "tests/fixtures/catraca-do-motivo-de-parada";
 
 /** Onde nascem os motivos de parada de verdade. */

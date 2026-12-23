@@ -33,6 +33,22 @@ export function exigeContato(tipo: NodeType): boolean {
   return NOS_QUE_EXIGEM_CONTATO.includes(tipo);
 }
 
+/**
+ * O fluxo conversa com o cliente (manda na conversa aberta, espera a resposta, a IA lê o que ele disse)? Se sim,
+ * a inscrição nasce COM contato e conversa, mesmo vinda de um evento de CRM — é o que faz a mesma automação poder
+ * "lead novo → mensagem → esperar a resposta → se disse sim, mover de etapa".
+ */
+export function grafoPrecisaDeConversa(graph: { nodes: ReadonlyArray<{ type: string }> }): boolean {
+  return graph.nodes.some((n) => (NOS_QUE_EXIGEM_CONTATO as readonly string[]).includes(n.type));
+}
+
+/** Nasceu de um evento de CRM (tem sujeito) ou não tem contato: é uma automação, e anda sem esperar o relógio. */
+export function ehAutomacao(
+  e: Pick<EnrollmentRow, "contact_id" | "subject_kind" | "subject_id">,
+): boolean {
+  return semContato(e) || sujeitoDe(e) !== null;
+}
+
 /** O sujeito gravado na inscrição, ou `null` (fluxo de follow-up comum, sem sujeito). */
 export function sujeitoDe(
   e: Pick<EnrollmentRow, "subject_kind" | "subject_id">,

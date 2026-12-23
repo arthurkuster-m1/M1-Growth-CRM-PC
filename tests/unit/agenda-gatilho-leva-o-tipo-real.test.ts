@@ -3,7 +3,7 @@
  *
  * ## O defeito que esta cerca fecha
  *
- * O editor de regras (`app/app/webhooks/_components/RuleEditor.tsx`) oferece,
+ * O editor de regras (`components/automacoes/editor/FormularioDoGatilho.tsx`) oferece,
  * para os quatro gatilhos de agenda, a condição **"Tipo de atendimento contém
  * …"**, lida de `event.event_type_name` no payload do evento. É a única
  * condição por onde uma regra distingue "Limpeza de pele" de "Avaliação": a

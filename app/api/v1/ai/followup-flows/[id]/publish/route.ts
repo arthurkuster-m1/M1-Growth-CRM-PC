@@ -105,7 +105,7 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
   // `appointment_no_show` (followup-gatilho-presenca.v1, confirmação humana),
   // `inbound_after_silence` (gatilho-retorno, cliente que voltou) e
   // `lead_created` (gatilho-lead, negócio que acabou de nascer) e
-  // `event` (gatilho-evento, automação de CRM — só na superfície `crm_automation`).
+  // `event` (gatilho-evento).
   const KINDS_COM_MOTOR = new Set(["manual", "webhook", "silence", "stage_change", "case_opened", "appointment_no_show", "inbound_after_silence", "lead_created", "event"]);
   const trigger = (pointer.trigger_config ?? { kind: "manual" }) as {
     kind?: string;
@@ -121,9 +121,8 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
     );
   }
 
-  // Automação de CRM só começa por evento: manual/silêncio/etapa... são gatilhos do follow-up, que o motor
-  // de automação não consome — publicar assim seria fluxo ativo que nunca dispara.
-  if (surface === "crm_automation" && triggerKind !== "event") {
+  // Automação sem gatilho escolhido (`manual` é o que a coluna traz de nascença) ficaria "ligada" sem nunca disparar.
+  if (surface === "crm_automation" && triggerKind === "manual") {
     return fail(
       "trigger_event_obrigatorio",
       t("Escolha o que dispara esta automação antes de publicar."),
@@ -132,19 +131,9 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
     );
   }
 
-  // Gatilho por EVENTO é o gatilho das automações de CRM: o motor que o consome só olha pointers
-  // `crm_automation`, então publicar `event` em outra superfície seria fluxo morto com cara de vivo.
-  // E o jsonb não passa pelo Zod do PATCH — o evento e as condições são lidos aqui, pela mesma tupla
+  // Gatilho por EVENTO do CRM. O jsonb não passa pelo Zod do PATCH — o evento e as condições são lidos aqui, pela mesma tupla
   // que o handler usa, para o fluxo não nascer ativo e nunca disparar.
   if (triggerKind === "event") {
-    if (surface !== "crm_automation") {
-      return fail(
-        "trigger_event_so_em_automacao",
-        t("O gatilho «acontecer algo no CRM» só existe nas automações do CRM."),
-        422,
-        { requestId },
-      );
-    }
     const lido = triggerConfigSchema.safeParse(pointer.trigger_config);
     if (!lido.success) {
       return fail(

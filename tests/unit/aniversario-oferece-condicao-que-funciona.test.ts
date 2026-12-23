@@ -11,7 +11,7 @@
  * pior que controle ausente: a pessoa acredita que configurou.
  *
  * O gatilho `contact.birthday` acrescenta uma oferta da mesma forma — o
- * `RuleEditor` promete, para ele, "Tags do contato contém …" e "Nome do contato
+ * formulário do gatilho promete, para ele, "Tags do contato contém …" e "Nome do contato
  * contém …" (`CONTACT_FIELDS`). Esta cerca responde à pergunta que a triagem do
  * #784 obriga a fazer: *o aniversário repete o padrão?*
  *
@@ -34,7 +34,7 @@
  *     (`contact.nome` em vez de `contact.name`, por exemplo).
  *
  * As três estão medidas. E os campos NÃO são digitados aqui: saem lidos do
- * próprio `RuleEditor.tsx`, senão a cerca mede a minha cópia deles em vez de
+ * próprio `FormularioDoGatilho.tsx`, senão a cerca mede a minha cópia deles em vez de
  * medir a tela.
  *
  * ## Comando
@@ -129,12 +129,12 @@ function eventoDeAniversario(): EventRow {
 
 /**
  * Os campos que a tela oferece para o aniversário — lidos da fonte. A lista mora em `campos-por-gatilho.ts`
- * (a mesma para o `RuleEditor` e para o editor em diagrama); se o editor deixar de importá-la, a sonda devolve
+ * (a que o formulário do gatilho usa); se o editor deixar de importá-la, a sonda devolve
  * vazio e o controle positivo abaixo reprova, para este teste nunca medir uma lista que a tela não usa.
  */
 function camposOferecidosParaOAniversario(): string[] {
   const ler = (arquivo: string) => readFileSync(path.join(process.cwd(), arquivo), "utf8");
-  const editor = ler("app/app/webhooks/_components/RuleEditor.tsx");
+  const editor = ler("components/automacoes/editor/FormularioDoGatilho.tsx");
   if (!editor.includes("@/lib/automation/campos-por-gatilho")) return [];
   const fonte = ler("lib/automation/campos-por-gatilho.ts");
   // `"contact.birthday": CONTACT_FIELDS,` → descobre o nome da constante…

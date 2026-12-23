@@ -14,7 +14,7 @@ export function grafoInicialDaAutomacao(): FlowGraph {
         id: "fim",
         type: "end",
         label: "Fim",
-        position: { x: 0, y: 160 },
+        position: { x: 250, y: 0 },
         config: { outcome: "custom", note: "Automação concluída" },
       },
     ],

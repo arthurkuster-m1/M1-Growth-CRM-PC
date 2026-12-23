@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoDeTempo } from "@/components/automacoes/CampoDeTempo";
 import { useT } from "@/hooks/i18n/useT";
 
 import { useState } from "react";
@@ -75,7 +76,7 @@ export function MatchReplyForm({
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Label>{t("Regras de texto")}</Label>
+        <Label>{t("Respostas que abrem um caminho (separe as palavras por vírgula)")}</Label>
         {branches.map((branch, index) => (
           <div key={branch.id} className="space-y-2 rounded-md border border-border p-2">
             <Input
@@ -101,7 +102,7 @@ export function MatchReplyForm({
                 aria-label={`Texto da regra ${index + 1}`}
                 value={branch.pattern}
                 onChange={(e) => atualizar(index, { pattern: e.target.value })}
-                placeholder="texto a casar"
+                placeholder={t("sim, quero, pode ser")}
               />
               <Button
                 type="button"
@@ -129,25 +130,22 @@ export function MatchReplyForm({
               const usados = new Set(branches.map((b) => b.id));
               const next = [
                 ...branches,
-                { id: novoId(usados), label: "Nova regra", op: "contains" as const, pattern: "ok" },
+                { id: novoId(usados), label: "Outra resposta", op: "contains" as const, pattern: "ok" },
               ];
               setBranches(next);
               commit({ branches: next, graceMin, saveTo, ifExists });
             }}
           >
-            <Plus size={14} aria-hidden className="mr-1" /> Adicionar regra
+            <Plus size={14} aria-hidden className="mr-1" /> Adicionar resposta
           </Button>
         )}
       </div>
       <div className="space-y-2">
-        <Label htmlFor="match-reply-grace">{t(ESPERA_PELA_RESPOSTA.rotulo)}</Label>
-        <Input
+        <CampoDeTempo
           id="match-reply-grace"
-          type="number"
-          min={ESPERA_PELA_RESPOSTA.minimoMinutos}
-          value={graceMin}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+          rotulo="Esperar a resposta por"
+          minutos={graceMin}
+          onChange={(v) => {
             setGraceMin(v);
             commit({ branches, graceMin: v, saveTo, ifExists });
           }}

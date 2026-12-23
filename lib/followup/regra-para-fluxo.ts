@@ -34,7 +34,8 @@ export type FluxoDaRegra =
     }
   | { ok: false; motivo: string };
 
-const PASSO_Y = 130;
+/** Da esquerda para a direita, como o editor desenha (`lib/automation/editor-de-fluxo.ts`). */
+const PASSO_X = 250;
 
 export function regraParaFluxo(regra: RegraParaConverter): FluxoDaRegra {
   const config =
@@ -65,7 +66,7 @@ export function regraParaFluxo(regra: RegraParaConverter): FluxoDaRegra {
       id,
       type: "crm_action",
       label: (ACOES_DO_CRM[acao.type] ?? "Ação").slice(0, 60),
-      position: { x: 0, y: (i + 1) * PASSO_Y },
+      position: { x: (i + 1) * PASSO_X, y: 0 },
       config: { action: { type: acao.type, config: acao.config ?? {} } },
     });
     arestas.push({
@@ -81,7 +82,7 @@ export function regraParaFluxo(regra: RegraParaConverter): FluxoDaRegra {
     id: "fim",
     type: "end",
     label: "Fim",
-    position: { x: 0, y: (regra.actions.length + 1) * PASSO_Y },
+    position: { x: (regra.actions.length + 1) * PASSO_X, y: 0 },
     config: { outcome: "custom", note: "Automação concluída" },
   });
   arestas.push({
