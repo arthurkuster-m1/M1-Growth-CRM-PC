@@ -1,0 +1,39 @@
+# TEMPORÁRIO: mede a memória do build. Não publica nada; só roda nesta branch.
+name: diagnostico-build
+on:
+  push:
+    branches: [claude/diagnostico-build]
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: atual, ref: 8d672034aa2ae1c45ebf2691df9d1abc1ece71c5, swap: "0" }
+          - { nome: atual-com-swap, ref: 8d672034aa2ae1c45ebf2691df9d1abc1ece71c5, swap: "12" }
+          - { nome: versao-boa, ref: 9c413fd17228cd8b2358ff0a8ac5acfe483daeed, swap: "0" }
+    name: ${{ matrix.nome }}
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: ./.github/actions/preparar-node
+      - name: Memória extra
+        if: matrix.swap != '0'
+        run: |
+          sudo fallocate -l ${{ matrix.swap }}G /mnt/swap-extra && sudo chmod 600 /mnt/swap-extra
+          sudo mkswap /mnt/swap-extra && sudo swapon /mnt/swap-extra
+      - name: Construir medindo
+        run: |
+          nproc; free -m; swapon --show; df -h . /mnt
+          (while true; do echo "MEM $(date +%T) $(free -m | awk '/Mem/{print "usada",$3,"livre",$7} /Swap/{print "swap",$3}' | tr '\n' ' ')"; sleep 5; done) &
+          pnpm build
