@@ -49,18 +49,19 @@ jobs:
       # cai no meio com "The runner has received a shutdown signal" (23/12/2026, três builds seguidos).
       - name: Reserva de memória em disco
         run: |
-          free -m
-          sudo fallocate -l 12G /mnt/reserva-do-build || sudo fallocate -l 12G /reserva-do-build
-          for f in /mnt/reserva-do-build /reserva-do-build; do
-            if [ -s "$f" ]; then
-              sudo chmod 600 "$f"
-              sudo mkswap "$f" >/dev/null
-              sudo swapon "$f"
-              break
-            fi
-          done
-          free -m
-          df -h /
+          df -BG / && free -m
+          # Ferramentas do Android que vêm na máquina e este projeto não usa: ocupam o disco da reserva.
+          sudo rm -rf /usr/local/lib/android
+          livre=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+          tamanho=$((livre - 8))
+          if [ "$tamanho" -gt 10 ]; then tamanho=10; fi
+          if [ "$tamanho" -ge 2 ]; then
+            sudo fallocate -l "${tamanho}G" /reserva-do-build
+            sudo chmod 600 /reserva-do-build
+            sudo mkswap /reserva-do-build
+            sudo swapon /reserva-do-build
+          fi
+          df -BG / && free -m
 
       - name: Construir
         working-directory: /opt/m1-growth-crm
