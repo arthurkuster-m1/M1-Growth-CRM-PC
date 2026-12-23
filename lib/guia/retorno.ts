@@ -6,15 +6,16 @@
  */
 import { comVoltar } from "@/lib/navigation/voltar";
 
-export const ABAS_DO_GUIA = ["guia", "fase0", "ideias", "estudos", "dossie"] as const;
+export const ABAS_DO_GUIA = ["caminho", "guia", "fase0", "ideias", "estudos", "dossie"] as const;
 export type AbaDoGuia = (typeof ABAS_DO_GUIA)[number];
 
 /** A aba pedida no endereço (`?aba=plano`); qualquer outra coisa abre a primeira. */
 export const abaDoGuia = (valor: string | null | undefined): AbaDoGuia =>
-  (ABAS_DO_GUIA as readonly string[]).includes(valor ?? "") ? (valor as AbaDoGuia) : "guia";
-// Endereços antigos (`?aba=plano`, `visao`, `cronograma`) caem no Guia novo: `abaDoGuia` já devolve "guia".
+  (ABAS_DO_GUIA as readonly string[]).includes(valor ?? "") ? (valor as AbaDoGuia) : "caminho";
+// Endereços antigos (`?aba=plano`, `visao`, `cronograma`) caem na primeira aba, o Caminho.
 
 const ROTULO_DA_ABA: Record<AbaDoGuia, string> = {
+  caminho: "Caminho do Guia",
   guia: "Guia",
   fase0: "Perguntas iniciais do Guia",
   ideias: "Ideias do Guia",
@@ -25,7 +26,7 @@ const ROTULO_DA_ABA: Record<AbaDoGuia, string> = {
 /** O endereço de um passo (ou de uma ideia) com o "Voltar" para a aba do Guia de onde a pessoa saiu. */
 export function comRetornoAoGuia(href: string, aba: AbaDoGuia = "guia"): string {
   return comVoltar(href, {
-    href: aba === "guia" ? "/app/guia" : `/app/guia?aba=${aba}`,
+    href: aba === "caminho" ? "/app/guia" : `/app/guia?aba=${aba}`,
     rotulo: ROTULO_DA_ABA[aba],
   });
 }

@@ -6,12 +6,11 @@ import { toast } from "sonner";
 
 import { CHAVE_DO_GUIA } from "@/hooks/guia/useDiagnosticoDoGuia";
 import {
-  CHAVE_DA_TRILHA,
   useAlterarTravaDaFase0,
-  useSalvarRespostas,
   useTrilhaDoGuia,
   type EntradaDeResposta,
 } from "@/hooks/guia/useTrilhaDoGuia";
+import { useSalvarRespostaDoGuia } from "@/hooks/guia/useSalvarRespostaDoGuia";
 import { ApiError } from "@/lib/api/types";
 import { formatCentsBRL } from "@/lib/money";
 import {
@@ -27,7 +26,7 @@ import {
   type PerguntaDaFase0,
 } from "@/lib/guia/onboarding";
 import { paraLevantar, presencaQueFalta } from "@/lib/guia/respostas-em-texto";
-import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
+import { desfazerUltimo } from "@/lib/motor/desfazer";
 import { CaretDown, Check, Play } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +40,7 @@ import { ModoGuia, inicioDoGuia } from "./_modo-guia";
  */
 export function Fase0DoGuia() {
   const q = useTrilhaDoGuia();
-  const salvarMut = useSalvarRespostas();
+  const gravar = useSalvarRespostaDoGuia();
   const travaMut = useAlterarTravaDaFase0();
   const qc = useQueryClient();
   const [por, setPor] = useState<"cliente" | "agencia">("agencia");
@@ -91,31 +90,7 @@ export function Fase0DoGuia() {
     );
   }
 
-  function salvar(id: string, entrada: EntradaDeResposta) {
-    const p = perguntaPorId(id);
-    const antes = t.respostas[id];
-    const comPor = entrada && p?.bloco === "antes" ? { ...entrada, por } : entrada;
-    salvarMut.mutate(
-      { [id]: comPor },
-      {
-        onSuccess: () => {
-          registrarDesfazer({
-            rotulo: p?.rotulo ?? "Resposta",
-            desfazer: async () => {
-              await salvarMut.mutateAsync({
-                [id]: antes ?? null,
-              });
-              await qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA });
-            },
-          });
-        },
-        onError: () =>
-          toast.error("Não foi possível salvar a resposta.", {
-            action: { label: "Tentar de novo", onClick: () => salvar(id, entrada) },
-          }),
-      },
-    );
-  }
+  const salvar = (id: string, entrada: EntradaDeResposta) => gravar(id, entrada, por);
 
   const faltam = t.faltando.length;
   const progresso = progressoDosBlocos(t.respostas);

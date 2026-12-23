@@ -70,7 +70,7 @@ const ROTULOS: Record<string, string | null> = {
   "crm › importar leads": "/app/clientes/importar",
   "crm › prospecção": "/app/prospecting",
   prospecção: "/app/prospecting",
-  "guia › motores": "/app/guia",
+  "guia › motores": "/app/guia?aba=guia",
   "guia › ideias": "/app/guia?aba=ideias",
   "guia › aprendizados": "/app/guia?aba=ideias",
   "guia › estudos": "/app/guia?aba=estudos",

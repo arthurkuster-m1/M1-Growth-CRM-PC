@@ -97,7 +97,7 @@ describe("VisaoDoGuia", () => {
     const modos = within(screen.getByRole("group", { name: "Como ver as áreas" }));
     await user.click(modos.getByRole("button", { name: "Visão geral" }));
     expect(screen.queryByTestId("areas-em-lista")).toHaveClass("hidden");
-    expect(screen.getByTestId("visao-geral-das-areas")).toHaveClass("flex");
+    expect(screen.getByTestId("visao-geral-das-areas")).not.toHaveClass("hidden");
     await user.click(modos.getByRole("button", { name: "Áreas" }));
     expect(screen.getByTestId("visao-geral-das-areas")).toHaveClass("hidden");
   });

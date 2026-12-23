@@ -553,7 +553,7 @@ export function PerguntaCompleta({
   const varios = partes.length > 0;
   const titulo = `f0-${p.id}-t`;
   const r = respostas[p.id];
-  const comNaoSei = !p.obrigatoria && !p.aceitaNaoTem;
+  const comNaoSei = !p.obrigatoria && !p.aceitaNaoTem && p.bloco !== "caminho";
 
   const controle = (x: PerguntaDaFase0, rotuladoPor: string) => {
     const props = { p: x, r: respostas[x.id], salvar, rotuladoPor };

@@ -204,7 +204,7 @@ export default async function ConfigurarNoGuiaPage({
       superior="Configurar no Guia"
       titulo={config.titulo}
       descricao={config.descricao}
-      voltar={{ href: "/app/guia", rotulo: "Voltar ao Guia" }}
+      voltar={{ href: "/app/guia?aba=guia", rotulo: "Voltar ao Guia" }}
     >
       {conteudo}
       <p className="rounded-2xl border bg-card p-4 text-base text-muted-foreground sm:text-sm">

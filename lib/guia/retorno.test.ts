@@ -4,7 +4,9 @@ import { abaDoGuia, comRetornoAoGuia } from "./retorno";
 
 describe("comRetornoAoGuia", () => {
   it("põe o Voltar apontando para a aba de onde a pessoa saiu", () => {
-    expect(comRetornoAoGuia("/app/agenda")).toBe("/app/agenda?voltar=%2Fapp%2Fguia&vnome=Guia");
+    expect(comRetornoAoGuia("/app/agenda")).toBe(
+      "/app/agenda?voltar=%2Fapp%2Fguia%3Faba%3Dguia&vnome=Guia",
+    );
     expect(comRetornoAoGuia("/app/team?aba=atendimento", "ideias")).toBe(
       "/app/team?aba=atendimento&voltar=%2Fapp%2Fguia%3Faba%3Dideias&vnome=Ideias%20do%20Guia",
     );
@@ -25,12 +27,12 @@ describe("abaDoGuia", () => {
     expect(abaDoGuia("dossie")).toBe("dossie");
     expect(abaDoGuia("estudos")).toBe("estudos");
     // endereços antigos caem no Guia novo
-    expect(abaDoGuia("plano")).toBe("guia");
-    expect(abaDoGuia("visao")).toBe("guia");
-    expect(abaDoGuia("cronograma")).toBe("guia");
+    expect(abaDoGuia("plano")).toBe("caminho");
+    expect(abaDoGuia("visao")).toBe("caminho");
+    expect(abaDoGuia("cronograma")).toBe("caminho");
     expect(abaDoGuia("fase0")).toBe("fase0");
-    expect(abaDoGuia("hack")).toBe("guia");
-    expect(abaDoGuia(null)).toBe("guia");
-    expect(abaDoGuia(undefined)).toBe("guia");
+    expect(abaDoGuia("hack")).toBe("caminho");
+    expect(abaDoGuia(null)).toBe("caminho");
+    expect(abaDoGuia(undefined)).toBe("caminho");
   });
 });

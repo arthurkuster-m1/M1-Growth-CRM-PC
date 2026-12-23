@@ -233,14 +233,15 @@ function prazoDaTarefaSP(instante: string): string | null {
 }
 
 /**
- * Cria as tarefas em Tarefas, liga cada uma à sua ação e guarda o início da fase. Se o vínculo
- * falhar depois de criar, avisa com a verdade (as tarefas já existem).
+ * Cria as tarefas em Tarefas, liga cada uma à sua ação e guarda o início da fase (`fase: null` = as
+ * do Caminho, que não começam fase nenhuma). Se o vínculo falhar depois de criar, avisa com a verdade
+ * (as tarefas já existem).
  */
 export async function criarTarefasDaTrilha(
   supabase: SupabaseClient,
   orgId: string,
   userId: string,
-  fase: FaseDaTrilha,
+  fase: FaseDaTrilha | null,
   inicio: string,
   itens: readonly TarefaParaCriar[],
 ): Promise<Array<{ acaoId: string; taskId: string }>> {
@@ -277,16 +278,18 @@ export async function criarTarefasDaTrilha(
       })),
       { onConflict: "organization_id,acao_id" },
     ),
-    supabase.from("guia_trilha_fases").upsert(
-      {
-        organization_id: orgId,
-        fase,
-        iniciada_em: inicio,
-        updated_by: userId,
-        updated_at: agora,
-      },
-      { onConflict: "organization_id,fase" },
-    ),
+    fase === null
+      ? { error: null }
+      : supabase.from("guia_trilha_fases").upsert(
+          {
+            organization_id: orgId,
+            fase,
+            iniciada_em: inicio,
+            updated_by: userId,
+            updated_at: agora,
+          },
+          { onConflict: "organization_id,fase" },
+        ),
   ]);
   if (vinculo.error || faseRes.error)
     throw Object.assign(new Error("tarefas_criadas_sem_vinculo"), {

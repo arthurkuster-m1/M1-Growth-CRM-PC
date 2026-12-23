@@ -66,7 +66,7 @@ export interface Opcao {
 export interface PerguntaDaFase0 {
   id: string;
   /** `antigas` = saiu da lista (dez/2026): não se pergunta mais, mas a resposta dada continua valendo. */
-  bloco: BlocoDaFase0 | "antigas";
+  bloco: BlocoDaFase0 | "antigas" | "caminho";
   tipo: TipoDePergunta;
   rotulo: string;
   /** O nome do campo, quando a pergunta tem mais de um (o `rotulo` é o título do conjunto). */
@@ -175,6 +175,7 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
   q("K6", "antes", "percentual", "De cada 100 contatos, quantos viram venda?", MOLDA, {
     campo: "Contatos que viram venda (%)",
   }),
+  q("K10", "antes", "numero", "Contatos novos por mês", MOLDA, { parteDe: "K6" }),
   q("K7", "antes", "dinheiro", "Quanto custa cada contato hoje", MOLDA, { parteDe: "K6" }),
 
   // a empresa
@@ -516,8 +517,21 @@ export const ANTIGAS: readonly PerguntaDaFase0[] = [
   q("M7", "antigas", "sim_nao", "Materiais de referência enviados", TAREFA),
 ];
 
+/**
+ * As HIPÓTESES do Caminho (`caminho.ts`): os números que o app usa quando a empresa não mede. Não se
+ * perguntam ao cliente; a agência ajusta na aba Caminho. Sem ajuste, vale o padrão de lá.
+ */
+export const HIPOTESES: readonly PerguntaDaFase0[] = [
+  q("X1", "caminho", "dinheiro", "Verba mínima por mês para ligar anúncio", MOLDA),
+  q("X2", "caminho", "percentual", "Conversão boa para este negócio (%)", MOLDA),
+  q("X3", "caminho", "percentual", "Conversão suposta quando a empresa não mede (%)", MOLDA),
+  q("X4", "caminho", "dinheiro", "Custo por contato suposto quando a empresa não mede", MOLDA),
+  q("X5", "caminho", "percentual", "De 100 conhecidos chamados, quantos viram contato (%)", MOLDA),
+  q("X6", "caminho", "percentual", "De 100 abordagens frias, quantas viram contato (%)", MOLDA),
+];
+
 /** Tudo o que o banco pode guardar. */
-export const PERGUNTAS: readonly PerguntaDaFase0[] = [...ATIVAS, ...ANTIGAS];
+export const PERGUNTAS: readonly PerguntaDaFase0[] = [...ATIVAS, ...ANTIGAS, ...HIPOTESES];
 /** O que se conta e se mostra como UMA pergunta. */
 export const PRINCIPAIS: readonly PerguntaDaFase0[] = ATIVAS.filter((p) => !p.parteDe);
 

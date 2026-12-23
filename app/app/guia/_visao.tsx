@@ -200,15 +200,13 @@ function CartaoDaAcao({
         className="grid w-full gap-2 p-3 text-left"
       >
         <span className="text-base font-medium sm:text-sm">{acao.titulo}</span>
-        <span className="flex flex-wrap gap-1.5">
-          <span
-            className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium sm:text-xs", e.classe)}
-          >
-            {e.rotulo}
-          </span>
-          {acao.tipo === "arte" ? (
-            <span className="rounded-full bg-violet-500/12 px-2.5 py-0.5 text-sm font-semibold text-violet-600 sm:text-xs dark:text-violet-400">
-              Decisão
+        <span className="flex flex-wrap gap-1.5 empty:hidden">
+          {/* "Não iniciada" é o normal: etiqueta só no que já andou. */}
+          {estado !== "nao_iniciada" ? (
+            <span
+              className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium sm:text-xs", e.classe)}
+            >
+              {e.rotulo}
             </span>
           ) : null}
           {acao.opcional ? <span className={ETIQUETA}>Opcional</span> : null}
@@ -224,6 +222,7 @@ function CartaoDaAcao({
           <div className="flex flex-wrap gap-1.5">
             <span className={ETIQUETA}>{QUEM[acao.quem]}</span>
             <span className={ETIQUETA}>{rotuloDoPrazo(fase, acao.prazo)}</span>
+            {acao.tipo === "arte" ? <span className={ETIQUETA}>Decisão</span> : null}
           </div>
           {acao.dica ? <p className="text-muted-foreground">{acao.dica}</p> : null}
           <LinksDeDestino destinos={destinosDaAcao(acao)} titulo="Onde fazer" />
@@ -347,7 +346,7 @@ export function VisaoDoGuia({
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
-  const [vista, setVista] = useState<"lista" | "geral" | null>(null);
+  const [vista, setVista] = useState<"lista" | "geral">("lista");
   const [areaAberta, setAreaAberta] = useState<AreaDaTrilha | null>(null);
   const fase = escolhida ?? atual;
 
@@ -454,32 +453,24 @@ export function VisaoDoGuia({
               ["lista", "Áreas"],
               ["geral", "Visão geral"],
             ] as const
-          ).map(([id, rotulo]) => {
-            // Sem escolha, o celular mostra a lista e o computador mostra a visão geral.
-            const ligado = vista === id || (vista === null && id === "lista");
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={vista === id}
-                onClick={() => setVista(id)}
-                className={cn(
-                  "min-h-11 rounded-lg px-4 py-2 font-medium",
-                  ligado ? "bg-card shadow-sm" : "text-muted-foreground",
-                  vista === null &&
-                    id === "lista" &&
-                    "lg:bg-transparent lg:text-muted-foreground lg:shadow-none",
-                  vista === null && id === "geral" && "lg:bg-card lg:text-foreground lg:shadow-sm",
-                )}
-              >
-                {rotulo}
-              </button>
-            );
-          })}
+          ).map(([id, rotulo]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={vista === id}
+              onClick={() => setVista(id)}
+              className={cn(
+                "min-h-11 rounded-lg px-4 py-2 font-medium",
+                vista === id ? "bg-card shadow-sm" : "text-muted-foreground",
+              )}
+            >
+              {rotulo}
+            </button>
+          ))}
         </div>
 
         <div
-          className={cn("grid gap-3", vista === null && "lg:hidden", vista === "geral" && "hidden")}
+          className={cn("items-start gap-3 lg:grid-cols-2", vista === "lista" ? "grid" : "hidden")}
           data-testid="areas-em-lista"
         >
           {areasComAcoes(fase, ctx).map((area) => {
@@ -579,9 +570,8 @@ export function VisaoDoGuia({
 
         <div
           className={cn(
-            "gap-3 overflow-x-auto pb-2",
-            vista === "geral" && "flex",
-            vista === null && "hidden lg:flex",
+            // As áreas se encaixam em colunas que cabem na tela: nada rola para o lado.
+            "gap-3 sm:columns-2 xl:columns-3",
             vista === "lista" && "hidden",
           )}
           data-testid="visao-geral-das-areas"
@@ -592,7 +582,7 @@ export function VisaoDoGuia({
               <section
                 key={area}
                 aria-label={NOME_DA_AREA[area]}
-                className="grid w-72 shrink-0 content-start gap-2 rounded-2xl bg-secondary p-2.5"
+                className="mb-3 grid break-inside-avoid gap-2 rounded-2xl bg-secondary p-2.5"
               >
                 <h3 className="flex items-center justify-between px-1.5 py-1 text-base font-semibold sm:text-sm">
                   <span>{NOME_DA_AREA[area]}</span>

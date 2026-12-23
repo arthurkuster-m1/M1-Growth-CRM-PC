@@ -1,0 +1,1305 @@
+/**
+ * O CAMINHO DA EMPRESA — do estado atual ao desejado, em contas. Funções PURAS (sem banco, sem rede):
+ * a mesma conta desenha a tela e decide, no servidor, quais tarefas podem ser criadas.
+ *
+ * Como decide (aprovado pelo Arthur em 22/12/2026):
+ *  1. a meta vira vendas por mês, e as vendas viram contatos;
+ *  2. a diferença entre hoje e a meta aponta UM foco: validar, atendimento, vendas, leads, recompra
+ *     ou escala;
+ *  3. o foco liga as fontes de contato (anúncios, conhecidos, conteúdo, prospecção fria), com
+ *     quantidade;
+ *  4. cada fonte e cada lacuna das respostas ("não tem site, mas quer") vira tarefa, com o porquê.
+ *
+ * Número que a empresa não tem NUNCA é inventado em silêncio: entra a hipótese (`HIPOTESES`), com a
+ * origem marcada, e "começar a medir" vira tarefa.
+ */
+import {
+  carroChefe,
+  respondida,
+  ticketDoCarroChefe,
+  type RespostaDaFase0,
+  type RespostasDaFase0,
+} from "./onboarding";
+import { paraLevantar } from "./respostas-em-texto";
+import { somarDias } from "./trilha-calculos";
+import type { TarefaParaCriar } from "./trilha-tarefas";
+
+// ─── os números ───────────────────────────────────────────────────────────────────────────────
+
+/** O que o CRM contou nos últimos 30 dias; `null` = não deu para ler. */
+export interface MedidoNoCrm {
+  contatos: number | null;
+  vendas: number | null;
+  /** Anúncios: contatos e gasto (centavos) lançados nas campanhas. */
+  contatosDeAnuncio: number | null;
+  gastoCents: number | null;
+}
+export const NADA_MEDIDO: MedidoNoCrm = {
+  contatos: null,
+  vendas: null,
+  contatosDeAnuncio: null,
+  gastoCents: null,
+};
+
+/** De onde veio o número: a pessoa respondeu, saiu de outra conta, o CRM contou ou é hipótese. */
+export type Origem = "respondido" | "calculado" | "crm" | "hipotese" | "falta";
+export interface Medida {
+  valor: number | null;
+  origem: Origem;
+}
+
+/** Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. */
+export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
+  X1: 60_000,
+  X2: 20,
+  X3: 10,
+  X4: 2_500,
+  X5: 10,
+  X6: 3,
+};
+
+/** Abaixo deste ticket, abordar gente fria uma a uma custa mais tempo do que a venda paga. */
+export const TICKET_PARA_FRIA_CENTS = 150_000;
+/** Quantas mensagens por dia útil dá para sustentar sem virar spam nem parar a operação. */
+export const TETO_POR_DIA = 30;
+const DIAS_UTEIS = 20;
+
+const numero = (r: RespostaDaFase0 | undefined): number | null =>
+  respondida(r) && typeof r?.valor === "number" ? r.valor : null;
+const opcao = (r: RespostaDaFase0 | undefined): string | null =>
+  respondida(r) && typeof r?.valor === "string" ? r.valor : null;
+const marcadas = (r: RespostaDaFase0 | undefined): string[] =>
+  respondida(r) && Array.isArray(r?.valor) ? (r.valor as string[]) : [];
+const simNao = (r: RespostaDaFase0 | undefined): boolean | null =>
+  respondida(r) && typeof r?.valor === "boolean" ? r.valor : null;
+
+export const hipotese = (respostas: RespostasDaFase0, id: string): number =>
+  numero(respostas[id]) ?? PADRAO_DAS_HIPOTESES[id]!;
+
+const medida = (valor: number | null, origem: Origem): Medida =>
+  valor === null ? { valor: null, origem: "falta" } : { valor, origem };
+
+export interface NumerosDaEmpresa {
+  /** Vendas por mês (média dos meses respondidos). */
+  vendas: Medida;
+  /** Contatos novos por mês. */
+  contatos: Medida;
+  /** % dos contatos que viram venda. */
+  conversao: Medida;
+  /** Centavos. */
+  ticket: Medida;
+  custoPorContato: Medida;
+  verba: Medida;
+  /** Meta de faturamento POR MÊS (a de 90 dias dividida por 3). */
+  metaMes: Medida;
+}
+
+export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): NumerosDaEmpresa {
+  const meses = [r.G0a, r.G0b, r.G0c].map(numero).filter((v): v is number => v !== null);
+  const vendas =
+    meses.length > 0
+      ? medida(meses.reduce((a, b) => a + b, 0) / meses.length, "respondido")
+      : (carroChefe(r)?.vendasMes ?? null) !== null
+        ? medida(carroChefe(r)!.vendasMes, "respondido")
+        : medida(crm.vendas !== null && crm.vendas > 0 ? crm.vendas : null, "crm");
+
+  const convDita = numero(r.K6);
+  const contatosDitos = numero(r.K10);
+  const contatosNoCrm = crm.contatos !== null && crm.contatos > 0 ? crm.contatos : null;
+  const base = contatosDitos ?? (convDita === null ? contatosNoCrm : null);
+
+  const conversao =
+    convDita !== null
+      ? medida(convDita, "respondido")
+      : vendas.valor !== null && base !== null && base > 0
+        ? medida(Math.min(100, (100 * vendas.valor) / base), "calculado")
+        : medida(null, "falta");
+  const contatos =
+    contatosDitos !== null
+      ? medida(contatosDitos, "respondido")
+      : vendas.valor !== null && convDita !== null && convDita > 0
+        ? medida(Math.round((100 * vendas.valor) / convDita), "calculado")
+        : medida(contatosNoCrm, "crm");
+
+  const cplDito = numero(r.K7);
+  const cplNoCrm =
+    crm.gastoCents !== null && crm.gastoCents > 0 && (crm.contatosDeAnuncio ?? 0) > 0
+      ? Math.round(crm.gastoCents / crm.contatosDeAnuncio!)
+      : null;
+  const meta90 = numero(r.K5);
+  return {
+    vendas,
+    contatos,
+    conversao,
+    ticket: medida(ticketDoCarroChefe(r), "respondido"),
+    custoPorContato:
+      cplDito !== null && cplDito > 0 ? medida(cplDito, "respondido") : medida(cplNoCrm, "crm"),
+    verba: medida(numero(r.K9), "respondido"),
+    metaMes: medida(meta90 === null ? null : meta90 / 3, "respondido"),
+  };
+}
+
+// ─── o foco ───────────────────────────────────────────────────────────────────────────────────
+
+export type Foco = "validar" | "atendimento" | "vendas" | "leads" | "retencao" | "escala";
+
+export const TITULO_DO_FOCO: Record<Foco, string> = {
+  validar: "Provar que a oferta vende",
+  atendimento: "Atender rápido e acompanhar cada contato",
+  vendas: "Vender melhor para quem já chega",
+  leads: "Gerar mais contatos",
+  retencao: "Fazer o cliente voltar e indicar",
+  escala: "Escalar o que já funciona",
+};
+
+/** O que o cliente reclama (E5) quando o foco é cada um: serve para confrontar os números com o relato. */
+const QUEIXAS_DO_FOCO: Partial<Record<Foco, readonly string[]>> = {
+  leads: ["leads"],
+  vendas: ["conversao", "qualificacao", "resposta", "noshow"],
+  atendimento: ["resposta", "noshow", "conversao", "qualificacao"],
+  retencao: ["retencao"],
+};
+
+/** A fase da trilha em que o foco mora. */
+export const FASE_DO_FOCO: Record<Foco, 1 | 2 | 3> = {
+  validar: 1,
+  atendimento: 2,
+  vendas: 2,
+  leads: 2,
+  retencao: 3,
+  escala: 3,
+};
+
+export type SituacaoDaFonte = "ligar" | "manter" | "espera";
+export interface Fonte {
+  id: "anuncios" | "conhecidos" | "conteudo" | "fria";
+  nome: string;
+  situacao: SituacaoDaFonte;
+  /** O número grande do cartão ("R$ 33 por dia"). */
+  dose: string;
+  porque: string;
+  /** Contatos por mês que a conta espera desta fonte; `null` = não entra na conta. */
+  contatos: number | null;
+}
+
+export interface DegrauDaPonte {
+  id: string;
+  nome: string;
+  /** Vendas por mês que este degrau soma. */
+  vendas: number;
+  tipo: "hoje" | "ganho" | "falta";
+}
+
+export interface NumeroQueFalta {
+  /** A pergunta que resolve (id da Fase 0). */
+  pergunta: string;
+  nome: string;
+  porque: string;
+  /** Como começar a medir (vai para a tarefa). */
+  como: string;
+}
+
+export interface Caminho {
+  numeros: NumerosDaEmpresa;
+  foco: Foco;
+  titulo: string;
+  motivo: string;
+  /** Vendas por mês que a meta pede; `null` sem meta ou sem ticket. */
+  alvo: number | null;
+  /** Contatos por mês que a meta pede, com a conversão usada no plano. */
+  contatosNecessarios: number | null;
+  /** A conversão usada nas contas (%): a da empresa, ou a hipótese. */
+  conversaoUsada: number;
+  custoUsadoCents: number;
+  ponte: DegrauDaPonte[];
+  fontes: Fonte[];
+  /** O dono e os números apontam para lugares diferentes. */
+  divergencia: string | null;
+  /** Quando nem com tudo ligado a meta fecha: as saídas, com número. */
+  naoFecha: { faltam: number; verbaCents: number; conversao: number | null } | null;
+  /** Cada cliente custa isto (centavos), e a margem não paga. */
+  prejuizo: { custoCents: number; sobraCents: number } | null;
+  faltaMedir: NumeroQueFalta[];
+  /** Alguma conta usou hipótese no lugar do número da empresa. */
+  usaHipotese: boolean;
+  tarefas: TarefaDoCaminho[];
+}
+
+const inteiroBR = (n: number) => Math.round(n).toLocaleString("pt-BR");
+export const reaisBR = (cents: number) => `R$ ${inteiroBR(cents / 100)}`;
+const umaCasa = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+const plural = (n: number, um: string, varios: string) =>
+  `${inteiroBR(n)} ${Math.round(n) === 1 ? um : varios}`;
+
+function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa): NumeroQueFalta[] {
+  const falta: NumeroQueFalta[] = [];
+  const por = (sem: boolean, x: NumeroQueFalta) => sem && falta.push(x);
+  por(n.metaMes.valor === null || n.metaMes.valor === 0, {
+    pergunta: "K5",
+    nome: "Meta de faturamento em 90 dias",
+    porque: "Sem destino, não dá para dizer quantas vendas e contatos faltam.",
+    como: "Combine com o cliente uma meta de faturamento para os próximos 90 dias.",
+  });
+  por(n.ticket.valor === null || n.ticket.valor === 0, {
+    pergunta: "G6",
+    nome: "Ticket médio",
+    porque: "É ele que transforma a meta em número de vendas.",
+    como: "Divida o faturamento do último mês pelo número de vendas.",
+  });
+  por(n.vendas.valor === null, {
+    pergunta: "G0c",
+    nome: "Vendas no último mês",
+    porque: "É o ponto de partida: sem ele não se prova que o trabalho deu resultado.",
+    como: "Registre cada venda em CRM › Vendas no dia em que ela acontece.",
+  });
+  por(n.contatos.valor === null, {
+    pergunta: "K10",
+    nome: "Contatos novos por mês",
+    porque: "Mostra se o problema é pouca procura ou venda perdida.",
+    como: "Deixe todo contato novo entrar no CRM (WhatsApp, formulário e indicação).",
+  });
+  por(n.conversao.valor === null, {
+    pergunta: "K6",
+    nome: "Contatos que viram venda",
+    porque: "É o número que mais muda o resultado sem gastar nada a mais.",
+    como: "Mova cada contato até Ganho ou Perdido no funil e anote o motivo da perda.",
+  });
+  por(n.custoPorContato.valor === null, {
+    pergunta: "K7",
+    nome: "Custo por contato",
+    porque: "Diz quantos contatos a verba de anúncio compra.",
+    como: "Conecte o Meta Ads em Campanhas: gasto dividido por contatos.",
+  });
+  por(opcao(r.D3b) === null, {
+    pergunta: "D3b",
+    nome: "Tempo de resposta",
+    porque: "Contato que espera esfria, e isso parece falta de procura.",
+    como: "Anote por uma semana a hora em que o contato chegou e a da primeira resposta.",
+  });
+  return falta;
+}
+
+/** O atendimento, e não a conversa de venda, é onde os contatos se perdem? */
+function atendimentoRuim(r: RespostasDaFase0): boolean {
+  const demora = opcao(r.D3b);
+  return demora === "dia" || demora === "mais" || opcao(r.D3a) === "ninguem";
+}
+
+function decidirFoco(
+  r: RespostasDaFase0,
+  n: NumerosDaEmpresa,
+  alvo: number | null,
+  boa: number,
+): Foco {
+  const momento = opcao(r.C6);
+  if (momento === "ideia" || (n.vendas.valor === 0 && momento !== "vende")) return "validar";
+
+  const vendas = n.vendas.valor;
+  const voltam = marcadas(r.D7);
+  if (alvo !== null && vendas !== null && vendas >= alvo) {
+    return voltam.includes("nenhum") ? "retencao" : "escala";
+  }
+
+  const queixas = marcadas(r.E5);
+  const reclamaDaVenda = ["conversao", "qualificacao", "resposta", "noshow"].some((x) =>
+    queixas.includes(x),
+  );
+  const conv = n.conversao.valor;
+  let perdeNaVenda: boolean;
+  if (conv === null) {
+    // Sem o número, vale o relato; mas quem também reclama de poucos contatos começa por eles.
+    perdeNaVenda = reclamaDaVenda && !queixas.includes("leads");
+  } else if (alvo !== null && vendas !== null && n.contatos.valor !== null) {
+    // Só a conversão boa, com os contatos de hoje, cobre pelo menos metade do que falta?
+    perdeNaVenda =
+      conv < boa && (n.contatos.valor * (boa - conv)) / 100 >= (alvo - vendas) / 2 && vendas < alvo;
+  } else {
+    perdeNaVenda = conv < boa / 2;
+  }
+  if (perdeNaVenda) return atendimentoRuim(r) ? "atendimento" : "vendas";
+  if (alvo === null && queixas.length === 1 && queixas[0] === "retencao") return "retencao";
+  return "leads";
+}
+
+// ─── a conta inteira ──────────────────────────────────────────────────────────────────────────
+
+export function calcularCaminho(
+  respostas: RespostasDaFase0,
+  crm: MedidoNoCrm = NADA_MEDIDO,
+): Caminho {
+  const r = respostas;
+  const n = numerosDaEmpresa(r, crm);
+  const boa = Math.max(1, hipotese(r, "X2"));
+  const ticket = n.ticket.valor || null;
+  const alvo =
+    n.metaMes.valor && ticket !== null ? Math.max(1, Math.ceil(n.metaMes.valor / ticket)) : null;
+  const foco = decidirFoco(r, n, alvo, boa);
+  const vendas = n.vendas.valor;
+
+  const convHoje =
+    n.conversao.valor !== null && n.conversao.valor > 0
+      ? n.conversao.valor
+      : Math.max(1, hipotese(r, "X3"));
+  const consertaVenda = foco === "vendas" || foco === "atendimento";
+  const conv = consertaVenda ? Math.max(convHoje, boa) : convHoje;
+  const cpl = n.custoPorContato.valor ?? Math.max(1, hipotese(r, "X4"));
+  const verba = n.verba.valor ?? 0;
+  const minimo = hipotese(r, "X1");
+
+  const contatosHoje =
+    n.contatos.valor ?? (vendas !== null ? Math.round((100 * vendas) / convHoje) : null);
+  const contatosNecessarios = alvo === null ? null : Math.ceil((100 * alvo) / conv);
+  const faltaContatos =
+    contatosNecessarios === null ? null : Math.max(0, contatosNecessarios - (contatosHoje ?? 0));
+
+  // Anúncios: só a verba que ainda não está rodando soma contato novo.
+  const podeAnunciar = foco !== "validar" && verba > 0 && verba >= minimo;
+  const verbaNova = Math.max(0, verba - (crm.gastoCents ?? 0));
+  const contatosDeAnuncio = podeAnunciar ? Math.floor(verbaNova / cpl) : 0;
+
+  const chama = foco === "leads";
+  const resto = chama
+    ? faltaContatos === null
+      ? null
+      : Math.max(0, faltaContatos - contatosDeAnuncio)
+    : 0;
+  const friaVale = ticket !== null && ticket >= TICKET_PARA_FRIA_CENTS;
+  const taxaQuente = Math.max(0.1, hipotese(r, "X5")) / 100;
+  const taxaFria = Math.max(0.1, hipotese(r, "X6")) / 100;
+  // Sem meta não há "quanto falta": vale um volume de partida, dito como tal.
+  const doses = (alvoDaFonte: number | null, taxa: number) => {
+    if (alvoDaFonte === null) return { porDia: 10, contatos: null };
+    if (alvoDaFonte <= 0) return { porDia: 0, contatos: 0 };
+    const porDia = Math.min(TETO_POR_DIA, Math.ceil(alvoDaFonte / taxa / DIAS_UTEIS));
+    return {
+      porDia,
+      contatos: Math.min(alvoDaFonte, Math.floor(porDia * DIAS_UTEIS * taxa)),
+    };
+  };
+  const quente = doses(resto === null ? null : friaVale ? Math.ceil(resto / 2) : resto, taxaQuente);
+  const fria = friaVale
+    ? doses(resto === null ? null : resto - (quente.contatos ?? 0), taxaFria)
+    : { porDia: 0, contatos: 0 };
+
+  const dose: Doses = {
+    contatosDeAnuncio,
+    podeAnunciar,
+    verba,
+    quente,
+    fria,
+    friaVale,
+    faltaContatos,
+    cpl,
+  };
+  const fontes = montarFontes(r, foco, dose, ticket);
+  const ponte = montarPonte({ foco, vendas, alvo, conv, convHoje, contatosHoje, dose });
+  const semCobrir = ponte.find((d) => d.tipo === "falta")?.vendas ?? 0;
+
+  const custoDoCliente = Math.round((100 * cpl) / conv);
+  const margem = carroChefe(r)?.margem ?? null;
+  const sobra = ticket !== null && margem !== null ? Math.round((ticket * margem) / 100) : null;
+  const faltaMedir = numerosQueFaltam(r, n);
+
+  const contatosDoPlano =
+    (contatosHoje ?? 0) + contatosDeAnuncio + (quente.contatos ?? 0) + (fria.contatos ?? 0);
+  const convNecessaria =
+    alvo !== null && contatosDoPlano > 0 ? Math.ceil((100 * alvo) / contatosDoPlano) : null;
+  const arredondar50 = (c: number) => Math.ceil(c / 5_000) * 5_000;
+
+  const semTarefas: Omit<Caminho, "tarefas"> = {
+    numeros: n,
+    foco,
+    titulo: TITULO_DO_FOCO[foco],
+    motivo: motivoDoFoco(r, foco, n, { alvo, conv, contatosHoje, contatosNecessarios, boa }),
+    alvo,
+    contatosNecessarios,
+    conversaoUsada: conv,
+    custoUsadoCents: cpl,
+    ponte,
+    fontes,
+    divergencia: divergenciaDe(r, foco, n),
+    naoFecha:
+      foco === "leads" && semCobrir > 0
+        ? {
+            faltam: semCobrir,
+            verbaCents: arredondar50(verba + Math.ceil((100 * semCobrir) / conv) * cpl),
+            conversao: convNecessaria !== null && convNecessaria <= 100 ? convNecessaria : null,
+          }
+        : null,
+    prejuizo:
+      podeAnunciar && sobra !== null && custoDoCliente >= sobra
+        ? { custoCents: custoDoCliente, sobraCents: sobra }
+        : null,
+    faltaMedir,
+    usaHipotese:
+      foco !== "validar" && (n.conversao.valor === null || n.custoPorContato.valor === null),
+  };
+  return { ...semTarefas, tarefas: montarTarefas(r, semTarefas, dose) };
+}
+
+interface Doses {
+  contatosDeAnuncio: number;
+  podeAnunciar: boolean;
+  verba: number;
+  quente: { porDia: number; contatos: number | null };
+  fria: { porDia: number; contatos: number | null };
+  friaVale: boolean;
+  faltaContatos: number | null;
+  cpl: number;
+}
+
+function motivoDoFoco(
+  r: RespostasDaFase0,
+  foco: Foco,
+  n: NumerosDaEmpresa,
+  c: {
+    alvo: number | null;
+    conv: number;
+    contatosHoje: number | null;
+    contatosNecessarios: number | null;
+    boa: number;
+  },
+): string {
+  const v = n.vendas.valor;
+  switch (foco) {
+    case "validar":
+      return "Ainda não há venda que prove a oferta. Dez conversas custam menos que um mês de anúncio e ensinam mais.";
+    case "retencao":
+      return c.alvo !== null && v !== null
+        ? `A empresa já vende ${inteiroBR(v)} por mês e a meta pede ${inteiroBR(c.alvo)}. O próximo ganho está em quem já comprou.`
+        : "O cliente compra uma vez e some. Trazer de volta quem já confia custa menos que conquistar gente nova.";
+    case "escala":
+      return `A empresa vende ${inteiroBR(v ?? 0)} por mês, a meta pede ${inteiroBR(c.alvo ?? 0)}, e o cliente volta. É hora de aumentar o volume, uma fonte de cada vez.`;
+    case "atendimento":
+    case "vendas": {
+      const onde =
+        foco === "atendimento"
+          ? "Boa parte se perde na espera e na falta de retorno."
+          : "Eles se perdem na conversa de venda.";
+      if (c.contatosHoje !== null && n.conversao.valor !== null) {
+        const daria = Math.round((c.contatosHoje * c.conv) / 100);
+        return `Já chegam ${inteiroBR(c.contatosHoje)} contatos por mês e ${umaCasa(n.conversao.valor)}% viram venda. ${onde} Com ${umaCasa(c.conv)}%, seriam cerca de ${inteiroBR(daria)} vendas, sem gastar mais.`;
+      }
+      return `O problema relatado está depois que o contato chega. ${onde} Comprar mais contatos agora seria desperdício.`;
+    }
+    case "leads":
+      if (c.contatosNecessarios !== null && c.alvo !== null) {
+        const chegam =
+          c.contatosHoje === null
+            ? "e a empresa não sabe quantos chegam"
+            : `e hoje chegam ${inteiroBR(c.contatosHoje)}`;
+        return `A meta pede ${plural(c.alvo, "venda", "vendas")} por mês. Com ${umaCasa(c.conv)}% de conversão, isso exige ${inteiroBR(c.contatosNecessarios)} contatos, ${chegam}.`;
+      }
+      return marcadas(r.E5).includes("leads")
+        ? "O relato é de poucos contatos. Falta a meta ou o ticket para dizer quantos."
+        : "Sem a meta e o ticket não dá para fechar a conta. Até lá, o caminho mais comum é gerar mais contatos.";
+  }
+}
+
+const NOME_DA_QUEIXA: Record<string, string> = {
+  leads: "poucos leads",
+  qualificacao: "leads desqualificados",
+  resposta: "demora para responder",
+  conversao: "baixa conversão",
+  noshow: "faltas",
+  retencao: "clientes que não voltam",
+  caixa: "caixa",
+};
+
+function divergenciaDe(r: RespostasDaFase0, foco: Foco, n: NumerosDaEmpresa): string | null {
+  const vendas = n.vendas.valor;
+  const [conv, ditos] = [numero(r.K6), numero(r.K10)];
+  if (conv !== null && ditos !== null && vendas !== null && ditos > 0) {
+    const daria = (ditos * conv) / 100;
+    if (Math.abs(daria - vendas) > Math.max(2, vendas * 0.3)) {
+      return `As respostas não batem: ${inteiroBR(ditos)} contatos com ${umaCasa(conv)}% de conversão dariam ${inteiroBR(daria)} vendas, mas foram ditas ${inteiroBR(vendas)}. Confira com o cliente.`;
+    }
+  }
+  const queixas = marcadas(r.E5).filter((x) => x !== "caixa");
+  const esperadas = QUEIXAS_DO_FOCO[foco];
+  if (!esperadas || queixas.length === 0 || queixas.some((x) => esperadas.includes(x))) return null;
+  // Só há o que confrontar se o foco saiu de números, e não do próprio relato.
+  if (vendas === null || n.metaMes.valor === null) return null;
+  return `O cliente citou ${queixas.map((x) => NOME_DA_QUEIXA[x] ?? x).join(" e ")}, mas os números apontam outro gargalo. Mostre a conta a ele antes de seguir.`;
+}
+
+function montarPonte(p: {
+  foco: Foco;
+  vendas: number | null;
+  alvo: number | null;
+  conv: number;
+  convHoje: number;
+  contatosHoje: number | null;
+  dose: Doses;
+}): DegrauDaPonte[] {
+  if (p.foco === "validar" || p.alvo === null) return [];
+  const hoje = Math.round(p.vendas ?? 0);
+  const degraus: DegrauDaPonte[] = [
+    {
+      id: "hoje",
+      nome: p.vendas === null ? "Hoje (não medido)" : "Hoje",
+      vendas: hoje,
+      tipo: "hoje",
+    },
+  ];
+  let soma = hoje;
+  const ganho = (id: string, nome: string, vendas: number) => {
+    const cabe = Math.min(Math.round(vendas), Math.max(0, p.alvo! - soma));
+    if (cabe <= 0) return;
+    degraus.push({ id, nome, vendas: cabe, tipo: "ganho" });
+    soma += cabe;
+  };
+  if (p.foco === "vendas" || p.foco === "atendimento") {
+    ganho(
+      "conversao",
+      p.foco === "atendimento" ? "Atender e acompanhar" : "Converter melhor",
+      ((p.contatosHoje ?? 0) * (p.conv - p.convHoje)) / 100,
+    );
+  }
+  if (p.foco === "leads") {
+    ganho("anuncios", "Anúncios", (p.dose.contatosDeAnuncio * p.conv) / 100);
+    ganho("conhecidos", "Conhecidos", ((p.dose.quente.contatos ?? 0) * p.conv) / 100);
+    ganho("fria", "Prospecção fria", ((p.dose.fria.contatos ?? 0) * p.conv) / 100);
+  }
+  // Diferença de arredondamento de uma venda não é "o que falta".
+  if (p.alvo - soma > (p.foco === "leads" ? 1 : 0))
+    degraus.push({ id: "falta", nome: "Ainda sem fonte", vendas: p.alvo - soma, tipo: "falta" });
+  else if (p.alvo > soma) degraus[degraus.length - 1]!.vendas += p.alvo - soma;
+  return degraus;
+}
+
+function montarFontes(r: RespostasDaFase0, foco: Foco, d: Doses, ticket: number | null): Fonte[] {
+  const leads = foco === "leads";
+  const cresce = leads || foco === "escala";
+  const grava = simNao(r.D10);
+  const porDia = d.verba / 30;
+  const cobrirTudo =
+    leads && d.faltaContatos !== null && d.faltaContatos > d.contatosDeAnuncio
+      ? ` Para o anúncio cobrir a meta sozinho, seriam ${reaisBR(Math.ceil((d.faltaContatos * d.cpl) / 5_000) * 5_000)} por mês.`
+      : "";
+
+  const anuncios: Fonte = {
+    id: "anuncios",
+    nome: "Anúncios",
+    situacao: !d.podeAnunciar ? "espera" : cresce ? "ligar" : "manter",
+    dose: d.podeAnunciar
+      ? `${reaisBR(porDia)} por dia`
+      : foco === "validar"
+        ? "Depois da oferta provada"
+        : "Falta verba",
+    porque: !d.podeAnunciar
+      ? foco === "validar"
+        ? "Anunciar antes de provar a oferta queima dinheiro."
+        : `Abaixo de ${reaisBR(hipotese(r, "X1"))} por mês o anúncio mal aprende.${cobrirTudo}`
+      : !cresce
+        ? "Mantenha o que já roda, sem aumentar, até a venda melhorar."
+        : `Uma campanha só, com 3 anúncios: verba pequena dividida não aprende.${cobrirTudo}`,
+    contatos: d.podeAnunciar && leads ? d.contatosDeAnuncio : null,
+  };
+  if (d.podeAnunciar && cresce && d.verba >= 300_000)
+    anuncios.porque = `Uma campanha principal e uma parte menor para quem já visitou.${cobrirTudo}`;
+
+  const ligaQuente = leads ? d.quente.porDia > 0 : foco !== "escala";
+  const conhecidos: Fonte = {
+    id: "conhecidos",
+    nome: "Conhecidos e clientes antigos",
+    situacao: ligaQuente ? "ligar" : "manter",
+    dose: leads
+      ? d.quente.porDia > 0
+        ? `${d.quente.porDia} ${d.quente.porDia === 1 ? "mensagem" : "mensagens"} por dia`
+        : "Pedir indicação"
+      : foco === "validar"
+        ? "10 conversas"
+        : foco === "retencao"
+          ? "Chamar a base"
+          : foco === "escala"
+            ? "Pedir indicação"
+            : "Rechamar 90 dias",
+    porque:
+      foco === "validar"
+        ? "Quem já conhece vocês responde com sinceridade e sem custo."
+        : foco === "vendas" || foco === "atendimento"
+          ? "Quem chegou e não comprou é a venda mais perto. Custa só tempo."
+          : "Custa só tempo e traz contato que já confia. É sempre a primeira fonte a ligar.",
+    contatos: leads ? d.quente.contatos : null,
+  };
+
+  const conteudo: Fonte = {
+    id: "conteudo",
+    nome: "Conteúdo",
+    situacao: foco === "validar" || grava !== true ? "espera" : cresce ? "ligar" : "manter",
+    dose:
+      foco === "validar"
+        ? "Depois da oferta provada"
+        : grava === null
+          ? "Falta saber quem grava"
+          : !grava
+            ? "Ninguém topa gravar"
+            : cresce
+              ? "4 vídeos por mês"
+              : "Manter o ritmo",
+    porque:
+      grava === true
+        ? "Demora a dar retorno, por isso não entra na conta do mês. Os melhores vídeos viram anúncio."
+        : "Use fotos, provas e depoimentos até alguém topar aparecer.",
+    contatos: null,
+  };
+
+  const ligaFria = leads && d.fria.porDia > 0;
+  const fria: Fonte = {
+    id: "fria",
+    nome: "Prospecção fria",
+    situacao: ligaFria ? "ligar" : "espera",
+    dose: ligaFria
+      ? `${d.fria.porDia} abordagens por dia`
+      : ticket === null
+        ? "Falta o ticket"
+        : !d.friaVale
+          ? "Ticket baixo para isso"
+          : "Ainda não precisa",
+    porque: ligaFria
+      ? `O ticket de ${reaisBR(ticket!)} paga o tempo de abordar um a um.`
+      : d.friaVale
+        ? "Entra quando as outras fontes não bastarem."
+        : "Abordar um a um custa mais tempo do que a venda paga.",
+    contatos: leads ? d.fria.contatos : null,
+  };
+  return [anuncios, conhecidos, conteudo, fria];
+}
+
+// ─── as tarefas ───────────────────────────────────────────────────────────────────────────────
+
+export type Servico = "trafego" | "social" | "criativos" | "paginas" | "crm" | "estrategia";
+export const NOME_DO_SERVICO: Record<Servico, string> = {
+  trafego: "Tráfego pago",
+  social: "Social media",
+  criativos: "Criativos e vídeos",
+  paginas: "Site ou página",
+  crm: "CRM e atendimento",
+  estrategia: "Estratégia e oferta",
+};
+
+export type GrupoDaTarefa =
+  | "base"
+  | "oferta"
+  | "anuncios"
+  | "conhecidos"
+  | "conteudo"
+  | "fria"
+  | "vendas"
+  | "clientes"
+  | "medir";
+export const NOME_DO_GRUPO: Record<GrupoDaTarefa, string> = {
+  base: "Posicionamento",
+  oferta: "Oferta",
+  anuncios: "Anúncios",
+  conhecidos: "Conhecidos",
+  conteudo: "Conteúdo",
+  fria: "Prospecção fria",
+  vendas: "Vendas e atendimento",
+  clientes: "Pós-venda",
+  medir: "Medir",
+};
+
+/** Dias até o prazo de cada etapa (1ª semana, 2ª semana, semanas 3 e 4). */
+export const PRAZO_DA_ETAPA = { 1: 7, 2: 14, 3: 28 } as const;
+export type EtapaDoCaminho = keyof typeof PRAZO_DA_ETAPA;
+
+export interface TarefaDoCaminho {
+  /** No formato do vínculo de tarefas da trilha, com o código `CA`, que nenhuma área usa. */
+  id: string;
+  etapa: EtapaDoCaminho;
+  grupo: GrupoDaTarefa;
+  titulo: string;
+  porque: string;
+  como: string;
+  quem: "agencia" | "cliente" | "ambos";
+  onde?: { href: string; rotulo: string };
+  /** O serviço que a entrega; sem ele, é do cliente ou de qualquer contrato. */
+  servico?: Servico;
+  /** Faz parte do contrato (S1)? O que não faz vira conversa para ampliar. */
+  contratada: boolean;
+  /** Volta todo ciclo: concluída, pode ser criada de novo. */
+  repete?: boolean;
+}
+
+const CONTEUDO = { href: "/app/conteudo", rotulo: "Conteúdo" };
+const CAMPANHAS = { href: "/app/marketing/geracao-de-demanda", rotulo: "Campanhas" };
+const CRIATIVOS = { href: "/app/guia/ir/criativos", rotulo: "Criativos da campanha" };
+const CONEXOES = { href: "/app/connections", rotulo: "Conexões" };
+const CLIENTES = { href: "/app/clientes", rotulo: "CRM" };
+const VENDAS = { href: "/app/vendas", rotulo: "Vendas" };
+const RESPOSTAS_RAPIDAS = { href: "/app/templates", rotulo: "Respostas rápidas" };
+const PROSPECCAO = { href: "/app/prospecting", rotulo: "Prospecção" };
+const PERGUNTAS_INICIAIS = { href: "/app/guia?aba=fase0", rotulo: "Perguntas iniciais" };
+
+/** Os canais que se criam quando a resposta é "não temos, mas queremos". */
+const CANAIS: ReadonlyArray<readonly [string, string, string]> = [
+  ["A4a", "21", "Instagram"],
+  ["A4e", "22", "Facebook"],
+  ["A4d", "23", "TikTok"],
+  ["A4b", "24", "YouTube"],
+  ["A4c", "25", "LinkedIn"],
+];
+
+function montarTarefas(
+  r: RespostasDaFase0,
+  c: Omit<Caminho, "tarefas">,
+  d: Doses,
+): TarefaDoCaminho[] {
+  const contratados = marcadas(r.S1);
+  const cobre = (s?: Servico) =>
+    !s ||
+    contratados.length === 0 ||
+    contratados.includes(s) ||
+    // Quem cuida de social ou de tráfego já escolhe oferta e ângulo.
+    (s === "estrategia" && contratados.some((x) => x === "trafego" || x === "social"));
+
+  const lista: TarefaDoCaminho[] = [];
+  const add = (n: string, t: Omit<TarefaDoCaminho, "id" | "contratada">) =>
+    lista.push({ ...t, id: `F2.CA.${n}`, contratada: cobre(t.servico) });
+
+  const { foco } = c;
+  const leads = foco === "leads";
+  const vendaOuAtendimento = foco === "vendas" || foco === "atendimento";
+  const validar = foco === "validar";
+  const grava = simNao(r.D10) === true;
+  const verba = reaisBR(d.verba);
+  const demora = opcao(r.D3b);
+
+  // ── a oferta, quando ainda não vende ──
+  if (validar) {
+    const porque = "O negócio ainda não tem venda que prove a oferta.";
+    add("01", {
+      etapa: 1,
+      grupo: "oferta",
+      titulo: "Escrever a oferta em uma frase",
+      porque,
+      como: "Para quem é, que resultado entrega, em quanto tempo e por quanto. Se não couber em uma frase, está confusa.",
+      quem: "ambos",
+      servico: "estrategia",
+    });
+    add("02", {
+      etapa: 1,
+      grupo: "oferta",
+      titulo: "Listar 30 conhecidos que têm o problema",
+      porque: "Dá para validar sem gastar com anúncio.",
+      como: "Nome, de onde se conhecem e por que essa pessoa teria interesse.",
+      quem: "cliente",
+    });
+    add("03", {
+      etapa: 1,
+      grupo: "oferta",
+      titulo: "Montar o roteiro da conversa de validação",
+      porque: "Perguntar certo evita elogio que não vira venda.",
+      como: "Três perguntas sobre o problema, uma sobre o que já tentou e o convite para comprar.",
+      quem: "agencia",
+      servico: "estrategia",
+    });
+    add("04", {
+      etapa: 2,
+      grupo: "oferta",
+      titulo: "Conversar com 10 pessoas e oferecer",
+      porque: "Só quem paga valida.",
+      como: "Anote as palavras exatas da pessoa, a objeção e se comprou.",
+      quem: "cliente",
+      onde: CLIENTES,
+    });
+    add("05", {
+      etapa: 3,
+      grupo: "oferta",
+      titulo: "Ajustar a oferta com as objeções ouvidas",
+      porque: "Corrigir agora sai de graça; corrigir com anúncio no ar custa caro.",
+      como: "Junte as objeções que se repetem e mude preço, garantia ou promessa.",
+      quem: "ambos",
+      servico: "estrategia",
+    });
+  }
+
+  // ── atendimento e venda ──
+  if (!validar && (atendimentoRuim(r) || demora === "horas")) {
+    add("06", {
+      etapa: 1,
+      grupo: "vendas",
+      titulo: "Definir quem responde e a meta de responder em minutos",
+      porque:
+        opcao(r.D3a) === "ninguem"
+          ? "Hoje ninguém é responsável por atender."
+          : demora === "horas"
+            ? "Hoje a resposta demora horas."
+            : "Hoje a resposta leva um dia ou mais.",
+      como: "Uma pessoa por horário, com substituto, e a mensagem de boas-vindas pronta.",
+      quem: "ambos",
+      servico: "crm",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+  }
+  if (vendaOuAtendimento) {
+    add("07", {
+      etapa: 1,
+      grupo: "vendas",
+      titulo: "Ler 10 conversas perdidas e anotar o motivo",
+      porque: "O motivo real está na conversa, não na opinião.",
+      como: "Marque onde a pessoa parou: demora, preço, dúvida, sem retorno ou perfil errado.",
+      quem: "agencia",
+      servico: "crm",
+      onde: CLIENTES,
+    });
+    add("08", {
+      etapa: 1,
+      grupo: "vendas",
+      titulo: "Escrever o roteiro de venda e as respostas às 3 objeções",
+      porque: "Quem atende precisa saber conduzir, não só responder.",
+      como: "Abertura, perguntas, oferta, objeções e pedido de fechamento.",
+      quem: "agencia",
+      servico: "crm",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+    add("09", {
+      etapa: 2,
+      grupo: "vendas",
+      titulo: "Criar a sequência de retorno para quem não respondeu",
+      porque: "Contato sem retorno esfria e parece falta de procura.",
+      como: "Quatro mensagens em 10 dias, cada uma com um motivo novo para responder.",
+      quem: "agencia",
+      servico: "crm",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+    add("10", {
+      etapa: 2,
+      grupo: "vendas",
+      titulo: "Chamar de novo os contatos dos últimos 90 dias",
+      porque: "É a venda mais perto e não custa anúncio.",
+      como: "Comece por quem pediu preço e parou. Use a sequência de retorno.",
+      quem: "cliente",
+      onde: CLIENTES,
+    });
+    add("11", {
+      etapa: 3,
+      grupo: "vendas",
+      titulo: "Treinar quem atende e medir a conversão de novo",
+      porque: "O roteiro só vale se for usado.",
+      como: "Uma simulação por pessoa e, em duas semanas, compare a conversão.",
+      quem: "ambos",
+      servico: "crm",
+      onde: VENDAS,
+    });
+  }
+  if (!validar && marcadas(r.E5).includes("noshow")) {
+    add("12", {
+      etapa: 2,
+      grupo: "vendas",
+      titulo: "Ligar os lembretes de agendamento",
+      porque: "O cliente relatou faltas.",
+      como: "Confirmação na hora, lembrete no dia anterior e outro uma hora antes.",
+      quem: "agencia",
+      servico: "crm",
+      onde: { href: "/app/agenda", rotulo: "Agenda" },
+    });
+  }
+
+  // ── anúncios ──
+  const acesso = (id: string) => simNao(r[id]) === true;
+  if (d.podeAnunciar && !(opcao(r.M1) === "concedido" && ["M2", "M3", "M4"].every(acesso))) {
+    add("13", {
+      etapa: 1,
+      grupo: "base",
+      titulo: "Conectar Business Manager, conta de anúncios, Página e Instagram",
+      porque: "Sem os acessos, a campanha não sobe.",
+      como: "Peça o acesso de parceiro no Business Manager, nunca a senha.",
+      quem: "ambos",
+      onde: CONEXOES,
+    });
+  }
+  if (d.podeAnunciar && (leads || foco === "escala")) {
+    add("30", {
+      etapa: 1,
+      grupo: "anuncios",
+      titulo: "Escolher a oferta e 3 ângulos de anúncio",
+      porque: `Há ${verba} por mês para investir.`,
+      como: "Um ângulo de dor, um de desejo e um de prova. Um público só.",
+      quem: "agencia",
+      servico: "estrategia",
+      onde: CAMPANHAS,
+      repete: true,
+    });
+    add("31", {
+      etapa: 1,
+      grupo: "anuncios",
+      titulo: "Roteirizar 3 anúncios",
+      porque: "Três é o mínimo para comparar sem espalhar a verba.",
+      como: "Gancho nos 3 primeiros segundos, problema, prova e um pedido só.",
+      quem: "agencia",
+      servico: "criativos",
+      onde: CRIATIVOS,
+      repete: true,
+    });
+    add("32", {
+      etapa: 2,
+      grupo: "anuncios",
+      titulo: grava ? "Gravar os 3 anúncios" : "Criar os 3 anúncios em imagem",
+      porque: grava ? "Tem quem apareça em vídeo." : "Ainda não há quem apareça em vídeo.",
+      como: grava
+        ? "Celular na vertical, luz de frente, três ganchos diferentes por roteiro."
+        : "Foto real do serviço, uma frase grande e o pedido.",
+      quem: grava ? "ambos" : "agencia",
+      servico: "criativos",
+      onde: CRIATIVOS,
+      repete: true,
+    });
+    add("33", {
+      etapa: 2,
+      grupo: "anuncios",
+      titulo: "Editar e aprovar os anúncios",
+      porque: "O cliente aprova antes de gastar.",
+      como: "Legenda na tela, corte seco e o que não pode aparecer conferido.",
+      quem: "agencia",
+      servico: "criativos",
+      onde: CRIATIVOS,
+      repete: true,
+    });
+    add("34", {
+      etapa: 2,
+      grupo: "anuncios",
+      titulo: leads
+        ? `Subir a campanha com ${reaisBR(d.verba / 30)} por dia`
+        : "Aumentar a verba em degraus de 20%",
+      porque: leads
+        ? `A conta espera cerca de ${plural(d.contatosDeAnuncio, "contato", "contatos")} por mês.`
+        : "Subir de uma vez desregula o que já funciona.",
+      como: leads
+        ? "Uma campanha, um conjunto e 3 anúncios. Não mexa por 7 dias."
+        : "Um degrau por semana, só enquanto o custo por cliente couber na margem.",
+      quem: "agencia",
+      servico: "trafego",
+      onde: CAMPANHAS,
+    });
+    add("35", {
+      etapa: 3,
+      grupo: "anuncios",
+      titulo: "Ler o custo por contato e trocar o anúncio mais fraco",
+      porque: "Depois de 7 dias já dá para comparar.",
+      como: `Compare com ${reaisBR(d.cpl)} por contato, o número usado na conta.`,
+      quem: "agencia",
+      servico: "trafego",
+      onde: CAMPANHAS,
+      repete: true,
+    });
+  }
+
+  // ── conhecidos ──
+  if (leads && d.quente.porDia > 0) {
+    add("36", {
+      etapa: 1,
+      grupo: "conhecidos",
+      titulo: "Listar clientes antigos e conhecidos para chamar",
+      porque: "É a fonte mais barata: custa só tempo.",
+      como: "Agenda do celular, clientes antigos e quem já pediu preço.",
+      quem: "cliente",
+      onde: { href: "/app/clientes/importar", rotulo: "Importar contatos" },
+    });
+    add("37", {
+      etapa: 1,
+      grupo: "conhecidos",
+      titulo: "Escrever a mensagem para conhecidos, com pedido de indicação",
+      porque: "Mensagem pessoal responde mais que texto pronto.",
+      como: "Pergunte como a pessoa está, diga o que mudou e peça: quem você conhece que precisa disso?",
+      quem: "agencia",
+      servico: "estrategia",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+    add("38", {
+      etapa: 2,
+      grupo: "conhecidos",
+      titulo: `Chamar ${plural(d.quente.porDia, "conhecido", "conhecidos")} por dia útil`,
+      porque:
+        d.quente.contatos === null
+          ? "É um volume de partida, até a meta ser definida."
+          : `A conta espera cerca de ${plural(d.quente.contatos, "contato", "contatos")} por mês.`,
+      como: "Uma a uma, em horário fixo, e anote cada resposta no CRM.",
+      quem: "cliente",
+      onde: CLIENTES,
+      repete: true,
+    });
+  }
+
+  // ── prospecção fria ──
+  if (leads && d.fria.porDia > 0) {
+    add("39", {
+      etapa: 1,
+      grupo: "fria",
+      titulo: "Montar a lista do perfil ideal",
+      porque: "O ticket paga o tempo de abordar um a um.",
+      como: "Comece com 100 nomes que se parecem com o melhor cliente que já tiveram.",
+      quem: "agencia",
+      servico: "estrategia",
+      onde: PROSPECCAO,
+    });
+    add("40", {
+      etapa: 2,
+      grupo: "fria",
+      titulo: "Escrever o roteiro de prospecção com 3 retornos",
+      porque: "Muita resposta só vem no segundo ou terceiro toque.",
+      como: "Primeira mensagem curta, com um motivo específico para aquela pessoa.",
+      quem: "agencia",
+      servico: "estrategia",
+      onde: PROSPECCAO,
+    });
+    add("41", {
+      etapa: 3,
+      grupo: "fria",
+      titulo: `Abordar ${plural(d.fria.porDia, "pessoa", "pessoas")} por dia útil`,
+      porque:
+        d.fria.contatos === null
+          ? "É um volume de partida, até a meta ser definida."
+          : `A conta espera cerca de ${plural(d.fria.contatos, "contato", "contatos")} por mês.`,
+      como: "Horário fixo todo dia. Pare quem pedir para não receber.",
+      quem: "cliente",
+      onde: PROSPECCAO,
+      repete: true,
+    });
+  }
+
+  // ── conteúdo ──
+  if (grava && (leads || foco === "escala")) {
+    add("42", {
+      etapa: 2,
+      grupo: "conteudo",
+      titulo: "Escolher 3 temas e roteirizar 4 vídeos",
+      porque: "Conteúdo começa junto com o anúncio porque demora a dar retorno.",
+      como: "Dúvida que o cliente sempre faz, um caso real, um erro comum e os bastidores.",
+      quem: "agencia",
+      servico: "social",
+      onde: CONTEUDO,
+      repete: true,
+    });
+    add("43", {
+      etapa: 3,
+      grupo: "conteudo",
+      titulo: "Gravar os 4 vídeos em um dia só",
+      porque: "Um dia por mês cabe na agenda; toda semana, não.",
+      como: "Leve os roteiros prontos e troque de roupa ou de lugar entre um e outro.",
+      quem: "ambos",
+      servico: "social",
+      onde: CONTEUDO,
+      repete: true,
+    });
+    add("44", {
+      etapa: 3,
+      grupo: "conteudo",
+      titulo: "Editar, aprovar e agendar os vídeos",
+      porque: "Um por semana mantém o perfil vivo para quem vem do anúncio.",
+      como: "O que passar da média de visualizações vira anúncio no mês seguinte.",
+      quem: "agencia",
+      servico: "social",
+      onde: CONTEUDO,
+      repete: true,
+    });
+  }
+
+  // ── quem já comprou ──
+  if (foco === "retencao") {
+    add("14", {
+      etapa: 1,
+      grupo: "clientes",
+      titulo: "Listar quem comprou há mais de 60 dias",
+      porque: "A base está parada.",
+      como: "Nome, o que comprou e quando faria sentido comprar de novo.",
+      quem: "cliente",
+      onde: VENDAS,
+    });
+    add("15", {
+      etapa: 2,
+      grupo: "clientes",
+      titulo: "Criar uma oferta de retorno para a base",
+      porque: "Precisa de um motivo para voltar agora.",
+      como: "Um próximo passo natural do que a pessoa já comprou, com prazo.",
+      quem: "ambos",
+      servico: "estrategia",
+    });
+  }
+  if (!validar && (foco === "retencao" || marcadas(r.D7).includes("nenhum"))) {
+    add("16", {
+      etapa: foco === "retencao" ? 1 : 3,
+      grupo: "clientes",
+      titulo: "Criar a mensagem de pós-venda e o pedido de indicação",
+      porque: "Hoje o cliente não volta nem indica.",
+      como: "Uma mensagem 3 dias depois, perguntando do resultado, e outra pedindo uma indicação.",
+      quem: "agencia",
+      servico: "crm",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+  }
+
+  // ── o que falta na casa ──
+  if (!validar && r.A3?.naoTem === "quer") {
+    add("20", {
+      etapa: 3,
+      grupo: "base",
+      titulo: "Criar o site: uma página com oferta, provas e WhatsApp",
+      porque: "Não têm site e querem ter.",
+      como: "Uma página só: o que faz, para quem, provas, dúvidas e o botão de contato.",
+      quem: "agencia",
+      servico: "paginas",
+      onde: CAMPANHAS,
+    });
+  }
+  if (!validar && r.A4f?.naoTem === "quer") {
+    add("26", {
+      etapa: 2,
+      grupo: "base",
+      titulo: "Criar o Google Meu Negócio e pedir 10 avaliações",
+      porque: "Não têm e querem ter. É gratuito e pega quem já está procurando.",
+      como: "Fotos reais, horário, serviços e um link curto para o cliente avaliar.",
+      quem: "ambos",
+      servico: "paginas",
+    });
+  }
+  const canais = validar ? [] : CANAIS.filter(([id]) => r[id]?.naoTem === "quer");
+  canais.forEach(([, n, nome]) =>
+    add(n, {
+      etapa: 3,
+      grupo: "base",
+      titulo: `Criar o perfil no ${nome}`,
+      porque: `Não têm ${nome} e querem ter.`,
+      como: "Nome igual ao dos outros canais, descrição com a oferta e link para o WhatsApp.",
+      quem: "agencia",
+      servico: "social",
+    }),
+  );
+  const [texto, video] = [simNao(r.H3), simNao(r.H4)];
+  if (!validar && (texto !== null || video !== null) && !texto && !video) {
+    add("27", {
+      etapa: 1,
+      grupo: "base",
+      titulo: "Pedir 5 depoimentos a clientes satisfeitos",
+      porque: "Não há prova para mostrar no anúncio nem no site.",
+      como: "Pergunte como era antes, o que mudou e se indicaria. Vídeo de celular serve.",
+      quem: "cliente",
+    });
+  }
+  const guarda = opcao(r.D6);
+  if (!validar && (guarda === "nenhum" || guarda === "planilha")) {
+    add("28", {
+      etapa: vendaOuAtendimento ? 1 : 2,
+      grupo: "vendas",
+      titulo: "Colocar todos os contatos no CRM, com etapa e próximo passo",
+      porque:
+        guarda === "nenhum"
+          ? "Hoje os contatos não ficam guardados em lugar nenhum."
+          : "Planilha não avisa quem ficou sem retorno.",
+      como: "Importe o que existir e combine: contato novo entra no CRM no mesmo dia.",
+      quem: "agencia",
+      servico: "crm",
+      onde: CLIENTES,
+    });
+  }
+  if (r.A6?.naoSei === true || (!respondida(r.A6) && (leads || foco === "escala"))) {
+    add("29", {
+      etapa: 1,
+      grupo: "base",
+      titulo: "Pedir logo, fotos e vídeos da empresa",
+      porque: "Ainda não há pasta de materiais, e tudo o que se produz depende dela.",
+      como: "Uma pasta compartilhada, com fotos reais do lugar, da equipe e do serviço.",
+      quem: "cliente",
+      onde: PERGUNTAS_INICIAIS,
+    });
+  }
+
+  // ── medir ──
+  const medir = c.faltaMedir.filter((x) => x.pergunta !== "K5" && x.pergunta !== "G6");
+  if (medir.length > 0 && !validar) {
+    add("45", {
+      etapa: 1,
+      grupo: "medir",
+      titulo: `Começar a medir: ${medir.map((x) => x.nome.toLowerCase()).join(", ")}`.slice(0, 250),
+      porque: "Sem esses números a conta usa hipótese. Com eles, vira só matemática.",
+      como: medir.map((x) => `${x.nome}: ${x.como}`).join("\n"),
+      quem: "ambos",
+      onde: VENDAS,
+    });
+  }
+  if (c.faltaMedir.some((x) => x.pergunta === "K5" || x.pergunta === "G6")) {
+    add("46", {
+      etapa: 1,
+      grupo: "medir",
+      titulo: "Fechar com o cliente a meta de 90 dias e o ticket médio",
+      porque: "Sem os dois não dá para dizer quanto falta.",
+      como: "Pergunte quanto quer faturar por mês e quanto cada cliente gasta em média.",
+      quem: "ambos",
+      onde: PERGUNTAS_INICIAIS,
+    });
+  }
+  const numericas = new Set(["K5", "G6", "G0a", "K6", "D3a"]);
+  const levantar = paraLevantar(r).filter((p) => !numericas.has(p.id) && p.id !== "A6");
+  if (levantar.length > 0) {
+    add("47", {
+      etapa: 2,
+      grupo: "medir",
+      titulo: `Levantar com o cliente ${plural(levantar.length, "resposta que faltou", "respostas que faltaram")}`,
+      porque: "Foram marcadas como “Não sei” nas perguntas iniciais.",
+      como: levantar.map((p) => p.rotulo).join("\n"),
+      quem: "ambos",
+      onde: PERGUNTAS_INICIAIS,
+    });
+  }
+
+  const ordem = Object.keys(NOME_DO_GRUPO);
+  // Dentro da etapa, o que serve ao foco vem antes; e responder rápido e ter os acessos, antes de tudo.
+  const cresce = leads || foco === "escala";
+  const frente = (id: string) =>
+    id === "F2.CA.06" ? -300 : id === "F2.CA.13" && cresce ? -200 : 0;
+  const doFoco: Partial<Record<Foco, GrupoDaTarefa[]>> = {
+    atendimento: ["vendas"],
+    vendas: ["vendas"],
+    retencao: ["clientes"],
+  };
+  const peso = (t: TarefaDoCaminho) =>
+    frente(t.id) + (doFoco[foco]?.includes(t.grupo) ? -100 : 0) + ordem.indexOf(t.grupo);
+  return lista
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => a.t.etapa - b.t.etapa || peso(a.t) - peso(b.t) || a.i - b.i)
+    .map(({ t }) => t);
+}
+
+/** Uma tarefa do caminho → o que gravar em Tarefas. */
+export function tarefaDoCaminhoParaCriar(t: TarefaDoCaminho, inicio: string): TarefaParaCriar {
+  return {
+    acaoId: t.id,
+    titulo: t.titulo,
+    descricao: [
+      `Caminho da empresa · ${NOME_DO_GRUPO[t.grupo]}`,
+      "",
+      `Por quê: ${t.porque}`,
+      "",
+      t.como,
+      ...(t.onde ? ["", `Onde fazer: ${t.onde.rotulo}`] : []),
+    ].join("\n"),
+    prazo: somarDias(inicio, PRAZO_DA_ETAPA[t.etapa]),
+    lado: t.quem === "ambos" ? null : t.quem,
+    ritmo: null,
+  };
+}
+
+/** A tarefa já existe e não precisa de outra? A que se repete volta depois de concluída. */
+export function jaCriada(
+  t: Pick<TarefaDoCaminho, "repete">,
+  vinculo: { taskId: string | null; status: string | null } | undefined,
+): boolean {
+  if (!vinculo?.taskId || vinculo.status === "cancelled") return false;
+  return !(t.repete && vinculo.status === "done");
+}
+
+// ─── a calculadora ────────────────────────────────────────────────────────────────────────────
+
+export interface EntradaDaCalculadora {
+  contatos: number;
+  /** % */
+  conversao: number;
+  ticketCents: number;
+}
+/** Contatos × conversão × ticket: a matemática inteira. */
+export function projetar(e: EntradaDaCalculadora): { vendas: number; receitaCents: number } {
+  const vendas = (e.contatos * e.conversao) / 100;
+  return { vendas, receitaCents: Math.round(vendas * e.ticketCents) };
+}

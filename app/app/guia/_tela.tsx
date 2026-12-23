@@ -13,6 +13,7 @@ import { abaDoGuia, type AbaDoGuia } from "@/lib/guia/retorno";
 import { travaAtiva } from "@/lib/guia/trava";
 import { FASES } from "@/lib/guia/tipos";
 
+import { CaminhoDoGuia } from "./_caminho";
 import { DossieEIa } from "./_dossie";
 import { EstudosDoGuia } from "./_estudos";
 import { IdeiasDoGuia } from "./_ideias";
@@ -32,13 +33,13 @@ export function GuiaTela() {
   const [editandoPerfil, setEditandoPerfil] = useState(false);
   // Quem volta de uma tela de configuração (`?aba=plano`) cai na aba de onde saiu.
   const parametros = useSearchParams();
-  // A aba é a que a pessoa clicou; antes disso, a do endereço (`?aba=plano`); sem nenhuma, o Guia, ou as
+  // A aba é a que a pessoa clicou; antes disso, a do endereço (`?aba=plano`); sem nenhuma, o Caminho, ou as
   // perguntas iniciais quando a trava da Fase 0 está ligada.
   const [escolhida, setAba] = useState<AbaDoGuia | null>(null);
   const abaPedida = parametros.get("aba");
   const travada = travaAtiva(trilha.data);
   const aba: AbaDoGuia =
-    escolhida ?? (abaPedida ? abaDoGuia(abaPedida) : travada ? "fase0" : "guia");
+    escolhida ?? (abaPedida ? abaDoGuia(abaPedida) : travada ? "fase0" : "caminho");
   const passosFeitos = useMemo<ReadonlySet<string>>(
     () =>
       new Set(
@@ -75,8 +76,9 @@ export function GuiaTela() {
       >
         {(
           [
-            ["guia", t("Guia")],
+            ["caminho", t("Caminho")],
             ["fase0", t("Perguntas iniciais")],
+            ["guia", t("Trilha")],
             ["estudos", t("Estudos")],
             ["ideias", t("Ideias")],
             ["dossie", t("Dossiê e IA")],
@@ -94,6 +96,13 @@ export function GuiaTela() {
           </button>
         ))}
       </div>
+      {aba === "caminho" ? (
+        <CaminhoDoGuia
+          trilha={trilha.data ?? null}
+          erro={trilha.isError}
+          aoResponder={() => setAba("fase0")}
+        />
+      ) : null}
       {aba === "fase0" ? <Fase0DoGuia /> : null}
       {aba === "guia" ? (
         <VisaoDoGuia
