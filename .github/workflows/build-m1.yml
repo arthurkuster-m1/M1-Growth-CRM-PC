@@ -2,9 +2,11 @@
 #
 # Por que existe: a VPS do M1 tem 2 núcleos e leva 10–15 min para construir o app; um
 # runner do GitHub faz o mesmo em poucos minutos. Este workflow constrói o app e o publica
-# como um arquivo (`m1-build.tgz`) num release público de nome fixo, `m1-build-latest`.
+# como um arquivo (`m1-build.tgz`) num release de nome fixo, `m1-build-latest`.
 # A VPS vigia esse release (serviço `m1-puxar-build`, a cada 2 min), baixa o arquivo novo,
-# troca a pasta `.next` e reinicia o app — sem nenhuma porta aberta e sem segredo no GitHub.
+# troca a pasta `.next` e reinicia o app — sem nenhuma porta aberta. O repositório é
+# privado: a VPS baixa com uma chave só de leitura (ver o cabeçalho de `deploy/vps/m1-puxar-build.sh`), e o runner
+# de repositório privado tem 2 núcleos e 8 GB, metade do que tinha quando ele era público.
 #
 # ⚠️ O release `m1-build-latest` NÃO é uma versão do produto e não começa com `v`: a tag
 # `v*` é o gatilho de atualização do DeskcommCRM original (ver tag-so-nasce-da-main.test.ts).
