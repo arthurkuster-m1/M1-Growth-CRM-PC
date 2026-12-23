@@ -123,8 +123,8 @@ const SIGLAS: Record<FormatoDaPeca, string> = {
   stories: "ST",
 };
 /**
- * O ID que a pessoa lê: "VC-0014". O número é da peça para sempre e não se repete na empresa; a
- * sigla acompanha o formato. Por isso "14" sozinho já acha a peça.
+ * O ID que a pessoa lê: "VC-0014". O número é o menor livre na empresa (o de uma peça excluída
+ * volta a ser usado); a sigla acompanha o formato. Por isso "14" sozinho já acha a peça.
  */
 export const codigoDaPeca = (p: { numero: number; formato: FormatoDaPeca | null }): string =>
   `${p.formato ? SIGLAS[p.formato] : "CT"}-${String(p.numero).padStart(4, "0")}`;
