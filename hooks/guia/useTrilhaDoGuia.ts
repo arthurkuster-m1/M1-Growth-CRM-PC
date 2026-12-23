@@ -11,6 +11,8 @@ import {
   type NaoTem,
   type RespostasDaFase0,
 } from "@/lib/guia/onboarding";
+import type { AjusteDaTarefa, AjustesPorAcao } from "@/lib/guia/ajustes-da-tarefa";
+import type { Tarefa } from "@/lib/tarefas/tipos";
 
 export const CHAVE_DA_TRILHA = ["guia", "trilha"] as const;
 
@@ -33,6 +35,10 @@ export interface RespostaDaTrilha {
   tarefas: Record<string, TarefaDaAcao>;
   /** O dia em que cada fase começou, por número da fase. */
   inicios: Record<number, string>;
+  /** `false` (ou ausente) quando falta a migration 0737: a ordem é a do catálogo e não se arrasta. */
+  ordemDisponivel?: boolean;
+  /** A posição que a pessoa deu a cada tarefa, por id de ação. */
+  ordem?: Record<string, number>;
   /** `false` quando falta a migration 0710 (a trilha segue com o motor padrão). */
   motoresDisponivel: boolean;
   /** Os motores que a agência ligou. */
@@ -53,7 +59,11 @@ export interface TarefaDaAcao {
   status: string | null;
   /** YYYY-MM-DD */
   prazo: string | null;
+  /** A tarefa inteira, como está em Tarefas (sem a descrição). */
+  tarefa?: TarefaLigada | null;
 }
+
+export type TarefaLigada = Omit<Tarefa, "description">;
 
 export type EntradaDeResposta = {
   valor?: unknown;
@@ -62,8 +72,11 @@ export type EntradaDeResposta = {
   por?: string;
 } | null;
 
-/** A Fase 0 e as marcas da trilha da empresa ativa. */
-export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
+/**
+ * A Fase 0 e as marcas da trilha da empresa ativa. `aoVivo` (a tela do Guia) relê ao voltar para a aba e
+ * a cada 30 segundos: a tarefa que alguém mexeu em Tarefas aparece aqui sem recarregar.
+ */
+export function useTrilhaDoGuia(opts: { ativo?: boolean; aoVivo?: boolean } = {}) {
   return useQuery({
     enabled: opts.ativo ?? true,
     queryKey: CHAVE_DA_TRILHA,
@@ -75,6 +88,7 @@ export function useTrilhaDoGuia(opts: { ativo?: boolean } = {}) {
       return dados;
     },
     staleTime: 15_000,
+    ...(opts.aoVivo ? { refetchOnWindowFocus: true, refetchInterval: 30_000 } : {}),
   });
 }
 
@@ -185,6 +199,44 @@ export interface PedidoDeTarefasDaFase {
   inicio: string;
   contexto: { tipo: string; motores: string[]; fechamento: string[]; temTime: boolean };
   acoes: string[];
+  /** O que a pessoa mudou em cada tarefa antes de criar. */
+  ajustes?: AjustesPorAcao;
+  /** `false` = tarefa avulsa: não grava o início da fase. */
+  comecarFase?: boolean;
+}
+
+/** Uma tarefa escolhida no pop-up de criar, com o que a pessoa preencheu. */
+export interface TarefaEscolhida {
+  id: string;
+  ajuste: AjusteDaTarefa;
+}
+
+/** Guarda a ordem de uma lista de tarefas (a lista muda na hora; volta se o servidor recusar). */
+export function useReordenarTarefasDoGuia() {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: "guia-ordem" },
+    mutationFn: async (acoes: string[]) =>
+      (await apiClient.put("/api/v1/guia/trilha/ordem", { acoes })) as unknown,
+    onMutate: async (acoes) => {
+      const mudar = (posicoes: Record<string, number | undefined>) =>
+        qc.setQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA, (atual) => {
+          if (!atual) return atual;
+          const ordem = { ...atual.ordem };
+          for (const [id, p] of Object.entries(posicoes)) {
+            if (p === undefined) delete ordem[id];
+            else ordem[id] = p;
+          }
+          return { ...atual, ordem };
+        });
+      const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.ordem ?? {};
+      mudar(Object.fromEntries(acoes.map((id, i) => [id, i])));
+      await qc.cancelQueries({ queryKey: CHAVE_DA_TRILHA });
+      return { voltar: () => mudar(Object.fromEntries(acoes.map((id) => [id, antes[id]]))) };
+    },
+    onError: (_e, _v, ctx) => ctx?.voltar(),
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+  });
 }
 
 /** Gera em Tarefas as tarefas de uma fase da trilha (a prévia da tela decide quais). */
@@ -198,7 +250,10 @@ export function useGerarTarefasDaFase() {
           pedido,
         )
       ).data,
-    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["crm_tasks"] });
+      return qc.invalidateQueries({ queryKey: CHAVE_DA_TRILHA });
+    },
   });
 }
 

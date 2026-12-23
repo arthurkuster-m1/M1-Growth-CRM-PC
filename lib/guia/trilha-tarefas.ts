@@ -3,7 +3,8 @@
  * uma tarefa em Tarefas, com título, descrição (onde fazer e a checklist das configurações), prazo e
  * quem faz. A mesma conta alimenta a prévia da tela e a rota que cria, para as duas nunca divergirem.
  *
- * O que não gera tarefa: ação "quando houver demanda" (não tem data) e ação que já gerou a dela.
+ * O que não gera tarefa: ação que já gerou a dela e ação "quando houver demanda" (não tem data), a
+ * não ser que a pessoa a escolha: aí nasce sem prazo.
  * Ação que se repete gera só a PRIMEIRA vez (o prazo é o fim do primeiro período); o ritmo vai na
  * descrição. As repetições seguintes ficam para uma etapa própria: os modelos de tarefa do app só
  * repetem por dia, semana ou mês, e há no máximo 60 por empresa.
@@ -43,8 +44,8 @@ export interface TarefaParaCriar {
   acaoId: string;
   titulo: string;
   descricao: string;
-  /** YYYY-MM-DD: o fim da janela, ou o fim do primeiro período do que se repete. */
-  prazo: string;
+  /** YYYY-MM-DD: o fim da janela, ou o fim do primeiro período do que se repete. Nulo = sem prazo. */
+  prazo: string | null;
   /** Quem faz, no vocabulário do Cronograma. "Agência e cliente" fica sem lado. */
   lado: "agencia" | "cliente" | null;
   ritmo: Recorrencia | null;
@@ -68,13 +69,12 @@ function descricaoDa(t: TarefaGerada, fase: FaseDaTrilha, ritmo: Recorrencia | n
   return linhas.join("\n");
 }
 
-/** Uma tarefa da fase → o que gravar; `null` se não tem data para gravar (sob demanda). */
-export function tarefaParaCriar(t: TarefaGerada, fase: FaseDaTrilha): TarefaParaCriar | null {
+/** Uma tarefa da fase → o que gravar (o prazo é nulo no que é sob demanda). */
+export function tarefaParaCriar(t: TarefaGerada, fase: FaseDaTrilha): TarefaParaCriar {
   const ritmo = t.recorrencia?.ritmo ?? null;
   const prazo =
     t.prazo ??
     (t.recorrencia ? somarDias(t.recorrencia.desde, DIAS_DO_RITMO[t.recorrencia.ritmo]) : null);
-  if (prazo === null) return null;
   const lado = t.quem === "agencia" || t.quem === "cliente" ? t.quem : null;
   return {
     acaoId: t.acaoId,
@@ -91,13 +91,14 @@ export interface PrevisaoDaFase {
   criar: TarefaParaCriar[];
   /** Ações pendentes que já têm tarefa (não duplica). */
   jaTemTarefa: number;
-  /** Ações pendentes "quando houver demanda": não geram tarefa. */
-  semData: number;
+  /** Ações pendentes "quando houver demanda": só geram tarefa se a pessoa escolher. */
+  semData: TarefaParaCriar[];
 }
 
 /**
  * O que a fase cria. `jaTemTarefa` são os ids de ação que já têm tarefa; `somente`, se vier, limita às
- * ações escolhidas na tela. Ação pronta (marcada ou detectada) não gera tarefa.
+ * ações escolhidas na tela. Ação pronta (marcada ou detectada) não gera tarefa, a não ser com `avulsa`
+ * (a pessoa pediu a tarefa daquela ação, e só dela).
  */
 export function previsaoDaFase(
   fase: FaseDaTrilha,
@@ -107,21 +108,22 @@ export function previsaoDaFase(
   passosFeitos: ReadonlySet<string>,
   jaTemTarefa: ReadonlySet<string>,
   somente?: ReadonlySet<string>,
+  avulsa = false,
 ): PrevisaoDaFase {
-  const pendentes = tarefasDaFase(fase, ctx, inicio, feitas, passosFeitos).filter(
+  const pendentes = tarefasDaFase(fase, ctx, inicio, feitas, passosFeitos, avulsa).filter(
     (t) => !somente || somente.has(t.acaoId),
   );
   const criar: TarefaParaCriar[] = [];
   let ja = 0;
-  let sem = 0;
+  const semData: TarefaParaCriar[] = [];
   for (const t of pendentes) {
     if (jaTemTarefa.has(t.acaoId)) {
       ja++;
       continue;
     }
     const nova = tarefaParaCriar(t, fase);
-    if (nova) criar.push(nova);
-    else sem++;
+    if (nova.prazo !== null || somente) criar.push(nova);
+    else semData.push(nova);
   }
-  return { criar, jaTemTarefa: ja, semData: sem };
+  return { criar, jaTemTarefa: ja, semData };
 }

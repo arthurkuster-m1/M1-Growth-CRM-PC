@@ -5,6 +5,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { COLUNAS_COM_CLIENTE, comNomeDoCliente } from "@/lib/tarefas/cliente-da-tarefa";
+import { mesclarCamposPersonalizados, type PropriedadeDaTarefa } from "@/lib/tarefas/propriedades";
+import type { Tarefa } from "@/lib/tarefas/tipos";
+
+import { AjusteRecusado, type AjustesPorAcao } from "./ajustes-da-tarefa";
 import { faltaMigrationDoGuia } from "./guardado";
 import { limparResposta, liberada, perguntaPorId, type RespostasDaFase0 } from "./onboarding";
 import { prazoParaTarefa } from "./plano";
@@ -171,7 +176,13 @@ export interface TarefaDaAcao {
   status: string | null;
   /** YYYY-MM-DD, no fuso de São Paulo. */
   prazo: string | null;
+  /** A tarefa inteira (sem a descrição), para editar daqui sem abrir Tarefas. */
+  tarefa: TarefaLigada | null;
 }
+
+export type TarefaLigada = Omit<Tarefa, "description">;
+
+const COLUNAS_DA_TAREFA = `id, organization_id, title, due_date, start_date, priority, status, lead_id, contact_id, assigned_to, created_by, created_at, updated_at, status_option_id, position, custom_fields, cronograma_lado, ${COLUNAS_COM_CLIENTE}`;
 
 export interface TarefasDaTrilha {
   /** `false` quando falta a migration 0709 (a trilha segue funcionando, só não gera tarefa). */
@@ -200,24 +211,27 @@ export async function lerTarefasDaTrilha(
   }
   const ligacoes = (links.data ?? []) as Array<{ acao_id: string; task_id: string | null }>;
   const ids = ligacoes.map((l) => l.task_id).filter((x): x is string => !!x);
-  const situacao = new Map<string, { status: string; due_date: string | null }>();
+  const porId = new Map<string, TarefaLigada>();
   if (ids.length > 0) {
     const { data, error } = await supabase
       .from("crm_tasks")
-      .select("id,status,due_date")
+      .select(COLUNAS_DA_TAREFA)
       .eq("organization_id", orgId)
       .in("id", ids);
     if (error) throw new Error(`Não foi possível ler as tarefas da trilha: ${error.message}`);
-    for (const t of (data ?? []) as Array<{ id: string; status: string; due_date: string | null }>)
-      situacao.set(t.id, { status: t.status, due_date: t.due_date });
+    for (const linha of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+      const t = comNomeDoCliente(linha) as unknown as TarefaLigada;
+      porId.set(t.id, t);
+    }
   }
   const tarefas: Record<string, TarefaDaAcao> = {};
   for (const l of ligacoes) {
-    const t = l.task_id ? situacao.get(l.task_id) : undefined;
+    const t = l.task_id ? porId.get(l.task_id) : undefined;
     tarefas[l.acao_id] = {
       taskId: t ? l.task_id : null,
       status: t?.status ?? null,
       prazo: t?.due_date ? prazoDaTarefaSP(t.due_date) : null,
+      tarefa: t ?? null,
     };
   }
   const inicios: Record<number, string> = {};
@@ -234,8 +248,9 @@ function prazoDaTarefaSP(instante: string): string | null {
 
 /**
  * Cria as tarefas em Tarefas, liga cada uma à sua ação e guarda o início da fase (`fase: null` = as
- * do Caminho, que não começam fase nenhuma). Se o vínculo falhar depois de criar, avisa com a verdade
- * (as tarefas já existem).
+ * do Caminho e a tarefa avulsa, que não começam fase nenhuma). `ajustes` é o que a pessoa mudou antes de
+ * criar, por id de ação: vale por cima do catálogo. Se o vínculo falhar depois de criar, avisa com a
+ * verdade (as tarefas já existem).
  */
 export async function criarTarefasDaTrilha(
   supabase: SupabaseClient,
@@ -244,24 +259,42 @@ export async function criarTarefasDaTrilha(
   fase: FaseDaTrilha | null,
   inicio: string,
   itens: readonly TarefaParaCriar[],
+  ajustes: AjustesPorAcao = {},
 ): Promise<Array<{ acaoId: string; taskId: string }>> {
   if (itens.length === 0) return [];
+  const personalizados = await camposDosAjustes(supabase, orgId, itens, ajustes);
+  // Na ordem em que foram pedidas, e depois de tudo o que já existe na lista de Tarefas.
+  const base = Date.now() / 1000;
   const { data, error } = await supabase
     .from("crm_tasks")
     .insert(
-      itens.map((t) => ({
-        organization_id: orgId,
-        created_by: userId,
-        title: t.titulo,
-        description: t.descricao,
-        priority: "medium",
-        status: "pending",
-        due_date: prazoParaTarefa(t.prazo),
-        cronograma_lado: t.lado,
-      })),
+      itens.map((t, i) => {
+        const a = ajustes[t.acaoId] ?? {};
+        // As mesmas chaves em todas as linhas: numa gravação em lote, a que falta viraria nulo.
+        return {
+          organization_id: orgId,
+          created_by: userId,
+          title: a.title ?? t.titulo,
+          description: a.description === undefined ? t.descricao : a.description,
+          priority: a.priority ?? "medium",
+          status: a.status ?? "pending",
+          status_option_id: a.status_option_id ?? null,
+          due_date:
+            a.due_date !== undefined ? a.due_date : t.prazo ? prazoParaTarefa(t.prazo) : null,
+          start_date: a.start_date ?? null,
+          assigned_to: a.assigned_to ?? null,
+          contact_id: a.contact_id ?? null,
+          cronograma_lado: a.cronograma_lado === undefined ? t.lado : a.cronograma_lado,
+          custom_fields: personalizados[t.acaoId] ?? {},
+          position: base + i / 100,
+        };
+      }),
     )
     .select("id");
   const linhas = (data ?? []) as Array<{ id: string }>;
+  // 23503: o cliente escolhido não é desta empresa (ou foi apagado no meio).
+  if (error?.code === "23503")
+    throw new AjusteRecusado("Um cliente ou responsável escolhido não existe mais. Escolha outro.");
   if (error || linhas.length !== itens.length)
     throw new Error(`Não foi possível criar as tarefas: ${error?.message ?? "retorno incompleto"}`);
 
@@ -296,6 +329,83 @@ export async function criarTarefasDaTrilha(
       code: vinculo.error?.code ?? faseRes.error?.code,
     });
   return criadas;
+}
+
+/** As propriedades personalizadas de cada ajuste, conferidas contra o tipo de cada uma. */
+async function camposDosAjustes(
+  supabase: SupabaseClient,
+  orgId: string,
+  itens: readonly TarefaParaCriar[],
+  ajustes: AjustesPorAcao,
+): Promise<Record<string, Record<string, unknown>>> {
+  const comCampos = itens.filter(
+    (t) => Object.keys(ajustes[t.acaoId]?.custom_fields ?? {}).length > 0,
+  );
+  if (comCampos.length === 0) return {};
+  const { data, error } = await supabase
+    .from("crm_task_properties")
+    .select("id, organization_id, name, type, options, position")
+    .eq("organization_id", orgId);
+  if (error) throw new Error(`Não foi possível ler as propriedades: ${error.message}`);
+  const propriedades = (data ?? []) as unknown as PropriedadeDaTarefa[];
+  const saida: Record<string, Record<string, unknown>> = {};
+  for (const t of comCampos) {
+    const r = mesclarCamposPersonalizados({}, ajustes[t.acaoId]!.custom_fields!, propriedades);
+    if (!r.ok) {
+      const nome = propriedades.find((p) => p.id === r.propriedadeId)?.name;
+      throw new AjusteRecusado(`${t.titulo}: ${nome ? `${nome}, ` : ""}${r.erro}`);
+    }
+    saida[t.acaoId] = r.campos;
+  }
+  return saida;
+}
+
+// ─── a ordem que a pessoa deu às tarefas (0737) ──────────────────────────────────────────────
+
+export interface OrdemGuardada {
+  /** `false` quando falta a migration 0737 (a trilha segue na ordem do catálogo). */
+  disponivel: boolean;
+  /** Posição por id de ação; quem nunca foi movido não aparece. */
+  ordem: Record<string, number>;
+}
+
+export async function lerOrdemDaTrilha(
+  supabase: SupabaseClient,
+  orgId: string,
+): Promise<OrdemGuardada> {
+  const { data, error } = await supabase
+    .from("guia_trilha_ordem")
+    .select("acao_id,posicao")
+    .eq("organization_id", orgId);
+  if (error) {
+    if (faltaMigrationDoGuia(error)) return { disponivel: false, ordem: {} };
+    throw new Error(`Não foi possível ler a ordem das tarefas: ${error.message}`);
+  }
+  const ordem: Record<string, number> = {};
+  for (const l of (data ?? []) as Array<{ acao_id: string; posicao: number }>)
+    ordem[l.acao_id] = l.posicao;
+  return { disponivel: true, ordem };
+}
+
+/** Grava a lista na ordem dada (a posição é o índice). */
+export async function gravarOrdemDaTrilha(
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  acoes: readonly string[],
+): Promise<void> {
+  const agora = new Date().toISOString();
+  const { error } = await supabase.from("guia_trilha_ordem").upsert(
+    acoes.map((acao_id, posicao) => ({
+      organization_id: orgId,
+      acao_id,
+      posicao,
+      updated_by: userId,
+      updated_at: agora,
+    })),
+    { onConflict: "organization_id,acao_id" },
+  );
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
 }
 
 // ─── os motores de aquisição ligados (0710) ──────────────────────────────────────────────────

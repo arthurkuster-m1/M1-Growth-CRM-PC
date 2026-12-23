@@ -71,7 +71,7 @@ describe("a previsão das tarefas da fase", () => {
 
   it("ação 'quando houver demanda' não gera tarefa e é contada", () => {
     const p = previsaoDaFase(3, ctx, "2026-12-01", nenhuma, nenhuma, nenhuma);
-    expect(p.semData).toBeGreaterThan(3);
+    expect(p.semData.length).toBeGreaterThan(3);
     expect(p.criar.some((t) => t.acaoId === "F3.GT.07")).toBe(false);
   });
 
@@ -140,7 +140,7 @@ describe("cada tarefa", () => {
     expect(t.titulo).toHaveLength(255);
   });
 
-  it("sem prazo e sem recorrência não gera", () => {
+  it("sem prazo e sem recorrência nasce sem data", () => {
     expect(
       tarefaParaCriar(
         {
@@ -154,6 +154,32 @@ describe("cada tarefa", () => {
         },
         3,
       ),
-    ).toBeNull();
+    ).toMatchObject({ prazo: null, ritmo: null });
+  });
+});
+
+describe("previsão sob demanda e avulsa", () => {
+  const ctx = {
+    tipo: "completa",
+    motores: ["pago"],
+    fechamento: ["reuniao"],
+    temTime: true,
+  } as const;
+  const nada: ReadonlySet<string> = new Set();
+
+  it("a ação sem data só entra em criar quando a pessoa a escolhe", () => {
+    const solta = previsaoDaFase(3, ctx, "2026-12-01", nada, nada, nada).semData[0]!;
+    const p = previsaoDaFase(3, ctx, "2026-12-01", nada, nada, nada, new Set([solta.acaoId]));
+    expect(p.criar.map((c) => c.acaoId)).toEqual([solta.acaoId]);
+    expect(p.criar[0]!.prazo).toBeNull();
+  });
+
+  it("ação já pronta só gera tarefa quando pedida avulsa", () => {
+    const pronta = new Set(["F1.ON.07"]);
+    const so = new Set(["F1.ON.07"]);
+    expect(previsaoDaFase(1, ctx, "2026-12-01", pronta, nada, nada, so).criar).toHaveLength(0);
+    expect(previsaoDaFase(1, ctx, "2026-12-01", pronta, nada, nada, so, true).criar).toHaveLength(
+      1,
+    );
   });
 });

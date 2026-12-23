@@ -81,6 +81,19 @@ export interface ContextoDaTrilha {
   temTime: boolean;
   /** Ações opcionais que a agência ligou. */
   opcionaisLigadas?: readonly string[];
+  /** A situação da tarefa ligada a cada ação (`pending`, `in_progress`, `done`…), por id de ação. */
+  situacoes?: Readonly<Record<string, string>>;
+}
+
+/** O contexto com a situação das tarefas ligadas: o que muda em Tarefas muda na trilha. */
+export function comTarefasLigadas(
+  ctx: ContextoDaTrilha,
+  tarefas: Readonly<Record<string, { taskId: string | null; status: string | null }>> | undefined,
+): ContextoDaTrilha {
+  const situacoes: Record<string, string> = {};
+  for (const [id, t] of Object.entries(tarefas ?? {}))
+    if (t.taskId && t.status) situacoes[id] = t.status;
+  return { ...ctx, situacoes };
 }
 
 /** O contexto com os motores que a agência LIGOU (a escolha vale mais que o interesse da Fase 0). */
@@ -126,22 +139,36 @@ export function areasComAcoes(fase: FaseDaTrilha, ctx: ContextoDaTrilha) {
 export type EstadoDaAcao = "concluida" | "em_andamento" | "nao_iniciada";
 
 /**
- * `feitas`: ids (de ação ou de configuração) marcados à mão. `passosFeitos`: passos do Guia que o
- * diagnóstico já detectou como prontos. Uma ação com configurações fica pronta quando todas estão;
- * sem configurações, quando foi marcada ou o passo dela foi detectado.
- */
-/**
  * O passo é lido do próprio app (página publicada, conexão feita…)? Então SÓ o app decide: não se
  * marca à mão, e se a página for despublicada o passo volta a ficar pendente.
  */
 export const passoDoApp = (passo: string | undefined): boolean =>
   !!passo && passoPorId(passo)?.confianca === "automatica";
 
+/**
+ * `feitas`: ids (de ação ou de configuração) marcados à mão. `passosFeitos`: passos do Guia que o
+ * diagnóstico já detectou como prontos. Uma ação com configurações fica pronta quando todas estão;
+ * sem configurações, quando foi marcada ou o passo dela foi detectado. Se ela tem tarefa em Tarefas, a
+ * tarefa manda: concluída lá, concluída aqui; e enquanto não está pronta, o andamento é o da tarefa.
+ */
 export function estadoDaAcao(
   x: AcaoDaTrilha,
   ctx: ContextoDaTrilha,
   feitas: ReadonlySet<string>,
   passosFeitos: ReadonlySet<string> = new Set(),
+): EstadoDaAcao {
+  const situacao = ctx.situacoes?.[x.id];
+  if (situacao === "done") return "concluida";
+  const daTrilha = estadoSemTarefa(x, ctx, feitas, passosFeitos);
+  if (daTrilha === "concluida" || !situacao || situacao === "cancelled") return daTrilha;
+  return situacao === "in_progress" ? "em_andamento" : "nao_iniciada";
+}
+
+function estadoSemTarefa(
+  x: AcaoDaTrilha,
+  ctx: ContextoDaTrilha,
+  feitas: ReadonlySet<string>,
+  passosFeitos: ReadonlySet<string>,
 ): EstadoDaAcao {
   const doApp = passoDoApp(x.passo);
   if (!doApp && feitas.has(x.id)) return "concluida";
@@ -248,8 +275,36 @@ export function somarDias(data: string, dias: number): string {
 }
 
 /**
- * As tarefas que a fase cria, a partir da data de início: uma por ação válida que ainda não está
- * pronta. O prazo é o último dia da janela da ação (a janela [1, 1] é o próprio dia de início).
+ * A tarefa que uma ação gera, a partir da data de início da fase. O prazo é o último dia da janela da
+ * ação (a janela [1, 1] é o próprio dia de início); o que já está pronto não entra na checklist.
+ */
+export function tarefaDaAcao(
+  x: AcaoDaTrilha,
+  ctx: ContextoDaTrilha,
+  inicio: string,
+  feitas: ReadonlySet<string>,
+  passosFeitos: ReadonlySet<string> = new Set(),
+): TarefaGerada {
+  const checklist = configuracoesQueValem(x, ctx)
+    .filter((c) =>
+      passoDoApp(c.passo)
+        ? !passosFeitos.has(c.passo!)
+        : !feitas.has(c.id) && !(c.passo && passosFeitos.has(c.passo)),
+    )
+    .map((c) => c.texto);
+  const base = { acaoId: x.id, titulo: x.titulo, quem: x.quem, area: x.area, checklist };
+  if ("dias" in x.prazo) {
+    return { ...base, prazo: somarDias(inicio, x.prazo.dias[1] - 1), recorrencia: null };
+  }
+  if ("recorrencia" in x.prazo) {
+    return { ...base, prazo: null, recorrencia: { ritmo: x.prazo.recorrencia, desde: inicio } };
+  }
+  return { ...base, prazo: null, recorrencia: null };
+}
+
+/**
+ * As tarefas que a fase cria: uma por ação válida que ainda não está pronta (`comProntas` inclui as
+ * prontas, para quem quer a tarefa mesmo assim).
  */
 export function tarefasDaFase(
   fase: FaseDaTrilha,
@@ -257,24 +312,9 @@ export function tarefasDaFase(
   inicio: string,
   feitas: ReadonlySet<string>,
   passosFeitos: ReadonlySet<string> = new Set(),
+  comProntas = false,
 ): TarefaGerada[] {
   return acoesQueValem(fase, ctx)
-    .filter((x) => estadoDaAcao(x, ctx, feitas, passosFeitos) !== "concluida")
-    .map((x): TarefaGerada => {
-      const checklist = configuracoesQueValem(x, ctx)
-        .filter((c) =>
-          passoDoApp(c.passo)
-            ? !passosFeitos.has(c.passo!)
-            : !feitas.has(c.id) && !(c.passo && passosFeitos.has(c.passo)),
-        )
-        .map((c) => c.texto);
-      const base = { acaoId: x.id, titulo: x.titulo, quem: x.quem, area: x.area, checklist };
-      if ("dias" in x.prazo) {
-        return { ...base, prazo: somarDias(inicio, x.prazo.dias[1] - 1), recorrencia: null };
-      }
-      if ("recorrencia" in x.prazo) {
-        return { ...base, prazo: null, recorrencia: { ritmo: x.prazo.recorrencia, desde: inicio } };
-      }
-      return { ...base, prazo: null, recorrencia: null };
-    });
+    .filter((x) => comProntas || estadoDaAcao(x, ctx, feitas, passosFeitos) !== "concluida")
+    .map((x) => tarefaDaAcao(x, ctx, inicio, feitas, passosFeitos));
 }

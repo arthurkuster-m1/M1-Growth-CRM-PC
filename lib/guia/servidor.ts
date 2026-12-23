@@ -78,6 +78,9 @@ export const SEM_TRILHA =
 export const SEM_TAREFAS_DA_TRILHA =
   "O banco ainda não recebeu a atualização das tarefas da trilha (migration 0709). Peça para aplicá-la na VPS.";
 
+export const SEM_ORDEM =
+  "O banco ainda não recebeu a atualização da ordem das tarefas (migration 0737). Peça para aplicá-la na VPS.";
+
 export const SEM_MOTORES =
   "O banco ainda não recebeu a atualização dos motores de aquisição (migration 0710). Peça para aplicá-la na VPS.";
 

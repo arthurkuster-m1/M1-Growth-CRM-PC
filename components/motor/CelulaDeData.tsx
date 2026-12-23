@@ -21,6 +21,8 @@ interface Props {
   /** Vermelho: o prazo passou e a tarefa não foi encerrada. */
   atrasada?: boolean;
   rotulo: string;
+  /** O que aparece sem data (padrão: "Vazio"). */
+  vazioRotulo?: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export function CelulaDeData({
   podeEditar,
   atrasada,
   rotulo,
+  vazioRotulo,
 }: Props) {
   const t = useT();
   const celular = useCelular();
@@ -73,7 +76,7 @@ export function CelulaDeData({
         atrasada && "font-medium text-error-fg",
       )}
     >
-      {valor ? rotuloDaData(valor, fuso, tag, agora) : t("Vazio")}
+      {valor ? rotuloDaData(valor, fuso, tag, agora) : (vazioRotulo ?? t("Vazio"))}
     </button>
   );
   const seletor = (

@@ -1,7 +1,8 @@
 /**
  * POST /api/v1/guia/caminho/tarefas — cria, em Tarefas, as tarefas do Caminho que a pessoa aprovou. O
- * corpo traz só os ids e a data de início: o caminho é RECALCULADO aqui com as respostas gravadas e os
- * números do CRM, e título, descrição e prazo saem dessa conta, nunca do corpo. Id que o caminho atual
+ * corpo traz os ids, a data de início e o que a pessoa ajustou em cada tarefa (prazo, responsável,
+ * status…): o caminho é RECALCULADO aqui com as respostas gravadas e os números do CRM, e o que não foi
+ * ajustado sai dessa conta. Id que o caminho atual
  * não tem é ignorado; tarefa que já existe não se repete. Manager+, org da org ativa, com a guarda do
  * modo somente leitura do suporte e rastro em `audit()` (`guia.caminho_tarefas_criadas`).
  */
@@ -9,6 +10,7 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { AjusteRecusado, ajustesPorAcaoSchema } from "@/lib/guia/ajustes-da-tarefa";
 import { calcularCaminho, jaCriada, tarefaDoCaminhoParaCriar } from "@/lib/guia/caminho";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import { lerMedidoNoCrm } from "@/lib/guia/medido-no-crm";
@@ -31,6 +33,7 @@ const corpoSchema = z.object({
     .array(z.string().regex(/^F2\.CA\.[0-9]{2}$/))
     .min(1)
     .max(60),
+  ajustes: ajustesPorAcaoSchema.optional(),
 });
 
 export async function POST(req: Request): Promise<Response> {
@@ -63,6 +66,7 @@ export async function POST(req: Request): Promise<Response> {
       null,
       corpo.dados.inicio,
       criar.map((t) => tarefaDoCaminhoParaCriar(t, corpo.dados.inicio)),
+      corpo.dados.ajustes,
     );
 
     await audit({
@@ -76,6 +80,8 @@ export async function POST(req: Request): Promise<Response> {
     });
     return ok({ criadas }, { requestId, status: 201 });
   } catch (e) {
+    if (e instanceof AjusteRecusado)
+      return fail("validation_failed", e.message, 422, { requestId });
     if (faltaMigrationDoGuia(e as { code?: string; message?: string }))
       return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
     if ((e as Error).message === "tarefas_criadas_sem_vinculo")

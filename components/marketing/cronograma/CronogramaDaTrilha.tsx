@@ -17,7 +17,7 @@ import {
   type MotorId,
 } from "@/lib/guia/trilha";
 import { ROTULO_DO_RITMO } from "@/lib/guia/trilha-tarefas";
-import { comMotoresLigados, contextoDoPerfil } from "@/lib/guia/trilha-calculos";
+import { comMotoresLigados, comTarefasLigadas, contextoDoPerfil } from "@/lib/guia/trilha-calculos";
 import { cn } from "@/lib/utils";
 
 const QUEM = { agencia: "Agência", cliente: "Cliente", ambos: "Agência e cliente" } as const;
@@ -50,9 +50,12 @@ export function CronogramaDaTrilha() {
     const base =
       comRespostas && trilha ? contextoDasRespostas(trilha.respostas) : contextoDoPerfil(perfil);
     const ids = new Set<string>(MOTORES.map((m) => m.id));
-    return comMotoresLigados(
-      base,
-      (trilha?.motores ?? []).map((m) => m.motorId).filter((id): id is MotorId => ids.has(id)),
+    return comTarefasLigadas(
+      comMotoresLigados(
+        base,
+        (trilha?.motores ?? []).map((m) => m.motorId).filter((id): id is MotorId => ids.has(id)),
+      ),
+      trilha?.tarefas,
     );
   }, [trilha, perfil]);
   const feitas = useMemo(() => new Set(trilha?.feitas ?? []), [trilha?.feitas]);

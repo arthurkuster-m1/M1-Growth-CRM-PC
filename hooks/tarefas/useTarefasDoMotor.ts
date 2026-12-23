@@ -64,7 +64,11 @@ export function useTarefasDoMotor() {
     [query.data],
   );
 
-  const invalidar = () => queryClient.invalidateQueries({ queryKey: ["crm_tasks"] });
+  const invalidar = () => {
+    // O Guia mostra as tarefas que nasceram dele: o que muda aqui muda lá.
+    void queryClient.invalidateQueries({ queryKey: ["guia", "trilha"] });
+    return queryClient.invalidateQueries({ queryKey: ["crm_tasks"] });
+  };
 
   const editar = useMutation({
     mutationFn: ({ id, enviar }: { id: string; enviar: EdicaoDaTarefa; local?: Partial<Tarefa> }) =>

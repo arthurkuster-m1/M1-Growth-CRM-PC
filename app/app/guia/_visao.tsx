@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import {
   DURACAO_DA_FASE,
@@ -9,6 +10,7 @@ import {
   NOME_DA_AREA,
   NOME_DA_FASE,
   OBJETIVO_DA_FASE,
+  acaoPorId,
   type AcaoDaTrilha,
   type FaseDaTrilha,
   type PrazoDaAcao,
@@ -20,16 +22,31 @@ import {
   areasComAcoes,
   configuracoesQueValem,
   comMotoresLigados,
+  comTarefasLigadas,
   contextoDoPerfil,
   estadoDaAcao,
   faseAtual,
   passoDoApp,
   progressoDaFase,
+  tarefaDaAcao,
   type EstadoDaAcao,
   type ProgressoDaFase,
 } from "@/lib/guia/trilha-calculos";
 import type { PerfilGravado } from "@/lib/guia/tipos";
-import type { RespostaDaTrilha, TarefaDaAcao } from "@/hooks/guia/useTrilhaDoGuia";
+import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { useEditarTarefaDoGuia } from "@/hooks/guia/useEditarTarefaDoGuia";
+import {
+  useGerarTarefasDaFase,
+  useReordenarTarefasDoGuia,
+  type RespostaDaTrilha,
+  type TarefaEscolhida,
+} from "@/hooks/guia/useTrilhaDoGuia";
+import type { AjusteDaTarefa } from "@/lib/guia/ajustes-da-tarefa";
+import { naOrdem } from "@/lib/guia/ordem";
+import { ROTULO_DO_RITMO, previsaoDaFase, tarefaParaCriar } from "@/lib/guia/trilha-tarefas";
+import { deCampoLocal } from "@/lib/motor/datas-do-campo";
+import type { OpcaoDeStatus } from "@/lib/tarefas/opcoes-de-status";
+import type { SituacaoDaTarefa } from "@/lib/tarefas/tipos";
 import { type Destino, destinosDaAcao, destinosDaConfiguracao } from "@/lib/guia/destinos";
 import { contextoDasRespostas } from "@/lib/guia/onboarding";
 import { comRetornoAoGuia } from "@/lib/guia/retorno";
@@ -41,6 +58,7 @@ import {
   CheckCircle,
   Circle,
   ClipboardText,
+  ListChecks,
   Gear,
   Handshake,
   Megaphone,
@@ -49,15 +67,12 @@ import {
   Wallet,
 } from "@/lib/ui/icons";
 import type { AreaDaTrilha } from "@/lib/guia/trilha";
-import { GavetaDeTarefas, dataBR } from "./_gaveta-de-tarefas";
+import { CriarTarefas, type ItemParaCriar } from "./_criar-tarefas";
 import { MotoresDoGuia } from "./_motores";
+import { mudancaDeStatus, useDadosDasTarefas } from "./_tarefa-celulas";
+import { ListaDeTarefas, type LinhaDoGuia } from "./_tarefa-lista";
+import { PopupDaTarefa } from "./_tarefa-popup";
 import { cn } from "@/lib/utils";
-
-const ESTADO: Record<EstadoDaAcao, { rotulo: string; classe: string }> = {
-  concluida: { rotulo: "Concluída", classe: "bg-success-bg text-success-fg" },
-  em_andamento: { rotulo: "Em andamento", classe: "bg-info-bg text-info-fg" },
-  nao_iniciada: { rotulo: "Não iniciada", classe: "bg-secondary text-muted-foreground" },
-};
 
 const QUEM: Record<QuemFaz, string> = {
   agencia: "Agência",
@@ -88,7 +103,7 @@ export function rotuloDoPrazo(fase: FaseDaTrilha, prazo: PrazoDaAcao): string {
 }
 
 const ETIQUETA =
-  "rounded-full bg-secondary px-2.5 py-0.5 text-sm sm:text-xs font-medium text-muted-foreground";
+  "inline-flex items-center rounded-full border bg-card px-3 py-1 text-sm font-medium text-muted-foreground";
 
 /** O ícone e o tom de cada área da empresa (a lista de áreas do celular). */
 const VISUAL_DA_AREA: Record<AreaDaTrilha, { icone: typeof Target; tom: string }> = {
@@ -169,152 +184,109 @@ function LinksDeDestino({ destinos, titulo }: { destinos: Destino[]; titulo: str
   );
 }
 
-function CartaoDaAcao({
+/** O que fazer numa ação, onde, e as configurações do app que ela pede. Vai no topo do pop-up. */
+function InfoDaAcao({
   acao,
-  estado,
   passosFeitos,
   feitas,
   onMarcar,
-  tarefa,
-  fase,
   configuracoes,
 }: {
   acao: AcaoDaTrilha;
-  estado: EstadoDaAcao;
   passosFeitos: ReadonlySet<string>;
   feitas: ReadonlySet<string>;
   onMarcar?: (itemId: string, feito: boolean) => void;
-  tarefa?: TarefaDaAcao;
-  fase: FaseDaTrilha;
   configuracoes: ReturnType<typeof configuracoesQueValem>;
 }) {
-  const [aberto, setAberto] = useState(false);
-  const e = ESTADO[estado];
   const doApp = passoDoApp(acao.passo);
   return (
-    <li className="rounded-xl border bg-card shadow-sm">
-      <button
-        type="button"
-        aria-expanded={aberto}
-        onClick={() => setAberto((v) => !v)}
-        className="grid w-full gap-2 p-3 text-left"
-      >
-        <span className="text-base font-medium sm:text-sm">{acao.titulo}</span>
-        <span className="flex flex-wrap gap-1.5 empty:hidden">
-          {/* "Não iniciada" é o normal: etiqueta só no que já andou. */}
-          {estado !== "nao_iniciada" ? (
-            <span
-              className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium sm:text-xs", e.classe)}
-            >
-              {e.rotulo}
-            </span>
-          ) : null}
-          {acao.opcional ? <span className={ETIQUETA}>Opcional</span> : null}
-          {tarefa?.taskId ? (
-            <span className={ETIQUETA}>
-              {tarefa.status === "done" ? "Tarefa concluída" : "Tarefa criada"}
-            </span>
-          ) : null}
-        </span>
-      </button>
-      {aberto ? (
-        <div className="grid gap-2 border-t px-3 py-3 text-base sm:text-sm">
-          <div className="flex flex-wrap gap-1.5">
-            <span className={ETIQUETA}>{QUEM[acao.quem]}</span>
-            <span className={ETIQUETA}>{rotuloDoPrazo(fase, acao.prazo)}</span>
-            {acao.tipo === "arte" ? <span className={ETIQUETA}>Decisão</span> : null}
-          </div>
-          {acao.dica ? <p className="text-muted-foreground">{acao.dica}</p> : null}
-          <LinksDeDestino destinos={destinosDaAcao(acao)} titulo="Onde fazer" />
-          <p className="text-sm text-muted-foreground sm:text-xs">{SUPORTE[acao.suporte]}</p>
-          {tarefa?.taskId ? (
-            <p className="text-sm text-muted-foreground sm:text-xs">
-              Tarefa em Tarefas{tarefa.prazo ? `, prazo ${dataBR(tarefa.prazo)}` : ""}.
-              {tarefa.status === "done" && estado !== "concluida"
-                ? " A tarefa foi concluída: marque a ação como feita se estiver pronta."
-                : ""}
-            </p>
-          ) : null}
-          {configuracoes.length === 0 && doApp ? (
-            <p
-              className={`rounded-xl px-4 py-3 text-base sm:text-sm ${
-                passosFeitos.has(acao.passo!)
-                  ? "bg-success-bg text-success-fg"
-                  : "bg-secondary text-muted-foreground"
-              }`}
-            >
-              {passosFeitos.has(acao.passo!)
-                ? "Feita no app (já publicada ou configurada). Se você desfizer lá, volta a ficar pendente aqui."
-                : "O app marca como feita sozinho quando você publicar ou configurar. Faça lá em cima, em “No app”."}
-            </p>
-          ) : null}
-          {configuracoes.length === 0 && !doApp && onMarcar ? (
-            <label className="flex items-center gap-2 text-base font-medium sm:text-sm">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={feitas.has(acao.id)}
-                onChange={(e) => onMarcar(acao.id, e.target.checked)}
-              />
-              Marcar como feita
-            </label>
-          ) : null}
-          {configuracoes.length > 0 ? (
-            <ul className="grid gap-1.5" aria-label="Configurações no app">
-              {configuracoes.map((c) => {
-                const detectada = c.passo !== undefined && passosFeitos.has(c.passo);
-                const marcada = feitas.has(c.id);
-                return (
-                  <li key={c.id} className="grid gap-2 rounded-xl bg-secondary p-3">
-                    <label className="flex items-start gap-3 text-base sm:text-sm">
-                      {onMarcar ? (
-                        <input
-                          type="checkbox"
-                          className="mt-1 size-5 shrink-0 accent-primary"
-                          checked={detectada || (!passoDoApp(c.passo) && marcada)}
-                          disabled={passoDoApp(c.passo)}
-                          onChange={(e) => onMarcar(c.id, e.target.checked)}
-                        />
-                      ) : (
-                        <span
-                          aria-hidden
-                          className={detectada ? "text-success-fg" : "text-muted-foreground"}
-                        >
-                          {detectada ? "✓" : "○"}
-                        </span>
-                      )}
-                      <span>
-                        {c.texto}
-                        {detectada ? (
-                          <span className="ml-2 text-sm font-medium text-success-fg sm:text-xs">
-                            Feito no app
-                          </span>
-                        ) : null}
-                      </span>
-                    </label>
-                    {detectada ? null : (
-                      <LinksDeDestino
-                        destinos={destinosDaConfiguracao(c, acao)}
-                        titulo="Configurar"
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-        </div>
+    <section
+      aria-label="O que fazer"
+      className="grid shrink-0 gap-3 rounded-2xl border bg-secondary/50 p-4 text-base"
+    >
+      <div className="flex flex-wrap gap-1.5">
+        <span className={ETIQUETA}>{NOME_DA_AREA[acao.area]}</span>
+        <span className={ETIQUETA}>{QUEM[acao.quem]}</span>
+        <span className={ETIQUETA}>{rotuloDoPrazo(acao.fase, acao.prazo)}</span>
+        {acao.tipo === "arte" ? <span className={ETIQUETA}>Decisão</span> : null}
+        {acao.opcional ? <span className={ETIQUETA}>Opcional</span> : null}
+        <span className={ETIQUETA}>{SUPORTE[acao.suporte]}</span>
+      </div>
+      {acao.dica ? <p className="leading-relaxed">{acao.dica}</p> : null}
+      <LinksDeDestino destinos={destinosDaAcao(acao)} titulo="Onde fazer" />
+      {configuracoes.length === 0 && doApp ? (
+        <p
+          className={cn(
+            "rounded-xl px-4 py-3",
+            passosFeitos.has(acao.passo!) ? "bg-success-bg text-success-fg" : "border bg-card",
+          )}
+        >
+          {passosFeitos.has(acao.passo!)
+            ? "Feita no app (já publicada ou configurada). Se você desfizer lá, volta a ficar pendente aqui."
+            : "O app conclui sozinho quando você publicar ou configurar."}
+        </p>
       ) : null}
-    </li>
+      {configuracoes.length > 0 ? (
+        <ul className="grid gap-2" aria-label="Configurações no app">
+          {configuracoes.map((c) => {
+            const detectada = c.passo !== undefined && passosFeitos.has(c.passo);
+            const marcada = feitas.has(c.id);
+            return (
+              <li
+                key={c.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-3"
+              >
+                <label className="flex min-w-56 flex-1 items-start gap-3">
+                  {onMarcar ? (
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-5 shrink-0 accent-primary"
+                      checked={detectada || (!passoDoApp(c.passo) && marcada)}
+                      disabled={passoDoApp(c.passo)}
+                      onChange={(e) => onMarcar(c.id, e.target.checked)}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      className={detectada ? "text-success-fg" : "text-muted-foreground"}
+                    >
+                      {detectada ? "✓" : "○"}
+                    </span>
+                  )}
+                  <span>
+                    {c.texto}
+                    {detectada ? (
+                      <span className="ml-2 text-sm font-medium text-success-fg">Feito no app</span>
+                    ) : null}
+                  </span>
+                </label>
+                {detectada ? null : (
+                  <LinksDeDestino destinos={destinosDaConfiguracao(c, acao)} titulo="Configurar" />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
+/** Hoje, no relógio de quem está na tela, em YYYY-MM-DD. */
+const hoje = (): string => new Date().toLocaleDateString("sv-SE");
+
+const SITUACAO: Record<EstadoDaAcao, SituacaoDaTarefa> = {
+  concluida: "done",
+  em_andamento: "in_progress",
+  nao_iniciada: "pending",
+};
+
 /**
  * A VISÃO GERAL do Guia (docs/PLANO-TRILHA-FASE-0-E-1-M1.md): o caminho de 3 fases em cima e, embaixo,
- * um quadro com uma coluna por área da empresa e um cartão por ação, com o status de cada uma.
+ * as áreas da empresa com uma linha por ação: ordem, prazo, quem faz e status, tudo editável ali.
  *
- * O status vem dos passos que o diagnóstico já detecta. Ainda não há marcação à mão das ações nem
- * as perguntas iniciais (Fase 0): o contexto sai do perfil do Guia e a tela avisa.
+ * Ação com tarefa É a tarefa de Tarefas: o que muda lá muda aqui, e o contrário. Mudar o prazo, a pessoa
+ * ou o andamento de uma ação sem tarefa cria a tarefa dela; concluir direto só marca como feita.
  */
 export function VisaoDoGuia({
   passosFeitos,
@@ -328,6 +300,9 @@ export function VisaoDoGuia({
   trilha?: RespostaDaTrilha | null;
   onMarcar?: (itemId: string, feito: boolean) => void;
 }) {
+  const dados = useDadosDasTarefas();
+  const gerar = useGerarTarefasDaFase();
+  const reordenar = useReordenarTarefasDoGuia();
   const comRespostas = !!trilha?.disponivel && Object.keys(trilha.respostas).length > 0;
   const ctx = useMemo(() => {
     const base =
@@ -336,7 +311,7 @@ export function VisaoDoGuia({
     const ligados = (trilha?.motores ?? [])
       .map((m) => m.motorId)
       .filter((id): id is MotorId => ids.has(id));
-    return comMotoresLigados(base, ligados);
+    return comTarefasLigadas(comMotoresLigados(base, ligados), trilha?.tarefas);
   }, [comRespostas, trilha, perfil]);
   const nenhuma = useMemo<ReadonlySet<string>>(
     () => new Set(trilha?.feitas ?? []),
@@ -345,7 +320,9 @@ export function VisaoDoGuia({
   const marcar = trilha?.disponivel ? onMarcar : undefined;
   const atual = faseAtual(ctx, nenhuma, passosFeitos);
   const [escolhida, setEscolhida] = useState<FaseDaTrilha | null>(null);
-  const [gavetaAberta, setGavetaAberta] = useState(false);
+  const [criando, setCriando] = useState(false);
+  const [inicioEscolhido, setInicioEscolhido] = useState<string | null>(null);
+  const [abertaId, setAbertaId] = useState<string | null>(null);
   const [vista, setVista] = useState<"lista" | "geral">("lista");
   const [areaAberta, setAreaAberta] = useState<AreaDaTrilha | null>(null);
   const fase = escolhida ?? atual;
@@ -355,8 +332,184 @@ export function VisaoDoGuia({
     2: progressoDaFase(2, ctx, nenhuma, passosFeitos),
     3: progressoDaFase(3, ctx, nenhuma, passosFeitos),
   };
-  const validas = acoesQueValem(fase, ctx);
+  const validas = naOrdem(acoesQueValem(fase, ctx), trilha?.ordem);
   const resumo = progresso[fase];
+
+  const comTarefas = !!trilha?.disponivel && trilha.tarefasDisponivel;
+  const contexto = {
+    tipo: ctx.tipo,
+    motores: [...ctx.motores],
+    fechamento: [...ctx.fechamento],
+    temTime: ctx.temTime,
+  };
+  const criarUma = (acaoId: string, ajuste: AjusteDaTarefa) => {
+    const daFase = acaoPorId(acaoId)?.fase ?? fase;
+    return gerar.mutateAsync({
+      fase: daFase,
+      inicio: trilha?.inicios?.[daFase] ?? hoje(),
+      contexto,
+      acoes: [acaoId],
+      ajustes: { [acaoId]: ajuste },
+      comecarFase: false,
+    });
+  };
+  const editar = useEditarTarefaDoGuia(criarUma);
+  /** Tarefa que nasce de um toque na linha: só com o que a pessoa escolheu, sem inventar prazo. */
+  const editarOuCriar = (id: string, enviar: AjusteDaTarefa, local = {}) =>
+    void editar(id, trilha?.tarefas[id]?.taskId ? enviar : { due_date: null, ...enviar }, local);
+
+  function mudarStatus(id: string, opcao: OpcaoDeStatus) {
+    const acao = acaoPorId(id);
+    if (!acao) return;
+    const { enviar, local } = mudancaDeStatus(opcao);
+    const temTarefa = !!trilha?.tarefas[id]?.taskId;
+    const pronta = opcao.grupo === "done";
+    if (!pronta) {
+      const semMarca = new Set([...nenhuma].filter((x) => x !== id));
+      const semTarefa = { ...ctx, situacoes: {} };
+      if (estadoDaAcao(acao, semTarefa, semMarca, passosFeitos) === "concluida") {
+        toast.info(
+          "As configurações desta ação já estão prontas. Abra e desmarque uma para reabrir.",
+        );
+        return;
+      }
+      if (nenhuma.has(id)) marcar?.(id, false);
+    }
+    if (temTarefa) return editarOuCriar(id, enviar, local);
+    if (pronta && !passoDoApp(acao.passo)) return marcar?.(id, true);
+    // Voltar para "A fazer" o que não tem tarefa é só tirar a marca.
+    if (opcao.id === dados.opcoes.find((o) => o.grupo === "pending")?.id) return;
+    if (!comTarefas) {
+      toast.error("Para guardar o andamento, o banco precisa da migration 0709.");
+      return;
+    }
+    editarOuCriar(id, enviar, local);
+  }
+
+  /** Marcar a última configuração conclui a ação: a tarefa dela, se houver, conclui junto. */
+  const marcarConfiguracao = (acao: AcaoDaTrilha) => (itemId: string, feito: boolean) => {
+    marcar?.(itemId, feito);
+    const depois = new Set(nenhuma);
+    if (feito) depois.add(itemId);
+    const ligada = trilha?.tarefas[acao.id];
+    const concluido = dados.opcoes.find((o) => o.grupo === "done");
+    if (!feito || !concluido || !ligada?.taskId || ligada.status === "done") return;
+    if (estadoDaAcao(acao, { ...ctx, situacoes: {} }, depois, passosFeitos) !== "concluida") return;
+    const { enviar, local } = mudancaDeStatus(concluido);
+    editarOuCriar(acao.id, enviar, local);
+  };
+
+  const linhaDe = (x: AcaoDaTrilha): LinhaDoGuia => {
+    const ligada = trilha?.tarefas?.[x.id];
+    const estado = estadoDaAcao(x, ctx, nenhuma, passosFeitos);
+    return {
+      id: x.id,
+      titulo: x.titulo,
+      nota: x.opcional ? "Opcional" : undefined,
+      sugestaoDePrazo: ligada?.taskId ? undefined : rotuloDoPrazo(x.fase, x.prazo),
+      situacao:
+        estado !== "concluida" && ligada?.taskId && ligada.status
+          ? (ligada.status as SituacaoDaTarefa)
+          : SITUACAO[estado],
+      tarefa: ligada?.taskId ? (ligada.tarefa ?? null) : null,
+      statusTravado:
+        passoDoApp(x.passo) && passosFeitos.has(x.passo!)
+          ? "O app detectou que isto já está pronto."
+          : undefined,
+    };
+  };
+  const listaDaArea = (area: AreaDaTrilha, lista: AcaoDaTrilha[]) => (
+    <ListaDeTarefas
+      rotulo={`Tarefas de ${NOME_DA_AREA[area]}`}
+      linhas={lista.map(linhaDe)}
+      dados={dados}
+      podeEditar={!!marcar}
+      podeMudarTarefa={comTarefas}
+      aoAbrir={setAbertaId}
+      aoMudar={(id, enviar) => editarOuCriar(id, enviar, enviar)}
+      aoMudarStatus={mudarStatus}
+      aoReordenar={
+        trilha?.ordemDisponivel
+          ? (ids) => reordenar.mutate(ids, { onError: showApiError })
+          : undefined
+      }
+    />
+  );
+
+  const inicio = inicioEscolhido ?? trilha?.inicios?.[fase] ?? hoje();
+  const inicioValido = /^\d{4}-\d{2}-\d{2}$/.test(inicio) ? inicio : hoje();
+  const jaTem = new Set(
+    Object.entries(trilha?.tarefas ?? {})
+      .filter(([, l]) => l.taskId !== null)
+      .map(([id]) => id),
+  );
+  const previsao = criando
+    ? previsaoDaFase(fase, ctx, inicioValido, nenhuma, passosFeitos, jaTem)
+    : null;
+  const itensDaArea = (area: AreaDaTrilha): ItemParaCriar[] => {
+    if (!previsao) return [];
+    const deAgora = new Map(previsao.criar.map((i) => [i.acaoId, i]));
+    const semData = new Map(previsao.semData.map((i) => [i.acaoId, i]));
+    return validas
+      .filter((x) => x.area === area)
+      .flatMap((x) => {
+        const agora = deAgora.get(x.id);
+        const item = agora ?? semData.get(x.id);
+        if (!item) return [];
+        const nota = item.ritmo
+          ? `Repete ${ROTULO_DO_RITMO[item.ritmo]}: esta é a primeira vez`
+          : agora
+            ? undefined
+            : "Quando houver demanda";
+        return [{ ...item, marcada: !!agora, nota }];
+      });
+  };
+
+  function criarEscolhidas(escolhidas: TarefaEscolhida[]) {
+    gerar.mutate(
+      {
+        fase,
+        inicio: inicioValido,
+        contexto,
+        acoes: escolhidas.map((e) => e.id),
+        ajustes: Object.fromEntries(escolhidas.map((e) => [e.id, e.ajuste])),
+      },
+      {
+        onSuccess: (r) => {
+          toast.success(
+            `${r.criadas.length} ${r.criadas.length === 1 ? "tarefa criada" : "tarefas criadas"} em Tarefas.`,
+          );
+          setCriando(false);
+        },
+        onError: showApiError,
+      },
+    );
+  }
+
+  const aberta = abertaId ? acaoPorId(abertaId) : undefined;
+  const sugestao = () => {
+    const base = tarefaParaCriar(
+      tarefaDaAcao(aberta!, ctx, trilha?.inicios?.[aberta!.fase] ?? hoje(), nenhuma, passosFeitos),
+      aberta!.fase,
+    );
+    return {
+      title: base.titulo,
+      description: base.descricao,
+      due_date: base.prazo ? deCampoLocal(`${base.prazo}T00:00`, dados.fuso) : null,
+      cronograma_lado: base.lado,
+      status: SITUACAO[estadoDaAcao(aberta!, ctx, nenhuma, passosFeitos)],
+    };
+  };
+  async function criarDoPopup(id: string, ajuste: AjusteDaTarefa): Promise<boolean> {
+    try {
+      const { criadas } = await criarUma(id, ajuste);
+      toast.success(criadas.length > 0 ? "Tarefa criada em Tarefas." : "Esta tarefa já existia.");
+      return true;
+    } catch (e) {
+      showApiError(e);
+      return false;
+    }
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -418,20 +571,20 @@ export function VisaoDoGuia({
         aria-label={`Quadro da Fase ${fase}`}
         className="grid gap-4 rounded-2xl border bg-card p-4 shadow-sm"
       >
-        <div className="grid gap-1">
+        <div className="grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
               Fase {fase} · {NOME_DA_FASE[fase]}
             </h2>
-            <div className="flex flex-wrap gap-1.5 text-sm font-medium sm:text-xs">
-              <span className="min-h-10 rounded-full bg-success-bg px-3 py-1.5 text-success-fg">
-                {resumo.concluidas} concluídas
+            <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+              <span className="inline-flex min-h-9 items-center rounded-full bg-success-bg px-3.5 text-success-fg">
+                {resumo.concluidas} {resumo.concluidas === 1 ? "concluída" : "concluídas"}
               </span>
-              <span className="min-h-10 rounded-full bg-info-bg px-3 py-1.5 text-info-fg">
+              <span className="inline-flex min-h-9 items-center rounded-full bg-info-bg px-3.5 text-info-fg">
                 {resumo.emAndamento} em andamento
               </span>
-              <span className="min-h-10 rounded-full bg-secondary px-3 py-1.5 text-muted-foreground">
-                {resumo.naoIniciadas} não iniciadas
+              <span className="inline-flex min-h-9 items-center rounded-full bg-secondary px-3.5 text-muted-foreground">
+                {resumo.naoIniciadas} {resumo.naoIniciadas === 1 ? "não iniciada" : "não iniciadas"}
               </span>
             </div>
           </div>
@@ -470,7 +623,10 @@ export function VisaoDoGuia({
         </div>
 
         <div
-          className={cn("items-start gap-3 lg:grid-cols-2", vista === "lista" ? "grid" : "hidden")}
+          className={cn(
+            "grid-flow-dense items-start gap-3 lg:grid-cols-2",
+            vista === "lista" ? "grid" : "hidden",
+          )}
           data-testid="areas-em-lista"
         >
           {areasComAcoes(fase, ctx).map((area) => {
@@ -482,19 +638,23 @@ export function VisaoDoGuia({
             const visual = VISUAL_DA_AREA[area];
             const Icone = visual.icone;
             const SeloIcone = selo.icone;
-            const aberta = areaAberta === area;
+            const areaEstaAberta = areaAberta === area;
             const janela = janelaDaArea(lista);
             const pct = lista.length === 0 ? 0 : Math.round((100 * concluidas) / lista.length);
             return (
               <section
                 key={area}
                 aria-label={`Área ${NOME_DA_AREA[area]}`}
-                className="rounded-2xl border bg-card shadow-sm"
+                className={cn(
+                  "overflow-hidden rounded-2xl border bg-card shadow-sm",
+                  // Aberta, ocupa a largura toda: cada tarefa cabe numa linha só.
+                  areaEstaAberta && "lg:col-span-2",
+                )}
               >
                 <button
                   type="button"
-                  aria-expanded={aberta}
-                  onClick={() => setAreaAberta(aberta ? null : area)}
+                  aria-expanded={areaEstaAberta}
+                  onClick={() => setAreaAberta(areaEstaAberta ? null : area)}
                   className="grid w-full gap-3 p-4 text-left"
                 >
                   <span className="flex items-center gap-3">
@@ -527,7 +687,10 @@ export function VisaoDoGuia({
                     <CaretDown
                       size={20}
                       aria-hidden
-                      className={cn("shrink-0 transition-transform", aberta && "rotate-180")}
+                      className={cn(
+                        "shrink-0 transition-transform",
+                        areaEstaAberta && "rotate-180",
+                      )}
                     />
                   </span>
                   <span
@@ -546,23 +709,7 @@ export function VisaoDoGuia({
                     />
                   </span>
                 </button>
-                {aberta ? (
-                  <ul className="grid gap-2 border-t p-3">
-                    {lista.map((x) => (
-                      <CartaoDaAcao
-                        key={x.id}
-                        acao={x}
-                        fase={fase}
-                        estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
-                        passosFeitos={passosFeitos}
-                        feitas={nenhuma}
-                        onMarcar={marcar}
-                        tarefa={trilha?.tarefas?.[x.id]}
-                        configuracoes={configuracoesQueValem(x, ctx)}
-                      />
-                    ))}
-                  </ul>
-                ) : null}
+                {areaEstaAberta ? <div className="border-t">{listaDaArea(area, lista)}</div> : null}
               </section>
             );
           })}
@@ -590,54 +737,67 @@ export function VisaoDoGuia({
                     {lista.length}
                   </span>
                 </h3>
-                <ul className="grid gap-2">
-                  {lista.map((x) => (
-                    <CartaoDaAcao
-                      key={x.id}
-                      acao={x}
-                      fase={fase}
-                      estado={estadoDaAcao(x, ctx, nenhuma, passosFeitos)}
-                      passosFeitos={passosFeitos}
-                      feitas={nenhuma}
-                      onMarcar={marcar}
-                      tarefa={trilha?.tarefas?.[x.id]}
-                      configuracoes={configuracoesQueValem(x, ctx)}
-                    />
-                  ))}
-                </ul>
+                <div className="overflow-hidden rounded-xl border bg-card">
+                  {listaDaArea(area, lista)}
+                </div>
               </section>
             );
           })}
         </div>
-        <p className="flex items-center gap-1 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground sm:text-xs">
-          <CaretRight size={12} aria-hidden /> Toque numa área para ver as tarefas e, numa tarefa,
-          quem faz, o prazo, a tela do app e as configurações.
+        <p className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-3 text-sm text-muted-foreground">
+          <ListChecks size={18} className="shrink-0" aria-hidden />
+          Toque no título para ver o que fazer e onde. O prazo, a pessoa e o status se mudam na
+          própria linha, e valem também em Tarefas.
         </p>
 
-        {trilha?.disponivel && trilha.tarefasDisponivel ? (
+        {comTarefas ? (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => setGavetaAberta(true)}
-              className="rounded-xl bg-primary px-4 py-2 text-base font-medium text-primary-foreground shadow-sm sm:text-sm"
+              onClick={() => setCriando(true)}
+              className="min-h-11 rounded-xl bg-primary px-5 text-base font-medium text-primary-foreground shadow-sm"
             >
-              Gerar tarefas desta fase
+              Criar tarefas desta fase
             </button>
-            <span className="text-sm text-muted-foreground sm:text-xs">
-              As tarefas nascem em Tarefas, com quem faz e o prazo. Você vê a prévia antes.
+            <span className="text-sm text-muted-foreground">
+              Você escolhe quais entram e já preenche prazo, responsável e status.
             </span>
           </div>
         ) : null}
       </section>
-      {gavetaAberta && trilha ? (
-        <GavetaDeTarefas
-          fase={fase}
-          ctx={ctx}
-          feitas={nenhuma}
-          passosFeitos={passosFeitos}
-          tarefas={trilha.tarefas ?? {}}
-          inicioDaFase={trilha.inicios?.[fase]}
-          onFechar={() => setGavetaAberta(false)}
+      {criando && trilha ? (
+        <CriarTarefas
+          titulo={`Criar as tarefas: ${NOME_DA_FASE[fase]}`}
+          descricao="Marque o que entra e preencha o que quiser. Só vai para Tarefas quando você clicar em Criar."
+          rotuloDoInicio="Início da fase"
+          inicio={inicio}
+          aoMudarInicio={setInicioEscolhido}
+          grupos={areasComAcoes(fase, ctx).map((area) => ({
+            nome: NOME_DA_AREA[area],
+            itens: itensDaArea(area),
+          }))}
+          criando={gerar.isPending}
+          aoCriar={criarEscolhidas}
+          aoFechar={() => setCriando(false)}
+        />
+      ) : null}
+      {aberta ? (
+        <PopupDaTarefa
+          key={aberta.id}
+          tarefa={trilha?.tarefas[aberta.id]?.tarefa ?? null}
+          sugestao={sugestao()}
+          info={
+            <InfoDaAcao
+              acao={aberta}
+              passosFeitos={passosFeitos}
+              feitas={nenhuma}
+              onMarcar={marcar ? marcarConfiguracao(aberta) : undefined}
+              configuracoes={configuracoesQueValem(aberta, ctx)}
+            />
+          }
+          podeEditar={!!marcar && comTarefas}
+          aoCriar={(ajuste) => criarDoPopup(aberta.id, ajuste)}
+          aoFechar={() => setAbertaId(null)}
         />
       ) : null}
     </div>

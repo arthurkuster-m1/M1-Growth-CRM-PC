@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AbasDeVisualizacao } from "@/components/motor/AbasDeVisualizacao";
 import { ConfigurarVisualizacao } from "@/components/motor/ConfigurarVisualizacao";
@@ -172,7 +172,39 @@ interface Props {
    */
   soPainel?: boolean;
   aoFecharPainel?: () => void;
+  /** Com `soPainel`: abre como pop-up no meio da tela, em vez da gaveta da direita. */
+  popup?: boolean;
+  /** Com `soPainel`: o que vem logo depois do título (no Guia: o que fazer e onde). */
+  topo?: ReactNode;
+  /**
+   * Com `soPainel`: em vez de abrir uma tarefa que existe, começa uma nova já preenchida. `aoCriar`
+   * grava (quem chama decide por qual rota) e devolve se deu certo; o painel então fecha.
+   */
+  rascunhoInicial?: { tarefa: Partial<Tarefa>; aoCriar: (tarefa: Tarefa) => Promise<boolean> };
 }
+
+/** Uma tarefa que ainda não existe no banco, com o mínimo para as células desenharem. */
+const tarefaEmBranco = (dados: Partial<Tarefa>): Tarefa => ({
+  organization_id: "",
+  title: "",
+  description: null,
+  due_date: null,
+  start_date: null,
+  priority: "medium",
+  status: "pending",
+  status_option_id: null,
+  lead_id: null,
+  contact_id: null,
+  cliente_nome: null,
+  assigned_to: null,
+  created_by: null,
+  created_at: "",
+  updated_at: "",
+  custom_fields: {},
+  cronograma_lado: null,
+  ...dados,
+  id: ID_DO_RASCUNHO,
+});
 
 /**
  * TAREFAS — a tabela estilo Notion. Células que se editam no lugar, status com nome e cor
@@ -193,6 +225,9 @@ export function TarefasMotorClient({
   abrirInicial = null,
   soPainel = false,
   aoFecharPainel,
+  popup = false,
+  topo,
+  rascunhoInicial,
 }: Props) {
   const t = useT();
   const tag = useTagDeIdioma();
@@ -223,7 +258,10 @@ export function TarefasMotorClient({
   // A tarefa que ainda está sendo preenchida no pop-up de "Nova tarefa" (ainda não existe no
   // banco). As MESMAS células editáveis da tabela servem a ela: editar a tarefa-rascunho muda o
   // rascunho, não o servidor — só "Criar tarefa" grava.
-  const [rascunho, setRascunho] = useState<Tarefa | null>(null);
+  const [rascunho, setRascunho] = useState<Tarefa | null>(() =>
+    rascunhoInicial ? tarefaEmBranco(rascunhoInicial.tarefa) : null,
+  );
+  const [criandoRascunho, setCriandoRascunho] = useState(false);
   const editarTarefa: typeof editarTarefaBase = (id, enviar, local) => {
     if (id !== ID_DO_RASCUNHO) return editarTarefaBase(id, enviar, local);
     setRascunho((atual) => (atual ? ({ ...atual, ...enviar, ...local } as Tarefa) : atual));
@@ -1100,13 +1138,56 @@ export function TarefasMotorClient({
     await gravarRascunho(montarRascunho({ titulo }));
   }
 
+  /** "Criar tarefa" no rascunho que veio de fora (Guia): um clique por vez; se falhar, fica aberto. */
+  async function criarDoRascunhoInicial() {
+    if (!rascunho || !rascunhoInicial || criandoRascunho) return;
+    setCriandoRascunho(true);
+    const deuCerto = await rascunhoInicial.aoCriar(rascunho);
+    setCriandoRascunho(false);
+    if (deuCerto) aoFecharPainel?.();
+  }
+
   if (soPainel) {
+    const aberta = rascunhoInicial
+      ? rascunho
+      : apagarId
+        ? null
+        : (tarefas.find((x) => x.id === abertaId) ?? null);
     return (
       <>
         <PainelDaTarefa
-          tarefa={apagarId ? null : (tarefas.find((x) => x.id === abertaId) ?? null)}
+          tarefa={aberta}
           colunas={colunas}
           podeEditar={podeEditar}
+          formato={popup ? "popup" : "gaveta"}
+          topo={topo}
+          aviso={
+            popup && !aberta && !apagarId && abertaId
+              ? carregando
+                ? {
+                    titulo: t("Abrindo a tarefa…"),
+                    texto: t("Só um instante."),
+                    carregando: true,
+                  }
+                : {
+                    titulo: t("Não encontrei esta tarefa"),
+                    texto: falhou
+                      ? t("Não foi possível ler as tarefas agora. Feche e tente de novo.")
+                      : t("Ela pode ter sido apagada. Feche e abra de novo pela lista."),
+                    carregando: false,
+                  }
+              : null
+          }
+          nova={
+            rascunhoInicial && podeEditar
+              ? {
+                  aoCriar: () => void criarDoRascunhoInicial(),
+                  aoMudarTitulo: (title) =>
+                    setRascunho((atual) => (atual ? { ...atual, title } : atual)),
+                  criando: criandoRascunho,
+                }
+              : undefined
+          }
           aoSalvarDescricao={(tarefa, description) =>
             void editarTarefa(tarefa.id, { description }, { description })
           }

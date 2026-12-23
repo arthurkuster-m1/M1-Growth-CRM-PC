@@ -35,7 +35,7 @@ export default async function GuiaPage() {
       titulo={t("Guia")}
       descricao={t("O caminho da empresa, fase por fase: o que fazer agora e o que vem depois.")}
     >
-      <GuiaTela />
+      <GuiaTela fuso={user.timezone || "America/Sao_Paulo"} organizacao={org.name ?? ""} />
     </PaginaDeMarketing>
   );
 }

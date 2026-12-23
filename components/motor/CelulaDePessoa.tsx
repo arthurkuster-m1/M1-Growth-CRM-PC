@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
-import { Check } from "@/lib/ui/icons";
+import { Check, UserPlus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface MembroDoMotor {
@@ -18,6 +18,8 @@ interface Props {
   aoEscolher: (id: string | null) => void;
   podeEditar: boolean;
   rotulo: string;
+  /** Só a bolinha com a inicial (o nome fica na dica), para caber numa linha. */
+  compacto?: boolean;
 }
 
 const inicialDe = (nome: string) => [...nome.trim()][0]?.toUpperCase() ?? "?";
@@ -34,7 +36,14 @@ function Avatar({ nome }: { nome: string }) {
 }
 
 /** A coluna "Pessoa" do Notion: avatar + nome; clicar abre a lista da equipe. */
-export function CelulaDePessoa({ membros, valorId, aoEscolher, podeEditar, rotulo }: Props) {
+export function CelulaDePessoa({
+  membros,
+  valorId,
+  aoEscolher,
+  podeEditar,
+  rotulo,
+  compacto = false,
+}: Props) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const atual = valorId ? membros.find((m) => m.id === valorId) : undefined;
@@ -51,12 +60,24 @@ export function CelulaDePessoa({ membros, valorId, aoEscolher, podeEditar, rotul
           type="button"
           disabled={!podeEditar}
           aria-label={rotulo}
+          title={compacto ? (valorId ? (atual?.nome ?? t("Ex-membro")) : rotulo) : undefined}
           className={cn(
             "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+            compacto && "justify-center",
             podeEditar && "hover:bg-secondary",
           )}
         >
-          {valorId ? (
+          {compacto ? (
+            valorId ? (
+              <span className="grid size-7 place-items-center rounded-full bg-accent-soft text-xs font-bold text-primary">
+                {inicialDe(atual?.nome ?? "?")}
+              </span>
+            ) : (
+              <span className="grid size-7 place-items-center rounded-full border border-dashed border-border-strong text-muted-foreground">
+                <UserPlus size={14} aria-hidden />
+              </span>
+            )
+          ) : valorId ? (
             <>
               <Avatar nome={atual?.nome ?? "?"} />
               <span className="truncate">{atual?.nome ?? t("Ex-membro")}</span>

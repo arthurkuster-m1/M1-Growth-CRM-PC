@@ -178,7 +178,7 @@ function Estudo({
       </div>
 
       {guardado?.geradoPorIa && guardado.geradoEm && !sujo ? (
-        <p className="min-h-10 rounded-lg bg-violet-500/12 px-3 py-1.5 text-sm font-medium text-violet-600 sm:text-xs dark:text-violet-400">
+        <p className="flex min-h-10 items-center rounded-lg bg-violet-500/12 px-3 py-1.5 text-sm font-medium text-violet-600 sm:text-xs dark:text-violet-400">
           {etiquetaDaIa(guardado.geradoEm, id)} — revise antes de usar.
         </p>
       ) : null}

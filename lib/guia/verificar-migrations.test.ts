@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MIGRATIONS_DO_GUIA, resumirPorMigration } from "./verificar-migrations";
 
 describe("verificar as migrations do Guia", () => {
-  it("cobre da 0708 à 0718 e cada número existe em supabase/migrations", () => {
+  it("cobre as do Guia e cada número existe em supabase/migrations", () => {
     const numeros = [...new Set(MIGRATIONS_DO_GUIA.map((i) => i.migration))].sort();
     expect(numeros).toEqual([
       "0708",
@@ -20,6 +20,7 @@ describe("verificar as migrations do Guia", () => {
       "0716",
       "0717",
       "0718",
+      "0737",
     ]);
     const arquivos = readdirSync(path.join(process.cwd(), "supabase", "migrations"));
     for (const n of numeros) {

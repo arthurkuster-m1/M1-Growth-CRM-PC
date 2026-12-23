@@ -9,6 +9,7 @@ import { autorizarGuia, comTrilhaDaEmpresa } from "@/lib/guia/servidor";
 import { ACOES } from "@/lib/guia/trilha";
 import {
   lerMotoresLigados,
+  lerOrdemDaTrilha,
   lerTarefasDaTrilha,
   lerTrilhaGuardada,
 } from "@/lib/guia/trilha-guardado";
@@ -21,9 +22,12 @@ export async function GET(): Promise<Response> {
   return comTrilhaDaEmpresa(a.orgId, async () => {
     const { supabase, orgId, requestId, edicoesDoCatalogo: edicoes } = a;
     try {
-      const t = await lerTrilhaGuardada(supabase, orgId);
-      const tarefas = await lerTarefasDaTrilha(supabase, orgId);
-      const motores = await lerMotoresLigados(supabase, orgId);
+      const [t, tarefas, motores, ordem] = await Promise.all([
+        lerTrilhaGuardada(supabase, orgId),
+        lerTarefasDaTrilha(supabase, orgId),
+        lerMotoresLigados(supabase, orgId),
+        lerOrdemDaTrilha(supabase, orgId),
+      ]);
       return ok(
         {
           // O catálogo em vigor, só quando a agência o editou (o resto da tela já tem o de código).
@@ -36,6 +40,8 @@ export async function GET(): Promise<Response> {
           tarefasDisponivel: tarefas.disponivel,
           tarefas: tarefas.tarefas,
           inicios: tarefas.inicios,
+          ordemDisponivel: ordem.disponivel,
+          ordem: ordem.ordem,
           motoresDisponivel: motores.disponivel,
           motores: motores.motores,
           faltando: faltandoParaLiberar(t.respostas).map((p) => p.id),

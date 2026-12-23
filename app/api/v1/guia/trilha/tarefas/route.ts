@@ -2,14 +2,16 @@
  * POST /api/v1/guia/trilha/tarefas — gera, em Tarefas, as tarefas de uma fase da trilha: uma por ação
  * que vale para a empresa, ainda não está pronta e ainda não tem tarefa, com prazo contado do início
  * da fase. O corpo traz o contexto da empresa (modelo de venda, motores, time, trilha) e, se quiser,
- * os ids das ações escolhidas na prévia; título, descrição e prazo SAEM DAQUI (catálogo em código),
- * nunca do corpo. Idempotente: ação que já tem tarefa não gera outra. Manager+, org da org ativa,
+ * os ids das ações escolhidas e o que a pessoa ajustou em cada uma (prazo, responsável, status…); o
+ * que não foi ajustado sai do catálogo. `comecarFase: false` cria sem gravar o início da fase (a tarefa
+ * avulsa, criada na própria linha). Idempotente: ação que já tem tarefa não gera outra. Manager+, org da org ativa,
  * com a guarda do modo somente leitura do suporte, rastro em `audit()` (`guia.trilha_tarefas_geradas`).
  */
 import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { AjusteRecusado, ID_DE_ACAO, ajustesPorAcaoSchema } from "@/lib/guia/ajustes-da-tarefa";
 import { faltaMigrationDoGuia } from "@/lib/guia/guardado";
 import {
   SEM_TAREFAS_DA_TRILHA,
@@ -42,10 +44,9 @@ const corpoSchema = z.object({
     fechamento: z.array(z.enum(MODELOS_DE_FECHAMENTO)).max(MODELOS_DE_FECHAMENTO.length),
     temTime: z.boolean(),
   }),
-  acoes: z
-    .array(z.string().regex(/^F[123]\.[A-Z]{2}\.[0-9]{2}$/))
-    .max(200)
-    .optional(),
+  acoes: z.array(z.string().regex(ID_DE_ACAO)).max(200).optional(),
+  ajustes: ajustesPorAcaoSchema.optional(),
+  comecarFase: z.boolean().optional(),
 });
 
 export async function POST(req: Request): Promise<Response> {
@@ -57,7 +58,7 @@ export async function POST(req: Request): Promise<Response> {
     const { supabase, orgId, userId, requestId } = a;
     const corpo = await lerCorpo(req, corpoSchema, requestId);
     if (!corpo.ok) return corpo.response;
-    const { fase, inicio, contexto, acoes } = corpo.dados;
+    const { fase, inicio, contexto, acoes, ajustes, comecarFase = true } = corpo.dados;
 
     try {
       const existentes = await lerTarefasDaTrilha(supabase, orgId);
@@ -78,6 +79,7 @@ export async function POST(req: Request): Promise<Response> {
         new Set(),
         jaTem,
         acoes ? new Set(acoes) : undefined,
+        !comecarFase && !!acoes,
       );
       if (previsao.criar.length > 150)
         return fail("validation_failed", "Tarefas demais de uma vez.", 422, { requestId });
@@ -86,9 +88,10 @@ export async function POST(req: Request): Promise<Response> {
         supabase,
         orgId,
         userId,
-        fase,
+        comecarFase ? fase : null,
         inicio,
         previsao.criar,
+        ajustes,
       );
 
       await audit({
@@ -101,10 +104,12 @@ export async function POST(req: Request): Promise<Response> {
         metadata: { fase, inicio, criadas: criadas.length, jaTemTarefa: previsao.jaTemTarefa },
       });
       return ok(
-        { criadas, jaTemTarefa: previsao.jaTemTarefa, semData: previsao.semData },
+        { criadas, jaTemTarefa: previsao.jaTemTarefa, semData: previsao.semData.length },
         { requestId, status: 201 },
       );
     } catch (e) {
+      if (e instanceof AjusteRecusado)
+        return fail("validation_failed", e.message, 422, { requestId });
       if (faltaMigrationDoGuia(e as { code?: string; message?: string }))
         return fail("guia_sem_migration", SEM_TAREFAS_DA_TRILHA, 503, { requestId });
       if ((e as Error).message === "tarefas_criadas_sem_vinculo")

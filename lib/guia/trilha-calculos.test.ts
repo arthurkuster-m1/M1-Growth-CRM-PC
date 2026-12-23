@@ -5,6 +5,7 @@ import {
   acoesQueValem,
   areasComAcoes,
   comMotoresLigados,
+  comTarefasLigadas,
   configuracoesQueValem,
   contextoDoPerfil,
   estadoDaAcao,
@@ -272,5 +273,29 @@ describe("motores ligados", () => {
     expect(comMotoresLigados(base, ["fria", "blog"]).motores).toEqual(["fria", "blog"]);
     expect(comMotoresLigados(base, []).motores).toEqual(["pago"]);
     expect(comMotoresLigados(base, ["fria"]).temTime).toBe(true);
+  });
+});
+
+describe("a tarefa ligada manda no andamento", () => {
+  const x = acaoPorId("F1.ON.07")!;
+  const base: ContextoDaTrilha = {
+    tipo: "completa",
+    motores: ["pago"],
+    fechamento: ["reuniao"],
+    temTime: true,
+  };
+  const com = (status: string) => comTarefasLigadas(base, { "F1.ON.07": { taskId: "t", status } });
+  const nada: ReadonlySet<string> = new Set();
+
+  it("segue a tarefa: concluída, em andamento, a fazer", () => {
+    expect(estadoDaAcao(x, com("done"), nada)).toBe("concluida");
+    expect(estadoDaAcao(x, com("in_progress"), nada)).toBe("em_andamento");
+    expect(estadoDaAcao(x, com("pending"), nada)).toBe("nao_iniciada");
+  });
+
+  it("tarefa cancelada ou apagada não conta, e a marca à mão continua valendo", () => {
+    expect(estadoDaAcao(x, com("cancelled"), new Set(["F1.ON.07"]))).toBe("concluida");
+    const apagada = comTarefasLigadas(base, { "F1.ON.07": { taskId: null, status: null } });
+    expect(estadoDaAcao(x, apagada, nada)).toBe("nao_iniciada");
   });
 });
