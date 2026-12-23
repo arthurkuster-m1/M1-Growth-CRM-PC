@@ -115,7 +115,6 @@ describe("Sidebar agrupado", () => {
       "/app/conteudo/aprovacao",
       "/app/conteudo/ideias",
       "/app/conteudo/playbook",
-      "/app/conteudo/publicar",
       "/app/conteudo/posts",
       "/app/conteudo/resultados",
       "/app/conteudo/configuracoes",

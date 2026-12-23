@@ -61,7 +61,9 @@ const INVERSA: Partial<Record<AcaoDaPeca, AcaoDaPeca>> = {
  * novo ao cliente, ou uma aprovação que quem tinha dado era ele.
  */
 const daParaVoltar = (de: StatusDaPeca, para: StatusDaPeca): boolean =>
-  de !== "em_revisao" && para !== "em_revisao" && (de !== "aprovado" || !textoAberto(para));
+  de !== "em_revisao" &&
+  para !== "em_revisao" &&
+  ((de !== "aprovado" && de !== "programado") || !textoAberto(para));
 
 function pintar(qc: QueryClient, id: string, patch: Partial<Peca>) {
   qc.setQueryData<DadosDasPecas>(LISTA, (d) =>
