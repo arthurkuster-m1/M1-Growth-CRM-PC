@@ -10,10 +10,10 @@ import {
   OPCOES_DE_STATUS,
   type PecaResumida,
 } from "@/lib/conteudo/pecas";
-import { estiloDaEtiqueta } from "@/lib/motor/cores";
+import { estiloDoPonto } from "@/lib/motor/cores";
 import { cn } from "@/lib/utils";
 
-/** A peça no calendário: na cor da etapa dela, com o ID, as redes e o formato. */
+/** A peça no calendário: cartão branco com a lateral na cor da etapa, o ID, as redes e o formato. */
 export function ConteudoDoChip({
   peca,
   semFormato = false,
@@ -25,11 +25,11 @@ export function ConteudoDoChip({
   const { cor } = opcaoDe(OPCOES_DE_STATUS, peca.status)!;
   return (
     <span
-      style={estiloDaEtiqueta(cor)}
-      className="block rounded-md px-2 py-1 text-xs max-md:py-2 max-md:text-sm"
+      style={{ borderLeftColor: estiloDoPonto(cor).backgroundColor }}
+      className="block rounded-lg border border-l-4 bg-card px-2 py-1.5 text-xs shadow-xs transition-shadow hover:shadow-md max-md:py-2 max-md:text-sm"
     >
-      <span className="block truncate font-medium">{peca.titulo}</span>
-      <span className="mt-0.5 flex items-center gap-1 opacity-90">
+      <span className="block truncate font-medium text-foreground">{peca.titulo}</span>
+      <span className="mt-1 flex items-center gap-1 text-muted-foreground">
         <span className="font-mono whitespace-nowrap">{codigoDaPeca(peca)}</span>
         {peca.canais.slice(0, 4).map((c) => (
           <IconeDoCanal key={c} canal={c} tamanho={13} />

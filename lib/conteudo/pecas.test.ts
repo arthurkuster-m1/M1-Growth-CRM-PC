@@ -22,7 +22,11 @@ describe("passagens de status", () => {
     expect(quemPode("pedir_ajuste")).toEqual(["em_revisao"]);
   });
   it("só vai ao ar o que foi aprovado (ou estava pausado)", () => {
-    expect(quemPode("por_no_ar")).toEqual(["aprovado", "pausado"]);
+    expect(quemPode("por_no_ar")).toEqual(["aprovado", "programado", "pausado"]);
+  });
+  it("só programa o que foi aprovado, e dá para tirar da programação", () => {
+    expect(quemPode("programar")).toEqual(["aprovado"]);
+    expect(quemPode("desprogramar")).toEqual(["programado"]);
   });
   it("ideia não pula direto para a revisão", () => {
     expect(podePassar("enviar", "ideia")).toBe(false);

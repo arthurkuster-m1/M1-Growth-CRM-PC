@@ -89,7 +89,13 @@ const ACOES: Record<
   em_revisao: [{ acao: "voltar_para_rascunho", rotulo: "Tirar da aprovação e editar" }],
   ajuste_pedido: [{ acao: "enviar", rotulo: "Enviar nova versão", principal: true }],
   aprovado: [
+    { acao: "programar", rotulo: "Marcar como programado", principal: true },
+    { acao: "por_no_ar", rotulo: "Marcar como no ar" },
+    { acao: "voltar_para_rascunho", rotulo: "Editar de novo" },
+  ],
+  programado: [
     { acao: "por_no_ar", rotulo: "Marcar como no ar", principal: true },
+    { acao: "desprogramar", rotulo: "Tirar da programação" },
     { acao: "voltar_para_rascunho", rotulo: "Editar de novo" },
   ],
   no_ar: [
@@ -109,6 +115,8 @@ const AVISO_DA_ACAO: Partial<Record<AcaoDaPeca, string>> = {
   voltar_para_ideia: "Voltou para o Banco de ideias.",
   enviar: "Enviada. O cliente já vê esta versão em Aprovação.",
   voltar_para_rascunho: "Voltou para rascunho. Para publicar, ela precisa de um novo ok.",
+  programar: "Marcada como programada.",
+  desprogramar: "Voltou para aprovado.",
   por_no_ar: "Marcada como no ar.",
   validar: "Marcada como validada.",
   pausar: "Peça pausada.",
