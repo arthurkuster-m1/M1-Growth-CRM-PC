@@ -69,18 +69,29 @@ afterEach(() => {
 });
 
 /**
- * Visual M1: sem preferência salva, só o grupo da rota atual começa aberto. Os casos que
- * medem ONDE cada porta mora abrem todos os grupos antes, como o usuário faria clicando.
+ * Só um grupo fica aberto por vez. Os casos que medem o que existe no menu inteiro abrem um a um,
+ * como o usuário faria, e devolvem os nomes de todos os links vistos. Termina no Atendimento, o
+ * grupo da rota destes testes.
  */
-function abrirTodosOsGrupos() {
-  for (const botao of screen.queryAllByRole("button", { expanded: false })) fireEvent.click(botao);
+function percorrerOsGrupos(): string[] {
+  const nomes = new Set<string>();
+  const anotar = () => {
+    for (const a of screen.getAllByRole("link")) nomes.add(a.textContent?.trim() ?? "");
+  };
+  anotar();
+  for (const titulo of screen.getAllByRole("heading").map((h) => h.textContent!.trim())) {
+    const fechado = screen.queryByRole("button", { name: titulo, expanded: false });
+    if (fechado) fireEvent.click(fechado);
+    anotar();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Atendimento", expanded: false }));
+  return [...nomes];
 }
 
 describe("Sidebar agrupado", () => {
   it("renderiza os títulos de grupo na ordem de uso", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
     const titulos = screen
       .getAllByRole("heading")
       .map((el) => el.textContent?.trim())
@@ -95,8 +106,8 @@ describe("Sidebar agrupado", () => {
 
   it("a ordem do menu: Início, Tarefas, Marketing, Atendimento, Agentes de IA, Conexões, Financeiro, Anotações", () => {
     comoPapel("admin");
-    render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    // Recolhido, o menu mostra os links de todos os grupos de uma vez, na mesma ordem.
+    render(<Sidebar collapsed />);
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     const posicao = (h: string) => hrefs.indexOf(h);
@@ -152,7 +163,7 @@ describe("Sidebar agrupado", () => {
   it("o cliente não vê o Banco de ideias nem as Configurações da Produção de conteúdo", () => {
     comoPapel("viewer");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    fireEvent.click(screen.getByRole("button", { name: /Produção de conteúdo/ }));
     const nav = screen.getByRole("navigation", { name: "Navegação principal" });
     const telas = [...nav.querySelectorAll('a[href^="/app/conteudo"]')].map((a) => a.textContent);
     expect(telas).toEqual(["Calendário", "Conteúdos", "Aprovação", "Playbook", "Resultados"]);
@@ -161,35 +172,34 @@ describe("Sidebar agrupado", () => {
   it("quem não é gestor não vê o Financeiro", () => {
     comoPapel("agent");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
     expect(screen.queryByRole("button", { name: /Financeiro/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Faturas" })).toBeNull();
+    expect(percorrerOsGrupos()).not.toContain("Faturas");
   });
 
   it("Agentes de IA é um link só, e as telas de IA não aparecem soltas no menu", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    const nomes = percorrerOsGrupos();
     expect(screen.getByRole("link", { name: /^Agentes de IA/ })).toHaveAttribute("href", "/app/ai");
-    expect(screen.queryByRole("link", { name: /Ver tudo em IA/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Casos" })).toBeNull();
+    expect(nomes).not.toContain("Ver tudo em IA");
+    expect(nomes).not.toContain("Casos");
     expect(screen.queryByRole("button", { name: /Agente de IA/ })).toBeNull();
   });
 
   it("o CRM não é grupo: é a página CRM, solta no topo, e não há hub", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
-    expect(screen.queryByRole("link", { name: /Ver tudo em CRM/ })).toBeNull();
+    const nomes = percorrerOsGrupos();
+    expect(nomes).not.toContain("Ver tudo em CRM");
     expect(screen.queryByRole("button", { name: /CRM/ })).toBeNull();
     expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/app/clientes");
-    expect(screen.queryByRole("link", { name: "Etapas do funil" })).toBeNull();
+    expect(nomes).not.toContain("Etapas do funil");
   });
 
   it("o número de Casos mora em Agentes de IA, e o da Fila no item de Inbox", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    const nomes = percorrerOsGrupos();
     const casos = screen.getAllByTestId("marcador-casos");
     const fila = screen.getAllByTestId("marcador-fila");
     expect(casos).toHaveLength(1);
@@ -197,7 +207,7 @@ describe("Sidebar agrupado", () => {
     expect(casos[0]!.closest("a")).toHaveAttribute("href", "/app/ai");
     expect(fila[0]!.closest("a")).toHaveAttribute("href", "/app/inbox");
     // Roteadores saiu do menu para Casos caber (a folga era menos de uma linha).
-    expect(screen.queryByRole("link", { name: "Roteadores" })).toBeNull();
+    expect(nomes).not.toContain("Roteadores");
     cleanup();
     // Recolhido, o contador vira ponto — é o componente que decide, com esta dica.
     render(<Sidebar collapsed />);
@@ -207,21 +217,21 @@ describe("Sidebar agrupado", () => {
   it("e os dois itens de funil não disputam o mesmo nome", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    const nomes = percorrerOsGrupos();
     // O CRM do dia a dia é "CRM"; a lista de funis fica no hub do grupo.
     expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/app/clientes");
-    expect(screen.queryByRole("link", { name: "Funis" })).toBeNull();
+    expect(nomes).not.toContain("Funis");
   });
 
   it("Análise e Audit Log saíram do menu — e Nuvemshop ficou de fora, por escolha", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    const nomes = percorrerOsGrupos().join("|");
     // O grupo Análise acabou (outubro/2026): os números vivem nos Dashboards, e o Audit Log deixou de
     // ser tela do cliente (a agência o lê em /admin/audit). Nenhum dos dois volta ao menu do cliente.
-    expect(screen.queryByRole("link", { name: /Ver tudo em Análise/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Audit Log/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Honorários/ })).toBeNull();
+    expect(nomes).not.toContain("Ver tudo em Análise");
+    expect(nomes).not.toContain("Audit Log");
+    expect(nomes).not.toContain("Honorários");
 
     // NUVEMSHOP SAIU, e esta linha é a reversão explícita de uma decisão que
     // este mesmo teste travava: a integração tinha sido "desenterrada" para o
@@ -231,13 +241,13 @@ describe("Sidebar agrupado", () => {
     //
     // Some do MENU, não do produto: a rota e a página seguem de pé e o ⌘K
     // continua achando (`searchable()` filtra por papel, nunca por `sidebar`).
-    expect(screen.queryByRole("link", { name: /Nuvemshop/ })).toBeNull();
+    expect(nomes).not.toContain("Nuvemshop");
   });
 
   it("Configurações fica no rodapé, nunca dependendo de scroll", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    fireEvent.click(screen.getByRole("button", { name: /Financeiro/ }));
     // O Financeiro também tem a sua "Configurações" (contas, categorias); a do CRM é a do rodapé.
     const config = screen
       .getAllByRole("link", { name: /Configurações/ })
@@ -251,11 +261,11 @@ describe("Sidebar agrupado", () => {
   it("Conexões é cabeçalho solto (não toggle), e Webhooks não tem porta própria", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
+    const nomes = percorrerOsGrupos().join("|");
     expect(screen.queryAllByRole("heading").map((h) => h.textContent?.trim())).not.toContain(
       "Canais",
     );
-    expect(screen.queryByRole("link", { name: /Webhooks/ })).toBeNull();
+    expect(nomes).not.toContain("Webhooks");
     expect(screen.getByRole("link", { name: "Conexões" })).toHaveAttribute(
       "href",
       "/app/connections",
@@ -267,7 +277,6 @@ describe("Sidebar agrupado", () => {
     // Canais acabou como grupo, mas Conexões (admin) não aparece para quem não é admin.
     comoPapel("agent");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
     const titulos = screen.getAllByRole("heading").map((el) => el.textContent?.trim());
     expect(titulos).not.toContain("Canais");
     expect(screen.getByRole("link", { name: "Inbox" })).toBeTruthy();
@@ -284,24 +293,47 @@ describe("Sidebar agrupado", () => {
   it("marca a rota atual com aria-current", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
-    abrirTodosOsGrupos();
     expect(screen.getByRole("link", { name: /Inbox/ })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "CRM" })).not.toHaveAttribute("aria-current");
   });
 
-  it("só o toggle da rota atual começa aberto, e o outro abre com um clique", () => {
+  const abertos = () =>
+    screen.queryAllByRole("button", { expanded: true }).map((el) => el.textContent?.trim());
+
+  it("só o toggle da rota atual começa aberto, e abrir outro fecha o anterior", () => {
     comoPapel("admin");
     render(<Sidebar collapsed={false} />);
     // A rota é /app/inbox, do toggle Atendimento: é o único aberto.
-    const abertos = screen
-      .getAllByRole("button", { expanded: true })
-      .map((el) => el.textContent?.trim());
-    expect(abertos).toEqual(["Atendimento"]);
-    fireEvent.click(screen.getByRole("button", { name: /Marketing/, expanded: false }));
-    expect(screen.getByRole("button", { name: /Marketing/, expanded: true })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Automações/ })).toHaveAttribute(
-      "href",
-      "/app/automacoes",
-    );
+    expect(abertos()).toEqual(["Atendimento"]);
+    fireEvent.click(screen.getByRole("button", { name: /Marketing/ }));
+    expect(abertos()).toEqual(["Marketing"]);
+    expect(screen.queryByRole("link", { name: /^Automações/ })).toBeNull();
+    // Clicar no aberto fecha, e não abre nenhum outro.
+    fireEvent.click(screen.getByRole("button", { name: /Marketing/ }));
+    expect(abertos()).toEqual([]);
+  });
+
+  it("ao abrir um grupo que não cabe na vista, o menu rola até o título dele", () => {
+    comoPapel("admin");
+    render(<Sidebar collapsed={false} />);
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    const rolar = vi.fn();
+    nav.scrollTo = rolar as unknown as typeof nav.scrollTo;
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    let baixo = 900;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return (this === nav ? { top: 100, bottom: 700 } : { top: 500, bottom: baixo }) as DOMRect;
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Financeiro/ }));
+    expect(rolar).toHaveBeenCalledWith({ top: 392, behavior: "smooth" });
+    // Já aparece inteiro: o menu não se mexe.
+    rolar.mockClear();
+    baixo = 650;
+    fireEvent.click(screen.getByRole("button", { name: /Marketing/ }));
+    expect(rolar).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 });

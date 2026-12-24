@@ -6,7 +6,7 @@ import { IA_SUSPENSA } from "@/lib/navigation/suspensao";
 import Link from "next/link";
 import { useT } from "@/hooks/i18n/useT";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import {
   ArrowRight,
   Buildings,
@@ -38,7 +38,7 @@ import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { MENU_DAS_FINANCAS, RAIZ_DAS_FINANCAS } from "@/lib/navigation/menu-das-financas";
 import { GRUPO_NO_RODAPE, searchable, sidebarGroups } from "@/lib/navigation/registry";
 
-const CHAVE_GRUPOS_FECHADOS = "sidebar-grupos-fechados";
+const CHAVE_GRUPO_ABERTO = "sidebar-grupo-aberto";
 
 /** O ícone de cada grupo — vira o "azulejo" colorido ao lado do título do grupo. */
 const ICONE_DO_GRUPO: Record<string, typeof Kanban> = {
@@ -221,27 +221,24 @@ export function SidebarContent({
   const rodape = todos.find((g) => g.group.id === GRUPO_NO_RODAPE)?.group.hub;
 
   /**
-   * Grupo fechado é preferência POR NAVEGADOR, não por conta: começa vazio (tudo
-   * aberto) em toda renderização — servidor, primeira pintura do cliente e nos
-   * testes, que nunca clicam em nada — e só muda depois do mount, se o
-   * `localStorage` tiver algo salvo. Guardar o CONJUNTO DOS FECHADOS, e não dos
-   * abertos, é o que faz "sem preferência salva" já significar "tudo aberto".
+   * UM GRUPO ABERTO POR VEZ (pedido do dono, 24/12/2026): abrir um fecha os outros, e o menu rola
+   * até ele. Começa no grupo da tela atual; numa tela sem grupo (Início, Tarefas…) vale o último
+   * que a pessoa abriu neste navegador, lido só depois do mount para o servidor e a primeira
+   * pintura desenharem o mesmo.
    */
-  // Visual M1: sem preferência salva, só o grupo da tela atual começa aberto. É o que
-  // deixa o menu curto e leve (e cabendo na dobra) com o espaçamento mais generoso.
-  const grupoAtivo = todosOsGrupos.find(({ items }) =>
-    items.some((item) => itemEstaAtivo(item.href, pathname)),
-  )?.group.id;
-  const [gruposFechados, setGruposFechados] = useState<Set<string>>(
-    () => new Set(todosOsGrupos.map((g) => g.group.id).filter((id) => id !== grupoAtivo)),
-  );
+  const grupoAtivo =
+    todosOsGrupos.find(({ items }) => items.some((item) => itemEstaAtivo(item.href, pathname)))
+      ?.group.id ?? null;
+  const [grupoAberto, setGrupoAberto] = useState<string | null>(grupoAtivo);
   useEffect(() => {
+    if (grupoAtivo) return;
     try {
-      const salvo = window.localStorage.getItem(CHAVE_GRUPOS_FECHADOS);
-      if (salvo) setGruposFechados(new Set(JSON.parse(salvo) as string[]));
+      setGrupoAberto(window.localStorage.getItem(CHAVE_GRUPO_ABERTO));
     } catch {
-      // Storage bloqueado (aba privada) — vale o padrão: só o grupo atual aberto.
+      // Storage bloqueado (aba privada): todos começam fechados.
     }
+    // Só ao montar: depois disso quem manda é o clique e a navegação.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Navegou para outro grupo (pelo ⌘K, por um link…): abre o grupo da tela, sem gravar.
   // Ajuste de estado durante a renderização (padrão do React para "reagir a uma prop
@@ -249,25 +246,39 @@ export function SidebarContent({
   const [grupoVisto, setGrupoVisto] = useState(grupoAtivo);
   if (grupoAtivo !== grupoVisto) {
     setGrupoVisto(grupoAtivo);
-    if (grupoAtivo && gruposFechados.has(grupoAtivo)) {
-      const next = new Set(gruposFechados);
-      next.delete(grupoAtivo);
-      setGruposFechados(next);
-    }
+    if (grupoAtivo) setGrupoAberto(grupoAtivo);
   }
   function toggleGrupo(id: string) {
-    setGruposFechados((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      try {
-        window.localStorage.setItem(CHAVE_GRUPOS_FECHADOS, JSON.stringify([...next]));
-      } catch {
-        // Clique continua funcionando nesta sessão; só não sobrevive a um F5.
-      }
-      return next;
-    });
+    const novo = grupoAberto === id ? null : id;
+    setGrupoAberto(novo);
+    try {
+      if (novo) window.localStorage.setItem(CHAVE_GRUPO_ABERTO, novo);
+      else window.localStorage.removeItem(CHAVE_GRUPO_ABERTO);
+    } catch {
+      // Clique continua funcionando nesta sessão; só não sobrevive a um F5.
+    }
   }
+
+  // O grupo que abriu aparece inteiro: se alguma opção ficou fora da vista, o título dele vai para
+  // o alto da área que rola. Rola só o menu, nunca a página. Na primeira pintura, sem animação.
+  const areaQueRola = useRef<HTMLElement>(null);
+  const jaPintou = useRef(false);
+  useLayoutEffect(() => {
+    const suave = jaPintou.current;
+    jaPintou.current = true;
+    const area = areaQueRola.current;
+    if (!area || !grupoAberto || collapsed) return;
+    const grupo = area.querySelector(`[data-grupo="${CSS.escape(grupoAberto)}"]`);
+    if (!grupo) return;
+    const vista = area.getBoundingClientRect();
+    const caixa = grupo.getBoundingClientRect();
+    if (caixa.top >= vista.top && caixa.bottom <= vista.bottom) return;
+    const semMovimento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    area.scrollTo({
+      top: area.scrollTop + caixa.top - vista.top - 8,
+      behavior: suave && !semMovimento ? "smooth" : "auto",
+    });
+  }, [grupoAberto, collapsed]);
 
   const brand = useMarcaDaInstalacao();
   /**
@@ -313,9 +324,9 @@ export function SidebarContent({
     const tituloId = `nav-grupo-${group.id}`;
     // Recolhido o sidebar inteiro (rail de 64px), o grupo sempre mostra
     // seus itens — não há onde desenhar cabeçalho nem seta para fechá-lo.
-    const aberto = collapsed || !gruposFechados.has(group.id);
+    const aberto = collapsed || grupoAberto === group.id;
     return (
-      <div key={group.id} className="space-y-1">
+      <div key={group.id} data-grupo={group.id} className="space-y-1">
         {/* Colapsado, o sidebar tem 64px: seis rótulos ali seriam ilegíveis.
                   Vira um filete separador, que preserva o agrupamento sem texto. */}
         {collapsed ? (
@@ -515,6 +526,7 @@ export function SidebarContent({
         trocar N destinos do menu por um único link de hub devolve (N-1)×32px.
       */}
       <nav
+        ref={areaQueRola}
         className="flex-1 space-y-3 overflow-y-auto px-3 py-2 max-md:flex max-md:flex-col max-md:justify-between max-md:gap-3 max-md:space-y-0 max-md:py-3"
         aria-label={t("Navegação principal")}
       >
