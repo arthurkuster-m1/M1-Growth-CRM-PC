@@ -2,6 +2,7 @@
  * Adapter fino que pluga `aplicaGatilhoDeEvento` no dispatcher do `event_log`.
  * A decisão fica em `gatilho-evento.ts`; aqui só a ligação com o client real.
  */
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import { contextoDasCondicoes } from "@/lib/automation/contexto-das-condicoes";
 import { canalDoEventoDesativado } from "@/lib/channels/desativado";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
@@ -19,6 +20,13 @@ export const followupGatilhoEventoHandler: EventHandler = {
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
+      if ((await protecoesDaEmpresa(admin, row.organization_id)).pausadas) {
+        return {
+          consumer_key: FOLLOWUP_GATILHO_EVENTO_HANDLER_KEY,
+          status: "skipped",
+          detail: "automacoes_pausadas",
+        };
+      }
       // Canal DESATIVADO (#2329): nenhuma automação nasce de mensagem de um canal que o operador desligou.
       if (await canalDoEventoDesativado(admin, row.organization_id, row.payload)) {
         return {

@@ -1,3 +1,4 @@
+import { empresasPausadas } from "@/lib/automation/protecoes";
 import { protecaoAgendaSupabase } from "@/lib/agenda/protecao-followup";
 import { assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
 import { StaleServiceBoundaryError, parseServiceBoundary, assertCurrentServiceBoundary, type ServiceBoundary } from "@/lib/atendimento/fronteira";
@@ -421,7 +422,12 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
             row.handoff_policy === "allow" || row.handoff_policy === "cancel" ? row.handoff_policy : "pause",
         });
       }
-      return pointers;
+      // «Pausar todas»: a varredura de silêncio não começa nada nas empresas pausadas.
+      const pausadas = await empresasPausadas(
+        admin,
+        pointers.map((p) => p.organization_id),
+      );
+      return pointers.filter((p) => !pausadas.has(p.organization_id));
     },
 
     async loadSilentContactIds(orgId, cutoffIso, segments, desdeIso) {

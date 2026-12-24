@@ -20,6 +20,11 @@ export const PREFIXOS_COM_CLIENTE_DA_AGENCIA = [
   "/api/v1/demand-campaigns",
   "/api/v1/marketing/conteudo",
   "/api/v1/marketing/landing-pages",
+  // A tarefa aberta por inteiro, com as propriedades, os modelos, a equipe e os contatos DAQUELE cliente.
+  "/api/v1/tasks",
+  "/api/v1/team/assignable",
+  "/api/v1/settings/task-plans",
+  "/api/v1/contacts",
 ] as const;
 
 let atual: string | null = null;

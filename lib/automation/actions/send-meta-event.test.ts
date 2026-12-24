@@ -22,6 +22,7 @@ function ctxCom({ lead = { id: "l1" } as object | null, jaEnviado = false } = {}
       filtros.push([c, v]);
       return q;
     },
+    maybeSingle: async () => ({ data: { settings: {} }, error: null }),
     limit: async () => ({ data: jaEnviado ? [{ id: "d" }] : [], error: null }),
   };
   const ctx = {

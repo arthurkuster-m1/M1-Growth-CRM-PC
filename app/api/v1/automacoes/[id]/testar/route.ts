@@ -22,6 +22,7 @@ import { flowNodeSchema, type FlowGraph } from "@/lib/followup/graph-schema";
 import { idsDoAlvo } from "@/lib/followup/rotina-sweep";
 import { abrirRodada } from "@/lib/followup/rodadas";
 import { cifrarSegredosDoGrafo } from "@/lib/followup/segredos-do-grafo";
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -93,6 +94,15 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   if (!fluxo) return fail("not_found", "Automação não encontrada.", 404, { requestId });
 
   const admin = createAdminClient();
+  // «Pausar todas» vale também para o clique: quem pausou não quer mensagem saindo por engano.
+  if ((await protecoesDaEmpresa(admin, org)).pausadas && corpo.data.acao === "passo") {
+    return fail(
+      "automacoes_pausadas",
+      "As automações estão pausadas. Retome em Automações para poder executar.",
+      409,
+      { requestId },
+    );
+  }
   try {
     if (corpo.data.acao === "gatilho") {
       const achados = await leadsDoGatilho(admin, org, corpo.data.gatilho ?? fluxo.trigger_config, {

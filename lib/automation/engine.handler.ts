@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { EventHandler } from "@/lib/event-log/dispatcher";
 import { canalDoEventoDesativado } from "@/lib/channels/desativado";
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import { AUTOMATION_CONSUMER_KEY, runAutomationForEvent } from "@/lib/automation/engine";
 import { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
 // Importa os executores para que se registrem (side-effect imports — Tasks 9-11):
@@ -25,6 +26,14 @@ export const automationRulesHandler: EventHandler = {
         consumer_key: AUTOMATION_CONSUMER_KEY,
         status: "skipped",
         detail: "canal_desativado",
+      };
+    }
+    // «Pausar todas»: nada começa. O evento passa; o que ele faria não é refeito ao retomar.
+    if ((await protecoesDaEmpresa(admin, row.organization_id)).pausadas) {
+      return {
+        consumer_key: AUTOMATION_CONSUMER_KEY,
+        status: "skipped",
+        detail: "automacoes_pausadas",
       };
     }
     return runAutomationForEvent(admin, row);

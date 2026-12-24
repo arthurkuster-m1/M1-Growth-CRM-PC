@@ -348,6 +348,8 @@ export const AUDIT_ACTIONS = [
   "automacao.executada",
   "automacao.passo_testado",
   "automacao.rotina_rodou",
+  // «Pausar todas», limites do dia e modo de teste (`organizations.settings.automacoes`).
+  "automacao.protecoes_alteradas",
   "followup.worker_run",
   "followup.silence_sweep_run",
   // Roteiros de atendimento encerrados por prazo (0397) — só quando houve efeito.

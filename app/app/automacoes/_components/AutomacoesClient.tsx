@@ -9,6 +9,7 @@ import { InterruptorAiDecide } from "@/app/app/settings/automacoes/_interruptor"
 import { ActivityTab } from "@/app/app/webhooks/_components/ActivityTab";
 import { Execucoes } from "@/components/automacoes/Execucoes";
 import { GavetaDeGatilhos } from "@/components/automacoes/Gaveta";
+import { AjustesDeProtecao, FaixaDasAutomacoes } from "@/components/automacoes/Protecoes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nomeLivre, useAutomacoes, useCriarAutomacao } from "@/hooks/automacoes/useAutomacoes";
@@ -46,6 +47,7 @@ export function AutomacoesClient({
 
   return (
     <Tabs defaultValue="automacoes" className="flex flex-col gap-4">
+      <FaixaDasAutomacoes />
       <TabsList className="h-auto w-full justify-start gap-2 bg-transparent p-0 sm:w-auto">
         <TabsTrigger value="automacoes" className={ABA}>
           Automações
@@ -64,6 +66,7 @@ export function AutomacoesClient({
         <TodasAsExecucoes />
       </TabsContent>
       <TabsContent value="ajustes" className="mt-0 flex max-w-3xl flex-col gap-4">
+        <AjustesDeProtecao />
         {freioDaIa.erroDeLeitura ? (
           <p
             role="alert"

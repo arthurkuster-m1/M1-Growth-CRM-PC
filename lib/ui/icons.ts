@@ -74,6 +74,7 @@ export {
   PencilSimpleLine,
   MagnifyingGlass,
   Pause,
+  TestTube,
   Play,
   SkipForward,
   Copy,

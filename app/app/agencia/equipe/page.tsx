@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { MatrizDaEquipe } from "@/components/agencia/MatrizDaEquipe";
+import { PaginaDaAgencia } from "@/components/agencia/PaginaDaAgencia";
 import { clientesDaAgencia, ehSuperAdminPleno } from "@/lib/agencia/acesso";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { Users } from "@/lib/ui/icons";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Modo agência · Equipe" };
@@ -21,7 +22,6 @@ export default async function EquipeDaAgenciaPage() {
   if (!org) redirect("/app");
   if (!ehSuperAdminPleno(user)) redirect("/403");
   const clientes = await clientesDaAgencia(user);
-  const t = (s: string) => traduzir(s, user.idioma);
 
   const db = createAdminClient();
   const { data: membros } = await db
@@ -38,9 +38,14 @@ export default async function EquipeDaAgenciaPage() {
           .from("user_organizations")
           .select("user_id, organization_id, role")
           .in("user_id", ids)
-          .in("organization_id", clientes.map((c) => c.id))
+          .in(
+            "organization_id",
+            clientes.map((c) => c.id),
+          )
           .is("revoked_at", null)
-      : Promise.resolve({ data: [] as Array<{ user_id: string; organization_id: string; role: string }> }),
+      : Promise.resolve({
+          data: [] as Array<{ user_id: string; organization_id: string; role: string }>,
+        }),
     Promise.all(
       ids.map(async (id) => {
         const { data } = await db.auth.admin.getUserById(id);
@@ -64,20 +69,16 @@ export default async function EquipeDaAgenciaPage() {
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
   return (
-    <div className="flex h-full flex-col gap-5 p-4 sm:p-6">
-      <header>
-        <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          {t("Modo agência")}
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Equipe e clientes")}</h1>
-        <p className="text-sm text-muted-foreground">
-          {t("Escolha quais clientes cada pessoa da equipe gere. Ela escolhe, entre os dela, o que quer ver em cada momento.")}
-        </p>
-      </header>
+    <PaginaDaAgencia
+      tom="brown"
+      icone={<Users weight="duotone" aria-hidden />}
+      titulo="Equipe e clientes"
+      descricao="Escolha quais clientes cada pessoa da equipe gere. Ela escolhe, entre os dela, o que quer ver em cada momento."
+    >
       <MatrizDaEquipe
         equipe={equipe}
         clientes={clientes.map((c) => ({ id: c.id, name: c.name }))}
       />
-    </div>
+    </PaginaDaAgencia>
   );
 }

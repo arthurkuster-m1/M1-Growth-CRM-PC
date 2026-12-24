@@ -2,6 +2,7 @@
  * Adapter fino que pluga `aplicaGatilhoDeLead` no dispatcher do `event_log`.
  * A decisão fica em `gatilho-lead.ts`; aqui só a ligação com o client real.
  */
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
@@ -20,6 +21,13 @@ export const followupGatilhoLeadHandler: EventHandler = {
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
+      if ((await protecoesDaEmpresa(admin, row.organization_id)).pausadas) {
+        return {
+          consumer_key: FOLLOWUP_GATILHO_LEAD_HANDLER_KEY,
+          status: "skipped",
+          detail: "automacoes_pausadas",
+        };
+      }
       const summary = await aplicaGatilhoDeLead(
         {
           db: createSupabaseGatilhoLeadDb(admin),

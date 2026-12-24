@@ -10,6 +10,7 @@
  * dos dois é registrado — o pior desfecho possível aqui, porque seria o que
  * cobra sem nunca parar de cobrar.
  */
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
@@ -29,6 +30,17 @@ export const followupGatilhoCasoHandler: EventHandler = {
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
+      // Caso FECHADO continua valendo na pausa: ele só cancela o que estava em andamento.
+      if (
+        row.event_type === EVENTO_CASO_ABERTO &&
+        (await protecoesDaEmpresa(admin, row.organization_id)).pausadas
+      ) {
+        return {
+          consumer_key: FOLLOWUP_GATILHO_CASO_HANDLER_KEY,
+          status: "skipped",
+          detail: "automacoes_pausadas",
+        };
+      }
       const summary = await aplicaGatilhoDeCaso(
         {
           db: createSupabaseGatilhoCasoDb(admin),

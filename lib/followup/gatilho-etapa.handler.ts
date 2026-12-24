@@ -4,6 +4,7 @@
  * `reactivity.handler.ts`: a lógica fica pura e testável, aqui só há a ligação
  * com o registry e o client de produção.
  */
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
@@ -22,6 +23,13 @@ export const followupGatilhoEtapaHandler: EventHandler = {
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
+      if ((await protecoesDaEmpresa(admin, row.organization_id)).pausadas) {
+        return {
+          consumer_key: FOLLOWUP_GATILHO_ETAPA_HANDLER_KEY,
+          status: "skipped",
+          detail: "automacoes_pausadas",
+        };
+      }
       const summary = await aplicaGatilhoDeEtapa(
         {
           db: createSupabaseGatilhoEtapaDb(admin),

@@ -4,6 +4,13 @@ import { registerAction } from "@/lib/automation/actions";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { renderTemplate } from "@/lib/automation/template";
 import { serviceForAutomation } from "@/lib/atendimento/origem-automacao";
+import {
+  emModoDeTeste,
+  esperaPeloLimite,
+  MARCA_DE_AUTOMATICA,
+  protecoesDaEmpresa,
+  simulado,
+} from "@/lib/automation/protecoes";
 import { checkDailyLimit, espacarEnvio } from "@/lib/automation/throttle";
 import { adiarAteAJanelaAbrir } from "@/lib/automation/janela-do-canal";
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
@@ -58,7 +65,13 @@ async function ctxDoDestino(
   return { ctx: { ...ctx, context: { ...ctx.context, contact } } };
 }
 
-async function postponeUntil(ctx: ActionCtx, config: Record<string, unknown>): Promise<string | null> {
+async function postponeUntil(
+  ctx: ActionCtx,
+  config: Record<string, unknown>,
+): Promise<string | null> {
+  const estado = await protecoesDaEmpresa(ctx.admin, ctx.organizationId);
+  // No modo de teste nada sai: não há janela nem limite para esperar.
+  if (estado.modoDeTeste) return null;
   const destino = await ctxDoDestino(ctx, config, false);
   const contato = destino && "ctx" in destino ? checarGuardasDeContato(destino.ctx) : null;
   if (contato?.ok) {
@@ -68,6 +81,16 @@ async function postponeUntil(ctx: ActionCtx, config: Record<string, unknown>): P
   }
   const sessionId = typeof config.channel_session_id === "string" ? config.channel_session_id : null;
   if (!sessionId) return null; // config inválida falha no execute, não adia
+
+  // Limite do dia. Aviso para outro número (o vendedor) não conta como mensagem ao lead.
+  const paraOLead = destino && "ctx" in destino && destino.ctx === ctx;
+  const limite = await esperaPeloLimite(
+    ctx.admin,
+    ctx.organizationId,
+    paraOLead && contato?.ok ? contato.contact.id : null,
+    estado,
+  );
+  if (limite) return limite.ate;
 
   // A janela vem dos knobs DO NÚMERO (fuso do tenant, domingo configurável) —
   // a mesma régua da tela de Conexões e do agente. Ver janela-do-canal.ts.
@@ -86,7 +109,17 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   }
   // Guardas compartilhadas com send_ai_message — ver guarda-do-contato.ts
   // (existe/bloqueado/telefone/consentimento, este último um gate FIXO).
-  const destino = await ctxDoDestino(ctx, config, true);
+  const teste = await emModoDeTeste(ctx);
+  const destino = await ctxDoDestino(ctx, config, !teste);
+  if (teste) {
+    const doDestino = destino && "ctx" in destino ? destino.ctx.context.contact : null;
+    return simulado("send_whatsapp_message", {
+      texto: renderTemplate(template, ctx.context),
+      para:
+        (doDestino as { phone_number?: string | null } | null)?.phone_number ??
+        (typeof config.para === "string" ? renderTemplate(config.para, ctx.context) : null),
+    });
+  }
   if (!destino) {
     return { type: "send_whatsapp_message", status: "skipped", detail: { reason: "sem_numero_de_destino" } };
   }
@@ -114,7 +147,12 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
         actor: { type: "webhook_source", id: ctx.ruleId },
         requestId: `rule:${ctx.ruleId}`,
       },
-      { conversation_id: conversationId, type: "text", body } as Parameters<typeof sendMessageHandler>[2],
+      {
+        conversation_id: conversationId,
+        type: "text",
+        body,
+        metadata: MARCA_DE_AUTOMATICA,
+      } as Parameters<typeof sendMessageHandler>[2],
     );
     // O desfecho vem do ESTADO DA MENSAGEM, nunca da ausência de exceção:
     // `sendMessageHandler` marca `failed`/`queued` e devolve normalmente (ver

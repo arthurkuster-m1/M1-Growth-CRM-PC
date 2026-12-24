@@ -75,6 +75,7 @@ export interface SendMessageInput {
 export function corpoDoEnvio(
   input: SendMessageInput,
   idempotencyKey: string,
+  marcas: Record<string, unknown> = {},
 ): Parameters<typeof sendMessageHandler>[2] {
   return {
     conversation_id: input.conversationId,
@@ -93,8 +94,8 @@ export function corpoDoEnvio(
           }
         : { type: 'text' as const }),
     // Foto sem legenda vai sem `body`: o schema do envio pede corpo não vazio.
-    ...(input.body !== '' || !input.media ? { body: input.body } : {}),
-    metadata: { idempotency_key: idempotencyKey },
+    ...(input.body !== "" || !input.media ? { body: input.body } : {}),
+    metadata: { idempotency_key: idempotencyKey, ...marcas },
   };
 }
 
@@ -176,7 +177,8 @@ export async function sendTurnMessage(
           agentOperation: input.agentOperation,
           internalMessageId: messageId,
         },
-        corpoDoEnvio(input, idempotencyKey),
+        // Mensagem de fluxo conta no limite de mensagens automáticas do dia (lib/automation/protecoes.ts).
+        corpoDoEnvio(input, idempotencyKey, proactiveContext ? { automatica: true } : {}),
       );
     } catch (err) {
       if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;

@@ -21,6 +21,13 @@ import { serviceForAutomation } from "@/lib/atendimento/origem-automacao";
 import { assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
 import { adiarAteAJanelaAbrir } from "@/lib/automation/janela-do-canal";
+import {
+  emModoDeTeste,
+  esperaPeloLimite,
+  MARCA_DE_AUTOMATICA,
+  protecoesDaEmpresa,
+  simulado,
+} from "@/lib/automation/protecoes";
 import { checkDailyLimit, espacarEnvio } from "@/lib/automation/throttle";
 import { reportarEnvio, type MensagemEnviada } from "@/lib/automation/desfecho-do-envio";
 import { dadosDoFormularioDoContexto } from "@/lib/automation/dados-do-formulario";
@@ -36,8 +43,20 @@ import { decidirPreGoLiveDoCanalViaSupabase } from "@/lib/ai/elegibilidade/consu
 
 const TIPO = "send_ai_message";
 
-async function postponeUntil(ctx: ActionCtx, config: Record<string, unknown>): Promise<string | null> {
+async function postponeUntil(
+  ctx: ActionCtx,
+  config: Record<string, unknown>,
+): Promise<string | null> {
+  const estado = await protecoesDaEmpresa(ctx.admin, ctx.organizationId);
+  if (estado.modoDeTeste) return null;
   const contato = checarGuardasDeContato(ctx);
+  const limite = await esperaPeloLimite(
+    ctx.admin,
+    ctx.organizationId,
+    contato.ok ? contato.contact.id : null,
+    estado,
+  );
+  if (limite) return limite.ate;
   if (contato.ok) {
     const protection = (await protecaoAgendaSupabase(ctx.admin, ctx.organizationId, [contato.contact.id])).get(contato.contact.id)!;
     if (protection.motivo === "leitura_indisponivel") throw new Error("agenda_read_failed");
@@ -63,6 +82,11 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   // (esta ação nasceu sem o gate de consentimento que a irmã recebeu em
   // 2026-08-25; a promessa do cabeçalho deste arquivo já dizia "mesmas
   // guardas... importadas da irmã", e agora é verdade).
+  if (await emModoDeTeste(ctx)) {
+    return simulado(TIPO, {
+      explicacao: "Modo de teste ligado: a IA escreveria e enviaria a mensagem aqui. Nada saiu.",
+    });
+  }
   const guarda = checarGuardasDeContato(ctx);
   if (!guarda.ok) return { type: TIPO, status: "skipped", detail: { reason: guarda.reason } };
   const contact = guarda.contact;
@@ -160,9 +184,12 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
         actor: { type: "webhook_source", id: ctx.ruleId, textoEscritoPelaIA: true },
         requestId: `rule:${ctx.ruleId}`,
       },
-      { conversation_id: conversationId, type: "text", body: texto } as Parameters<
-        typeof sendMessageHandler
-      >[2],
+      {
+        conversation_id: conversationId,
+        type: "text",
+        body: texto,
+        metadata: MARCA_DE_AUTOMATICA,
+      } as Parameters<typeof sendMessageHandler>[2],
     );
     const desfecho = await reportarEnvio(
       ctx,

@@ -23,6 +23,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { z } from "zod";
 import { registerAction } from "@/lib/automation/actions";
+import { emModoDeTeste, simulado } from "@/lib/automation/protecoes";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
 import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
@@ -511,5 +512,11 @@ export async function executeCallWebhook(
 
 registerAction({
   type: "call_webhook",
-  execute: (ctx, config) => executeCallWebhook(ctx, config),
+  // O Reenviar da tela chama `executeCallWebhook` direto: é um gesto de quem está olhando, e não a automação.
+  execute: async (ctx, config) =>
+    (await emModoDeTeste(ctx))
+      ? simulado("call_webhook", {
+          explicacao: "Modo de teste ligado: o webhook seria chamado aqui. Nada saiu.",
+        })
+      : executeCallWebhook(ctx, config),
 });

@@ -62,6 +62,12 @@ import type { FotoDoLead, SaidaDoPasso } from "@/lib/automation/variaveis";
 // automação usa. A tag do follow-up é a tag da automação — não uma segunda.
 import "@/lib/automation/actions/add-tag";
 import type { EventRow } from "@/lib/event-log/dispatcher";
+import { CONFERIR_PAUSA_MS, protecoesDaEmpresa } from "@/lib/automation/protecoes";
+import {
+  eventoDaSimulacao,
+  protecaoDaMensagem,
+  type ProtecaoDaMensagem,
+} from "@/lib/followup/protecao-da-mensagem";
 import { quandoDoRetornoVivo, reavaliarDepoisDoRetorno } from "./retorno-segura-o-fluxo";
 import { triggerConfigSchema } from "./api-schemas";
 import type { ItemDeAcaoDeCrm } from "./acao-de-crm";
@@ -151,6 +157,10 @@ export interface AdminClient {
    * nada a segura. Só fluxo de silêncio — ver `retorno-segura-o-fluxo.ts`.
    */
   retornoQueSeguraOFluxo?(enrollment: EnrollmentRow): Promise<string | null>;
+  /** «Pausar todas» ligado: a inscrição fica onde está. Opcional; omitida, nunca está pausada. */
+  automacoesPausadas?(orgId: string): Promise<boolean>;
+  /** O que as proteções dizem da mensagem deste passo (esperar, simular ou deixar sair). */
+  protecaoDaMensagem?(enrollment: EnrollmentRow): Promise<ProtecaoDaMensagem>;
   claimDueEnrollments(limit: number, leaseSeconds: number): Promise<EnrollmentRow[]>;
   loadFlowGraph(orgId: string, versionId: string): Promise<FlowGraph | null>;
   loadLeadFacts(orgId: string, contactId: string): Promise<{
@@ -846,6 +856,29 @@ export async function avancarEnrollmentAtivo(
   await processEnrollment(deps, enrollment, summary);
 }
 
+/** Deixa a inscrição parada no passo em que está e diz por quê, uma vez por passo e motivo. */
+async function segurar(
+  db: AdminClient,
+  clock: () => Date,
+  enrollment: EnrollmentRow,
+  ate: string,
+  motivo: string,
+): Promise<void> {
+  await db.insertEnrollmentEvent({
+    organization_id: enrollment.organization_id,
+    enrollment_id: enrollment.id,
+    node_id: enrollment.current_node_id,
+    event_type: "crm_action_adiada",
+    payload: { motivo, retry_at: ate },
+    idempotency_key: `${enrollment.current_node_id}:${enrollment.steps_taken}:segurada:${motivo}`,
+  });
+  await db.updateEnrollment(enrollment.id, enrollment.organization_id, {
+    next_eval_at: ate,
+    claimed_until: null,
+    updated_at: clock().toISOString(),
+  });
+}
+
 async function processEnrollment(
   deps: TickDeps,
   enrollment: EnrollmentRow,
@@ -854,6 +887,19 @@ async function processEnrollment(
   seguir?: Continuacao,
 ): Promise<void> {
   const { db, clock } = deps;
+  // «Pausar todas»: ninguém anda. A resposta do cliente que chegar na pausa é lida quando retomar (o `match_reply`
+  // relê a última mensagem recebida).
+  if (await db.automacoesPausadas?.(enrollment.organization_id)) {
+    await segurar(
+      db,
+      clock,
+      enrollment,
+      new Date(clock().getTime() + CONFERIR_PAUSA_MS).toISOString(),
+      "pausadas",
+    );
+    summary.scheduled++;
+    return;
+  }
   try {
     if (!semContato(enrollment)) { await db.assertServiceBoundary?.(enrollment); await db.assertAgenda?.(enrollment); }
   }
@@ -993,7 +1039,11 @@ async function processEnrollment(
     node.type === "condition";
 
   if (precisaEventos) {
-    events = await db.loadEnrollmentEvents(enrollment.id);
+    // "Segurada" (pausa ou limite do dia) não é ter começado o passo: contada, o motor leria a mensagem que nem foi
+    // para a fila como "turno em voo" e a inscrição ficaria presa no nó.
+    events = (await db.loadEnrollmentEvents(enrollment.id)).filter(
+      (e) => e.event_type !== "crm_action_adiada",
+    );
   }
 
   if (node.type === "condition") {
@@ -1091,7 +1141,7 @@ async function processEnrollment(
     }
   }
 
-  const result = processNode({
+  let result = processNode({
     node,
     edges: graph.edges,
     enrollment,
@@ -1110,6 +1160,32 @@ async function processEnrollment(
     repeatTotal,
     proximo,
   });
+
+  // A mensagem do diagrama passa pelas proteções ANTES de ir para a fila de envio.
+  let simulacao: Record<string, unknown> | null = null;
+  if (node.type === "action" && result.kind === "enqueue_turn") {
+    const protecao = (await db.protecaoDaMensagem?.(enrollment)) ?? null;
+    if (protecao?.tipo === "esperar") {
+      await segurar(db, clock, enrollment, protecao.ate, protecao.motivo);
+      summary.scheduled++;
+      return;
+    }
+    if (protecao?.tipo === "simular" && nextAlways) {
+      const texto = turnPayloadExtras(node, smartWaits, events).fixed_body ?? null;
+      simulacao = eventoDaSimulacao(texto);
+      result = { kind: "advance", next_node_id: nextAlways.target, next_eval_at: clock() };
+    }
+  }
+  if (simulacao) {
+    await db.insertEnrollmentEvent({
+      organization_id: enrollment.organization_id,
+      enrollment_id: enrollment.id,
+      node_id: node.id,
+      event_type: "crm_action_result",
+      payload: simulacao,
+      idempotency_key: `${node.id}:${enrollment.steps_taken}:acao`,
+    });
+  }
   await applyResult(
     deps,
     enrollment,
@@ -1279,7 +1355,20 @@ export function createSupabaseAdminClient(
       if (!gatilho.success || gatilho.data.kind !== "silence") return null;
       return reavaliarDepoisDoRetorno(quando);
     },
-    async assertAgenda(enrollment){if(enrollment.contact_id===null)return;await assertAgendaEffectSupabase(admin,{organizationId:enrollment.organization_id,contactId:enrollment.contact_id,enrollmentId:enrollment.id,nodeId:enrollment.current_node_id});},
+    async automacoesPausadas(orgId) {
+      return (await protecoesDaEmpresa(admin, orgId)).pausadas !== null;
+    },
+    protecaoDaMensagem: (enrollment) =>
+      protecaoDaMensagem(admin, enrollment.organization_id, enrollment.contact_id),
+    async assertAgenda(enrollment) {
+      if (enrollment.contact_id === null) return;
+      await assertAgendaEffectSupabase(admin, {
+        organizationId: enrollment.organization_id,
+        contactId: enrollment.contact_id,
+        enrollmentId: enrollment.id,
+        nodeId: enrollment.current_node_id,
+      });
+    },
     async claimDueEnrollments(limit, leaseSeconds) {
       const { data, error } = await admin.rpc("fn_claim_due_followup_enrollments", {
         p_limit: limit,

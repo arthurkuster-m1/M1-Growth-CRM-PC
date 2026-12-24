@@ -202,7 +202,7 @@ async function registrarAdiamento(
           reason: "fora_da_janela_de_envio",
           retry_at: retryAt,
           explicacao:
-            "A regra casou e está esperando a janela de envio do número reabrir — nada foi tentado ainda.",
+            "A regra casou e está esperando a hora de envio do número, ou o dia seguinte, se o limite de mensagens de hoje já foi usado. Nada foi tentado ainda.",
         },
       },
     ],

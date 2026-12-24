@@ -6,6 +6,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { leadsDoGatilho } from "@/lib/automation/leads-do-gatilho";
+import { CHAVE_DAS_AUTOMACOES } from "@/lib/automation/ai-decide-da-org";
+import { lerProtecoes } from "@/lib/automation/protecoes";
 import { rodadaDevida, type Rotina } from "@/lib/automation/rotina";
 import { logger } from "@/lib/logger";
 
@@ -40,15 +42,26 @@ export async function rodarRotinas(admin: SupabaseClient, agora: Date): Promise<
 
   const orgs = await admin
     .from("organizations")
-    .select("id, timezone")
+    .select("id, timezone, settings")
     .in("id", [...new Set(fluxos.map((f) => f.organization_id as string))]);
   if (orgs.error) throw new Error(orgs.error.message);
   const fusos = new Map(
     (orgs.data ?? []).map((o) => [o.id as string, o.timezone as string | null]),
   );
 
+  const pausadas = new Set(
+    (orgs.data ?? [])
+      .filter((o) => {
+        const settings = o.settings as Record<string, unknown> | null;
+        return lerProtecoes(settings?.[CHAVE_DAS_AUTOMACOES]).pausadas !== null;
+      })
+      .map((o) => o.id as string),
+  );
+
   for (const f of fluxos) {
     const org = f.organization_id as string;
+    // «Pausar todas»: a hora marcada passa sem abrir rodada.
+    if (pausadas.has(org)) continue;
     const pointer = f.id as string;
     let rodadaId: string | null = null;
     try {
