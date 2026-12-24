@@ -24,7 +24,7 @@ export function erroDaPagina(
   if (faltaMigration(erro)) {
     return fail(
       "landing_pages_sem_migration",
-      a.t("O banco ainda não recebeu a atualização das Landing pages (migration 0739)."),
+      a.t("O banco ainda não recebeu a atualização das Landing pages (migration 0740)."),
       503,
       { requestId: a.requestId },
     );

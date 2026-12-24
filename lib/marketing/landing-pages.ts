@@ -21,7 +21,7 @@ export interface LandingPage {
   notes: string;
   position: number;
   created_at: string;
-  /** A ficha desta página na central de Landing pages (0739). */
+  /** A ficha desta página na central de Landing pages (0740). */
   landing_page_id?: string | null;
 }
 

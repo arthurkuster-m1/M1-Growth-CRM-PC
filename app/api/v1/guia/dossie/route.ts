@@ -20,13 +20,19 @@ import {
 } from "@/lib/guia/dados-do-dossie";
 import { etiquetaDaIa } from "@/lib/guia/estudos";
 import { lerEstudos } from "@/lib/guia/estudos-guardado";
+import { lerMedidoNoCrm } from "@/lib/guia/medido-no-crm";
 import { diagnosticar } from "@/lib/guia/diagnostico";
 import { MAXIMO_DA_PERGUNTA, montarDossie } from "@/lib/guia/dossie";
 import { GuiaSemMigration, lerGuardado } from "@/lib/guia/guardado";
 import { perfilParaDiagnostico } from "@/lib/guia/perfil";
 import { raioXDasRespostas } from "@/lib/guia/raio-x";
-import { lerRaioXEditado, lerTrilhaGuardada } from "@/lib/guia/trilha-guardado";
-import { SEM_MIGRATION, autorizarGuia } from "@/lib/guia/servidor";
+import {
+  lerMotoresLigados,
+  lerRaioXEditado,
+  lerTarefasDaTrilha,
+  lerTrilhaGuardada,
+} from "@/lib/guia/trilha-guardado";
+import { SEM_MIGRATION, autorizarGuia, comTrilhaDaEmpresa } from "@/lib/guia/servidor";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -60,15 +66,30 @@ export async function GET(req: Request): Promise<Response> {
         lerAprendizadosDoDossie(supabase, orgId),
       ]);
     // O Raio-X vem das respostas da Fase 0; se a leitura falhar, o dossiê sai sem ele em vez de cair.
-    const [raioX, respostas] = await Promise.all([
-      lerTrilhaGuardada(supabase, orgId),
-      lerRaioXEditado(supabase, orgId),
-    ])
-      .then(
-        ([trilha, editado]) =>
-          [raioXDasRespostas(trilha.respostas, editado.editados), trilha.respostas] as const,
-      )
-      .catch(() => [undefined, undefined] as const);
+    const guardada = lerTrilhaGuardada(supabase, orgId);
+    const [[raioX, respostas], trilha] = await Promise.all([
+      Promise.all([guardada, lerRaioXEditado(supabase, orgId)])
+        .then(
+          ([t, editado]) =>
+            [raioXDasRespostas(t.respostas, editado.editados), t.respostas] as const,
+        )
+        .catch(() => [undefined, undefined] as const),
+      // O que está em aberto na Trilha e no Caminho. Se falhar, o dossiê diz só as páginas que faltam.
+      Promise.all([
+        guardada,
+        lerTarefasDaTrilha(supabase, orgId),
+        lerMotoresLigados(supabase, orgId),
+        lerMedidoNoCrm(supabase, orgId),
+      ])
+        .then(([t, tarefas, motores, medido]) => ({
+          respostas: t.respostas,
+          feitas: t.feitas,
+          tarefas: tarefas.tarefas,
+          motores: motores.motores.map((m) => m.motorId),
+          medido,
+        }))
+        .catch(() => undefined),
+    ]);
     const complementoDeMercado = await lerEstudos(supabase, orgId)
       .then((e) => {
         const m = e.estudos.find((x) => x.estudo === "mercado");
@@ -88,21 +109,25 @@ export async function GET(req: Request): Promise<Response> {
       tarefas: guardado.tarefas,
       agora,
     });
-    const dossie = montarDossie(
-      {
-        empresa,
-        perfil: guardado.perfil,
-        diagnostico,
-        paginas,
-        campanhas,
-        criativos,
-        aprendizados,
-        raioX,
-        respostas,
-        complementoDeMercado,
-        geradoEm: agora,
-      },
-      consulta.data,
+    // Com o catálogo da empresa em vigor: a agência pode ter editado as ações da trilha.
+    const dossie = await comTrilhaDaEmpresa(orgId, async () =>
+      montarDossie(
+        {
+          empresa,
+          perfil: guardado.perfil,
+          diagnostico,
+          paginas,
+          campanhas,
+          criativos,
+          aprendizados,
+          raioX,
+          respostas,
+          complementoDeMercado,
+          trilha,
+          geradoEm: agora,
+        },
+        consulta.data,
+      ),
     );
 
     await audit({

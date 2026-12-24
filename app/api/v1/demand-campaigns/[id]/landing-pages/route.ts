@@ -32,7 +32,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId: a.requestId,
     });
   }
-  // À parte: num banco sem a 0739 só falta o atalho para a ficha, e a tela abre igual.
+  // À parte: num banco sem a 0740 só falta o atalho para a ficha, e a tela abre igual.
   const { data: fichas } = await a.supabase
     .from("demand_campaign_landing_pages")
     .select("id, landing_page_id")

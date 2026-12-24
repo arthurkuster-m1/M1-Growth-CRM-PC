@@ -2,7 +2,7 @@
 
 Pedido do Arthur em 24/12/2026: um lugar dentro de **Estratégia › Posicionamento** para gerenciar e planejar todas as landing pages, ligado às campanhas pelo link.
 
-## O que está pronto (migration 0739)
+## O que está pronto (migration 0740)
 - **Lista:** `/app/marketing/estrategia/posicionamento-zmot/landing-pages`. Todas as páginas da empresa, com ou sem campanha, em cartões ou tabela, com leads, conversão, custo por lead, vendas e faturamento do período.
 - **Ficha:** `…/landing-pages/<id>`. Nome, código (LP-001 automático), status, link, resultados, campanhas que usam a página e quatro abas: Planejar (seções com desenho da tela), Anotações (o mesmo editor), Prompts e códigos (seis prontos, preenchidos com os dados da ficha) e Publicação (repositório, projeto, destino dos leads e conferência).
 - **Campanha:** botão "Escolher uma que já existe" e "Abrir a ficha" na aba Landing pages.

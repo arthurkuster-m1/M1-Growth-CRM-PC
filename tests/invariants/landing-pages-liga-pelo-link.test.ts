@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { chaveDoLink } from "@/lib/marketing/landing-pages";
 
 /**
- * A FICHA DA LANDING PAGE E A LP DA CAMPANHA SÃO A MESMA PÁGINA (0739): quem liga as duas é o banco,
+ * A FICHA DA LANDING PAGE E A LP DA CAMPANHA SÃO A MESMA PÁGINA (0740): quem liga as duas é o banco,
  * pelo link, e os resultados da ficha somam os das campanhas sem contar a mesma pessoa duas vezes.
  */
 const container = process.env.TEST_DB_CONTAINER;
@@ -24,13 +24,13 @@ function sql(script: string): string {
   ).trim();
 }
 
-const ORG = "aaaaaaaa-0739-4000-8000-000000000001";
-const OUTRA = "aaaaaaaa-0739-4000-8000-000000000002";
-const CLIENTE = "bbbbbbbb-0739-4000-8000-000000000001";
-const GERENTE = "bbbbbbbb-0739-4000-8000-000000000002";
-const DE_FORA = "bbbbbbbb-0739-4000-8000-000000000003";
-const C1 = "cccccccc-0739-4000-8000-000000000001";
-const C2 = "cccccccc-0739-4000-8000-000000000002";
+const ORG = "aaaaaaaa-0740-4000-8000-000000000001";
+const OUTRA = "aaaaaaaa-0740-4000-8000-000000000002";
+const CLIENTE = "bbbbbbbb-0740-4000-8000-000000000001";
+const GERENTE = "bbbbbbbb-0740-4000-8000-000000000002";
+const DE_FORA = "bbbbbbbb-0740-4000-8000-000000000003";
+const C1 = "cccccccc-0740-4000-8000-000000000001";
+const C2 = "cccccccc-0740-4000-8000-000000000002";
 
 const como = (usuario: string, script: string) =>
   sql(`
@@ -51,12 +51,12 @@ const linkDaFicha = (id: string) => sql(`select url from public.landing_pages wh
 beforeAll(() => {
   sql(`
     insert into auth.users (id, email) values
-      ('${CLIENTE}', 'cliente-0739@invariant.test'),
-      ('${GERENTE}', 'gerente-0739@invariant.test'),
-      ('${DE_FORA}', 'fora-0739@invariant.test');
+      ('${CLIENTE}', 'cliente-0740@invariant.test'),
+      ('${GERENTE}', 'gerente-0740@invariant.test'),
+      ('${DE_FORA}', 'fora-0740@invariant.test');
     insert into public.organizations (id, slug, legal_name, display_name) values
-      ('${ORG}', 'inv-0739-a', 'Inv 0739 A', 'Inv A'),
-      ('${OUTRA}', 'inv-0739-b', 'Inv 0739 B', 'Inv B');
+      ('${ORG}', 'inv-0740-a', 'Inv 0740 A', 'Inv A'),
+      ('${OUTRA}', 'inv-0740-b', 'Inv 0740 B', 'Inv B');
     insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
       ('${CLIENTE}', '${ORG}', 'agent', now()),
       ('${GERENTE}', '${ORG}', 'manager', now()),
@@ -182,12 +182,12 @@ describe("os resultados da ficha", () => {
         ('${ORG}', 'ad-1', '2026-12-01', 100, 1000, 50, 40),
         ('${ORG}', 'ad-1', '2026-11-01', 30, 100, 5, 4);
       insert into public.contacts (id, organization_id, display_name) values
-        ('dddddddd-0739-4000-8000-000000000001', '${ORG}', 'Ana'),
-        ('dddddddd-0739-4000-8000-000000000002', '${ORG}', 'Beto');
+        ('dddddddd-0740-4000-8000-000000000001', '${ORG}', 'Ana'),
+        ('dddddddd-0740-4000-8000-000000000002', '${ORG}', 'Beto');
       do $$
       declare f uuid; e uuid;
       begin
-        insert into public.crm_pipelines (organization_id, slug, name) values ('${ORG}', 'funil-0739', 'Funil 0739') returning id into f;
+        insert into public.crm_pipelines (organization_id, slug, name) values ('${ORG}', 'funil-0740', 'Funil 0740') returning id into f;
         select id into e from public.crm_stages where pipeline_id = f and not is_won and not is_lost and qualification is distinct from 'disqualified' order by position limit 1;
         if e is null then
           insert into public.crm_stages (organization_id, pipeline_id, name, slug, position) values ('${ORG}', f, 'Novo', 'novo', 1) returning id into e;
@@ -197,9 +197,9 @@ describe("os resultados da ficha", () => {
                  (select id from public.demand_campaign_landing_pages where campaign_id = x.camp::uuid and landing_page_id = '${lp}'),
                  '2026-12-10T12:00:00Z'
             from (values
-              ('dddddddd-0739-4000-8000-000000000001', '${C1}', 'lost'),
-              ('dddddddd-0739-4000-8000-000000000001', '${C2}', 'lost'),
-              ('dddddddd-0739-4000-8000-000000000002', '${C1}', 'open')) x(contato, camp, st);
+              ('dddddddd-0740-4000-8000-000000000001', '${C1}', 'lost'),
+              ('dddddddd-0740-4000-8000-000000000001', '${C2}', 'lost'),
+              ('dddddddd-0740-4000-8000-000000000002', '${C1}', 'open')) x(contato, camp, st);
         insert into public.crm_sale_payments (organization_id, lead_id, due_on, paid_on, amount_cents, status)
           select '${ORG}', l.id, '2026-12-11', '2026-12-11', 50000, 'recebida'
             from public.crm_leads l where l.organization_id = '${ORG}' and l.status = 'open';

@@ -4,10 +4,22 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EditorDePrompt } from "@/components/guia/EditorDePrompt";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { usePromptsDaAgencia } from "@/hooks/guia/usePromptsDaAgencia";
 import { useT } from "@/hooks/i18n/useT";
 import { passoPorId } from "@/lib/guia/catalogo";
 import { MAXIMO_DA_PERGUNTA, type TamanhoDoDossie } from "@/lib/guia/dossie";
-import { PROMPTS, montarPrompt, promptPorId } from "@/lib/guia/prompts";
+import { dossieParaOCofre } from "@/lib/guia/dossie-para-o-cofre";
+import { PROMPTS, comEdicao, montarPrompt, promptPorId } from "@/lib/guia/prompts";
+
+import { CaretDown, GearSix } from "@/lib/ui/icons";
 
 import { RaioXDoCliente } from "./_raio-x";
 import {
@@ -16,7 +28,7 @@ import {
   copiarTexto,
   nomeParaArquivo,
   type DossieDaApi,
-} from "./_copiar";
+} from "@/lib/guia/copiar";
 
 const BOTAO =
   "h-9 rounded-xl border px-3 text-base sm:text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-60";
@@ -33,7 +45,12 @@ export function DossieEIa() {
   const [gerando, setGerando] = useState(false);
   const [promptId, setPromptId] = useState("consultor");
 
-  const prompt = promptPorId(promptId) ?? PROMPTS[0]!;
+  const [editando, setEditando] = useState(false);
+  /** O texto em edição e de qual prompt ele é: fechar a janela sem querer não o perde. */
+  const [rascunho, setRascunho] = useState<{ id: string; texto: string } | null>(null);
+  const agencia = usePromptsDaAgencia();
+  const padrao = promptPorId(promptId) ?? PROMPTS[0]!;
+  const prompt = comEdicao(padrao, agencia.data?.editados);
   const paginaDoPasso = prompt.passos[0] ? passoPorId(prompt.passos[0])?.onde : undefined;
 
   async function gerar(): Promise<DossieDaApi | null> {
@@ -55,7 +72,44 @@ export function DossieEIa() {
     else toast.error(t("Não foi possível copiar. Use Baixar e abra o arquivo."));
   }
 
+  const nomeDoArquivo = (d: DossieDaApi, final = "") =>
+    `dossie-${nomeParaArquivo(d.empresa)}-${d.geradoEm.slice(0, 10)}${final}.md`;
+
+  async function baixar() {
+    const d = dossie ?? (await gerar());
+    if (d) baixarMarkdown(nomeDoArquivo(d), d.markdown);
+  }
+
+  /** Sempre o completo e lido agora: é o retrato que cria o cliente no cofre. */
+  async function baixarParaOAgencyMachine() {
+    setGerando(true);
+    try {
+      const [d, { data, isError }] = await Promise.all([
+        buscarDossie("completo", pergunta),
+        agencia.data ? agencia : agencia.refetch(),
+      ]);
+      if (isError || !data) throw new Error("prompts");
+      const editados = PROMPTS.map((p) => comEdicao(p, data.editados)).filter(
+        (p, i) => p !== PROMPTS[i],
+      );
+      baixarMarkdown(
+        nomeDoArquivo(d, "-agency-machine"),
+        dossieParaOCofre({ ...d, prompts: editados }),
+      );
+      toast.success(t("Dossiê baixado. Anexe o arquivo numa conversa do Agency Machine."));
+    } catch {
+      toast.error(t("Não foi possível gerar o dossiê agora."));
+    } finally {
+      setGerando(false);
+    }
+  }
+
   async function copiarPrompt() {
+    if (agencia.isError) {
+      void agencia.refetch();
+      toast.error(t("Não foi possível ler os prompts da agência. Tente de novo."));
+      return;
+    }
     const d = dossie ?? (await gerar());
     if (d) await copiar(montarPrompt(prompt, d.markdown), t("Prompt copiado. Cole na sua IA."));
   }
@@ -109,28 +163,48 @@ export function DossieEIa() {
             {gerando ? t("Gerando…") : dossie ? t("Gerar de novo") : t("Gerar dossiê")}
           </button>
           {dossie ? (
-            <>
-              <button
-                type="button"
-                className={BOTAO}
-                onClick={() => void copiar(dossie.markdown, t("Dossiê copiado."))}
-              >
-                {t("Copiar dossiê")}
-              </button>
-              <button
-                type="button"
-                className={BOTAO}
-                onClick={() =>
-                  baixarMarkdown(
-                    `dossie-${nomeParaArquivo(dossie.empresa)}-${dossie.geradoEm.slice(0, 10)}.md`,
-                    dossie.markdown,
-                  )
-                }
-              >
-                {t("Baixar .md")}
-              </button>
-            </>
+            <button
+              type="button"
+              className={BOTAO}
+              onClick={() => void copiar(dossie.markdown, t("Dossiê copiado."))}
+            >
+              {t("Copiar dossiê")}
+            </button>
           ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={`${BOTAO} inline-flex items-center gap-1.5`}
+                disabled={gerando}
+              >
+                {t("Baixar dossiê")}
+                <CaretDown size={14} aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+              <DropdownMenuItem
+                className="min-h-11 flex-col items-start gap-0.5"
+                onSelect={() => void baixar()}
+              >
+                <span className="text-base font-medium sm:text-sm">{t("Para ler ou guardar")}</span>
+                <span className="text-sm text-muted-foreground sm:text-xs">
+                  {t("Só o dossiê, em arquivo .md.")}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 flex-col items-start gap-0.5"
+                onSelect={() => void baixarParaOAgencyMachine()}
+              >
+                <span className="text-base font-medium sm:text-sm">
+                  {t("Para o Agency Machine")}
+                </span>
+                <span className="text-sm text-muted-foreground sm:text-xs">
+                  {t("Dossiê completo, com o pedido pronto para criar o cliente lá.")}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {dossie ? (
           <>
@@ -172,19 +246,33 @@ export function DossieEIa() {
           <button
             type="button"
             className={BOTAO}
-            disabled={gerando}
+            disabled={gerando || agencia.isPending}
             onClick={() => void copiarPrompt()}
           >
             {t("Copiar prompt (com o dossiê)")}
           </button>
-          {paginaDoPasso && prompt.viraPagina ? (
+          {agencia.data?.podeEditar ? (
+            <button
+              type="button"
+              className={`${BOTAO} inline-flex items-center gap-1.5`}
+              onClick={() => {
+                if (rascunho?.id !== padrao.id)
+                  setRascunho({ id: padrao.id, texto: prompt.instrucao });
+                setEditando(true);
+              }}
+            >
+              <GearSix size={14} aria-hidden />
+              {t("Editar prompt")}
+            </button>
+          ) : null}
+          {paginaDoPasso && prompt.pagina !== null ? (
             <Link href={paginaDoPasso.href} className={`${BOTAO} inline-flex items-center`}>
               {t("Abrir a página para colar o resultado")}
             </Link>
           ) : null}
         </div>
         <p className="text-sm text-muted-foreground sm:text-xs">
-          {prompt.viraPagina
+          {prompt.pagina !== null
             ? t(
                 "Cole o prompt na sua IA, copie a resposta e, na página da Estratégia, use Importar de texto. Nada é publicado sozinho: entra como rascunho para você revisar.",
               )
@@ -193,6 +281,28 @@ export function DossieEIa() {
               )}
         </p>
       </section>
+
+      <Dialog open={editando} onOpenChange={setEditando}>
+        <DialogContent
+          className="max-h-[90dvh] max-w-2xl gap-4 overflow-y-auto p-5 sm:rounded-2xl"
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <DialogTitle className="text-base font-semibold">
+            {`${t("Editar prompt")}: ${padrao.titulo}`}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t("Editar o texto do prompt")}</DialogDescription>
+          <EditorDePrompt
+            padrao={padrao}
+            rascunho={rascunho?.texto ?? ""}
+            disponivel={agencia.data?.disponivel ?? false}
+            aoMudar={(texto) => setRascunho({ id: padrao.id, texto })}
+            aoFechar={() => {
+              setRascunho(null);
+              setEditando(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

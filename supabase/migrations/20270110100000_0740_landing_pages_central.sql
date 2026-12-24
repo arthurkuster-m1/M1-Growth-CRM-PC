@@ -1,6 +1,6 @@
--- manifest: **Landing pages, a central da empresa (0739).** `landing_pages` é a ficha única de cada página (nome, código, link, situação, estrutura, anotações, prompts e dados técnicos), com ou sem campanha. `demand_campaign_landing_pages.landing_page_id` liga a LP da campanha à ficha, e o banco faz isso sozinho pelo LINK (sem `www.`, parâmetros nem barra final): link que já existe é ligado, link novo ganha ficha. `fn_lp_resultados` soma leads, vendas, dinheiro recebido e anúncios de cada página em todas as campanhas. RLS: só gerente ou acima (a agência). Aditiva e idempotente; as LPs já cadastradas nas campanhas ganham ficha aqui, e sem ela as campanhas seguem iguais e só a central não abre.
+-- manifest: **Landing pages, a central da empresa (0740).** `landing_pages` é a ficha única de cada página (nome, código, link, situação, estrutura, anotações, prompts e dados técnicos), com ou sem campanha. `demand_campaign_landing_pages.landing_page_id` liga a LP da campanha à ficha, e o banco faz isso sozinho pelo LINK (sem `www.`, parâmetros nem barra final): link que já existe é ligado, link novo ganha ficha. `fn_lp_resultados` soma leads, vendas, dinheiro recebido e anúncios de cada página em todas as campanhas. RLS: só gerente ou acima (a agência). Aditiva e idempotente; as LPs já cadastradas nas campanhas ganham ficha aqui, e sem ela as campanhas seguem iguais e só a central não abre.
 
--- 0739 — LANDING PAGES: A CENTRAL DA EMPRESA
+-- 0740 — LANDING PAGES: A CENTRAL DA EMPRESA
 
 -- O link que identifica a página: a mesma regra de `chaveDoLink` (lib/marketing/landing-pages.ts).
 create or replace function public.fn_lp_chave_do_link(p_url text)

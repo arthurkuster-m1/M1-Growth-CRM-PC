@@ -15,6 +15,7 @@ import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { ImportarTexto } from "@/components/marketing/ImportarDeTexto";
 import { LeituraDaPagina } from "@/components/marketing/LeituraDaPagina";
 import { PaginaDaOferta } from "@/components/marketing/PaginaDaOferta";
+import { PromptDaPagina } from "@/components/marketing/PromptDaPagina";
 import { useT } from "@/hooks/i18n/useT";
 import { usePaginaDeMarketing } from "@/hooks/marketing/usePaginaDeMarketing";
 import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
@@ -66,6 +67,7 @@ export function PaginaDoModulo({
   const [ocupado, setOcupado] = useState(false);
   const [compartilhando, setCompartilhando] = useState(false);
   const [historico, setHistorico] = useState(false);
+  const [importando, setImportando] = useState(false);
   // O jeito de pôr conteúdo no texto; nulo enquanto o editor ainda carrega.
   const [controle, setControle] = useState<ControleDoEditor | null>(null);
   const tituloAtual = subpagina ? pagina?.title || titulo : titulo;
@@ -285,10 +287,15 @@ export function PaginaDoModulo({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">
               {emBranco(blocos)
-                ? "Página em branco. Comece por um modelo, ou clique abaixo e escreva."
+                ? "Página em branco. Copie o prompt para a IA escrever, comece pelo modelo ou escreva abaixo."
                 : "Clique e escreva. Digite / para ver os blocos."}
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              <PromptDaPagina
+                chave={chave}
+                titulo={tituloAtual}
+                aoTerResposta={() => setImportando(true)}
+              />
               {emBranco(blocos) ? (
                 <button
                   type="button"
@@ -311,6 +318,8 @@ export function PaginaDoModulo({
                 </button>
               ) : null}
               <ImportarTexto
+                aberto={importando}
+                aoMudarAberto={setImportando}
                 quantos={emBranco(blocos) ? 0 : blocos.length}
                 limite={MAXIMO_DE_BLOCOS_NA_RAIZ}
                 novoId={randomId}

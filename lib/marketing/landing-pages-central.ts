@@ -4,7 +4,7 @@ import { documentoSchema, lerDocumento, type Documento } from "@/lib/anotacoes/d
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 /**
- * A CENTRAL DE LANDING PAGES (migration 0739): a ficha única de cada página da empresa, com ou sem
+ * A CENTRAL DE LANDING PAGES (migration 0740): a ficha única de cada página da empresa, com ou sem
  * campanha. O LINK é a identidade: a LP cadastrada numa campanha com o mesmo link é esta mesma
  * página (quem liga as duas é o banco). Só a agência (gerente ou acima) lê e escreve.
  *
