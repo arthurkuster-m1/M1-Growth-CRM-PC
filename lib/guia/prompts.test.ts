@@ -12,6 +12,7 @@ import { passoPorId } from "./catalogo";
 import { PAGINAS_DA_ESTRATEGIA } from "./o-que-falta";
 import { FORMATO_DO_TEXTO_ESTRUTURADO } from "./prompts-do-metodo";
 import {
+  comEdicao,
   moldeDoPrompt,
   montarPrompt,
   promptPorId,
@@ -80,6 +81,22 @@ describe("prompts do Guia", () => {
       `::: matriz swot\n${repetir(4, "t | x")}\n:::`,
     ].join("\n\n");
     expect(ler(texto).problemas).toEqual([]);
+  });
+
+  it("o texto da agência vale no lugar do padrão; vazio ou de outro prompt, não", () => {
+    const p = promptPorId("persona")!;
+    expect(comEdicao(p, { persona: "Meu texto" }).instrucao).toBe("Meu texto");
+    expect(comEdicao(p, { persona: "  " })).toBe(p);
+    expect(comEdicao(p, { concorrente: "Outro" })).toBe(p);
+    expect(comEdicao(p, undefined)).toBe(p);
+    expect(comEdicao({ ...p, id: "constructor" }, {}).instrucao).toBe(p.instrucao);
+  });
+
+  it("a página de estratégia abre com o plano de 90 dias, nos três pilares", () => {
+    const [plano, canal] = promptsDaPagina("estrategia-de-marketing--estrategia-abcd1234");
+    expect([plano?.id, canal?.id]).toEqual(["estrategia", "estrategia-de-um-canal"]);
+    for (const pilar of ["Pilar A", "Pilar B", "Pilar C"])
+      expect(moldeDoPrompt(plano!)).toContain(pilar);
   });
 
   describe("montarPrompt", () => {

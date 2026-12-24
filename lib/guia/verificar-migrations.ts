@@ -64,6 +64,11 @@ export const MIGRATIONS_DO_GUIA: readonly ItemDeMigration[] = [
     tabela: "guia_acoes_da_empresa",
   },
   { migration: "0737", titulo: "Ordem das tarefas em cada empresa", tabela: "guia_trilha_ordem" },
+  {
+    migration: "0739",
+    titulo: "Prompts editados pela agência",
+    tabela: "plataforma_guia_prompts",
+  },
 ];
 
 export interface ResultadoDeMigration {

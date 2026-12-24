@@ -706,6 +706,8 @@ export const AUDIT_ACTIONS = [
   "guia_config.acao_salva",
   "guia_config.acao_removida",
   "guia_config.acao_restaurada",
+  // A agência editou o texto de um prompt da Estratégia, ou voltou ao padrão (0739).
+  "guia_config.prompt_alterado",
   "ia_agencia.chave_criada",
   "ia_agencia.chave_alterada",
   "ia_agencia.chave_removida",

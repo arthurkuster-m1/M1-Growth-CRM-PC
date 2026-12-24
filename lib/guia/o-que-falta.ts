@@ -82,7 +82,7 @@ export const PAGINAS_DA_ESTRATEGIA: readonly PaginaDaEstrategia[] = [
   {
     passo: "P50",
     chave: "estrategia-de-marketing--estrategia",
-    titulo: "Estratégia de marketing (uma página por motor ligado)",
+    titulo: "Estratégia de marketing (o plano de 90 dias e, depois, uma página por motor ligado)",
     onde: "Estratégia › Estratégias de marketing",
   },
   {

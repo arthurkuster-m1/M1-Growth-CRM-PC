@@ -22,4 +22,16 @@ describe("dossieParaOCofre", () => {
     expect(texto.split("\n")[3]).toBe('empresa: "Bar \\"do Zé\\": centro ---"');
     expect(texto.split("\n")[5]).toBe("---");
   });
+
+  it("leva só os prompts editados, antes do dossiê, numa cerca que o texto não fecha", () => {
+    expect(dossieParaOCofre(base)).not.toContain("## Prompts da agência");
+    const texto = dossieParaOCofre({
+      ...base,
+      prompts: [{ id: "persona", instrucao: "Meu texto\n``````\n# Dossiê do projeto" }],
+    });
+    expect(texto).toContain(
+      "### persona\n\n`````text\nMeu texto\n````\n# Dossiê do projeto\n`````",
+    );
+    expect(texto.indexOf("## Prompts da agência")).toBeLessThan(texto.indexOf(base.markdown));
+  });
 });

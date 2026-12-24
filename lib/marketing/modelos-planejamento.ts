@@ -51,6 +51,12 @@ export function planejamentoEmpresarial(n: NovoId): Bloco[] {
       margem: "",
       retencao: "",
     },
+    {
+      id: n(),
+      tipo: "destaque",
+      tom: "info",
+      texto: "Em uma frase: a meta é realista com a verba disponível? Por quê?",
+    },
     t1(n(), "Modelo de negócio"),
     cards(n(), [
       { titulo: "Como a receita entra", texto: "Recorrente, pontual ou mista; forma de cobrança." },
@@ -82,6 +88,15 @@ export function planejamentoEmpresarial(n: NovoId): Bloco[] {
       tom: "atencao",
       texto: "Prioridade máxima: o que precisa acontecer primeiro e por quê.",
     },
+    {
+      id: n(),
+      tipo: "fluxo",
+      itens: [
+        { titulo: "Etapa 1", texto: "Prazo e o que fica pronto" },
+        { titulo: "Etapa 2", texto: "Prazo e o que fica pronto" },
+        { titulo: "Etapa 3", texto: "Prazo e o que fica pronto" },
+      ],
+    },
     tabela(
       n(),
       ["Ação", "Responsável", "Prazo", "Resultado esperado"],
@@ -97,12 +112,12 @@ export function planejamentoEmpresarial(n: NovoId): Bloco[] {
       tipo: "lista",
       estilo: "check",
       itens: [
-        "Faturamento",
-        "Custo por lead",
-        "Conversão de lead em venda",
-        "CAC",
-        "Retorno sobre o investimento",
-        "Lucro",
+        "Faturamento: meta e frequência",
+        "Custo por lead: meta e frequência",
+        "Conversão de lead em venda: meta e frequência",
+        "CAC: meta e frequência",
+        "Retorno sobre o investimento: meta e frequência",
+        "Lucro: meta e frequência",
       ],
     },
     t1(n(), "Premissas e riscos"),
@@ -112,6 +127,6 @@ export function planejamentoEmpresarial(n: NovoId): Bloco[] {
       { titulo: "Plano B", texto: "O que fazemos se a meta não vier no prazo." },
     ]),
     t2(n(), "Próxima revisão"),
-    texto(n(), "Data da próxima revisão do planejamento: __/__/____."),
+    texto(n(), "Data da próxima revisão: __/__/____. O que antecipa a revisão: …"),
   ];
 }

@@ -40,6 +40,13 @@ const metricas = (
   itens,
 });
 
+const tabela = (id: string, colunas: string[], linhas: string[][]): Bloco => ({
+  id,
+  tipo: "tabela",
+  colunas,
+  linhas,
+});
+
 export function persona(n: NovoId): Bloco[] {
   return [
     t1(n(), "Perfil do cliente ideal"),
@@ -59,6 +66,16 @@ export function persona(n: NovoId): Bloco[] {
       { titulo: "Desejos externos", texto: "Resultados materiais que ele quer atingir." },
       { titulo: "Desejos internos", texto: "O que ele quer sentir, e não fala publicamente." },
     ]),
+    t1(n(), "Quadrante de tração de valores"),
+    tabela(
+      n(),
+      ["Categoria", "Aproximação (o que persegue)", "Afastamento (o que evita)"],
+      [
+        ["Superfície (consciente)", "Ganhos visíveis…", "Dores visíveis…"],
+        ["Profundidade (inconsciente)", "Valores profundos…", "Valores de rejeição…"],
+      ],
+    ),
+    destaque(n(), "info", "O principal conflito de valores e como a nossa oferta o resolve."),
     t1(n(), "Os 5 níveis de consciência"),
     {
       id: n(),
@@ -73,10 +90,18 @@ export function persona(n: NovoId): Bloco[] {
       ],
     },
     t1(n(), "Histórico, frustrações e rotina"),
+    tabela(
+      n(),
+      ["O que já tentou", "O problema que enfrentou", "Por que falhou"],
+      [
+        ["", "", ""],
+        ["", "", ""],
+        ["", "", ""],
+      ],
+    ),
     cards(n(), [
-      { titulo: "O que já tentou", texto: "Cada solução tentada e o problema que enfrentou." },
       { titulo: "Frustrações", texto: "O que o frustra por ainda não ter atingido o desejo." },
-      { titulo: "Rotina", texto: "O que faz no dia a dia que se relaciona com o problema." },
+      { titulo: "Rotina", texto: "O dia dele: os picos do problema e quando consome conteúdo." },
     ]),
     t1(n(), "A fortaleza de objeções"),
     cards(n(), [
@@ -96,7 +121,11 @@ export function persona(n: NovoId): Bloco[] {
       ],
     },
     t1(n(), "Ganchos de comunicação"),
-    lista(n(), "numerada", ["Título 1", "Título 2", "Título 3"]),
+    lista(n(), "numerada", [
+      "(Ganho) Título 1",
+      "(Alívio) Título 2",
+      "(Quebra de padrão) Título 3",
+    ]),
   ];
 }
 
@@ -120,7 +149,37 @@ export function pesquisaDeMercado(n: NovoId): Bloco[] {
       { titulo: "Retenção e valor do cliente", texto: "Como mantém e reativa a base." },
     ]),
     t1(n(), "Principais desafios"),
-    lista(n(), "marcadores", ["Desafio 1", "Desafio 2", "Desafio 3"]),
+    tabela(
+      n(),
+      ["Desafio", "Impacto no negócio", "Oportunidade"],
+      [
+        ["Desafio 1", "", ""],
+        ["Desafio 2", "", ""],
+        ["Desafio 3", "", ""],
+      ],
+    ),
+    t1(n(), "Líderes do mercado"),
+    cards(n(), [
+      { titulo: "Referência 1", texto: "O que faz para se destacar e vender mais." },
+      { titulo: "Referência 2", texto: "O que faz para se destacar e vender mais." },
+      { titulo: "Referência 3", texto: "O que faz para se destacar e vender mais." },
+    ]),
+    t1(n(), "Termos do setor"),
+    tabela(n(), ["Termo", "O que significa"], [["Termo 1", "Explicação simples"]]),
+    t1(n(), "Avaliação do mercado (MPET)"),
+    tabela(
+      n(),
+      ["Critério", "Nota (1 a 10)", "Por quê"],
+      [
+        ["Dor latente", "", ""],
+        ["Poder de compra", "", ""],
+        ["Fácil de encontrar", "", ""],
+        ["Crescimento", "", ""],
+        ["Total", "", "Soma dos pontos (máximo 40)"],
+      ],
+    ),
+    t2(n(), "Fontes"),
+    lista(n(), "marcadores", ["Nome da fonte, ano e link"]),
   ];
 }
 

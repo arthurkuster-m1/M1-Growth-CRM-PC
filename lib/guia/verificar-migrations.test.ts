@@ -21,6 +21,7 @@ describe("verificar as migrations do Guia", () => {
       "0717",
       "0718",
       "0737",
+      "0739",
     ]);
     const arquivos = readdirSync(path.join(process.cwd(), "supabase", "migrations"));
     for (const n of numeros) {

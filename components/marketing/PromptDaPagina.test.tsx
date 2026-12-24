@@ -5,8 +5,16 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const get = vi.fn();
-vi.mock("@/lib/api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a) } }));
+const dossie = vi.fn();
+const put = vi.fn();
+let agencia = { disponivel: true, podeEditar: true, editados: {} as Record<string, string> };
+vi.mock("@/lib/api/client", () => ({
+  apiClient: {
+    get: (url: string) =>
+      url.endsWith("/guia/prompts") ? Promise.resolve({ data: agencia }) : dossie(url),
+    put: (...a: unknown[]) => put(...a),
+  },
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { ImportarTexto } from "./ImportarDeTexto";
@@ -44,14 +52,17 @@ function montar(chave: string, titulo = "Página") {
 const copiado = () => navigator.clipboard.readText();
 
 beforeEach(() => {
-  get.mockReset();
+  dossie.mockReset();
+  put.mockReset();
+  put.mockResolvedValue({ data: {} });
+  agencia = { disponivel: true, podeEditar: true, editados: {} };
   aoImportar.mockReset();
-  get.mockResolvedValue({ data: { markdown: "DOSSIÊ DA CLÍNICA", empresa: "Clínica" } });
+  dossie.mockResolvedValue({ data: { markdown: "DOSSIÊ DA CLÍNICA", empresa: "Clínica" } });
 });
 
 it("só lê o dossiê ao abrir; copia o prompt da página com o dossiê e o molde", async () => {
   const user = montar("planejamento-empresarial");
-  expect(get).not.toHaveBeenCalled();
+  expect(dossie).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
   await user.click(await screen.findByRole("button", { name: "Copiar prompt" }));
   const texto = await copiado();
@@ -79,7 +90,7 @@ it("na página-mãe, escolhe entre os das subpáginas e avisa onde o texto entra
 });
 
 it("se o dossiê não vem, avisa e deixa tentar de novo", async () => {
-  get.mockRejectedValueOnce(new Error("caiu"));
+  dossie.mockRejectedValueOnce(new Error("caiu"));
   const user = montar("mapeamento-do-funil");
   await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
   await user.click(await screen.findByRole("button", { name: "Tentar de novo" }));
@@ -103,4 +114,59 @@ it("resposta com erro: copia o recado para a IA corrigir", async () => {
   await user.paste("::: matriz swot\nForças | x\n:::");
   await user.click(screen.getByRole("button", { name: "Copiar os erros para a IA corrigir" }));
   expect(await copiado()).toContain("a matriz precisa de 4 linhas");
+});
+
+it("a agência edita o prompt: salva o texto, e a cópia já sai com ele", async () => {
+  const user = montar("mapeamento-do-funil");
+  await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
+  await user.click(await screen.findByRole("button", { name: "Editar prompt" }));
+  const campo = screen.getByLabelText("Texto do prompt");
+  expect((campo as HTMLTextAreaElement).value).toContain("MAPEAMENTO DO FUNIL ATUAL");
+  const meu = "Meu jeito de mapear o funil, com as etapas da agência.";
+  await user.clear(campo);
+  await user.click(campo);
+  await user.paste(meu);
+  agencia = { ...agencia, editados: { "mapeamento-do-funil": meu } };
+  await user.click(screen.getByRole("button", { name: "Salvar prompt" }));
+  expect(put).toHaveBeenCalledWith("/api/v1/admin/guia/prompts", {
+    id: "mapeamento-do-funil",
+    texto: meu,
+  });
+  await user.click(await screen.findByRole("button", { name: "Copiar prompt" }));
+  const texto = await copiado();
+  expect(texto.startsWith(meu)).toBe(true);
+  expect(texto).toContain("MOLDE DA PÁGINA");
+  expect(texto).toContain("DOSSIÊ DA CLÍNICA");
+});
+
+it("voltar ao texto padrão salva como padrão (null)", async () => {
+  agencia.editados = { "mapeamento-do-funil": "Um texto da agência, com mais de quarenta letras." };
+  const user = montar("mapeamento-do-funil");
+  await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
+  await user.click(await screen.findByRole("button", { name: /já editado/ }));
+  await user.click(screen.getByRole("button", { name: "Usar o texto padrão" }));
+  await user.click(screen.getByRole("button", { name: "Salvar prompt" }));
+  expect(put.mock.calls[0]![1]).toEqual({ id: "mapeamento-do-funil", texto: null });
+});
+
+it("quem não é da agência copia, mas não vê o botão de editar", async () => {
+  agencia.podeEditar = false;
+  const user = montar("mapeamento-do-funil");
+  await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
+  await screen.findByRole("button", { name: "Copiar prompt" });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Copiar prompt" })).toBeEnabled());
+  expect(screen.queryByRole("button", { name: /Editar prompt/ })).toBeNull();
+});
+
+it("fechar a janela no meio da edição não perde o que foi escrito", async () => {
+  const user = montar("mapeamento-do-funil");
+  await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
+  await user.click(await screen.findByRole("button", { name: "Editar prompt" }));
+  await user.type(screen.getByLabelText("Texto do prompt"), "RASCUNHO MEU");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByLabelText("Texto do prompt")).toBeNull());
+  await user.click(screen.getByRole("button", { name: "Prompt para a IA" }));
+  expect((screen.getByLabelText("Texto do prompt") as HTMLTextAreaElement).value).toContain(
+    "RASCUNHO MEU",
+  );
 });

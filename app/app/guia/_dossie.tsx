@@ -10,13 +10,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EditorDePrompt } from "@/components/guia/EditorDePrompt";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { usePromptsDaAgencia } from "@/hooks/guia/usePromptsDaAgencia";
 import { useT } from "@/hooks/i18n/useT";
 import { passoPorId } from "@/lib/guia/catalogo";
 import { MAXIMO_DA_PERGUNTA, type TamanhoDoDossie } from "@/lib/guia/dossie";
 import { dossieParaOCofre } from "@/lib/guia/dossie-para-o-cofre";
-import { PROMPTS, montarPrompt, promptPorId } from "@/lib/guia/prompts";
+import { PROMPTS, comEdicao, montarPrompt, promptPorId } from "@/lib/guia/prompts";
 
-import { CaretDown } from "@/lib/ui/icons";
+import { CaretDown, GearSix } from "@/lib/ui/icons";
 
 import { RaioXDoCliente } from "./_raio-x";
 import {
@@ -42,7 +45,12 @@ export function DossieEIa() {
   const [gerando, setGerando] = useState(false);
   const [promptId, setPromptId] = useState("consultor");
 
-  const prompt = promptPorId(promptId) ?? PROMPTS[0]!;
+  const [editando, setEditando] = useState(false);
+  /** O texto em edição e de qual prompt ele é: fechar a janela sem querer não o perde. */
+  const [rascunho, setRascunho] = useState<{ id: string; texto: string } | null>(null);
+  const agencia = usePromptsDaAgencia();
+  const padrao = promptPorId(promptId) ?? PROMPTS[0]!;
+  const prompt = comEdicao(padrao, agencia.data?.editados);
   const paginaDoPasso = prompt.passos[0] ? passoPorId(prompt.passos[0])?.onde : undefined;
 
   async function gerar(): Promise<DossieDaApi | null> {
@@ -76,8 +84,18 @@ export function DossieEIa() {
   async function baixarParaOAgencyMachine() {
     setGerando(true);
     try {
-      const d = await buscarDossie("completo", pergunta);
-      baixarMarkdown(nomeDoArquivo(d, "-agency-machine"), dossieParaOCofre(d));
+      const [d, { data, isError }] = await Promise.all([
+        buscarDossie("completo", pergunta),
+        agencia.data ? agencia : agencia.refetch(),
+      ]);
+      if (isError || !data) throw new Error("prompts");
+      const editados = PROMPTS.map((p) => comEdicao(p, data.editados)).filter(
+        (p, i) => p !== PROMPTS[i],
+      );
+      baixarMarkdown(
+        nomeDoArquivo(d, "-agency-machine"),
+        dossieParaOCofre({ ...d, prompts: editados }),
+      );
       toast.success(t("Dossiê baixado. Anexe o arquivo numa conversa do Agency Machine."));
     } catch {
       toast.error(t("Não foi possível gerar o dossiê agora."));
@@ -87,6 +105,11 @@ export function DossieEIa() {
   }
 
   async function copiarPrompt() {
+    if (agencia.isError) {
+      void agencia.refetch();
+      toast.error(t("Não foi possível ler os prompts da agência. Tente de novo."));
+      return;
+    }
     const d = dossie ?? (await gerar());
     if (d) await copiar(montarPrompt(prompt, d.markdown), t("Prompt copiado. Cole na sua IA."));
   }
@@ -223,11 +246,25 @@ export function DossieEIa() {
           <button
             type="button"
             className={BOTAO}
-            disabled={gerando}
+            disabled={gerando || agencia.isPending}
             onClick={() => void copiarPrompt()}
           >
             {t("Copiar prompt (com o dossiê)")}
           </button>
+          {agencia.data?.podeEditar ? (
+            <button
+              type="button"
+              className={`${BOTAO} inline-flex items-center gap-1.5`}
+              onClick={() => {
+                if (rascunho?.id !== padrao.id)
+                  setRascunho({ id: padrao.id, texto: prompt.instrucao });
+                setEditando(true);
+              }}
+            >
+              <GearSix size={14} aria-hidden />
+              {t("Editar prompt")}
+            </button>
+          ) : null}
           {paginaDoPasso && prompt.pagina !== null ? (
             <Link href={paginaDoPasso.href} className={`${BOTAO} inline-flex items-center`}>
               {t("Abrir a página para colar o resultado")}
@@ -244,6 +281,28 @@ export function DossieEIa() {
               )}
         </p>
       </section>
+
+      <Dialog open={editando} onOpenChange={setEditando}>
+        <DialogContent
+          className="max-h-[90dvh] max-w-2xl gap-4 overflow-y-auto p-5 sm:rounded-2xl"
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          <DialogTitle className="text-base font-semibold">
+            {`${t("Editar prompt")}: ${padrao.titulo}`}
+          </DialogTitle>
+          <DialogDescription className="sr-only">{t("Editar o texto do prompt")}</DialogDescription>
+          <EditorDePrompt
+            padrao={padrao}
+            rascunho={rascunho?.texto ?? ""}
+            disponivel={agencia.data?.disponivel ?? false}
+            aoMudar={(texto) => setRascunho({ id: padrao.id, texto })}
+            aoFechar={() => {
+              setRascunho(null);
+              setEditando(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
