@@ -4,10 +4,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useT } from "@/hooks/i18n/useT";
 import { passoPorId } from "@/lib/guia/catalogo";
 import { MAXIMO_DA_PERGUNTA, type TamanhoDoDossie } from "@/lib/guia/dossie";
+import { dossieParaOCofre } from "@/lib/guia/dossie-para-o-cofre";
 import { PROMPTS, montarPrompt, promptPorId } from "@/lib/guia/prompts";
+
+import { CaretDown } from "@/lib/ui/icons";
 
 import { RaioXDoCliente } from "./_raio-x";
 import {
@@ -16,7 +25,7 @@ import {
   copiarTexto,
   nomeParaArquivo,
   type DossieDaApi,
-} from "./_copiar";
+} from "@/lib/guia/copiar";
 
 const BOTAO =
   "h-9 rounded-xl border px-3 text-base sm:text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-60";
@@ -53,6 +62,28 @@ export function DossieEIa() {
   async function copiar(texto: string, aviso: string) {
     if (await copiarTexto(texto)) toast.success(aviso);
     else toast.error(t("Não foi possível copiar. Use Baixar e abra o arquivo."));
+  }
+
+  const nomeDoArquivo = (d: DossieDaApi, final = "") =>
+    `dossie-${nomeParaArquivo(d.empresa)}-${d.geradoEm.slice(0, 10)}${final}.md`;
+
+  async function baixar() {
+    const d = dossie ?? (await gerar());
+    if (d) baixarMarkdown(nomeDoArquivo(d), d.markdown);
+  }
+
+  /** Sempre o completo e lido agora: é o retrato que cria o cliente no cofre. */
+  async function baixarParaOAgencyMachine() {
+    setGerando(true);
+    try {
+      const d = await buscarDossie("completo", pergunta);
+      baixarMarkdown(nomeDoArquivo(d, "-agency-machine"), dossieParaOCofre(d));
+      toast.success(t("Dossiê baixado. Anexe o arquivo numa conversa do Agency Machine."));
+    } catch {
+      toast.error(t("Não foi possível gerar o dossiê agora."));
+    } finally {
+      setGerando(false);
+    }
   }
 
   async function copiarPrompt() {
@@ -109,28 +140,48 @@ export function DossieEIa() {
             {gerando ? t("Gerando…") : dossie ? t("Gerar de novo") : t("Gerar dossiê")}
           </button>
           {dossie ? (
-            <>
-              <button
-                type="button"
-                className={BOTAO}
-                onClick={() => void copiar(dossie.markdown, t("Dossiê copiado."))}
-              >
-                {t("Copiar dossiê")}
-              </button>
-              <button
-                type="button"
-                className={BOTAO}
-                onClick={() =>
-                  baixarMarkdown(
-                    `dossie-${nomeParaArquivo(dossie.empresa)}-${dossie.geradoEm.slice(0, 10)}.md`,
-                    dossie.markdown,
-                  )
-                }
-              >
-                {t("Baixar .md")}
-              </button>
-            </>
+            <button
+              type="button"
+              className={BOTAO}
+              onClick={() => void copiar(dossie.markdown, t("Dossiê copiado."))}
+            >
+              {t("Copiar dossiê")}
+            </button>
           ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={`${BOTAO} inline-flex items-center gap-1.5`}
+                disabled={gerando}
+              >
+                {t("Baixar dossiê")}
+                <CaretDown size={14} aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+              <DropdownMenuItem
+                className="min-h-11 flex-col items-start gap-0.5"
+                onSelect={() => void baixar()}
+              >
+                <span className="text-base font-medium sm:text-sm">{t("Para ler ou guardar")}</span>
+                <span className="text-sm text-muted-foreground sm:text-xs">
+                  {t("Só o dossiê, em arquivo .md.")}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 flex-col items-start gap-0.5"
+                onSelect={() => void baixarParaOAgencyMachine()}
+              >
+                <span className="text-base font-medium sm:text-sm">
+                  {t("Para o Agency Machine")}
+                </span>
+                <span className="text-sm text-muted-foreground sm:text-xs">
+                  {t("Dossiê completo, com o pedido pronto para criar o cliente lá.")}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {dossie ? (
           <>
@@ -177,14 +228,14 @@ export function DossieEIa() {
           >
             {t("Copiar prompt (com o dossiê)")}
           </button>
-          {paginaDoPasso && prompt.viraPagina ? (
+          {paginaDoPasso && prompt.pagina !== null ? (
             <Link href={paginaDoPasso.href} className={`${BOTAO} inline-flex items-center`}>
               {t("Abrir a página para colar o resultado")}
             </Link>
           ) : null}
         </div>
         <p className="text-sm text-muted-foreground sm:text-xs">
-          {prompt.viraPagina
+          {prompt.pagina !== null
             ? t(
                 "Cole o prompt na sua IA, copie a resposta e, na página da Estratégia, use Importar de texto. Nada é publicado sozinho: entra como rascunho para você revisar.",
               )

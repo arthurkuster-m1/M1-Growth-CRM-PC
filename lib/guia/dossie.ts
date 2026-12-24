@@ -9,6 +9,7 @@
  */
 import { raioXEmMarkdown, raioXTemDados, type CampoDoRaioX } from "./raio-x";
 import { respostasEmMarkdown } from "./respostas-em-texto";
+import { oQueFalta, type TrilhaParaDossie } from "./o-que-falta";
 import type { RespostasDaFase0 } from "./onboarding";
 import type { Diagnostico, Leitura, PerfilGravado } from "./tipos";
 import { FASES } from "./tipos";
@@ -76,6 +77,8 @@ export interface DadosDoDossie {
   respostas?: RespostasDaFase0;
   /** O complemento de mercado e nicho (estudo "mercado"), com a etiqueta de quem o escreveu. */
   complementoDeMercado?: { texto: string; etiqueta: string };
+  /** A Trilha e o Caminho, para dizer o que está em aberto; sem eles, só as páginas que faltam. */
+  trilha?: TrilhaParaDossie;
   geradoEm: Date;
 }
 
@@ -329,6 +332,12 @@ export function montarDossie(
       .join("\n\n"),
     "## 3. Estado do Guia (o que já está pronto e o que falta)",
     estadoDoGuia(d.diagnostico),
+    oQueFalta(
+      d.diagnostico,
+      d.paginas.ok ? d.paginas.valor.map((p) => p.chave) : [],
+      d.trilha,
+      opts.tamanho === "completo",
+    ),
     "## 4. Estratégia (páginas publicadas)",
     secaoDeLeitura(d.paginas, (l) => paginas(l, lim.textoPorPagina, false)),
     "## 5. Ofertas",

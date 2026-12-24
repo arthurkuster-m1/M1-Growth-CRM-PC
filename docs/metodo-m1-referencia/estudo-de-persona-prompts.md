@@ -120,7 +120,7 @@ Status: In progress
     
     Dados do Cliente (Preencha abaixo):
     
-    Expert/Marca: [Nome do cliente, ex: Jean ou Fabrício Santana]
+    Expert/Marca: [Nome do cliente]
     
     Produto/Serviço: [Nome da mentoria ou treinamento]
     

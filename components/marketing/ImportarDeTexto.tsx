@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
 import type { Bloco } from "@/lib/marketing/blocos";
+import { limparRespostaDaIa, pedidoDeCorrecao } from "@/lib/marketing/resposta-da-ia";
 import { lerTextoDaPagina, TEXTO_DE_EXEMPLO } from "@/lib/marketing/texto-estruturado";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,8 @@ export function ImportarTexto({
   novoId,
   emTexto,
   aoImportar,
+  aberto: abertoDeFora,
+  aoMudarAberto,
 }: {
   /** Quantos blocos a página já tem (0 = em branco, sem nada para copiar). */
   quantos: number;
@@ -37,19 +40,25 @@ export function ImportarTexto({
   novoId: () => string;
   emTexto: () => { texto: string; ignorados: number };
   aoImportar: (blocos: Bloco[], modo: Modo) => void;
+  /** Para outra parte da tela poder abrir a janela; sem isto, ela cuida de si mesma. */
+  aberto?: boolean;
+  aoMudarAberto?: (aberto: boolean) => void;
 }) {
   const t = useT();
-  const [aberto, setAberto] = useState(false);
+  const [abertoAqui, setAbertoAqui] = useState(false);
+  const aberto = abertoDeFora ?? abertoAqui;
+  const setAberto = aoMudarAberto ?? setAbertoAqui;
   const [texto, setTexto] = useState("");
   const [modo, setModo] = useState<Modo>("adicionar");
 
   const leitura = useMemo(
-    () => (texto.trim() ? lerTextoDaPagina(texto, novoId) : null),
+    () => (texto.trim() ? lerTextoDaPagina(limparRespostaDaIa(texto), novoId) : null),
     // `novoId` é estável na tela; reler a cada digitação é o ponto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [texto],
   );
-  const total = modo === "substituir" ? (leitura?.blocos.length ?? 0) : quantos + (leitura?.blocos.length ?? 0);
+  const total =
+    modo === "substituir" ? (leitura?.blocos.length ?? 0) : quantos + (leitura?.blocos.length ?? 0);
   const estoura = total > limite;
   const pode = !!leitura && leitura.problemas.length === 0 && leitura.blocos.length > 0 && !estoura;
 
@@ -59,6 +68,16 @@ export function ImportarTexto({
     toast.success(t("Página importada. Ctrl+Z desfaz."));
     setAberto(false);
     setTexto("");
+  };
+
+  const copiarErros = async () => {
+    if (!leitura) return;
+    try {
+      await navigator.clipboard.writeText(pedidoDeCorrecao(texto, leitura.problemas));
+      toast.success(t("Erros copiados. Cole na mesma conversa da IA e traga o texto corrigido."));
+    } catch {
+      toast.error(t("Não foi possível copiar."));
+    }
   };
 
   const copiar = async () => {
@@ -71,7 +90,9 @@ export function ImportarTexto({
           : t("Página copiada como texto."),
       );
     } catch {
-      toast.error(t("Não foi possível copiar. Use a janela de importar e cole o texto manualmente."));
+      toast.error(
+        t("Não foi possível copiar. Use a janela de importar e cole o texto manualmente."),
+      );
     }
   };
 
@@ -88,9 +109,13 @@ export function ImportarTexto({
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="max-h-[90dvh] max-w-2xl gap-3 overflow-y-auto p-5 sm:rounded-2xl">
-          <DialogTitle className="text-base font-semibold">{t("Importar a página de um texto")}</DialogTitle>
+          <DialogTitle className="text-base font-semibold">
+            {t("Importar a página de um texto")}
+          </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {t("Cole aqui o texto estruturado. Títulos com #, listas com -, e blocos entre ::: (métricas, fluxo, cards, matriz, tabela…). Veja o exemplo.")}
+            {t(
+              "Cole aqui o texto estruturado. Títulos com #, listas com -, e blocos entre ::: (métricas, fluxo, cards, matriz, tabela…). Veja o exemplo.",
+            )}
           </DialogDescription>
 
           <Textarea
@@ -104,15 +129,27 @@ export function ImportarTexto({
           />
 
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <button type="button" className={BOTAO_PEQUENO} onClick={() => setTexto(TEXTO_DE_EXEMPLO)}>
+            <button
+              type="button"
+              className={BOTAO_PEQUENO}
+              onClick={() => setTexto(TEXTO_DE_EXEMPLO)}
+            >
               {t("Ver exemplo")}
             </button>
             <label className="flex items-center gap-1.5">
-              <input type="radio" checked={modo === "adicionar"} onChange={() => setModo("adicionar")} />
+              <input
+                type="radio"
+                checked={modo === "adicionar"}
+                onChange={() => setModo("adicionar")}
+              />
               {t("Adicionar ao fim da página")}
             </label>
             <label className="flex items-center gap-1.5">
-              <input type="radio" checked={modo === "substituir"} onChange={() => setModo("substituir")} />
+              <input
+                type="radio"
+                checked={modo === "substituir"}
+                onChange={() => setModo("substituir")}
+              />
               {t("Substituir a página inteira")}
             </label>
           </div>
@@ -125,16 +162,30 @@ export function ImportarTexto({
 
           {leitura ? (
             leitura.problemas.length > 0 ? (
-              <ul role="alert" className="space-y-1 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
-                {leitura.problemas.slice(0, 12).map((p, i) => (
-                  <li key={i}>
-                    {t("Linha")} {p.linha}: {p.erro}
-                  </li>
-                ))}
-                {leitura.problemas.length > 12 ? (
-                  <li>… {leitura.problemas.length - 12} {t("outros problemas")}</li>
-                ) : null}
-              </ul>
+              <div className="grid gap-2">
+                <ul
+                  role="alert"
+                  className="space-y-1 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+                >
+                  {leitura.problemas.slice(0, 12).map((p, i) => (
+                    <li key={i}>
+                      {t("Linha")} {p.linha}: {p.erro}
+                    </li>
+                  ))}
+                  {leitura.problemas.length > 12 ? (
+                    <li>
+                      … {leitura.problemas.length - 12} {t("outros problemas")}
+                    </li>
+                  ) : null}
+                </ul>
+                <button
+                  type="button"
+                  className={cn(BOTAO_PEQUENO, "justify-self-start")}
+                  onClick={() => void copiarErros()}
+                >
+                  {t("Copiar os erros para a IA corrigir")}
+                </button>
+              </div>
             ) : (
               <p className={cn("text-xs", estoura ? "text-red-600" : "text-text-muted")}>
                 {estoura
@@ -152,7 +203,7 @@ export function ImportarTexto({
               type="button"
               disabled={!pode}
               onClick={importar}
-              className="inline-flex h-11 items-center rounded-xl bg-primary sm:h-9 px-4 text-sm font-medium text-white disabled:opacity-50"
+              className="inline-flex h-11 items-center rounded-xl bg-primary px-4 text-sm font-medium text-white disabled:opacity-50 sm:h-9"
             >
               {t("Importar")}
             </button>

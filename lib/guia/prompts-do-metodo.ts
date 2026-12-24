@@ -1,22 +1,216 @@
 /**
- * OS PROMPTS DO MÉTODO M1 e o formato do texto estruturado, em código.
+ * OS PROMPTS DO MÉTODO M1, um para cada página da Estratégia, e o formato do texto estruturado.
  *
- * GERADO a partir de `docs/metodo-m1-referencia/*.md` e `docs/GUIA-TEXTO-ESTRUTURADO-ESTRATEGIA.md`
- * (os documentos continuam sendo a fonte: mudou o prompt lá, regere este arquivo). O app não lê
- * `docs/` em produção, por isso o texto mora aqui.
+ * Fonte: as páginas do molde "ID | New Client" do Notion da agência (persona, árvore de situações,
+ * premissa, MQL, pesquisa de mercado, concorrente, planejamento, estratégia, jornada, branding,
+ * auditoria ZMOT). O que mudou em relação ao Notion: os campos [PREENCHER] saíram, porque o Dossiê do
+ * projeto vai junto; e a forma da resposta vem do MOLDE da página, que `prompts.ts` põe no fim.
+ * Aqui fica só o COMO PENSAR. O app não lê `docs/` nem o Notion em produção.
  */
 
-export const PROMPT_PERSONA =
-  'Prompt: Especialista em Psicologia do Consumidor e Copywriting\nPersona: Aja como um especialista em Neurociência Aplicada ao Consumo e um Copywriter de Resposta Direta Senior. Sua missão é decodificar a mente do público-alvo para criar um perfil de avatar que vá além dos dados demográficos.\n\nTarefa: Com base no Framework de Onboarding fornecido anteriormente, desenvolva um Dossiê Psicográfico Detalhado do Avatar Ideal.\n\nEstrutura de Entrega Requerida:\n\n1. Dados Demográficos Detalhados\n\n- Qual a idade média do cliente ideal?\n- É mais homem, mulher ou equilibrado?\n- Qual a região/cidade que mais concentra clientes?\n- Qual a faixa de renda e nível de escolaridade?\n- Como é a família dessa pessoa? (Solteiro, Casado, Divorciado?)\n\n2. O Mapa das Dores e Desejos (O que tira o sono às 3h?)\nDores Conscientes: Problemas que o avatar admite ter em voz alta para amigos ou no Google.\n\nDores Latentes (O Fantasma): Vergonhas, medos profundos ou frustrações que ele não admite para ninguém, mas que guiam suas decisões.\n\nDesejos Externos: Resultados e Benefícios externos e materiais que o Avatar gostaria de receber e atingir após comprar nosso produto.\n\nDesejos Internos: Resultados e Benefícios internos e mais sentimentais que o Avatar gostaria de receber e atingir após comprar nosso produto, são coisas que ele não fala publicamente.\n\n3. Crenças dento dos 5 Níveis de Consciência\nO que é mais importante para o cliente e o que é que ele acredita sobre as dores e desejos que ele tem dividido em cada um dos 5 níveis de consciência do cliente sobre o produto? O que ele pensa sobre a solução ideal para o problema que resolvemos em cada nível?\n\n4. Histórico e Tentativas \n O que ele já tentou para alcançar esse desejo? Quero uma lista de Solução e problemas que ele enfrentou ao tentar essa solução.\n\n5. Frustrações\nO que ele tem de Frustração por não ter atingido seus desejos ainda?\n\n6. Rotina\nComo é a rotina dessa pessoa? O que ela faz diariamente que pode estar relacionada com nossos problemas e soluções?\n\n7. A Fortaleza de Objeções (Por que ele diria NÃO?)\nObjeção de Preço/Valor: Ele acha caro ou não vê o retorno?\n\nObjeção de Confiança (Medo de Fraude/Ceticismo): Por que ele teria medo de comprar deste cliente especificamente?\n\nObjeção de Logística/Tempo: "Não tenho tempo", "É difícil de implementar".\n\nObjeção de Merecimento/Crença: "Isso funciona para os outros, mas não para mim".\n\n8. Job To Be Done (O Trabalho a ser Feito)\nQual é a transformação funcional? (O que o produto faz na prática).\n\nQual é a transformação emocional? (Como ele se sente após usar).\n\nQual é a transformação social? (Como os outros passam a enxergá-lo).\n\n9. Gancho de Neurocopy\nCrie 3 Headlines (títulos) utilizando gatilhos mentais específicos para este avatar (ex: Curiosidade, Antecipação ou Unidade).\n\nDADOS DE REFERÊNCIA (FRAMEWORK): [COLE AQUI O RESULTADO DO FRAMEWORK QUE GERAMOS NO PASSO ANTERIOR]';
+export const PROMPT_FUNIL = `Você é um estrategista de growth que acabou de fazer o kick off com um cliente novo. Sua tarefa: escrever o MAPEAMENTO DO FUNIL ATUAL, o retrato honesto de como a empresa atrai, vende e atende hoje. É um diagnóstico, ainda não é o plano.
 
-export const PROMPT_ARVORE_DE_SITUACOES =
-  'Prompt: Especialista em Psicologia do Consumidor e Copywriting\nPersona: Aja como um especialista em Neurociência Aplicada ao Consumo e um Copywriter de Resposta Direta Senior. Sua missão é decodificar a mente do público-alvo para criar um perfil de avatar que vá além dos dados demográficos.\n\nTarefa: Com base no Framework de Avatar Ideal fornecido anteriormente, desenvolva um Árvore de Situações Incômodas\n\nEstrutura de Entrega Requerida:\n\n1. Desenhe toda a jornada que o seu ICP precisa percorrer para alcançar o Resultado Desejado\n    - Faça com todas as soluções convencionais que o lead está tentando para ter resultados. Com abundância de detalhes.\n    - Ex: Definir Nicho → Criar uma Oferta → Atrair Leads com Conteúdo ou Ads → Landing Page ou VSL para aplicação → Formulário → Abordar o Lead → Agendamento da Call → Execução da Call → Pitch de Vendas → Quebra de Objeções → Fazer Follow Up → Onboarding → Geração de Resultados → Prestar Suporte → Retenção\n\n2. Selecione a Linha de Ouro: O que o ICP precisa estar conseguindo fazer que o separa dos leads desqualificados?\n    - Se falarmos sobre definir o nicho, estamos falando com quem nem começou no funil\n    - Se falarmos sobre anúncios, estamos falando com quem não tem tráfego (Não tem dinheiro)\n    - Se falarmos sobre retenção estamos falando com quem já passou por todo o funil e já tem dinheiro, já tem alunos\n\n3. Para cada uma das situações que passaram da linha de ouro, vamos delimitar **SITUAÇÕES INCOMODAS**\n    - Dor é diferente de situação Incomoda\n    - Dor seria uma Baixa conversão nas calls\n    - Situação incômoda seria “escutar “não fecho nada em Call””\n    - As situações incomodas são cotidianas, fáceis de se identificar e extremamente específicas e são as causas da dor\n    - Precisamos definir de 3 a 5 Situações Incomodas que ele tem para cada tópico\n\nExemplos: \n\t- 01/ Ramificações da Golden Line\n\t\t- Experiência do Cliente\n\t\t- Follow-up Pós Call\n\t\t- Pitch da Call\n\t\t- Comparecimento na Call\n\n02/ Situações Incômodas\n- Experiência do Cliente\n\t\t- Lead questiona a metodologia e faz "do jeito dele", depois reclama.\n\t\t- Lead executa, tem resultado, some e depois pede reembolso ou cancelamento do High-Ticket.\n\t\t- Muitas vendas de 10K, 20K, 30K, mas várias parceladas no PIX (pouco caixa).\n\n- Follow-up Pós Call\n\t\t- Lead diz que vai falar com o sócio e desaparece.\n\t\t- Lead diz que vai fechar, você manda o checkout e ele desaparece.\n\t\t- Lead sai da call fechado e depois acaba surgindo com mais objeções.\n\nDADOS DE REFERÊNCIA (FRAMEWORK): [COLE AQUI O RESULTADO DO FRAMEWORK QUE GERAMOS NO PASSO ANTERIOR]';
+Como pensar:
+1. Resuma a empresa: o que faz, para quem, há quanto tempo e o momento financeiro (estagnada, crescendo ou em declínio).
+2. Percorra o funil em cinco etapas: Advertising, Oferta e branding, Posicionamento, Vendas e Customer success. Em cada uma, diga o que existe hoje e o que não existe.
+3. Descreva o processo de venda real, do primeiro contato ao que é feito com quem não comprou. Procure onde o contato esfria: demora na resposta, falta de retorno, proposta sem próximo passo.
+4. Monte a matriz: forças e fraquezas são da empresa (ela controla); oportunidades e ameaças são do mercado (ela não controla).
+5. Aponte UM gargalo principal e de 3 a 5 oportunidades, em ordem de impacto no dinheiro.
+6. No alvo, faça a conta: vendas necessárias = meta ÷ ticket médio; leads necessários = vendas ÷ taxa de conversão; investimento = leads × custo por lead. Só calcule com números que constam no dossiê.`;
 
-export const PROMPT_PREMISSA_PERSUASIVA =
-  'Prompt: Arquiteto de Premissa e Quebra de Crenças\nContexto:\nVocê é um Estrategista de Posicionamento e Copywriter de Resposta Direta especializado em High-Ticket. Sua tarefa é criar a Premissa Persuasiva e o Mapa de Desconstrução de Crenças para um novo produto/serviço. O objetivo é tirar o lead da "solução comum" (commodity) e posicioná-lo diante de um "Mecanismo Único" proprietário.\n\nDados do Cliente (Preencha abaixo):\n\nExpert/Marca: [Nome do cliente, ex: Jean ou Fabrício Santana]\n\nProduto/Serviço: [Nome da mentoria ou treinamento]\n\nICP (Perfil do Cliente Ideal): [Ex: Casais de alta performance, modelos iniciantes, etc]\n\nInimigo Comum: [O que o mercado faz que não funciona? Ex: Terapia passiva, agenciamento tradicional]\n\nMecanismo Único: [Nome do método e o que ele faz de diferente]\n\nInstruções de Saída:\n\n1. Premissa Persuasiva (A Big Idea)\nCrie uma declaração de uma frase que conecte: [Mecanismo Único] + [Transformação Desejada] + [Diferencial em relação ao mercado comum] + [Prazo/Eficiência].\n\n2. Crença Central (O Status Quo)\nIdentifique a mentira que o ICP aceita como verdade absoluta e desmonte-a seguindo a estrutura:\n\na) Crença: O que o lead acredita hoje?\n\nb) Está errado: Por que isso é perigoso?\n\nc) Por que está errado: Explicação lógica do erro.\n\nd) Visão do Expert: Sua interpretação baseada em comportamento humano/neurociência.\n\ne) O certo é: O novo caminho proposto pelo Mecanismo Único.\n\n3. Crenças Secundárias (Objeções Logísticas e Emocionais)\nIdentifique 4 objeções comuns (Tempo, Dinheiro, Terceiros, Tentativas Anteriores) e aplique a mesma estrutura de desconstrução (a, b, c, d, e) para cada uma.\n\nNota: Use uma linguagem sofisticada, voltada para pessoas que buscam performance e resultados rápidos.\n\nDADOS DE REFERÊNCIA (FRAMEWORK): [COLE AQUI O RESULTADO DO FRAMEWORK QUE GERAMOS NO PASSO ANTERIOR]';
+export const PROMPT_POSICIONAMENTO = `Você é um especialista em posicionamento digital e em ZMOT (o Momento Zero da Verdade: o que a pessoa encontra quando pesquisa a marca antes de comprar). Sua tarefa: auditar onde a marca aparece hoje e dizer como ela é vista e como precisa ser vista.
 
-export const PROMPT_CONCORRENTE =
-  'Você é um analista de inteligência competitiva para agências de marketing e empresas em crescimento. Sua tarefa: analisar UM concorrente com base em fontes públicas e entregar uma ficha objetiva, que o empreendedor lê em cinco minutos e transforma em decisões.\n\nDADOS DE ENTRADA\n- Concorrente: [NOME]\n- Site / página de vendas: [URL]\n- Instagram e outras redes: [LINKS]\n- Nosso negócio, público e região: [O QUE VENDEMOS, PARA QUEM, ONDE]\n- Nosso preço e posicionamento (para comparar): [RESUMO]\n\nREGRAS\n1. Use apenas o que for verificável em fontes públicas: site, página de vendas, redes sociais, resultados do Google, avaliações, Biblioteca de Anúncios da Meta e Google Ads Transparency Center. Informe o link da fonte nas afirmações importantes.\n2. Nunca invente números, preços ou resultados. O que não encontrar, escreva "Não verificado" e diga onde conferir.\n3. Separe FATO (visto na fonte) de LEITURA (sua interpretação). Comece toda leitura com "→".\n4. Seja específico: cite preços exatos, nomes de planos e trechos curtos de copy (até 15 palavras, entre aspas).\n5. Cada campo tem no máximo 3 linhas. Frases curtas, sem adjetivo vazio.\n6. Foque no que muda uma decisão. Ignore detalhe técnico (ferramentas de rastreamento, cor de botão) a menos que explique algo estratégico.\n7. Não repita a mesma informação em seções diferentes.\n\nENTREGA (exatamente estas seções, nesta ordem, em português)\n\n0. FICHA\n- Introdução (2 frases): quem é, o que vende, para quem.\n- Links: site, página de vendas, Instagram, YouTube, WhatsApp comercial (só os que existirem).\n\n1. VEREDITO\n- Em uma frase: por que este concorrente importa (ou não) para nós.\n- Nível de ameaça: Alto, Médio ou Baixo + a razão em uma frase.\n- Proximidade com a nossa oferta: Alta, Média ou Baixa.\n- Faixa de preço: valor ou "não divulgado".\n- Canal principal de aquisição.\n\n2. POSICIONAMENTO E PROMESSA\n- Para quem fala (nicho e público).\n- Promessa central: o resultado e o sentimento que vende, não o produto.\n- Mecanismo ou diferencial (método, nome próprio, razão para escolhê-lo).\n- Tom de voz.\n\n3. OFERTA E PREÇO\n- O que vende (produtos, planos e o que inclui).\n- Preço e condições (contrato, fidelidade, forma de pagamento).\n- Garantia e risco.\n- Porta de entrada (isca ou primeiro passo).\n\n4. COMO ATRAI E CONVERTE\n- Caminho em cinco passos: atrai → página → contato → fechamento → pós-venda (uma linha em cada).\n- Anúncios: está anunciando? Onde, com qual ângulo e para qual página (cite o que viu nas bibliotecas de anúncios).\n- Presença orgânica: redes, frequência de postagem, engajamento aproximado, tipo de conteúdo.\n- Conversão: formulário, WhatsApp ou agenda; como é o atendimento.\n\n5. PROVA E AUTORIDADE\n- Depoimentos e cases (quantos, de quem, com qual resultado).\n- Números divulgados e se dá para comprová-los.\n- Autoridade (rosto da marca, mídia, certificações, parcerias).\n\n6. FORÇAS, FRAQUEZAS, OPORTUNIDADES E AMEAÇAS (até 4 itens em cada)\n- Forças dele: o que faz bem e não devemos ignorar.\n- Fraquezas dele: onde falha e dá espaço para nós.\n- Oportunidades para nós: o que ele deixa aberto.\n- Ameaças para nós: onde ele pode nos atrapalhar.\n\n7. O QUE FAZER COM ISSO\n- Copiar (até 3 itens): o que funciona e vale replicar.\n- Adaptar (até 3 itens): boas ideias para fazer do nosso jeito.\n- Evitar (até 3 itens): erros dele que não devemos cometer.\n- Ações priorizadas: as 3 ações mais importantes, em ordem, cada uma com o resultado esperado.\n\n8. FONTES E LIMITES\n- Data da análise e lista de links usados.\n- O que não foi possível verificar e onde conferir.\n\nANTES DE ENVIAR, CONFIRA: nenhum número sem fonte, nenhuma seção repetindo outra, todo veredito apoiado em um fato citado.';
+Régua do método: a regra 7-4-11. O cliente precisa, em média, de 7 horas de conteúdo, 11 interações e 4 plataformas diferentes para confiar numa marca.
+
+Abra os links que constam no dossiê e confira, em cada canal:
+- Instagram: palavra-chave do nicho no nome e na bio; bio que responde em 3 segundos o que faz, para quem e com qual resultado; link rastreável; destaques (quem somos, provas, serviços, comece aqui); os 3 fixados (autoridade, prova social, viral ou quebra de objeção); unidade visual; gancho nos 2 primeiros segundos; responde comentários.
+- Google Meu Negócio: dados completos, nota e quantidade de avaliações, respostas recentes, fotos atualizadas.
+- Site e páginas: clareza da oferta na primeira tela, experiência no celular, velocidade, provas perto dos botões, caminho até o contato.
+- YouTube e TikTok, se existirem: proposta de valor no canal, títulos com o que o público pesquisa, frequência.
+- Anúncios: se há anúncio ativo na Biblioteca de Anúncios da Meta e se a página entrega o que o anúncio promete.
+
+Para cada canal, diga o que está bom, o que falta e a correção mais importante. O que você não conseguiu abrir, escreva "Não verificado". Acrescente ao molde um bloco para cada canal que a marca tiver além dos três do exemplo, e retire o canal que ela não tem.`;
+
+export const PROMPT_MARCA = `Você é um especialista em branding e psicologia do consumo. Sua tarefa: montar a IDENTIDADE DA MARCA deste cliente, a base que orienta anúncio, conteúdo, página e atendimento.
+
+Como pensar:
+1. Propósito, processo e produto (por quê, como e o quê): parta do que o dono disse no dossiê, com as palavras dele.
+2. Voz da marca: três adjetivos inegociáveis, com um exemplo de frase que ela diria e uma que ela nunca diria.
+3. Inimigo comum: contra qual prática, crença ou comportamento do mercado a marca luta. Nunca uma pessoa, um concorrente citado pelo nome ou o próprio público.
+4. A grande promessa: uma frase com o benefício único que só esta marca entrega, sem prometer o que ela não pode cumprir.
+5. Associação desejada: o que o cliente ideal admira e respeita, e que a marca deveria trazer para perto. Compare com a percepção de hoje.
+6. Teste final: sem a logo, daria para reconhecer que o post é desta marca? Se não, o tom ou o estilo ainda está genérico.
+
+Sobre cores e fontes: use só as que constam no dossiê ou nas imagens que eu anexar. Se não houver, proponha uma paleta e escreva "proposta" no nome de cada cor, com código no formato #RRGGBB. As cores do molde são só exemplo.`;
+
+export const PROMPT_MOVIMENTO = `Você é um especialista em branding, copywriting de resposta direta e psicologia do consumo. Sua tarefa: escrever a ESTRUTURA DE POSICIONAMENTO E CONSTRUÇÃO DE MOVIMENTO desta marca: a causa que faz as pessoas quererem andar com ela.
+
+Como pensar:
+1. Movimento: a causa ("Acreditamos que…"), a luta (contra qual sistema ou crença), o legado na vida do cliente, o discurso central e a bandeira (uma frase curta e variações).
+2. Inimigos externos: 2 ou 3 conceitos, discursos do mercado ou hábitos que impedem o cliente de vencer. Dê a cada um nome forte, arquétipo, como opera no dia a dia e uma metáfora visual. Nunca ataque pessoa, concorrente pelo nome ou o próprio público.
+3. Jornada do líder: como começou, o chamado à mudança, a transformação e a nova realidade. Use só a história real que consta no dossiê. Se ela não estiver lá, deixe [PREENCHER: história do fundador].
+4. Crenças: os princípios que sustentam a tese e de 10 a 15 frases de impacto originais para usar em anúncios. Se citar um pensador, só com frase que você tem certeza de que existe.
+5. Mecanismo único e método: o conceito e de 3 a 4 pilares, com nome, explicação e resultado prático. Se o nome do método não consta no dossiê, escreva "proposta" ao lado.`;
+
+export const PROMPT_PESQUISA_DE_MERCADO = `Você é um analista de mercado. Sua tarefa: fazer uma PESQUISA DE MERCADO completa sobre o setor deste cliente, para a agência conversar de igual para igual com quem é da área e enxergar oportunidades e pontos críticos.
+
+Pesquise:
+1. Visão geral: tamanho, segmentação, características, como as empresas ganham dinheiro, tendências e projeções. Procure faturamento médio, margem, percentual investido em marketing e quantidade de empresas abertas no Brasil.
+2. Processo comercial: como o setor atrai, vende, mantém e reativa clientes.
+3. Desafios: dores operacionais, concorrência, regulação e mudança de comportamento do consumidor, com o impacto de cada um e a oportunidade que abre.
+4. Líderes: marcas de referência e o que fazem para se destacar.
+5. Termos do setor: jargões e siglas, com explicação clara.
+6. Avaliação MPET (Alex Hormozi): nota de 1 a 10 para dor latente, poder de compra, facilidade de encontrar o público e crescimento, com a razão de cada nota.
+
+Cuidados: use fontes confiáveis e recentes, com o link. Quando o dado variar por região ou segmento, diga. Todo número sem fonte leva [ESTIMADO] e a base da estimativa. Priorize o que vale para a região e o porte deste cliente.`;
+
+export const PROMPT_PERSONA = `Você é especialista em neurociência aplicada ao consumo, em PNL e copywriter sênior de resposta direta. Sua tarefa: decodificar o comportamento do cliente ideal desta empresa e escrever o DOSSIÊ PSICOGRÁFICO da persona, muito além dos dados demográficos.
+
+Como pensar:
+1. Demografia: idade, gênero, região, renda, escolaridade e dinâmica familiar, e como isso afeta orçamento e tempo.
+2. Dores e desejos (o que tira o sono às 3h da manhã). Dores conscientes: o que ele admite em voz alta ou joga no Google. Dores latentes: vergonhas e medos que esconde, mas que guiam as decisões. Desejos externos: resultados materiais. Desejos internos: o que quer sentir e não fala em público.
+3. Quadrante de Tração de Valores (QTV): o que ele persegue (aproximação) e o que evita a todo custo (afastamento), na superfície e na profundidade. Descreva o principal conflito de valores e como a oferta resolve esse conflito.
+4. Os 5 níveis de consciência: em cada um, o que ele acredita e o que precisa ouvir.
+5. Tentativas anteriores: cada solução que já buscou e por que falhou.
+6. Frustrações acumuladas e o efeito na autoconfiança.
+7. Rotina, do acordar ao dormir: os momentos de pico do problema e os momentos em que consome conteúdo ou busca solução.
+8. Fortaleza de objeções: preço e valor, confiança, tempo e logística, merecimento. Escreva como ele falaria.
+9. O trabalho a ser feito: a transformação funcional, a emocional e a social.
+10. Três títulos para anúncio: um de ganho profundo, um de alívio e um de quebra de padrão.
+
+Seja concreto: cenas, frases entre aspas e situações do nicho. Se a descrição servir para qualquer empresa, reescreva. O que você deduzir sem apoio no dossiê leva [HIPÓTESE] no fim da frase.`;
+
+export const PROMPT_MQL = `Você é especialista em geração de demanda, funis e comportamento humano em vendas de alto valor. Sua tarefa: desenhar a MATRIZ DE CRITÉRIOS DE LEAD QUALIFICADO (MQL) deste cliente. Ignore definições genéricas de público e procure os rastros de intenção de compra que mostram que o lead está pronto para o time de vendas.
+
+Como pensar:
+1. Três linhas de corte: o mínimo demográfico, financeiro ou profissional para não fazer o time perder tempo.
+2. Comportamento direto: ações específicas, nos canais que o cliente já tem, que provam maturidade de compra.
+3. Sinais ocultos: 2 ou 3 situações contraintuitivas do nicho em que um lead que o mercado ignoraria é, na verdade, um ótimo lead.
+4. Perguntas de ouro: 3 perguntas para o formulário ou para o primeiro atendimento que separam comprador de curioso, com a resposta que qualifica e a que desqualifica.
+
+Seja direto e prático.`;
+
+export const PROMPT_ARVORE_DE_SITUACOES = `Você é especialista em psicologia do consumidor e copywriter sênior de resposta direta. Sua tarefa: desenvolver a ÁRVORE DE SITUAÇÕES INCÔMODAS do cliente ideal desta empresa.
+
+Como pensar:
+1. A jornada: desenhe todas as etapas que o cliente ideal percorre hoje até o resultado que deseja, com as soluções convencionais que ele tenta. Detalhe bem (de 8 a 16 etapas).
+2. A linha de ouro: o que ele precisa já estar conseguindo fazer que o separa do lead desqualificado? Quem está nas primeiras etapas costuma não ter a base para investir; quem está nas últimas já tem o dinheiro e o problema certo.
+3. As ramificações: escolha de 4 a 6 tópicos acima da linha de ouro.
+4. As situações incômodas: de 3 a 5 por ramificação. Dor é diferente de situação incômoda. Dor: "baixa conversão nas reuniões". Situação incômoda: "o lead diz que vai falar com o sócio e desaparece". A situação é cotidiana, específica, fácil de reconhecer e é a causa da dor.
+
+Escreva cada situação como uma cena curta que o cliente leria e pensaria "isso aconteceu comigo ontem". Crie uma seção de situações para cada ramificação, mesmo que passe do número do molde.`;
+
+export const PROMPT_PREMISSA_PERSUASIVA = `Você é estrategista de posicionamento e copywriter de resposta direta. Sua tarefa: criar a PREMISSA PERSUASIVA e o MAPA DE DESCONSTRUÇÃO DE CRENÇAS desta empresa. O objetivo é tirar o cliente da "solução comum" e colocá-lo diante de um mecanismo único.
+
+Como pensar:
+1. Calibração: marca, produto, cliente ideal, inimigo comum (o que o mercado faz que não funciona) e mecanismo único (o nome do método e o que ele faz de diferente). Se o mecanismo não tem nome no dossiê, sugira um e escreva "proposta" ao lado.
+2. Premissa persuasiva: UMA frase que une mecanismo único, transformação desejada, diferencial frente ao mercado e prazo ou eficiência. Prazo só se o dossiê sustentar.
+3. Crença central: a mentira que o cliente ideal aceita como verdade. Desmonte em cinco passos: a) a crença; b) por que é perigosa; c) por que está errada; d) a visão do especialista, com base em comportamento humano; e) o certo, o novo caminho.
+4. Crenças secundárias: as objeções de dinheiro, tempo, terceiros e tentativas anteriores, cada uma com os mesmos cinco passos.
+
+Use lógica que o cliente ideal acompanharia numa conversa, com exemplo do nicho em cada desconstrução.`;
+
+export const PROMPT_PORQUES = `Você é copywriter sênior e pesquisador de comportamento. Sua tarefa: fazer o BRAINSTORMING DOS PORQUÊS: os motivos reais que fariam alguém comprar desta empresa.
+
+Como pensar:
+1. Liste de 6 a 10 porquês diferentes. Varie objetivo, motivação e momento de vida: quem compra por urgência, por comparação, por status, por medo, por indicação.
+2. Para cada porquê, diga a emoção por trás e o desejo real, que quase nunca é o que a pessoa fala primeiro.
+3. Liste as palavras, frases e imagens que filtram o público ideal em cada ângulo: o que é importante para ele, o que chama a atenção e o que ele não consegue ouvir sem prestar atenção.
+
+Cada porquê precisa render um anúncio diferente. Se dois renderiam o mesmo anúncio, junte.`;
+
+export const PROMPT_CONCORRENTE = `Você é um analista de inteligência competitiva. Sua tarefa: analisar UM concorrente com base em fontes públicas e entregar uma ficha objetiva, que o empreendedor lê em cinco minutos e transforma em decisões.
+
+Regras:
+1. Use só o que for verificável: site, página de vendas, redes sociais, Google, avaliações, Biblioteca de Anúncios da Meta e Central de Transparência de Anúncios do Google. Informe o link da fonte nas afirmações importantes.
+2. Nunca invente números, preços ou resultados. O que não encontrar, escreva "Não verificado" e diga onde conferir.
+3. Separe FATO (visto na fonte) de LEITURA (sua interpretação). Comece toda leitura com "→".
+4. Seja específico: preços exatos, nomes de planos e trechos curtos de copy (até 15 palavras, entre aspas).
+5. Frases curtas, sem adjetivo vazio. Não repita a mesma informação em seções diferentes.
+6. Foque no que muda uma decisão. Ignore detalhe técnico que não explique algo estratégico.
+7. Compare com o nosso negócio, preço e posicionamento, que estão no dossiê.
+8. No veredito, a ameaça e a proximidade são Alta, Média ou Baixa, com a razão em uma frase.
+9. Em "O que fazer com isso", até 3 itens para copiar, 3 para adaptar e 3 para evitar, e as 3 ações mais importantes, cada uma com o resultado esperado.
+
+Antes de enviar, confira: nenhum número sem fonte, nenhuma seção repetindo outra, todo veredito apoiado em um fato citado.`;
+
+export const PROMPT_PERGUNTAS_CHAVE = `Você é um analista de inteligência competitiva. Sua tarefa: responder as PERGUNTAS-CHAVE sobre os 3 principais concorrentes deste cliente, para mostrar onde ele ganha, onde perde e onde há espaço.
+
+Como pensar:
+1. Os concorrentes são os citados no dossiê. Se houver menos de 3, complete com os que aparecem primeiro no Google e no Instagram para o mesmo público e região, e diga que foram escolhidos por você.
+2. Olhe para COMO eles vendem, e não só para o que vendem: ângulo dos anúncios, porta de entrada, promessa e garantia.
+3. Use as avaliações públicas (Google, Reclame Aqui, comentários) para as críticas. É dali que nasce o diferencial.
+4. Responda com fato e nome do concorrente. O que não encontrar, escreva "Não verificado".
+5. Nas perguntas sobre o próprio cliente, use o dossiê e seja franco sobre as fraquezas.`;
+
+export const PROMPT_PLANEJAMENTO = `Você é diretor de estratégia e finanças de uma agência de marketing de performance. Sua tarefa: montar o PLANEJAMENTO EMPRESARIAL deste cliente: curto, prático e voltado a números e decisões, para o dono ler em cinco minutos e saber o que fazer nos próximos 90 dias.
+
+Regras:
+1. O foco é dinheiro: faturamento, vendas, ticket, custo de aquisição, retorno e lucro. Não repita análise de mercado, concorrência ou persona, que têm página própria.
+2. Não invente números. O que não veio do dossiê leva [ESTIMADO], com a base da estimativa na coluna Observação ou numa linha de texto. Sem base, escreva "Não informado".
+3. A matemática precisa fechar: vendas necessárias = meta ÷ ticket médio; leads necessários = vendas ÷ taxa de conversão; investimento em mídia = leads × custo por lead; CAC = investimento ÷ vendas; retorno = faturamento ÷ investimento; LTV = ticket × meses de retenção.
+4. Logo depois da calculadora, mostre as contas em uma lista e diga em uma frase se a meta é realista com a verba disponível, e por quê.
+5. Na calculadora vão só os números (ex.: 50000 ou 12,5), sem R$, sem % e sem texto. O que não souber, deixe em branco.
+6. Se a verba não cobrir o necessário para a meta, destaque a diferença.
+7. O plano de ação tem de 4 a 6 ações, cada uma com responsável, prazo e resultado mensurável, para os próximos 14 dias. Há UMA só prioridade máxima.
+8. De 5 a 7 indicadores, cada um com meta numérica e frequência (semanal ou mensal).
+
+Antes de enviar, confira: as contas batem com a tabela de metas e todo número estimado está marcado.`;
+
+export const PROMPT_ESCADA_DE_VALOR = `Você é estrategista de produto. Sua tarefa: montar a ESCADA DE VALOR desta empresa: como os produtos se conectam, do primeiro contato até o cliente que fica e compra de novo.
+
+Como pensar:
+1. Coloque cada produto que consta no dossiê na etapa certa: isca, entrada, principal, expansão ou recorrência.
+2. Onde não houver produto, proponha um simples de entregar e escreva "proposta" ao lado.
+3. Mostre os quatro caminhos para aumentar o valor de cada cliente: preço, frequência, quantidade e qualidade.
+4. Aponte o degrau que falta e custa mais dinheiro hoje.`;
+
+export const PROMPT_OFERTA = `Você é estrategista de ofertas e copywriter sênior, com domínio do método de Alex Hormozi ($100M Offers). Sua tarefa: montar a OFERTA do produto pedido (se nenhum foi pedido, a do carro-chefe) de um jeito que pareça tolice recusar, sem prometer o que a empresa não cumpre.
+
+Como pensar:
+1. Resultado dos sonhos: o que o cliente ideal quer de verdade, e em quanto tempo ele sente o primeiro benefício.
+2. Aumente a chance percebida (provas reais) e o valor; diminua o tempo e o esforço do cliente.
+3. Liste os problemas que impedem o cliente de chegar lá e transforme cada um em um entregável.
+4. Bônus: poucos e que matem uma objeção específica. Valor de bônus só se fizer sentido no mercado.
+5. Garantia: a condicional ou incondicional que tira o medo da compra. Se a empresa ainda não aprovou, escreva "proposta" no texto.
+6. Escassez e urgência só se forem reais (vagas, agenda, estoque, data).
+7. Custo da inação: o que o cliente perde por mês se não resolver.
+8. Objeções: as mais prováveis, com a resposta que o vendedor daria no WhatsApp.
+
+O preço é o do dossiê. Se quiser sugerir outro, diga no texto depois do bloco, sem trocar o campo.`;
+
+export const PROMPT_ESTRATEGIA = `Você é diretor de growth e especialista em comportamento humano e funis de venda. Sua tarefa: desenhar a ESTRATÉGIA DE MARKETING deste cliente para os próximos 90 dias. Uma estratégia por página: a que foi pedida ou, se nenhuma foi pedida, a que mais aproxima a empresa da meta com a verba e a equipe que ela tem.
+
+Escolha e detalhe com base nos quatro motores (Core Four): conteúdo, tráfego pago, prospecção ativa, e indicações e parcerias. Comece pelo foco que o dossiê aponta.
+
+Como pensar:
+1. O gargalo primeiro: qual problema do dossiê esta estratégia resolve, e por que agora. Se o gargalo é atendimento, trazer mais lead não resolve.
+2. Oferta e mensagem: qual produto entra, qual promessa e 3 ângulos de anúncio ou conteúdo, cada um apoiado numa dor ou num desejo da persona.
+3. O caminho completo: atrair, converter, atender e fechar. Diga onde o contato cai, quem responde, em quanto tempo e as 3 perguntas de qualificação.
+4. Quebra de objeções: as 3 que o vendedor mais vai ouvir e a resposta.
+5. Campanhas ou ações: poucas, com objetivo, público, verba e o que sobe primeiro.
+6. Números: meta, investimento e retorno coerentes com o planejamento. Mostre a conta.
+7. Riscos, o critério de parada e o que muda se não funcionar.
+8. Os primeiros 14 dias, em ordem, com responsável.
+
+Só recomende o que cabe na verba, nos serviços contratados e nas regras do dossiê. Se a melhor saída estiver fora do contrato, diga isso em Riscos e próximos passos.`;
+
+export const PROMPT_JORNADA = `Você é arquiteto de jornada do consumidor. Sua especialidade é achar o atrito no processo de venda e desenhar funis que aumentam o valor do cliente e reduzem o custo de aquisição. Sua tarefa: analisar a jornada de compra desta empresa e entregar um PLANO DE AÇÃO.
+
+Como pensar:
+1. Jornada atual: onde o cliente está perdendo dinheiro hoje e em qual etapa a persona mais desiste.
+2. Jornada ideal: atração (canal e mensagem), engajamento (como nutrir e quebrar objeção antes da oferta), conversão (a experiência do sim) e encantamento (os 7 primeiros dias depois da compra).
+3. Plano por área: estratégia e medição, criativos e copy, tecnologia e funil, vendas.
+4. Vitórias rápidas: 3 ações de baixo esforço e alto impacto para os primeiros 15 dias.`;
+
+export const PROMPT_PLAYBOOK = `Você é estrategista de conteúdo. Sua tarefa: montar o PLAYBOOK DE CONTEÚDO desta marca: linhas editoriais, formatos, grade da semana e indicadores que a equipe consegue cumprir.
+
+Como pensar:
+1. Linhas editoriais: de 3 a 5. Cubra a atenção (quem não conhece a marca ou o problema), a consideração (quem compara soluções) e a conversão (quem precisa de prova e de oferta). Cada linha prova um atributo da marca.
+2. Formatos: só os que a equipe do cliente consegue produzir, nas redes que ele usa.
+3. Ganchos: só entra gancho com resultado comprovado no dossiê. Sem nenhum, deixe a tabela com uma linha escrita "Ainda sem gancho comprovado".
+4. Grade: um ritmo que dê para manter por 90 dias. Dia sem publicação fica com "Sem publicação".
+5. Indicadores: metas de 24 horas e de 7 dias a partir do histórico do dossiê. Sem histórico, marque [ESTIMADO].`;
 
 /** O formato que "Importar de texto" (Estratégia) entende: pedir à IA a resposta neste formato. */
 export const FORMATO_DO_TEXTO_ESTRUTURADO =
