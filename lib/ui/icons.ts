@@ -47,6 +47,7 @@ export {
   WifiHigh,
   Brain,
   ArrowsClockwise,
+  ArrowCounterClockwise,
   Dot,
   // actions
   ArrowBendUpLeft,

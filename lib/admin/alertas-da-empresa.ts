@@ -14,7 +14,13 @@ export type GravidadeDoAlerta = "critico" | "atencao" | "info";
 export interface AlertaDaEmpresa {
   id: string;
   gravidade: GravidadeDoAlerta;
-  /** Português; quem renderiza passa por `t()`. */
+  /** Do que se trata, em uma ou duas palavras (o começo da linha). */
+  assunto: string;
+  /** O que aconteceu, curto (o fim da linha). */
+  resumo: string;
+  /** A página do admin onde se resolve; `null` quando é nesta mesma tela. */
+  pagina: "health" | "lgpd" | null;
+  /** A frase inteira, mostrada ao abrir. */
   texto: string;
   /** Complemento já formatado (motivo, data), sem tradução. */
   detalhe?: string;
@@ -37,6 +43,9 @@ export function alertasDaEmpresa(entrada: {
     lista.push({
       id: "suspensa",
       gravidade: "critico",
+      assunto: "Acesso",
+      resumo: "Empresa suspensa",
+      pagina: null,
       texto: "A empresa está suspensa: ninguém dela consegue usar o sistema.",
       detalhe: org.suspended_reason ?? undefined,
     });
@@ -45,6 +54,9 @@ export function alertasDaEmpresa(entrada: {
     lista.push({
       id: "anonimizada",
       gravidade: "critico",
+      assunto: "LGPD",
+      resumo: "Empresa anonimizada",
+      pagina: null,
       texto: "Empresa anonimizada (LGPD): ações de gestão não estão disponíveis.",
     });
   }
@@ -52,7 +64,10 @@ export function alertasDaEmpresa(entrada: {
     lista.push({
       id: "mensalidade",
       gravidade: "atencao",
-      texto: "Mensalidade pendente.",
+      assunto: "Mensalidade",
+      resumo: "Pagamento pendente",
+      pagina: null,
+      texto: "A mensalidade desta empresa está pendente.",
       detalhe: mensalidade.proximo_pagamento
         ? formatarDia(mensalidade.proximo_pagamento)
         : undefined,
@@ -62,6 +77,9 @@ export function alertasDaEmpresa(entrada: {
     lista.push({
       id: "onboarding",
       gravidade: "atencao",
+      assunto: "Onboarding",
+      resumo: "Falta finalizar",
+      pagina: null,
       texto: "O onboarding ainda não foi finalizado.",
     });
   }
@@ -69,6 +87,9 @@ export function alertasDaEmpresa(entrada: {
     lista.push({
       id: "lgpd",
       gravidade: "atencao",
+      assunto: "LGPD",
+      resumo: "Solicitações em aberto",
+      pagina: "lgpd",
       texto: "Há solicitações de LGPD em aberto.",
       detalhe: String(counts.lgpd_requests_pending),
     });
@@ -78,12 +99,18 @@ export function alertasDaEmpresa(entrada: {
       lista.push({
         id: "whatsapp",
         gravidade: "critico",
+        assunto: "WhatsApp",
+        resumo: "Desconectado",
+        pagina: "health",
         texto: "O WhatsApp está desconectado ou com falha.",
       });
     } else if (health.waha.overall_status === "warning") {
       lista.push({
         id: "whatsapp",
         gravidade: "atencao",
+        assunto: "WhatsApp",
+        resumo: "Nenhum conectado",
+        pagina: "health",
         texto: "Nenhum WhatsApp conectado.",
       });
     }
@@ -92,6 +119,9 @@ export function alertasDaEmpresa(entrada: {
       lista.push({
         id: "ia",
         gravidade: "critico",
+        assunto: "Orçamento de IA",
+        resumo: "Acabou",
+        pagina: "health",
         texto: "O orçamento de IA acabou.",
         detalhe: `${uso}%`,
       });
@@ -99,6 +129,9 @@ export function alertasDaEmpresa(entrada: {
       lista.push({
         id: "ia",
         gravidade: "atencao",
+        assunto: "Orçamento de IA",
+        resumo: "Perto do limite",
+        pagina: "health",
         texto: "O orçamento de IA está perto do limite.",
         detalhe: `${uso}%`,
       });

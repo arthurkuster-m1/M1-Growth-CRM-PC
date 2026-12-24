@@ -16,13 +16,18 @@ import {
 import { NotasDoInicio } from "@/components/anotacoes/NotasDoInicio";
 import { ProximosPassosDoGuia } from "@/components/guia/ProximosPassosDoGuia";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
-import { resumoDoAlerta } from "@/lib/ai/alerta-resumo";
+import { alertaDaCentral } from "@/lib/alertas/da-central";
 import { TarefasMotorClient } from "@/app/app/tarefas/_components/TarefasMotorClient";
 
-import { AlertaDialog } from "./AlertaDialog";
+import {
+  ContagemDeAlertas,
+  ListaDeAlertas,
+  useListaDeAlertas,
+} from "@/components/alertas/ListaDeAlertas";
+import { MarcarComoResolvido } from "@/components/alertas/MarcarComoResolvido";
 
 import { useAgendamentos } from "@/hooks/agenda/useAgendamentos";
-import { useAgentInbox, type AgentInboxItem } from "@/hooks/ai/useAgentInbox";
+import { useAgentInbox } from "@/hooks/ai/useAgentInbox";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
@@ -39,6 +44,7 @@ import {
 import { tarefasDaAgenda, tarefasDoDia } from "@/lib/inicio/tarefas-do-dia";
 import { estaEncerrada, prazoSemHorario, type Tarefa } from "@/lib/tarefas/tipos";
 import {
+  Bell,
   CalendarBlank,
   CaretLeft,
   CaretRight,
@@ -66,11 +72,8 @@ const COR_DA_PRIORIDADE: Record<Tarefa["priority"], string> = {
   low: "bg-border-strong",
 };
 
-const COR_DA_GRAVIDADE = {
-  info: "bg-info",
-  warn: "bg-warning",
-  critical: "bg-error",
-} as const;
+/** Quantas linhas de alerta o cartão mostra; o resto fica na Central. */
+const MAXIMO_DE_ALERTAS = 6;
 
 const CARTAO =
   "flex min-h-[22rem] min-w-0 flex-1 basis-[22rem] flex-col rounded-[22px] border bg-card p-4 shadow-sm sm:p-6";
@@ -153,10 +156,9 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
     }
   };
   const [escopo, setEscopo] = useState<"minhas" | "equipe">("minhas");
-  // O que está aberto no lugar (sem sair do Início): a tarefa, o compromisso ou o alerta.
+  // O que está aberto no lugar (sem sair do Início): a tarefa ou o compromisso.
   const [tarefaAbertaId, setTarefaAbertaId] = useState<string | null>(null);
   const [compromissoAbertoId, setCompromissoAbertoId] = useState<string | null>(null);
-  const [alertaAberto, setAlertaAberto] = useState<AgentInboxItem | null>(null);
 
   const semana = useMemo(() => diasDaSemana(selecionada), [selecionada]);
 
@@ -312,8 +314,15 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
   const diasVisiveis = modo === "dia" ? [selecionada] : semana;
 
   // ── alertas e o "selo" do topo ──────────────────────────────────────────────
-  const itensDeAlerta = alertas.data?.items ?? [];
-  const totalDeAlertas = alertas.data?.open_count ?? itensDeAlerta.length;
+  const itensDeAlerta = useMemo(
+    () => (alertas.data?.items ?? []).map((i) => alertaDaCentral(i, alertas.data?.empresa, t)),
+    [alertas.data, t],
+  );
+  const listaDeAlertas = useListaDeAlertas(itensDeAlerta);
+  const totalDeAlertas = Math.max(
+    0,
+    (alertas.data?.open_count ?? itensDeAlerta.length) - listaDeAlertas.totalEscondidos,
+  );
   const pendencias = atrasadas.length + totalDeAlertas;
 
   const passo = modo === "dia" ? 1 : 7;
@@ -623,45 +632,41 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
 
         {/* ── alertas ────────────────────────────────────────────────────── */}
         <section aria-labelledby="inicio-alertas" className={CARTAO}>
-          <CabecalhoDoCartao id="inicio-alertas" titulo={t("Alertas")} />
+          <CabecalhoDoCartao
+            id="inicio-alertas"
+            icone={<Bell size={20} weight="fill" aria-hidden />}
+            titulo={t("Alertas")}
+          >
+            <ContagemDeAlertas grupos={listaDeAlertas.visiveis} />
+          </CabecalhoDoCartao>
           {alertas.isLoading ? (
             <div className="space-y-2" aria-busy="true">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="h-14 animate-pulse rounded-xl bg-secondary" />
+                <div key={i} className="h-11 animate-pulse rounded-[10px] bg-secondary" />
               ))}
             </div>
-          ) : itensDeAlerta.length === 0 ? (
-            <Vazio titulo={t("Nenhum alerta!")} texto={t("Tudo funcionando bem.")} />
           ) : (
             <>
-              <ul className="flex flex-col gap-2">
-                {itensDeAlerta.slice(0, 6).map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setAlertaAberto(item)}
-                      className="flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left transition-colors hover:bg-secondary/60"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
-                          COR_DA_GRAVIDADE[item.severity] ?? "bg-info",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {t(resumoDoAlerta(item.kind).curto)}
-                      </span>
-                      <CaretRight size={14} className="shrink-0 text-text-subtle" aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <ListaDeAlertas
+                lista={listaDeAlertas}
+                maximo={MAXIMO_DE_ALERTAS}
+                vazio={
+                  listaDeAlertas.totalEscondidos > 0 ? (
+                    <Vazio titulo="Nada pendente com você agora." />
+                  ) : (
+                    <Vazio titulo={t("Nenhum alerta!")} texto={t("Tudo funcionando bem.")} />
+                  )
+                }
+                acoes={podeEditar ? (alerta) => <MarcarComoResolvido id={alerta.id} /> : undefined}
+              />
               <Link
                 href="/app/ai/inbox"
-                className="mt-auto pt-4 text-xs font-medium text-primary hover:underline"
+                className="mt-auto pt-4 text-sm font-medium text-primary hover:underline"
               >
-                {t("Ver todos os alertas")} →
+                {listaDeAlertas.visiveis.length > MAXIMO_DE_ALERTAS
+                  ? `Ver todos os ${listaDeAlertas.visiveis.length} alertas`
+                  : t("Ver todos os alertas")}{" "}
+                →
               </Link>
             </>
           )}
@@ -694,11 +699,6 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
           onClose={() => setCompromissoAbertoId(null)}
         />
       ) : null}
-      <AlertaDialog
-        item={alertaAberto}
-        podeEditar={podeEditar}
-        aoFechar={() => setAlertaAberto(null)}
-      />
     </div>
   );
 }

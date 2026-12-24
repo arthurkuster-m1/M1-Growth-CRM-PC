@@ -1,122 +1,88 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Link } from "@/components/financas/rota";
-import { Bell, CaretDown, CaretUp, CreditCard, Gauge, WarningCircle } from "@/lib/ui/icons";
+import { useState } from "react";
+
+import { ListaDeAlertas, useListaDeAlertas } from "@/components/alertas/ListaDeAlertas";
 import { brl } from "@/components/financas/kit";
-import type { Alerta } from "@/lib/financas/mes";
+import { caminhoDasFinancas } from "@/components/financas/rota";
+import type { Alerta as AlertaUnico } from "@/lib/alertas/alertas";
 import { dataBR } from "@/lib/financas/formato";
+import type { Alerta } from "@/lib/financas/mes";
+import { Bell, CaretDown, CaretUp, CreditCard, Gauge, WarningCircle } from "@/lib/ui/icons";
 
-const MAX_NO_PC = 6,
-  MAX_NO_CELULAR = 4;
-/** Quantas linhas cada seção mostra de início: 4 no celular (tela estreita), 6 no PC. */
-function useMaxLinhas() {
-  const consulta = "(max-width: 640px)";
-  const [celular, setCelular] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia
-      ? window.matchMedia(consulta).matches
-      : false,
-  );
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const m = window.matchMedia(consulta),
-      f = () => setCelular(m.matches);
-    f();
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
-  return celular ? MAX_NO_CELULAR : MAX_NO_PC;
-}
-type Escopo = { base: "mês" | "ano"; valor: number; uso?: number; para?: string };
-type Categoria = { nome: string; escopos: Escopo[]; pior: number; uso: number };
+const TOM = { error: "alta", warning: "media", info: "info" } as const;
 
-/** Junta o alerta do mês e o do ano da MESMA categoria numa linha só (ex.: Casa: mês +R$ 675 · ano +R$ 646), do maior estouro para o menor. */
-function porCategoria(lista: Alerta[]): Categoria[] {
-  const m = new Map<string, Categoria>();
-  for (const a of lista) {
-    const nome = a.nome ?? a.texto;
-    const c = m.get(nome) ?? { nome, escopos: [], pior: 0, uso: 0 };
-    c.escopos.push({ base: a.base ?? "mês", valor: a.valor ?? 0, uso: a.uso, para: a.para });
-    c.pior = Math.max(c.pior, Math.abs(a.valor ?? 0));
-    c.uso = Math.max(c.uso, a.uso ?? 0);
-    m.set(nome, c);
-  }
-  return [...m.values()].sort((x, y) => y.pior - x.pior);
+/** O alerta das contas no formato único: "Fatura Nubank | Venceu 10/11", "Teto do mês | Passou R$ 200". */
+export function alertaDasFinancas(a: Alerta): AlertaUnico {
+  const valor = a.valor ?? 0;
+  // "passou" com R$ 0,00 de estouro = bateu exatamente no teto: é "no limite", não estouro
+  const estourou = a.grupo === "passou" && valor > 0;
+  const deOrcamento = a.grupo === "passou" || a.grupo === "proximo";
+  const base = {
+    id: a.id,
+    chave: `financas:${a.id}:${valor}:${a.vence ?? ""}`,
+    assunto: deOrcamento ? `orcamento:${a.nome ?? a.id}` : a.id,
+    tom: deOrcamento ? (estourou ? "alta" : "media") : TOM[a.tom],
+    textos: [a.texto],
+  } satisfies Partial<AlertaUnico>;
+  const ir = (rotulo: string, para = a.para) =>
+    para ? [{ rotulo, href: caminhoDasFinancas(para) }] : [];
+
+  if (a.grupo === "falta_pagar")
+    return {
+      ...base,
+      titulo: `Fatura ${a.nome}`,
+      rotulo: a.vence ? `${a.vencida ? "Venceu" : "Vence"} ${dataBR(a.vence, true)}` : "A pagar",
+      dados: [
+        { rotulo: "Falta pagar", valor: brl(valor) },
+        { rotulo: "Vencimento", valor: a.vence ? dataBR(a.vence, true) : "sem vencimento" },
+      ],
+      botoes: ir("Abrir a fatura"),
+    };
+  if (deOrcamento)
+    return {
+      ...base,
+      titulo: a.nome ?? "Orçamento",
+      rotulo: estourou ? `Passou ${brl(valor)}` : valor > 0 ? `Resta ${brl(valor)}` : "No limite",
+      rotuloDoGrupo: "Verificar orçamento",
+      dados: a.teto ? [{ rotulo: "Limite", valor: brl(a.teto) }] : [],
+      uso: a.uso,
+      botoes: ir("Ver lançamentos", a.para ?? "/financas/lancamentos"),
+    };
+  if (a.grupo === "atrasados")
+    return {
+      ...base,
+      titulo: "Lançamentos atrasados",
+      rotulo: valor === 1 ? "1 para conferir" : `${valor} para conferir`,
+      botoes: ir("Ver lançamentos"),
+    };
+  return {
+    ...base,
+    titulo: a.nome ?? "Finanças",
+    rotulo: a.id.startsWith("sem-conta-") ? "Sem conta de pagamento" : "Conferir",
+    botoes: ir("Abrir"),
+  };
 }
+
+const GRAVIDADE = { alta: 0, media: 1, info: 2, neutra: 3 } as const;
 
 /**
- * Quadro de alertas visual: contadores no topo e, embaixo, só as seções que têm algo — Faturas a pagar, Passou do orçamento, Perto do limite.
- * Cada categoria é UMA linha (mês e ano juntos) com barra de uso; mostra as 6 maiores e o resto fica em "ver todas".
+ * Os alertas das contas: o resumo no topo (fechado por padrão) e, ao abrir, a mesma linha de alerta
+ * do resto do app, os mais graves primeiro.
  */
 export function AlertasMes({ alertas }: { alertas: Alerta[] }) {
-  const [todas, setTodas] = useState<Set<string>>(new Set());
   const [aberto, setAberto] = useState(false);
-  const maxLinhas = useMaxLinhas();
+  const lista = useListaDeAlertas(
+    alertas.map(alertaDasFinancas).sort((a, b) => GRAVIDADE[a.tom] - GRAVIDADE[b.tom]),
+  );
   if (alertas.length === 0) return null;
-  const de = (g: Alerta["grupo"]) => alertas.filter((a) => a.grupo === g);
-  // "passou" com R$ 0,00 de estouro = bateu exatamente no teto: é "no limite", não estouro
-  const estouro = de("passou").filter((a) => (a.valor ?? 0) > 0);
-  const noLimite = de("passou")
-    .filter((a) => (a.valor ?? 0) <= 0)
-    .map((a) => ({ ...a, valor: 0 }));
-  const passou = porCategoria(estouro);
-  const perto = porCategoria([...de("proximo"), ...noLimite]);
-  const faturas = de("falta_pagar");
-  const outros = [...de("atrasados"), ...de("aviso")];
-  const alternar = (k: string) =>
-    setTodas((s) => {
-      const n = new Set(s);
-      if (n.has(k)) n.delete(k);
-      else n.add(k);
-      return n;
-    });
-
-  const linhas = ({ k, itens, tom }: { k: string; itens: Categoria[]; tom: "erro" | "aviso" }) => {
-    const abertas = todas.has(k),
-      vis = abertas ? itens : itens.slice(0, maxLinhas);
-    return (
-      <>
-        <ul className="alr-lista">
-          {vis.map((c) => (
-            <li key={c.nome} className={`alr-linha is-${tom}`} data-testid={`alerta-${c.nome}`}>
-              <span className="alr-nome">{c.nome}</span>
-              <span className="alr-chips">
-                {c.escopos.map((e) => (
-                  <span key={e.base} className={`alr-chip is-${tom}`}>
-                    <span className="alr-chip__base">{e.base === "ano" ? "Ano" : "Mês"}</span>
-                    {tom === "erro" ? (
-                      <>+ {brl(e.valor)}</>
-                    ) : e.valor > 0 ? (
-                      <>resta {brl(e.valor)}</>
-                    ) : (
-                      <>no limite</>
-                    )}
-                  </span>
-                ))}
-              </span>
-              {c.uso > 0 && (
-                <span
-                  className="alr-barra"
-                  role="img"
-                  aria-label={`${Math.round(c.uso * 100)}% do orçamento usado`}
-                >
-                  <span className="alr-trilho">
-                    <span style={{ width: `${Math.min(c.uso, 1) * 100}%` }} />
-                  </span>
-                  <b>{Math.round(c.uso * 100)}%</b>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-        {itens.length > maxLinhas && (
-          <button type="button" className="alr-mais" onClick={() => alternar(k)}>
-            {abertas ? "Mostrar só as maiores" : `Ver todas (${itens.length})`}
-          </button>
-        )}
-      </>
-    );
-  };
+  const nomes = (grupo: (a: Alerta) => boolean) =>
+    new Set(alertas.filter(grupo).map((a) => a.nome ?? a.id)).size;
+  const faturas = nomes((a) => a.grupo === "falta_pagar");
+  const passou = nomes((a) => a.grupo === "passou" && (a.valor ?? 0) > 0);
+  const perto = nomes(
+    (a) => a.grupo === "proximo" || (a.grupo === "passou" && (a.valor ?? 0) <= 0),
+  );
 
   return (
     <section
@@ -136,22 +102,22 @@ export function AlertasMes({ alertas }: { alertas: Alerta[] }) {
           Alertas
         </span>
         <div className="alr-resumo" data-testid="alertas-resumo">
-          {faturas.length > 0 && (
+          {faturas > 0 && (
             <span className="alr-chip is-erro">
               <CreditCard size={14} weight="bold" aria-hidden />
-              {faturas.length} {faturas.length === 1 ? "fatura a pagar" : "faturas a pagar"}
+              {faturas} {faturas === 1 ? "fatura a pagar" : "faturas a pagar"}
             </span>
           )}
-          {passou.length > 0 && (
+          {passou > 0 && (
             <span className="alr-chip is-erro">
               <WarningCircle size={14} weight="bold" aria-hidden />
-              {passou.length} {passou.length === 1 ? "passou" : "passaram"} do orçamento
+              {passou} {passou === 1 ? "passou" : "passaram"} do orçamento
             </span>
           )}
-          {perto.length > 0 && (
+          {perto > 0 && (
             <span className="alr-chip is-aviso">
               <Gauge size={14} weight="bold" aria-hidden />
-              {perto.length} perto do limite
+              {perto} perto do limite
             </span>
           )}
         </div>
@@ -159,63 +125,11 @@ export function AlertasMes({ alertas }: { alertas: Alerta[] }) {
           {aberto ? <CaretUp size={14} weight="bold" /> : <CaretDown size={14} weight="bold" />}
         </span>
       </button>
-      {aberto && (faturas.length > 0 || passou.length > 0 || perto.length > 0) && (
-        <div className="alr-secoes">
-          {(faturas.length > 0 || passou.length > 0) && (
-            <div className="alr-secao" data-testid="alertas-cuidado">
-              {faturas.length > 0 && (
-                <div data-testid="alertas-faturas">
-                  <h3 className="alr-titulo is-erro">
-                    <CreditCard size={16} weight="duotone" aria-hidden />
-                    Faturas a pagar
-                  </h3>
-                  <ul className="alr-lista">
-                    {faturas.map((a) => (
-                      <li key={a.id} className="alr-linha is-erro alr-linha--fatura">
-                        <Link to={a.para ?? "#"} className="alr-nome">
-                          Fatura {a.nome}
-                        </Link>
-                        <span className={a.vencida ? "alr-chip is-erro" : "alr-chip"}>
-                          {a.vence
-                            ? `${a.vencida ? "venceu" : "vence"} ${dataBR(a.vence, true)}`
-                            : "sem vencimento"}
-                        </span>
-                        <b className="t-money alr-valor">{brl(a.valor ?? 0)}</b>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {passou.length > 0 && (
-                <div data-testid="alertas-passou">
-                  <h3 className="alr-titulo is-erro">
-                    <WarningCircle size={16} weight="duotone" aria-hidden />
-                    Passou do orçamento <span className="t-muted">({passou.length})</span>
-                  </h3>
-                  {linhas({ k: "passou", itens: passou, tom: "erro" })}
-                </div>
-              )}
-            </div>
-          )}
-          {perto.length > 0 && (
-            <div className="alr-secao" data-testid="alertas-atencao">
-              <div>
-                <h3 className="alr-titulo is-aviso">
-                  <Gauge size={16} weight="duotone" aria-hidden />
-                  Perto do limite <span className="t-muted">({perto.length})</span>
-                </h3>
-                {linhas({ k: "perto", itens: perto, tom: "aviso" })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {aberto && outros.length > 0 && (
-        <ul className="alr-outros">
-          {outros.map((a) => (
-            <li key={a.id}>{a.para ? <Link to={a.para}>{a.texto}</Link> : a.texto}</li>
-          ))}
-        </ul>
+      {aberto && (
+        <ListaDeAlertas
+          lista={lista}
+          vazio={<p className="text-sm text-muted-foreground">Você ocultou todos os alertas.</p>}
+        />
       )}
     </section>
   );

@@ -82,9 +82,14 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useResolveAllInboxItems>);
 });
 
+/** O contexto e os botões do aviso ficam atrás da setinha da linha. */
+const abrirDetalhes = () =>
+  fireEvent.click(screen.getByRole("button", { name: /^Ver os detalhes/ }));
+
 describe("Central de avisos: o dado sai como veio", () => {
   it("título e corpo do aviso chegam ao olho SEM passar pelo tradutor", () => {
     render(<AgentInboxList canResolve />);
+    abrirDetalhes();
 
     expect(screen.getByText(TITULO)).toBeVisible();
     expect(screen.getByText(CORPO)).toBeVisible();
@@ -99,11 +104,12 @@ describe("Central de avisos: o dado sai como veio", () => {
     // Sem este caso, arrancar t() da tela inteira deixaria o de cima verde e
     // devolveria a Central em português para quem escolheu espanhol.
     render(<AgentInboxList canResolve />);
+    abrirDetalhes();
 
-    expect(screen.getByText("ES:atenção"), "severidade").toBeVisible();
+    expect(screen.getByText("ES:IA passou para humano"), "o que aconteceu").toBeVisible();
     expect(
-      screen.getByText(/^ES:O assistente passou um atendimento para um humano/),
-      "rótulo do kind",
+      screen.getByText(/^ES:O assistente entendeu que precisa de uma pessoa/),
+      "a explicação do tipo",
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "ES:Abrir conversa" })).toBeVisible();
     expect(screen.getByRole("button", { name: "ES:Marcar resolvido" })).toBeVisible();
@@ -150,6 +156,7 @@ describe("Central de avisos: resolver todos de uma vez", () => {
     } as unknown as ReturnType<typeof useResolveAllInboxItems>);
     render(<AgentInboxList canResolve />);
 
+    abrirDetalhes();
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível resolver todos");
     expect(screen.getByText(TITULO), "a lista some junto com o erro").toBeVisible();
   });

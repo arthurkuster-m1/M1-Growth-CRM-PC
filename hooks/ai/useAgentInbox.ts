@@ -3,6 +3,7 @@ import { usePermission } from "@/hooks/auth/AuthProvider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import type { AgentInboxSeverity } from "@/lib/ai/agent-inbox-copy";
+import type { AssuntoDoAviso } from "@/lib/ai/inbox-assunto";
 import type { DestinoDoAviso } from "@/lib/ai/inbox-destino";
 
 export interface AgentInboxItem {
@@ -16,11 +17,17 @@ export interface AgentInboxItem {
   status: "open" | "ack" | "resolved";
   created_at: string;
   destination: DestinoDoAviso;
+  /** De quem é o aviso (lead, conexão…); nulo quando não é de ninguém em especial. */
+  assunto?: AssuntoDoAviso | null;
+  /** O que fazer, para quem pode abrir o destino. */
+  orientacao?: string | null;
 }
 
 export interface AgentInboxData {
   items: AgentInboxItem[];
   open_count: number;
+  /** O nome da empresa (o cliente da agência) dona dos avisos. */
+  empresa?: string | null;
 }
 
 /** Central de avisos do runtime (F1). Polling 30s — avisos nascem no worker. */
@@ -58,10 +65,8 @@ export function useUpdateInboxItem() {
 export function useResolveAllInboxItems() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => apiClient.post<{ data: { resolved_count: number } }>(
-      "/api/v1/ai/inbox/resolve-all",
-      {},
-    ),
+    mutationFn: () =>
+      apiClient.post<{ data: { resolved_count: number } }>("/api/v1/ai/inbox/resolve-all", {}),
     onSettled: () => qc.invalidateQueries({ queryKey: ["agent-inbox"] }),
   });
 }

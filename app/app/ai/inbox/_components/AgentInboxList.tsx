@@ -1,11 +1,8 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-import { useState } from "react";
-import Link from "next/link";
-import { formatDistanceToNowStrict } from "date-fns";
+import { useMemo, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { ListaDeAlertas, useListaDeAlertas } from "@/components/alertas/ListaDeAlertas";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,35 +10,42 @@ import {
   useAgentInbox,
   useResolveAllInboxItems,
   useUpdateInboxItem,
-  type AgentInboxItem,
 } from "@/hooks/ai/useAgentInbox";
-import { kindLabel, SEVERITY_LABEL, type AgentInboxSeverity } from "@/lib/ai/agent-inbox-copy";
+import { alertaDaCentral } from "@/lib/alertas/da-central";
 import { Bell, Check } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 
-const SEVERITY_VARIANT: Record<AgentInboxSeverity, "info" | "warning" | "error"> = {
-  info: "info",
-  warn: "warning",
-  critical: "error",
-};
-
+/**
+ * A Central: a mesma linha de alerta do Início e do sino, com todos os avisos. Título e corpo de
+ * cada aviso saem como foram gravados (são dados de gente); `alertaDaCentral` só traduz o que é
+ * nosso.
+ */
 export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
   const t = useT();
   const [tab, setTab] = useState<"open" | "resolved">("open");
   const { data: cachedData, error, isLoading, isError, refetch, isFetching } = useAgentInbox(tab);
   const acessoNegado = error instanceof ApiError && (error.status === 401 || error.status === 403);
   const data = acessoNegado ? undefined : cachedData;
+  const alertas = useMemo(
+    () => (data?.items ?? []).map((i) => alertaDaCentral(i, data?.empresa, t)),
+    [data, t],
+  );
+  const lista = useListaDeAlertas(alertas, tab === "resolved");
+  const resolvidos = new Set(
+    (data?.items ?? []).filter((i) => i.status === "resolved").map((i) => i.id),
+  );
   const update = useUpdateInboxItem();
   const resolveAll = useResolveAllInboxItems();
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs value={tab} onValueChange={(v) => setTab(v as "open" | "resolved")}>
           <TabsList>
             <TabsTrigger value="open">
-              {t("Abertos")}{data ? ` (${data.open_count})` : ""}
+              {t("Abertos")}
+              {data ? ` (${data.open_count})` : ""}
             </TabsTrigger>
             <TabsTrigger value="resolved">{t("Resolvidos")}</TabsTrigger>
           </TabsList>
@@ -60,16 +64,37 @@ export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
       </div>
 
       {isError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4 text-sm">
-          <p className="min-w-0 flex-1">{t(acessoNegado ? "Seu acesso aos avisos não está disponível. Confira sua sessão e tente novamente." : data ? "Não foi possível atualizar os avisos. A lista abaixo pode estar desatualizada." : "Não foi possível carregar os avisos. Tente novamente.")}</p>
-          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{t("Tentar novamente")}</Button>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4 text-sm"
+        >
+          <p className="min-w-0 flex-1">
+            {t(
+              acessoNegado
+                ? "Seu acesso aos avisos não está disponível. Confira sua sessão e tente novamente."
+                : data
+                  ? "Não foi possível atualizar os avisos. A lista abaixo pode estar desatualizada."
+                  : "Não foi possível carregar os avisos. Tente novamente.",
+            )}
+          </p>
+          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+            {t("Tentar novamente")}
+          </Button>
         </div>
       ) : null}
-      {update.isError ? <p role="alert" className="text-sm text-destructive">{t("Não foi possível atualizar este aviso. Tente novamente.")}</p> : null}
+      {update.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("Não foi possível atualizar este aviso. Tente novamente.")}
+        </p>
+      ) : null}
       {/* O lote pode falhar depois de resolver PARTE dos avisos: a mensagem manda
           conferir a lista em vez de afirmar que nada mudou. Sem isto o clique em
           "Marcar todos resolvidos" não deixaria rastro nenhum quando errasse. */}
-      {resolveAll.isError ? <p role="alert" className="text-sm text-destructive">{t("Não foi possível resolver todos os avisos. Confira a lista e tente novamente.")}</p> : null}
+      {resolveAll.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("Não foi possível resolver todos os avisos. Confira a lista e tente novamente.")}
+        </p>
+      ) : null}
 
       {isLoading ? (
         <div className="space-y-2">
@@ -82,7 +107,7 @@ export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
           <p className="text-sm font-medium">
             {tab === "open" ? t("Nenhum aviso em aberto") : t("Nenhum aviso resolvido")}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {tab === "open"
               ? t("Quando o assistente precisar de você, o aviso aparece aqui.")
               : t("Avisos que você marcar como resolvidos ficam aqui.")}
@@ -90,85 +115,51 @@ export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
         </div>
       ) : (
         <>
-        {tab === "open" ? (
-          <p className="-mb-2 text-xs text-muted-foreground">
-            {t("Os mais graves primeiro; entre iguais, os mais recentes.")}
-          </p>
-        ) : null}
-        <ul className="divide-y divide-border rounded-lg border border-border">
-          {data.items.map((item) => (
-            <InboxRow
-              key={item.id}
-              item={item}
-              canResolve={canResolve}
-              pending={update.isPending}
-              onToggle={(status) => update.mutate({ id: item.id, status })}
-            />
-          ))}
-        </ul>
+          {tab === "open" ? (
+            <p className="-mb-1 text-sm text-muted-foreground">
+              {t("Os mais graves primeiro; entre iguais, os mais recentes.")}
+            </p>
+          ) : null}
+          <ListaDeAlertas
+            lista={lista}
+            testid="inbox-item"
+            vazio={
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {t("Você ocultou todos os alertas em aberto.")}
+              </p>
+            }
+            // Resolvido não se oculta: a aba já é o histórico.
+            acaoDoGrupo={tab === "resolved" ? () => null : undefined}
+            acoes={
+              canResolve
+                ? (alerta) =>
+                    resolvidos.has(alerta.id) ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-11 rounded-xl sm:h-9"
+                        disabled={update.isPending}
+                        onClick={() => update.mutate({ id: alerta.id, status: "open" })}
+                      >
+                        {t("Reabrir")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-11 rounded-xl sm:h-9"
+                        disabled={update.isPending}
+                        onClick={() => update.mutate({ id: alerta.id, status: "resolved" })}
+                      >
+                        <Check size={14} aria-hidden />
+                        {t("Marcar resolvido")}
+                      </Button>
+                    )
+                : undefined
+            }
+          />
         </>
       )}
     </div>
-  );
-}
-
-function InboxRow({
-  item,
-  canResolve,
-  pending,
-  onToggle,
-}: {
-  item: AgentInboxItem;
-  canResolve: boolean;
-  pending: boolean;
-  onToggle: (status: "open" | "resolved") => void;
-}) {
-  const localeDaData = useLocaleDeData();
-  const t = useT();
-  const when = formatDistanceToNowStrict(new Date(item.created_at), {
-    addSuffix: true,
-    locale: localeDaData,
-  });
-  return (
-    <li className="flex flex-wrap items-start gap-3 px-4 py-3" data-testid="inbox-item">
-      <Badge variant={SEVERITY_VARIANT[item.severity]} className="mt-0.5 shrink-0">
-        {t(SEVERITY_LABEL[item.severity])}
-      </Badge>
-      <div className="min-w-0 flex-1 basis-48 break-words">
-        {/* TÍTULO E CORPO SAEM COMO VIERAM — nunca por t().
-            São LINHAS de `agent_inbox_items`, escritas pelo runtime no momento do
-            evento e recheadas com dado de gente: nome do cliente, número, motivo do
-            handoff, o que o operador cadastrou. É a mesma regra que já vale para nome
-            de funil, rótulo de etapa e conteúdo de mensagem — e a mesma que o PR #600
-            aplicou à Agenda. Passar isso pelo dicionário não traduz nada (a chave é a
-            frase inteira, que nunca casa) e, quando casa, troca a palavra que a pessoa
-            cadastrou por outra que ela não sabe procurar.
-            O que continua traduzido é o que é NOSSO: severidade, rótulo do kind,
-            orientação e rótulo do destino. */}
-        <p className="text-sm font-medium">{item.title}</p>
-        <p className="text-xs text-muted-foreground">
-          {kindLabel(item.kind, t)} · {when}
-        </p>
-        {item.body ? <p className="mt-1 text-xs text-muted-foreground">{item.body}</p> : null}
-        {item.destination.orientacao ? <p className="mt-2 text-xs text-muted-foreground">{t(item.destination.orientacao)}</p> : null}
-        {item.destination.estado === "disponivel" ? (
-          <Button asChild size="sm" variant="link" className="mt-1 h-auto whitespace-normal px-0 text-left">
-            <Link href={item.destination.href}>{t(item.destination.rotulo)}</Link>
-          </Button>
-        ) : null}
-      </div>
-      {canResolve ? (
-        item.status === "resolved" ? (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => onToggle("open")}>
-            {t("Reabrir")}
-          </Button>
-        ) : (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => onToggle("resolved")}>
-            <Check size={14} aria-hidden />
-            {t("Marcar resolvido")}
-          </Button>
-        )
-      ) : null}
-    </li>
   );
 }

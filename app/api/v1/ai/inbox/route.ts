@@ -14,6 +14,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { resolverAssuntosDosAvisos } from "@/lib/ai/inbox-assunto";
 import { resolverDestinosDosAvisos } from "@/lib/ai/inbox-destino";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -34,9 +35,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { org } = authz;
 
-  const parsed = querySchema.safeParse(
-    Object.fromEntries(new URL(req.url).searchParams.entries()),
-  );
+  const parsed = querySchema.safeParse(Object.fromEntries(new URL(req.url).searchParams.entries()));
   if (!parsed.success) {
     return fail("validation_failed", t("Query inválida."), 422, {
       requestId,
@@ -75,6 +74,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     .eq("organization_id", org.orgId)
     .eq("status", "open");
 
-  const items = await resolverDestinosDosAvisos(await createClient(), org.orgId, org.role, data);
-  return ok({ items, open_count: openCount ?? 0 }, { requestId });
+  const leitor = await createClient();
+  const comDestino = await resolverDestinosDosAvisos(leitor, org.orgId, org.role, data);
+  // De quem é cada aviso (o lead, a conexão): a linha da tela começa por esse nome.
+  const items = await resolverAssuntosDosAvisos(leitor, org.orgId, comDestino);
+  return ok({ items, open_count: openCount ?? 0, empresa: org.name }, { requestId });
 }

@@ -12,9 +12,12 @@ function dados(value = item) {
   vi.mocked(useAgentInbox).mockReturnValue({ data: { items: [value], open_count: 1 }, isLoading: false } as ReturnType<typeof useAgentInbox>);
 }
 beforeEach(() => { vi.clearAllMocks(); dados(); vi.mocked(useUpdateInboxItem).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<typeof useUpdateInboxItem>); vi.mocked(useResolveAllInboxItems).mockReturnValue({ mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useResolveAllInboxItems>); });
+/** O contexto e os botões do aviso ficam atrás da setinha da linha. */
+const abrirDetalhes = () => fireEvent.click(screen.getByRole("button", { name: /^Ver os detalhes/ }));
 describe("Central: navegação separada da resolução", () => {
   it("contexto é link, clique não muda status; resolver chama uma vez", () => {
     render(<AgentInboxList canResolve />);
+    abrirDetalhes();
     const link = screen.getByRole("link", { name: "Abrir conversa" });
     expect(link).toHaveAttribute("href", "/app/inbox/ref");
     fireEvent.click(link); expect(mutate).not.toHaveBeenCalled();
@@ -25,11 +28,13 @@ describe("Central: navegação separada da resolução", () => {
   });
   it("resolvido mantém contexto e reabertura independente", () => {
     dados({ ...item, status: "resolved" }); render(<AgentInboxList canResolve />);
-    expect(screen.getByRole("link")).toBeVisible(); fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
+    abrirDetalhes();
+    expect(screen.getByRole("link", { name: "Abrir conversa" })).toBeVisible(); fireEvent.click(screen.getByRole("button", { name: "Reabrir" }));
     expect(mutate).toHaveBeenCalledExactlyOnceWith({ id: "aviso", status: "open" });
   });
   it("fallback mostra orientação sem botão defeituoso", () => {
     dados({ ...item, destination: { estado: "indisponivel", orientacao: "Contexto indisponível" } }); render(<AgentInboxList canResolve />);
+    abrirDetalhes();
     expect(screen.queryByRole("link")).toBeNull(); expect(screen.getByText("Contexto indisponível")).toBeVisible();
     expect(screen.getByRole("button", { name: "Marcar resolvido" })).toBeEnabled();
   });
@@ -45,6 +50,7 @@ describe("Central: navegação separada da resolução", () => {
   it("falha de refetch conserva itens carregados com aviso de desatualização", () => {
     vi.mocked(useAgentInbox).mockReturnValue({ data: { items: [item], open_count: 1 }, isError: true, isLoading: false, refetch: vi.fn() } as unknown as ReturnType<typeof useAgentInbox>);
     render(<AgentInboxList canResolve />);
+    abrirDetalhes();
     expect(screen.getByText(item.title)).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("pode estar desatualizada");
     expect(screen.getByRole("link", { name: "Abrir conversa" })).toBeVisible();
@@ -52,6 +58,7 @@ describe("Central: navegação separada da resolução", () => {
   it("erro ao resolver fica visível e preserva o aviso aberto", () => {
     vi.mocked(useUpdateInboxItem).mockReturnValue({ mutate, isPending: false, isError: true } as unknown as ReturnType<typeof useUpdateInboxItem>);
     render(<AgentInboxList canResolve />);
+    abrirDetalhes();
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível atualizar este aviso");
     expect(screen.getByText(item.title)).toBeVisible();
     expect(screen.getByRole("button", { name: "Marcar resolvido" })).toBeEnabled();

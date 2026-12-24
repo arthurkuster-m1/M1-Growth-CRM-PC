@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
+import { BOTAO_DA_LINHA } from "@/components/alertas/LinhaDeAlerta";
+import { ListaDeAlertas, useListaDeAlertas } from "@/components/alertas/ListaDeAlertas";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useAgentInbox } from "@/hooks/ai/useAgentInbox";
 import { useT } from "@/hooks/i18n/useT";
@@ -11,9 +13,12 @@ import {
   type NotificacaoDaPessoa,
 } from "@/hooks/notifications/useNotificacoesDaPessoa";
 import { useSonsDaCentral } from "@/hooks/notifications/useSonsDaCentral";
+import type { GrupoDeAlertas } from "@/lib/alertas/alertas";
+import { alertaDaCentral } from "@/lib/alertas/da-central";
+import { alertaDaPessoa } from "@/lib/alertas/da-pessoa";
 import { destinosDaInterface } from "@/lib/navigation/interface";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bell, Checks } from "@/lib/ui/icons";
+import { Bell, Check, Checks } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,7 +28,8 @@ import { cn } from "@/lib/utils";
  *     que chegaram no canto da tela e no celular, com os mesmos botões. Lidas e não lidas.
  *   - **Central** — os avisos operacionais da empresa (`agent_inbox_items`), para quem tem acesso.
  *
- * O número vermelho soma o que ainda pede atenção nas duas: notificações não lidas + avisos
+ * As duas usam a linha de alerta do app (`components/alertas`): "quem | o que aconteceu", com a
+ * setinha que abre o contexto. O número vermelho soma o que ainda pede atenção nas duas: notificações não lidas + avisos
  * abertos da Central.
  */
 export function AlertsBell() {
@@ -38,6 +44,9 @@ export function AlertsBell() {
 
 type Aba = "para_voce" | "central";
 
+/** Quantos avisos da Central o sino mostra antes de mandar para a página. */
+const PREVIA_DA_CENTRAL = 5;
+
 function SinoVisivel({ temCentral }: { temCentral: boolean }) {
   const t = useT();
   const { activeOrg } = useAuth();
@@ -48,7 +57,15 @@ function SinoVisivel({ temCentral }: { temCentral: boolean }) {
   const marcar = useMarcarNotificacoesLidas();
 
   const naoLidas = pessoais.data?.nao_lidas ?? 0;
-  const abertosNaCentral = temCentral ? (central.data?.open_count ?? 0) : 0;
+  const daCentral = useMemo(
+    () => (central.data?.items ?? []).map((i) => alertaDaCentral(i, central.data?.empresa, t)),
+    [central.data, t],
+  );
+  const listaDaCentral = useListaDeAlertas(daCentral);
+  // O que a pessoa ocultou neste aparelho não conta no número dela.
+  const abertosNaCentral = temCentral
+    ? Math.max(0, (central.data?.open_count ?? 0) - listaDaCentral.totalEscondidos)
+    : 0;
   const total = naoLidas + abertosNaCentral;
 
   // Abre onde há o que ver: as suas primeiro; sem nenhuma nova, a Central se tiver aviso.
@@ -56,8 +73,15 @@ function SinoVisivel({ temCentral }: { temCentral: boolean }) {
   const [escolhida, setEscolhida] = useState<Aba | null>(null);
   const aba: Aba = temCentral ? (escolhida ?? abaInicial) : "para_voce";
 
+  const [aberto, setAberto] = useState(false);
+  const mudar = (novo: boolean) => {
+    setAberto(novo);
+    if (!novo) setEscolhida(null);
+  };
+  const fechar = () => mudar(false);
+
   return (
-    <Popover onOpenChange={(aberto) => !aberto && setEscolhida(null)}>
+    <Popover open={aberto} onOpenChange={mudar}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -78,7 +102,7 @@ function SinoVisivel({ temCentral }: { temCentral: boolean }) {
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-0">
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{t("Notificações")}</p>
@@ -122,12 +146,11 @@ function SinoVisivel({ temCentral }: { temCentral: boolean }) {
         {aba === "para_voce" ? (
           <ParaVoce
             itens={pessoais.data?.itens ?? []}
-            onAbrir={(n) => {
-              if (!n.lida_em) marcar.mutate({ ids: [n.id] });
-            }}
+            aoLer={(ids) => marcar.mutate({ ids })}
+            aoAbrir={fechar}
           />
         ) : (
-          <Central itens={central.data?.items ?? []} total={abertosNaCentral} />
+          <Central lista={listaDaCentral} total={abertosNaCentral} aoAbrir={fechar} />
         )}
       </PopoverContent>
     </Popover>
@@ -171,104 +194,84 @@ function BotaoDeAba({
   );
 }
 
-function haQuanto(iso: string): string {
-  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
-  if (min < 1) return "agora";
-  if (min < 60) return `há ${min} min`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `há ${h} h`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "ontem" : `há ${d} dias`;
-}
-
 function ParaVoce({
   itens,
-  onAbrir,
+  aoLer,
+  aoAbrir,
 }: {
   itens: NotificacaoDaPessoa[];
-  onAbrir: (n: NotificacaoDaPessoa) => void;
+  aoLer: (ids: string[]) => void;
+  aoAbrir: () => void;
 }) {
   const t = useT();
-  if (itens.length === 0) {
-    return (
-      <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-        {t("Nenhuma notificação para você por enquanto.")}
-      </p>
-    );
-  }
+  const alertas = useMemo(() => itens.map(alertaDaPessoa), [itens]);
+  const lista = useListaDeAlertas(alertas);
+  const lerGrupo = (g: GrupoDeAlertas) => {
+    const novas = g.itens.filter((a) => !itens.find((n) => n.id === a.id)?.lida_em);
+    if (novas.length > 0) aoLer(novas.map((a) => a.id));
+  };
   return (
-    <ul className="max-h-[26rem] divide-y overflow-y-auto" data-testid="sino-para-voce">
-      {itens.map((n) => (
-        <li key={n.id} className={cn("px-3 py-2.5", !n.lida_em && "bg-primary/5")}>
-          <div className="flex items-start gap-2">
-            <span
-              aria-hidden
-              className={cn(
-                "mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                n.lida_em ? "bg-transparent" : "bg-primary",
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <p className={cn("text-sm", !n.lida_em && "font-semibold")}>{n.titulo}</p>
-              {n.corpo ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{n.corpo}</p>
-              ) : null}
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {n.acoes.map((a, i) => (
-                  <Link
-                    key={a.href}
-                    href={a.href}
-                    onClick={() => onAbrir(n)}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                      i === 0
-                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                        : "border text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {a.rotulo}
-                  </Link>
-                ))}
-                <span className="ml-auto text-[11px] text-muted-foreground">
-                  {haQuanto(n.created_at)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div className="max-h-[min(30rem,65dvh)] overflow-y-auto p-2" data-testid="sino-para-voce">
+      <ListaDeAlertas
+        lista={lista}
+        vazio={
+          <p className="px-1 py-6 text-center text-sm text-muted-foreground">
+            {t("Nenhuma notificação para você por enquanto.")}
+          </p>
+        }
+        aoAbrir={(g) => {
+          lerGrupo(g);
+          aoAbrir();
+        }}
+        acaoDoGrupo={(g) =>
+          g.tom === "neutra" ? null : (
+            <button
+              type="button"
+              onClick={() => lerGrupo(g)}
+              aria-label={`${t("Marcar como lida")}: ${g.titulo}`}
+              title={t("Marcar como lida")}
+              className={BOTAO_DA_LINHA}
+            >
+              <Check size={16} weight="bold" aria-hidden />
+            </button>
+          )
+        }
+      />
+    </div>
   );
 }
 
 function Central({
-  itens,
+  lista,
   total,
+  aoAbrir,
 }: {
-  itens: Array<{ id: string; title: string; body: string | null }>;
+  lista: ReturnType<typeof useListaDeAlertas>;
   total: number;
+  aoAbrir: () => void;
 }) {
   const t = useT();
-  const previa = itens.slice(0, 5);
   return (
     <>
-      {previa.length === 0 ? (
-        <p className="px-3 py-4 text-sm text-muted-foreground">{t("Nenhum aviso em aberto.")}</p>
-      ) : (
-        <ul className="max-h-72 divide-y overflow-y-auto">
-          {previa.map((item) => (
-            <li key={item.id} className="px-3 py-2">
-              <p className="text-sm font-medium">{item.title}</p>
-              {item.body ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{item.body}</p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="max-h-[min(26rem,60dvh)] overflow-y-auto p-2">
+        <ListaDeAlertas
+          lista={lista}
+          maximo={PREVIA_DA_CENTRAL}
+          aoAbrir={aoAbrir}
+          vazio={
+            <p className="px-1 py-4 text-sm text-muted-foreground">
+              {t("Nenhum aviso em aberto.")}
+            </p>
+          }
+        />
+      </div>
       <div className="border-t px-3 py-2">
-        <Link href="/app/ai/inbox" className="text-sm font-medium text-primary hover:underline">
-          {total > previa.length
+        <Link
+          href="/app/ai/inbox"
+          onClick={aoAbrir}
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline sm:min-h-8"
+        >
+          {lista.visiveis.length > PREVIA_DA_CENTRAL
             ? `${t("Ver os")} ${total} ${t("avisos na Central")}`
             : t("Abrir a Central de avisos")}
         </Link>
