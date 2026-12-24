@@ -114,7 +114,7 @@ export function EditarCampanha({ id }: { id: string }) {
   const c = campanha.data;
   if (!c) {
     return (
-      <div className="p-6">
+      <div className="p-0 sm:p-6">
         <Card className="p-6 text-center">
           <p className="text-sm text-error-fg">{t("Não foi possível carregar a campanha.")}</p>
         </Card>
@@ -124,7 +124,7 @@ export function EditarCampanha({ id }: { id: string }) {
 
   if (c.status !== "draft") {
     return (
-      <div className="mx-auto max-w-3xl space-y-4 p-6">
+      <div className="mx-auto max-w-3xl space-y-4 p-0 sm:p-6">
         <h1 className="text-2xl font-semibold tracking-tight">{t("Editar disparo")}</h1>
         <Card className="space-y-3 p-4">
           <p className="text-sm">
@@ -151,7 +151,7 @@ export function EditarCampanha({ id }: { id: string }) {
     (baseLegal !== "legitimate_interest" || liaRef.trim() !== "");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="mx-auto max-w-3xl space-y-4 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Editar disparo")}</h1>
         <p className="text-sm text-muted-foreground">

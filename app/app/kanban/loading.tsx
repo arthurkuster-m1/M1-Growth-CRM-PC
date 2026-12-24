@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function KanbanLoading() {
   return (
-    <div className="p-6">
+    <div className="p-0 sm:p-6">
       <Skeleton className="h-8 w-64 mb-6" />
       <div className="flex gap-4 overflow-x-auto">
         {Array.from({ length: 5 }).map((_, col) => (

@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditorDePrompt } from "@/components/guia/EditorDePrompt";
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { usePromptsDaAgencia } from "@/hooks/guia/usePromptsDaAgencia";
 import { useT } from "@/hooks/i18n/useT";
@@ -230,7 +231,7 @@ export function DossieEIa() {
         <h2 className="text-base font-semibold">{t("Prompt pronto para a sua IA")}</h2>
         <label className="grid gap-1 text-base sm:text-sm">
           <span className="font-medium">{t("O que você quer pedir")}</span>
-          <select
+          <SelectDoApp
             value={promptId}
             onChange={(e) => setPromptId(e.target.value)}
             className="min-h-12 rounded-xl border bg-background px-4 text-base sm:text-sm"
@@ -240,7 +241,7 @@ export function DossieEIa() {
                 {p.titulo}
               </option>
             ))}
-          </select>
+          </SelectDoApp>
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <button

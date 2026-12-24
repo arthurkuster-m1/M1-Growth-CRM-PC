@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
@@ -366,7 +367,7 @@ function RegistrarAprendizado() {
         className={campo}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <SelectDoApp
           value={veredito}
           onChange={(e) => setVeredito(e.target.value as VereditoHumano)}
           className={campo}
@@ -376,7 +377,7 @@ function RegistrarAprendizado() {
               {rotuloDoVeredito(t, v)}
             </option>
           ))}
-        </select>
+        </SelectDoApp>
         <button type="button" disabled={salvando} className={BOTAO} onClick={() => void salvar()}>
           {t("Registrar")}
         </button>

@@ -105,9 +105,12 @@ function LinhaDoCliente({
 export function SeletorDeClientes({
   clientes,
   selecionados,
+  naCapa = false,
 }: {
   clientes: readonly OpcaoDeCliente[];
   selecionados: readonly string[];
+  /** Sobre a capa colorida da página: vidro claro, com texto branco. */
+  naCapa?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -171,6 +174,8 @@ export function SeletorDeClientes({
           className={cn(
             "inline-flex h-11 max-w-full items-center gap-2 rounded-full border bg-secondary/60 px-4 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-60",
             !todos && "border-primary bg-primary/10",
+            naCapa &&
+              "border-white/40 bg-white/15 text-white hover:bg-white/25 [&_svg]:text-white/80",
           )}
         >
           <Buildings size={15} aria-hidden className="shrink-0 text-muted-foreground" />

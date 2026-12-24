@@ -91,12 +91,12 @@ export function LancamentoItem({
         l.origem !== "meta" && (
           <button
             type="button"
-            className="fi-btn fi-btn--secondary fi-btn--sm"
+            className="fi-btn fi-btn--secondary fi-btn--sm fi-item__pagar"
             onClick={onPagar}
             aria-label={`Marcar como pago: ${titulo}`}
           >
             <Check size={16} weight="bold" />
-            Pagar
+            <span>Pagar</span>
           </button>
         )}
     </li>

@@ -26,6 +26,7 @@ describe("loadActiveSilencePointers", () => {
     const cadeia = {
       select: () => cadeia,
       eq: () => cadeia,
+      in: async () => ({ data: [{ id: "o", settings: {} }], error: null }),
       not: async () => ({ data: linhas, error: null }),
     };
     const admin = { from: () => cadeia } as unknown as SupabaseClient;

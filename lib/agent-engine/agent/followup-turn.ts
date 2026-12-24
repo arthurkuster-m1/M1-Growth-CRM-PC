@@ -43,6 +43,11 @@ import { camadaLigada, lerCamadasDaOrg } from '../guardrails/camadas-da-org';
 import { classifyPromise } from '../guardrails/promise/semantic';
 import { scheduleCronJob } from '../cron/scheduler';
 import {
+  CONFERIR_PAUSA_MS,
+  lerProtecoes,
+  type ProtecoesDasAutomacoes,
+} from "@/lib/automation/protecoes";
+import {
   JobSettledError,
   ritualBlocks,
   runAgentTurn,
@@ -473,7 +478,41 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
         typeof followup === 'object' && followup !== null
           ? (followup as { send_window?: unknown }).send_window
           : null;
-      if (sendWindow !== null && sendWindow !== undefined) {
+      const protecoes = await protecoesDoFluxo(pool, tenantId);
+      // Modo de teste ligado depois que a mensagem entrou na fila: o passo anda sem enviar, e o histórico diz isso.
+      if (protecoes.modoDeTeste) {
+        if (!deps.completeFollowupTurn || payload.node_id === undefined) return;
+        await pool.query(
+          `insert into followup_enrollment_events
+             (organization_id, enrollment_id, node_id, event_type, payload, idempotency_key)
+           values ($1, $2, $3, 'crm_action_result', $4, $5)
+           on conflict (enrollment_id, idempotency_key) where idempotency_key is not null do nothing`,
+          [
+            tenantId,
+            payload.followup_enrollment_id,
+            payload.node_id,
+            {
+              action_type: payload.fixed_body ? "send_whatsapp_message" : "mensagem_do_fluxo",
+              status: "skipped",
+              detail: {
+                reason: "modo_de_teste",
+                ...(payload.fixed_body ? { texto: payload.fixed_body.slice(0, 2000) } : {}),
+              },
+            },
+            `${payload.node_id}:${job.id}:simulada`,
+          ],
+        );
+        await deps.completeFollowupTurn(pool, {
+          jobId: job.id,
+          jobClaim: claimOfJob(job),
+          organizationId: tenantId,
+          enrollmentId: payload.followup_enrollment_id,
+          nodeId: payload.node_id,
+          result: { kind: "sent" },
+        });
+        return;
+      }
+      if ((sendWindow !== null && sendWindow !== undefined) || protecoes.pausadas) {
         const runLog = withFields(deps.log, {
           job_id: job.id,
           tenant_id: tenantId,
@@ -482,7 +521,10 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
         });
         const agora = clock();
         const fuso = await fusoDaOrganizacao(pool, tenantId, runLog);
-        const proximaAbertura = proximaAberturaDoFollowup(followup, fuso, agora);
+        // «Pausar todas»: a mensagem que já estava na fila volta a tentar depois, sem se perder.
+        const proximaAbertura = protecoes.pausadas
+          ? new Date(agora.getTime() + CONFERIR_PAUSA_MS)
+          : proximaAberturaDoFollowup(followup, fuso, agora);
         if (proximaAbertura !== null) {
           const complete = deps.completeFollowupTurn;
           if (!complete || payload.node_id === undefined) {
@@ -512,7 +554,11 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
             organizationId: tenantId,
             enrollmentId: payload.followup_enrollment_id,
             nodeId: payload.node_id,
-            result: { kind: 'deferred', until: proximaAbertura, reason: 'followup_send_window' },
+            result: {
+              kind: "deferred",
+              until: proximaAbertura,
+              reason: protecoes.pausadas ? "automacoes_pausadas" : "followup_send_window",
+            },
           });
           return;
         }
@@ -1138,6 +1184,15 @@ async function sendFixedOutbound(
  * serializada (F2-03) e o retry é sequencial; se um dia rodar concorrente por lead, vira
  * unique index parcial em (tenant_id, lead_id, payload->>'reschedule_of').
  */
+/** «Pausar todas» e o modo de teste, lidos pelo worker (que só tem `pg`). */
+async function protecoesDoFluxo(pool: pg.Pool, tenantId: string): Promise<ProtecoesDasAutomacoes> {
+  const { rows } = await pool.query<{ automacoes: unknown }>(
+    `select settings->'automacoes' as automacoes from organizations where id = $1`,
+    [tenantId],
+  );
+  return lerProtecoes(rows[0]?.automacoes);
+}
+
 async function rescheduleReentry(
   pool: pg.Pool,
   input: { tenantId: string; leadId: string; jobId: string; at: Date; payload: Record<string, unknown> },

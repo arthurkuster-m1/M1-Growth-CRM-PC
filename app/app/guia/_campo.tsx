@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import type { EntradaDeResposta } from "@/hooks/guia/useTrilhaDoGuia";
 import { apiClient } from "@/lib/api/client";
 import { parseReaisToCents } from "@/lib/money";
@@ -479,7 +480,7 @@ function CampoDeProdutos({
               {campo(i, "preco", "Preço", { inputMode: "decimal", placeholder: "R$ 0,00" })}
               <label className="grid gap-1 text-sm text-muted-foreground">
                 Cobrança
-                <select
+                <SelectDoApp
                   className={cn(CAMPO, "text-foreground")}
                   aria-label={`Cobrança do produto ${i + 1}`}
                   value={l.cobranca}
@@ -494,7 +495,7 @@ function CampoDeProdutos({
                   <option value="unico">Única</option>
                   <option value="mensal">Mensal</option>
                   <option value="sob-consulta">Sob consulta</option>
-                </select>
+                </SelectDoApp>
               </label>
               {campo(i, "margem", "Margem (%)", { inputMode: "decimal", placeholder: "0%" })}
               {campo(i, "vendas", "Vendas por mês", { inputMode: "numeric", placeholder: "0" })}

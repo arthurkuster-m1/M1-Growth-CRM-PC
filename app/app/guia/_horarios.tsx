@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useT } from "@/hooks/i18n/useT";
 import { CHAVE_DO_GUIA } from "@/hooks/guia/useDiagnosticoDoGuia";
@@ -163,13 +164,13 @@ export function AssistenteDeHorarios({
           </div>
           <label className="grid gap-1 text-sm">
             <span className="font-medium">{t("Fuso horário")}</span>
-            <select value={fuso} onChange={(e) => setFuso(e.target.value)} className={CAMPO}>
+            <SelectDoApp value={fuso} onChange={(e) => setFuso(e.target.value)} className={CAMPO}>
               {FUSOS_OFERECIDOS.map((f) => (
                 <option key={f.codigo} value={f.codigo}>
                   {f.rotulo}
                 </option>
               ))}
-            </select>
+            </SelectDoApp>
           </label>
 
           <fieldset className="grid gap-1.5 text-sm">

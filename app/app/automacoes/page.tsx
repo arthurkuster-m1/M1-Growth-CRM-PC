@@ -42,7 +42,7 @@ export default async function AutomacoesPage() {
   };
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col gap-5 overflow-y-auto p-4 sm:p-6">
+    <div className="mx-auto flex h-full w-full max-w-[1400px] flex-col gap-5 overflow-y-auto p-0 sm:p-6">
       <header className="relative overflow-hidden rounded-[22px] bg-deep p-6 text-deep-foreground shadow-md sm:p-8">
         <div
           aria-hidden

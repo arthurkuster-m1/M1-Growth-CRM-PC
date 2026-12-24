@@ -6,7 +6,7 @@ import { Etiqueta } from "@/components/motor/Etiqueta";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
-import { Check, Plus } from "@/lib/ui/icons";
+import { CaretDown, Check, Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface OpcaoDoPopup {
@@ -133,6 +133,8 @@ export function SeletorEmPopup({
           className={cn(
             "flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border bg-card px-3 py-1.5 text-left text-sm hover:bg-secondary/50 disabled:cursor-not-allowed disabled:opacity-60",
             className,
+            // Quem trocou um `<select>` costuma mandar `block`, que jogava a setinha para a linha de baixo.
+            "flex",
           )}
         >
           <span className="min-w-0">
@@ -144,6 +146,8 @@ export function SeletorEmPopup({
               </span>
             )}
           </span>
+          {/* No toque não há "passar o mouse" para descobrir que o campo abre uma lista. */}
+          <CaretDown size={14} aria-hidden className="shrink-0 text-muted-foreground lg:hidden" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(22rem,90vw)] p-1.5">

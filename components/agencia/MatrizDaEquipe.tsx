@@ -54,7 +54,7 @@ function Celula({
           router.refresh();
         });
       }}
-      className="h-8 w-full min-w-24 rounded-lg border bg-card px-2 text-xs"
+      className="h-8 w-full min-w-24 rounded-lg border bg-card px-2 text-xs max-md:h-11 max-md:w-40 max-md:shrink-0 max-md:text-sm"
     >
       <option value="">{t("Sem acesso")}</option>
       {PAPEIS_DELEGAVEIS.map((p) => (
@@ -89,9 +89,11 @@ export function MatrizDaEquipe({
     );
   }
   return (
-    <div className="overflow-x-auto rounded-2xl border">
-      <table className="w-full text-sm">
-        <thead className="bg-secondary/50 text-left text-xs text-muted-foreground">
+    // No celular cada pessoa vira um cartão com os clientes embaixo: na tabela, a coluna do nome (presa)
+    // tomava a tela e os acessos ficavam escondidos à direita.
+    <div className="overflow-x-auto rounded-2xl border max-md:overflow-visible max-md:border-0">
+      <table className="w-full text-sm max-md:block">
+        <thead className="bg-secondary/50 text-left text-xs text-muted-foreground max-md:hidden">
           <tr>
             <th className="sticky left-0 bg-secondary/50 px-3 py-2 font-medium">{t("Pessoa")}</th>
             {clientes.map((c) => (
@@ -101,14 +103,21 @@ export function MatrizDaEquipe({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-md:grid max-md:gap-3">
           {equipe.map((p) => (
-            <tr key={p.id} className="border-t">
-              <td className="sticky left-0 bg-card px-3 py-2 font-medium whitespace-nowrap">
+            <tr
+              key={p.id}
+              className="border-t max-md:block max-md:rounded-2xl max-md:border max-md:bg-card max-md:p-4 max-md:shadow-sm"
+            >
+              <td className="sticky left-0 bg-card px-3 py-2 font-medium whitespace-nowrap max-md:static max-md:block max-md:p-0 max-md:pb-2 max-md:text-base max-md:font-semibold max-md:whitespace-normal">
                 {p.nome}
               </td>
               {clientes.map((c) => (
-                <td key={c.id} className="px-3 py-2">
+                <td
+                  key={c.id}
+                  className="px-3 py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-3 max-md:px-0"
+                >
+                  <span className="min-w-0 truncate text-muted-foreground md:hidden">{c.name}</span>
                   <Celula pessoa={p} cliente={c} />
                 </td>
               ))}

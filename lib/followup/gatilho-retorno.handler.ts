@@ -5,6 +5,7 @@
  * já vivos lê a mensagem primeiro; este enrolla o retorno; o agente só fala
  * se `ceder-turno-ao-retorno` deixar.
  */
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canalDoEventoDesativado } from "@/lib/channels/desativado";
@@ -25,6 +26,13 @@ export const followupGatilhoRetornoHandler: EventHandler = {
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
+      if ((await protecoesDaEmpresa(admin, row.organization_id)).pausadas) {
+        return {
+          consumer_key: FOLLOWUP_GATILHO_RETORNO_HANDLER_KEY,
+          status: "skipped",
+          detail: "automacoes_pausadas",
+        };
+      }
       // Canal DESATIVADO (#2329): inscrever o contato no retorno de um canal
       // que o operador desligou armava um ponteiro para um envio que não sai.
       // O `message.received` de canal pausado não arma nada.

@@ -24,6 +24,8 @@ import "./send-whatsapp";
 const LEAD = { id: "lead", name: "Maria", phone_number: "+5511988887777" };
 const VENDEDOR = { id: "vendedor", name: "João", phone_number: "+5511977776666" };
 
+let ajustes: Record<string, unknown> = {};
+
 /** Só o que `ctxDoDestino` usa da tabela de contatos. */
 function banco(achado: Record<string, unknown> | null) {
   const inserts: Array<Record<string, unknown>> = [];
@@ -33,6 +35,7 @@ function banco(achado: Record<string, unknown> | null) {
     eq: (coluna: string, valor: unknown) => (filtros.push([coluna, valor]), q),
     is: () => q,
     in: () => q,
+    maybeSingle: async () => ({ data: { settings: ajustes }, error: null }),
     limit: async () => ({ data: achado ? [achado] : [], error: null }),
     insert: (linha: Record<string, unknown>) => {
       inserts.push(linha);
@@ -60,7 +63,26 @@ async function rodar(para: string | undefined, achado: Record<string, unknown> |
   return { ...b, resultado, enviado: enviar.mock.calls[0]?.[2] };
 }
 
-beforeEach(() => enviar.mockReset().mockResolvedValue({ id: "m" }));
+beforeEach(() => {
+  ajustes = {};
+  enviar.mockReset().mockResolvedValue({ id: "m" });
+});
+
+it("no modo de teste nada sai, nenhum contato é criado, e o histórico guarda o texto", async () => {
+  ajustes = { automacoes: { modo_de_teste: true } };
+  const { resultado, inserts } = await rodar("11977776666");
+  expect(resultado).toMatchObject({
+    status: "skipped",
+    detail: { reason: "modo_de_teste", texto: "Oi, Maria", para: "11977776666" },
+  });
+  expect(inserts).toEqual([]);
+  expect(enviar).not.toHaveBeenCalled();
+});
+
+it("toda mensagem de automação sai com a marca que o limite do dia conta", async () => {
+  const { enviado } = await rodar(undefined);
+  expect(enviado).toMatchObject({ metadata: { automatica: true } });
+});
 
 it.each([undefined, "", "{{telefone}}", "11988887777"])(
   "%s vai para o próprio lead",

@@ -60,7 +60,7 @@ export async function listarClientes(
   admin: Admin = createAdminClient(),
 ): Promise<ClienteComChave[]> {
   const [orgs, vinculos, uso] = await Promise.all([
-    admin.from("organizations").select("id, name").order("name"),
+    admin.from("organizations").select("id, display_name").order("display_name"),
     admin.from("plataforma_ia_chaves_clientes").select("organization_id, chave_id"),
     admin
       .from("guia_estudos_ia_uso")
@@ -78,9 +78,9 @@ export async function listarClientes(
       v.chave_id,
     ]),
   );
-  return ((orgs.data ?? []) as { id: string; name: string }[]).map((o) => ({
+  return ((orgs.data ?? []) as { id: string; display_name: string }[]).map((o) => ({
     organizationId: o.id,
-    nome: o.name,
+    nome: o.display_name,
     chaveId: mapa.get(o.id) ?? null,
     custoMesCents: gasto.get(o.id) ?? 0,
   }));

@@ -27,6 +27,7 @@ import { ocultasDaEstrategia } from "@/lib/marketing/ocultas-da-estrategia";
 import { produtosCadastrados } from "@/lib/marketing/produtos-cadastrados";
 import { modulosPublicados } from "@/lib/marketing/publicadas";
 import { Binoculars, Compass, MapTrifold, Package, UsersThree } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Estratégia" };
@@ -130,7 +131,14 @@ export default async function EstrategiaPage() {
       {atalhosVisiveis.length > 0 ? (
         <section aria-label={t("Atalhos da estratégia")} className="grid gap-3 sm:grid-cols-3">
           {atalhosVisiveis.map((a) => (
-            <div key={a} className="group/ctl relative">
+            <div
+              key={a}
+              // No celular o menu "…" fica sempre à mostra, em cima da seta: a seta sai de cena.
+              className={cn(
+                "group/ctl relative",
+                podeGerir && "max-lg:[&>a]:pr-14 max-lg:[&>a>svg]:hidden",
+              )}
+            >
               <AtalhoEmDestaque
                 href={ATALHOS[a].href}
                 titulo={ATALHOS[a].titulo}

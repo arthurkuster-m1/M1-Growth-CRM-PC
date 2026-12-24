@@ -47,7 +47,7 @@ export default async function ConexaoExternaPage({ params }: { params: Promise<{
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 p-6">
+    <div className="flex h-full min-h-0 flex-col gap-4 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{conexao.label}</h1>
         <p className="text-sm text-muted-foreground">

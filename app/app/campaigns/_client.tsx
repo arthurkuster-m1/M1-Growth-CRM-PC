@@ -38,7 +38,7 @@ export function ListaDeCampanhas({ campanhaId }: { campanhaId?: string } = {}) {
   const campanhas = useMemo(() => q.data?.pages.flatMap((p) => p.data) ?? [], [q.data]);
 
   return (
-    <div className={campanhaId ? "space-y-4" : "space-y-4 p-6"}>
+    <div className={campanhaId ? "space-y-4" : "space-y-4 p-0 sm:p-6"}>
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           {campanhaId ? (

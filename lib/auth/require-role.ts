@@ -26,6 +26,7 @@
 import { headers } from "next/headers";
 import type { NextResponse } from "next/server";
 
+import { clienteDoPedido } from "@/lib/agencia/cliente-do-pedido";
 import { fail, type ApiError } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { CODIGO_ORG_DIVERGENTE, HEADER_ORG_DA_ABA } from "@/lib/auth/org-da-aba";
@@ -193,7 +194,10 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
   // precedente #2068. Este bloco é a porta de ESCRITA, e o `requireRole` é o
   // gate único que toda rota /api/v1 já atravessa.
   const aba = await orgDaAbaNoHeader();
-  if (aba) {
+  // MODO AGÊNCIA: o pedido NOMEIA o cliente que está editando (header validado contra as associações da pessoa).
+  // Não depende do cookie, então não há como cair na organização errada, e a aba (que mostra a agência) sempre
+  // difere dele: comparar as duas recusaria toda edição feita de fora do cliente.
+  if (aba && !(await clienteDoPedido(user.organizations ?? []))) {
     // Com `organizationId` (override para a org do RECURSO — ex.: LGPD, que
     // escreve na org do CONTATO) a comparação é com o COOKIE, nunca com o
     // recurso: a aba declara a própria organização, não a de quem recebe a

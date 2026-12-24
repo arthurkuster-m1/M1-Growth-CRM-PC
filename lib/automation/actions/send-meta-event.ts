@@ -15,6 +15,7 @@
  * de sempre. Quem não veio aparece como "pulou", com a explicação.
  */
 import { registerAction } from "@/lib/automation/actions";
+import { emModoDeTeste, simulado } from "@/lib/automation/protecoes";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { chaveDoEventoDaAutomacao } from "@/lib/conversoes/evento-de-automacao";
 import { processarConversao } from "@/lib/conversoes/envio.handler";
@@ -79,6 +80,7 @@ async function execute(
   const lead = ctx.context.lead as { id?: string } | undefined;
   if (!lead?.id) return { type: TIPO, status: "skipped", detail: { reason: "no_lead_or_contact" } };
 
+  if (await emModoDeTeste(ctx)) return simulado(TIPO, { evento });
   if (await jaSaiuPorOutroCaminho(ctx, lead.id, evento)) return pulou("ja_enviada");
 
   const chave = chaveDoEventoDaAutomacao(evento);

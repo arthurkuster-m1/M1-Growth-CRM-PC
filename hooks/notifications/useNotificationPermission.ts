@@ -15,6 +15,8 @@ import { syncPushSubscription } from "@/lib/notifications/push_client";
 import { ensureNotifyServiceWorker } from "@/lib/notifications/service_worker";
 import { resumeAudio } from "@/lib/notifications/sounds";
 
+const permissaoNoServidor = (): NotificationPermissionState => "unsupported";
+
 function confirmOnOs(on: boolean): void {
   emitNotification({
     kind: "alerts_toggle",
@@ -60,7 +62,13 @@ export function useNotificationPermission(): {
    * primeiro PR a mudar o timing o bastante para perder a corrida ficou vermelho
    * sem ter quebrado nada.
    */
-  const permission = useSyncExternalStore(assinarPermissao, getPermission, getPermission);
+  const permission = useSyncExternalStore(
+    assinarPermissao,
+    getPermission,
+    // A hidratação precisa do MESMO valor do HTML do servidor. Ler o navegador aqui dava `denied` contra
+    // `unsupported` e o React refazia a tela inteira (erro #418).
+    permissaoNoServidor,
+  );
   const [enabled, setEnabledState] = useState(false);
 
   useEffect(() => {

@@ -885,7 +885,7 @@ export function ExtensionsManager({
 
   return (
     <main
-      className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-0 sm:p-6"
       data-testid="extensions-manager"
     >
       <header className="relative overflow-hidden rounded-xl border border-border bg-surface p-5 shadow-xs sm:p-7">

@@ -66,7 +66,7 @@ export function CabecalhoDaSubpagina({
       <div className="flex items-center justify-between gap-2">
         <Link
           href={voltar.href}
-          className="inline-flex w-fit min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex w-fit min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-lg:min-h-11"
         >
           <CaretLeft size={14} aria-hidden />
           {voltar.rotulo}

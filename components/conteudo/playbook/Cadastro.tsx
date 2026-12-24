@@ -168,7 +168,11 @@ export function Cadastro<T extends ItemDoCadastro>({
         permitirVazio={c !== principal}
         vazioRotulo="—"
         // no celular a frase inteira aparece, em vez de cortada
-        className={c === principal ? "max-md:line-clamp-4 max-md:whitespace-normal" : undefined}
+        className={
+          c === principal
+            ? "max-md:my-1.5 max-md:line-clamp-4 max-md:py-0 max-md:whitespace-normal"
+            : undefined
+        }
         aoSalvar={(texto) => mudar(texto.slice(0, c.maximo ?? 255))}
       />
     );

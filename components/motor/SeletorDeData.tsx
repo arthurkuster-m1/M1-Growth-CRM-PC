@@ -102,7 +102,7 @@ export function SeletorDeData({
 
       <div className="rounded-2xl bg-secondary/60 p-3">
         <div className="flex items-center px-1 pb-2">
-          <p className="flex-1 text-base font-semibold capitalize">{nomeDoMes}</p>
+          <p className="flex-1 text-base font-semibold first-letter:uppercase">{nomeDoMes}</p>
           <button
             type="button"
             onClick={() => {

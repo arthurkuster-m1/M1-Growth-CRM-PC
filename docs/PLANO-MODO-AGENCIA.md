@@ -49,6 +49,12 @@ selecionados aparece na minha barra de Tarefas, com o cliente indicado.
 **F5 — Delegação.** Tela para o super-admin escolher quais organizações cada pessoa da equipe gere (cria/remove
 a associação com o papel), e cada pessoa escolher, dentre as dela, o que ver agora.
 
+**F4 feita em 24/12/2026, junto com o redesenho.** O Modo agência abre no **Início** (`/app/agencia`), e as **Tarefas**
+de todos os clientes ficam num banco só (`/api/v1/agencia/tarefas`; são as mesmas linhas de `crm_tasks`, sem cópia).
+As outras telas usam `PaginaDaAgencia` + `QuadroPorCliente`: carregam UM cliente por vez, e "Todos juntos" segue
+disponível. A tabela completa de um cliente (propriedades, modelos, linha do tempo, em massa) está em Tarefas ›
+"Tabela de um cliente". O antigo Dashboard do super-admin virou "Painel geral", no grupo Plataforma.
+
 ## Fora do escopo por enquanto
 Cobrança por cliente, relatório em PDF para o cliente, e papéis novos além dos quatro atuais.
 

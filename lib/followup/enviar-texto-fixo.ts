@@ -4,6 +4,12 @@ import { assertAgendaEffectSupabase } from "@/lib/agenda/efeito";
 import { AgendaDeferredError } from "@/lib/agenda/protecao-followup";
 import { parseServiceBoundary, StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { assertServiceBoundarySupabase } from "@/lib/atendimento/origem";
+import {
+  CONFERIR_PAUSA_MS,
+  MARCA_DE_AUTOMATICA,
+  protecoesDaEmpresa,
+} from "@/lib/automation/protecoes";
+import { eventoDaSimulacao } from "@/lib/followup/protecao-da-mensagem";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
@@ -86,6 +92,19 @@ export async function enviarTextoFixoPendente(
     if (typeof body !== "string" || !body || !enrollmentId || !nodeId || !contactId) continue;
     if (somenteContactIds && !somenteContactIds.includes(contactId)) continue;
 
+    // Pausaram (ou ligaram o modo de teste) depois que esta mensagem entrou na fila.
+    const protecoes = await protecoesDaEmpresa(admin, job.organization_id as string);
+    if (protecoes.pausadas) {
+      const { error: adiarErr } = await admin
+        .from("job_queue")
+        .update({ run_after: new Date(Date.now() + CONFERIR_PAUSA_MS).toISOString() })
+        .eq("id", job.id)
+        .eq("organization_id", job.organization_id)
+        .eq("status", "pending");
+      if (adiarErr) throw new Error(adiarErr.message);
+      continue;
+    }
+
     const { data: claimed, error: claimErr } = await admin
       .from("job_queue")
       .update({ status: "running",attempts:Number(job.attempts??0)+1,locked_by:workerId,locked_at:new Date().toISOString() })
@@ -113,6 +132,30 @@ export async function enviarTextoFixoPendente(
       const boundary = parseServiceBoundary((job.payload as Record<string, unknown>).service_boundary);
       await assertServiceBoundarySupabase(admin, boundary);
       const conversationId = boundary!.conversation_id;
+      if (protecoes.modoDeTeste) {
+        await ponte.insertEnrollmentEvent({
+          organization_id: job.organization_id as string,
+          enrollment_id: enrollmentId,
+          node_id: nodeId,
+          event_type: "crm_action_result",
+          payload: eventoDaSimulacao(body),
+          idempotency_key: `${nodeId}:${job.id}:simulada`,
+        });
+        await completeTurnForEnrollment(
+          ponte,
+          job.organization_id,
+          enrollmentId,
+          nodeId,
+          {
+            kind: "sent",
+          },
+          undefined,
+          job.id,
+          jobClaim,
+        );
+        await settle(job.organization_id, job.id, jobClaim.acquired_at, true);
+        continue;
+      }
       // GATE DE ELEGIBILIDADE — este envio inline BYPASSA `executarTurnoDoAgente`
       // (é o atalho "sem cron e sem agent-worker"), então precisa da checagem
       // por conta própria. Mesma regra pura do drain/turno. Canal 'open' → passa.
@@ -135,14 +178,39 @@ export async function enviarTextoFixoPendente(
         continue;
       }
 
-      const proactiveContext={organizationId:job.organization_id as string,contactId,enrollmentId,nodeId,jobId:job.id,jobClaim};
-      await assertAgendaEffectSupabase(admin,proactiveContext);
-      const resultado=await sendWithLedger(supabaseSendLedger(admin),{tenantId:job.organization_id,leadId:contactId,jobId:job.id,seq:1,body},async(key,messageId)=>sendMessageHandler(
-        admin,
-        {organization_id:job.organization_id,actor:{type:"webhook_source",id:enrollmentId},serviceBoundary:boundary,proactiveContext,internalMessageId:messageId,requestId:key},
-        {conversation_id:conversationId,type:"text",body,metadata:{idempotency_key:key}},
-      ));
-      if(resultado.kind!=="sent" && resultado.kind!=="already_sent") throw new Error(`message_${resultado.kind}`);
+      const proactiveContext = {
+        organizationId: job.organization_id as string,
+        contactId,
+        enrollmentId,
+        nodeId,
+        jobId: job.id,
+        jobClaim,
+      };
+      await assertAgendaEffectSupabase(admin, proactiveContext);
+      const resultado = await sendWithLedger(
+        supabaseSendLedger(admin),
+        { tenantId: job.organization_id, leadId: contactId, jobId: job.id, seq: 1, body },
+        async (key, messageId) =>
+          sendMessageHandler(
+            admin,
+            {
+              organization_id: job.organization_id,
+              actor: { type: "webhook_source", id: enrollmentId },
+              serviceBoundary: boundary,
+              proactiveContext,
+              internalMessageId: messageId,
+              requestId: key,
+            },
+            {
+              conversation_id: conversationId,
+              type: "text",
+              body,
+              metadata: { idempotency_key: key, ...MARCA_DE_AUTOMATICA },
+            },
+          ),
+      );
+      if (resultado.kind !== "sent" && resultado.kind !== "already_sent")
+        throw new Error(`message_${resultado.kind}`);
       enviados++;
       await completeTurnForEnrollment(ponte, job.organization_id, enrollmentId, nodeId, {
         kind: "sent",

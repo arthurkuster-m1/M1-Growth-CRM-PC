@@ -1628,3 +1628,46 @@
 html[data-embutido="1"] body {
   min-height: 0;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   O DEDO — duas réguas que valem em toda tela de toque
+   ═══════════════════════════════════════════════════════════════════════════
+
+   1. CAMPO COM LETRA MENOR QUE 16px FAZ O IPHONE DAR ZOOM ao tocar, e a tela não volta sozinha.
+      Fora de camada (`@layer`), a regra vence as utilitárias. Só alcança quem declara letra pequena:
+      campo com letra grande (o valor de um lançamento, o título de uma peça) segue como está.
+
+   2. BOTÃO PEQUENO ganha área de toque de 44px sem mudar de tamanho na tela: o `::after` invisível
+      estica o alvo para cima e para baixo. */
+@media (max-width: 1023px) {
+  :is(input, textarea, select):is(
+      .text-xs,
+      .text-sm,
+      [class*="text-[10px]"],
+      [class*="text-[11px]"],
+      [class*="text-[12px]"],
+      [class*="text-[13px]"],
+      [class*="text-[14px]"]
+    ) {
+    font-size: 16px;
+  }
+  input:is(.an-busca *, .dsg-input) {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 1023px) and (pointer: coarse) {
+  :is(button, a):is(.h-7, .h-8, .h-9, .size-7, .size-8, .size-9):not(.absolute, .fixed, .sticky) {
+    position: relative;
+  }
+  :is(button, a):is(.h-7, .h-8, .h-9, .size-7, .size-8, .size-9)::after {
+    content: "";
+    position: absolute;
+    inset: -6px -1px;
+  }
+  /* A bolinha de 20px que conclui uma tarefa. */
+  button.h-5.w-5.relative::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+}

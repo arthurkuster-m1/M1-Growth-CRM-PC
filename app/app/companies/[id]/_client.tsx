@@ -156,7 +156,7 @@ export function CompanyDetailClient({ id }: Props) {
   const c = data.company;
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
+    <div className="flex flex-col gap-4 p-4 md:p-0 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href="/app/companies" className="text-sm text-muted-foreground hover:underline">

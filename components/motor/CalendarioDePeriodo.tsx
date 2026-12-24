@@ -62,7 +62,7 @@ function GradeDoMes({
   return (
     <div className="w-full select-none" onMouseLeave={() => aoPassarPor?.(null)}>
       <div className="flex items-center px-1 pb-2">
-        <p className="flex-1 text-sm font-semibold capitalize">{nomeDoMes}</p>
+        <p className="flex-1 text-sm font-semibold first-letter:uppercase">{nomeDoMes}</p>
         <button
           type="button"
           aria-label={t("Mês anterior")}

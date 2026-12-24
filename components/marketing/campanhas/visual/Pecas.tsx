@@ -146,9 +146,10 @@ export function CartaoDePasso({
       id={id}
       className="grid min-w-0 scroll-mt-24 gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
     >
-      <header className="flex items-start gap-3">
+      <header className="flex items-start gap-3 max-sm:flex-wrap">
         <IconeDoCartao icone={icone} tom={tom} />
-        <div className="min-w-0 flex-1">
+        {/* No celular o selo desce para a linha de baixo: ao lado, ele deixava o texto numa tira. */}
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             {numero ? (
               <span className="text-xs font-medium text-text-subtle tabular-nums">

@@ -132,7 +132,7 @@ export function PlanosDeTarefa({ embutido = false }: { embutido?: boolean } = {}
   }
 
   return (
-    <div className={embutido ? "space-y-4" : "mx-auto max-w-3xl space-y-4 p-6"}>
+    <div className={embutido ? "space-y-4" : "mx-auto max-w-3xl space-y-4 p-0 sm:p-6"}>
       {embutido ? null : (
         <div>
           <Link

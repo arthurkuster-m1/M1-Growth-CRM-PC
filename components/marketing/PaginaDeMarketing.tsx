@@ -39,21 +39,21 @@ export function PaginaDeMarketing({
     <div
       className={
         larga
-          ? "flex w-full min-w-0 flex-col gap-5 p-3 sm:px-5 sm:py-5"
-          : "mx-auto flex w-full max-w-[1800px] flex-col gap-6 p-4 sm:px-8 sm:py-6 2xl:px-12"
+          ? "flex w-full min-w-0 flex-col gap-5 p-0 sm:px-5 sm:py-5"
+          : "mx-auto flex w-full max-w-[1800px] flex-col gap-6 p-0 sm:px-8 sm:py-6 2xl:px-12"
       }
     >
       {voltar ? (
         <Link
           href={voltar.href}
-          className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground max-lg:-my-3 max-lg:min-h-11"
         >
           <CaretLeft size={14} aria-hidden />
           {voltar.rotulo}
         </Link>
       ) : null}
 
-      <Capa tom={tom} icone={icone} className="rounded-3xl">
+      <Capa tom={tom} icone={icone} comTexto className="rounded-3xl">
         <div className="relative z-10 flex flex-col gap-3 p-6 sm:p-9">
           <span className="text-xs font-semibold tracking-wider uppercase opacity-80">
             {superior}

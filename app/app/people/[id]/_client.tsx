@@ -26,7 +26,7 @@ export function PersonDetailClient({ id }: { id: string }) {
   if (!data) return <div className="p-6 text-muted-foreground">{t("Carregando…")}</div>;
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
+    <div className="flex flex-col gap-4 p-4 md:p-0 sm:p-6">
       <div>
         <Link href="/app/people" className="text-sm text-muted-foreground hover:underline">
           ← {t("Pessoas")}

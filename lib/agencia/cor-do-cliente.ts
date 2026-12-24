@@ -26,9 +26,9 @@ export function corDoCliente(escolhida: unknown, id: string): string {
   return PALETA_DE_CLIENTES[h % PALETA_DE_CLIENTES.length]!;
 }
 
-/** O estilo da tag colorida (fundo suave, borda e texto na cor). */
+/** O estilo da tag colorida: fundo suave, borda na cor e o texto puxado para o do tema, para ler em qualquer cor. */
 export const estiloDaTagDoCliente = (hex: string) => ({
   backgroundColor: `${hex}26`,
   borderColor: `${hex}99`,
-  color: hex,
+  color: `color-mix(in oklab, ${hex} 65%, var(--color-text))`,
 });

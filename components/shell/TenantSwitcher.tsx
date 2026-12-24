@@ -1,7 +1,7 @@
 "use client";
 import { FotoDaEmpresa } from "@/components/empresa/FotoDaEmpresa";
 import { destinoAoTrocarDeOrganizacao } from "@/lib/navigation/destino-ao-trocar-de-organizacao";
-import { ehModoAgencia, entradaDoModoAgencia } from "@/lib/agencia/menu";
+import { ehModoAgencia, ENTRADA_DO_MODO_AGENCIA } from "@/lib/agencia/menu";
 import { corDoCliente } from "@/lib/agencia/cor-do-cliente";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -115,9 +115,7 @@ export function TenantSwitcher() {
         {temModoAgencia && (
           <DropdownMenuItem
             data-testid="modo-agencia"
-            onClick={() =>
-              router.push(entradaDoModoAgencia(user.is_platform_admin && !user.support))
-            }
+            onClick={() => router.push(ENTRADA_DO_MODO_AGENCIA)}
             className="flex items-center justify-between"
           >
             <span className="flex min-w-0 items-center gap-2.5">

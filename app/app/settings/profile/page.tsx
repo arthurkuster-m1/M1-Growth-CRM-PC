@@ -27,7 +27,7 @@ export default async function ProfilePage() {
   //                    a troca de idioma da empresa passaria por cima dela.
   const idioma = user.idioma;
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Meu perfil", idioma)}</h1>
         <p className="text-sm text-muted-foreground">

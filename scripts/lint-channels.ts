@@ -118,7 +118,7 @@ const KNOWN_DEBT: { reason: string; files: string[] }[] = [
       "app/api/v1/admin/tenants/[id]/route.ts",
       "app/design/sections/SectionPatterns.tsx",
       "app/onboarding/connect-whatsapp/_client.tsx",
-      "components/admin/dashboard/AlertItem.tsx",
+      "components/admin/dashboard/AlertsBanner.tsx",
       "components/admin/dashboard/KPICards.tsx",
       "components/admin/tenants/HealthGrid.tsx",
       // (#118) Fixture do teste do componente logo abaixo, que já é dívida:

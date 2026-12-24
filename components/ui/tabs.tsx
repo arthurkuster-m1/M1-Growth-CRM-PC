@@ -24,7 +24,8 @@ const TabsList = React.forwardRef<
       // Aqui e não na tela do agente de propósito: TODA `TabsList` do app tem a
       // mesma fragilidade, e consertar só onde eu esbarrei deixaria as irmãs
       // quebradas com um álibi de "já foi tratado".
-      "inline-flex h-9 max-w-full items-center justify-center overflow-x-auto rounded-full bg-muted p-1 text-muted-foreground",
+      // `h-auto` no celular: a aba tem 44px de toque e a fila de 36px a cortava em cima e embaixo.
+      "inline-flex h-auto max-w-full items-center justify-center-safe overflow-x-auto rounded-full bg-muted p-1 text-muted-foreground lg:h-9",
       className,
     )}
     {...props}

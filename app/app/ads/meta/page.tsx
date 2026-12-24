@@ -59,7 +59,7 @@ export default async function MetaAdsPage() {
       data-superficie="clara"
       className="-m-6 flex min-h-[calc(100%+3rem)] flex-col bg-bg p-6 text-text"
     >
-     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Meta Ads")}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">

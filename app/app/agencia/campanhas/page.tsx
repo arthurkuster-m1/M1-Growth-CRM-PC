@@ -1,83 +1,64 @@
-import { TagDoCliente } from "@/components/agencia/TagDoCliente";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
+import { CampanhasDeTodos } from "@/components/agencia/CampanhasDeTodos";
 import { JanelaDaCampanha } from "@/components/agencia/JanelaDaCampanha";
-import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
-import { Megaphone } from "@/lib/ui/icons";
-import { EmbutidoDoCliente } from "@/components/agencia/EmbutidoDoCliente";
 import { OrigemDosLeads } from "@/components/agencia/OrigemDosLeads";
-import { SeletorDeClientes } from "@/components/agencia/SeletorDeClientes";
-import { clientesDaAgencia, clientesSelecionados } from "@/lib/agencia/acesso";
+import { PaginaDaAgencia } from "@/components/agencia/PaginaDaAgencia";
+import { QuadroPorCliente } from "@/components/agencia/QuadroPorCliente";
 import { origemDosLeads } from "@/lib/agencia/campanhas";
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { traduzir } from "@/lib/i18n/dicionario";
+import { clienteDaUrl, dadosDaPagina } from "@/lib/agencia/pagina";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { Megaphone } from "@/lib/ui/icons";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Modo agência · Campanhas" };
 
 /**
- * MODO AGÊNCIA · Campanhas: a MESMA página de Campanhas de uma empresa — com as mesmas visualizações,
- * propriedades, filtros e edição —, uma tabela por cliente, empilhadas. Cada cliente é a página real
- * aberta "dentro" dele (`EmbutidoDoCliente`).
+ * MODO AGÊNCIA · Campanhas: primeiro o resumo de todos os clientes; depois, a MESMA página de Campanhas de cada um,
+ * com as visualizações, propriedades e edição que ela tem.
  */
-export default async function CampanhasDaAgenciaPage() {
-  const user = await requireAuth();
-  const org = await resolveActiveOrg(user);
-  if (!org) redirect("/app");
-  const todos = await clientesDaAgencia(user);
-  if (todos.length === 0) redirect("/403");
-  const escolhidos = await clientesSelecionados(todos);
-  const t = (s: string) => traduzir(s, user.idioma);
-  const escolhidosIds = escolhidos.length === todos.length ? [] : escolhidos.map((c) => c.id);
+export default async function CampanhasDaAgenciaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cliente?: string | string[] }>;
+}) {
+  const [{ clientes, seletor }, { cliente }] = await Promise.all([dadosDaPagina(), searchParams]);
   const { data: orgs } = await createAdminClient()
     .from("organizations")
     .select("id, settings")
     .in(
       "id",
-      escolhidos.map((c) => c.id),
+      clientes.map((c) => c.id),
     );
-  const origemDe = new Map(
-    ((orgs ?? []) as Array<{ id: string; settings: unknown }>).map((o) => [
-      o.id,
-      origemDosLeads(o.settings),
-    ]),
-  );
-
-  const nomes = Object.fromEntries(escolhidos.map((c) => [c.id, c.name]));
+  const origemDe = new Map((orgs ?? []).map((o) => [o.id, origemDosLeads(o.settings)]));
 
   return (
-    <PaginaDeMarketing
+    <PaginaDaAgencia
       tom="blue"
-      larga
       icone={<Megaphone weight="duotone" aria-hidden />}
-      superior={t("Modo agência")}
-      titulo={t("Campanhas")}
-      descricao={t("As campanhas de todos os clientes, com o funil e os resultados de cada uma.")}
+      titulo="Campanhas"
+      descricao="As campanhas ativas de todos os clientes. Escolha um para ver a tabela completa dele."
+      seletor={seletor}
     >
-      <div className="flex justify-end">
-        <SeletorDeClientes
-          clientes={todos.map((c) => ({ id: c.id, name: c.name, cor: c.cor }))}
-          selecionados={escolhidosIds}
-        />
-      </div>
-      {escolhidos.map((c) => (
-        <section key={c.id} aria-label={c.name} className="grid gap-2">
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <h3>
-              <TagDoCliente nome={c.name} cor={c.cor} grande />
-            </h3>
-            <OrigemDosLeads clienteId={c.id} nome={c.name} origem={origemDe.get(c.id) ?? "crm"} />
-          </header>
-          <EmbutidoDoCliente
-            caminho="/app/marketing/geracao-de-demanda"
-            clienteId={c.id}
-            titulo={`${t("Campanhas")} · ${c.name}`}
-          />
-        </section>
-      ))}
-      <JanelaDaCampanha nomes={nomes} />
-    </PaginaDeMarketing>
+      <QuadroPorCliente
+        clientes={clientes}
+        inicial={cliente === "todos" ? cliente : clienteDaUrl(cliente, clientes)}
+        caminho="/app/marketing/geracao-de-demanda"
+        titulo="Campanhas"
+        resumo={{ rotulo: "Resumo", conteudo: <CampanhasDeTodos clientes={clientes} /> }}
+        acoes={Object.fromEntries(
+          clientes.map((c) => [
+            c.id,
+            <OrigemDosLeads
+              key={c.id}
+              clienteId={c.id}
+              nome={c.name}
+              origem={origemDe.get(c.id) ?? "crm"}
+            />,
+          ]),
+        )}
+      />
+      <JanelaDaCampanha nomes={Object.fromEntries(clientes.map((c) => [c.id, c.name]))} />
+    </PaginaDaAgencia>
   );
 }

@@ -202,7 +202,7 @@ export function DossieDoFollowup({ id, canWrite }: Props) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
+    <div className="flex h-full flex-col gap-6 p-0 sm:p-6">
       <header className="flex flex-col gap-3">
         <LinkVoltar href="/app/ai/followups">{t("Fila de follow-ups")}</LinkVoltar>
         <div className="flex flex-wrap items-center gap-3">

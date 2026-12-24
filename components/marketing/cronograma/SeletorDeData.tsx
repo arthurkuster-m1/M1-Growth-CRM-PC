@@ -145,7 +145,9 @@ export function SeletorDeData({
           className="mb-2 h-10 w-full rounded-xl border bg-card px-3 text-sm outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
         />
         <div className="mb-1 flex items-center justify-between px-1">
-          <span className="text-sm font-semibold capitalize">{nomeDoMes}</span>
+          <span className="inline-block text-sm font-semibold first-letter:uppercase">
+            {nomeDoMes}
+          </span>
           <span className="inline-flex items-center gap-0.5">
             <button
               type="button"

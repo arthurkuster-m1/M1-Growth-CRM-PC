@@ -37,6 +37,8 @@ interface Props {
   /** Cria uma tarefa já com prazo no dia. */
   aoCriarNoDia?: (dia: string) => void;
   aoAbrir: (tarefa: Tarefa) => void;
+  /** Pinta a tarefa por outro critério que não o status (no Modo agência: a cor do cliente). */
+  estiloDe?: (tarefa: Tarefa) => React.CSSProperties;
   /**
    * As propriedades que a pessoa escolheu mostrar DENTRO de cada tarefa (status, responsável…).
    * Cada uma é a mesma célula editável da tabela; vazio = só o título, como sempre foi.
@@ -63,6 +65,7 @@ export function CalendarioDeTarefas({
   aoMudarPrazo,
   aoCriarNoDia,
   aoAbrir,
+  estiloDe,
   colunas = [],
 }: Props) {
   const t = useT();
@@ -112,14 +115,17 @@ export function CalendarioDeTarefas({
 
   const corDaTarefa = (tarefa: Tarefa): CorDaOpcao =>
     opcaoDaTarefa(tarefa, opcoes)?.color ?? "gray";
-  const corDe = (tarefa: Tarefa) => estiloDaEtiqueta(corDaTarefa(tarefa));
+  const corDe = (tarefa: Tarefa) =>
+    estiloDe ? estiloDe(tarefa) : estiloDaEtiqueta(corDaTarefa(tarefa));
   const arrastada = arrastandoId ? tarefas.find((x) => x.id === arrastandoId) : undefined;
   const doDiaEscolhido = porDia.get(escolhido) ?? [];
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate text-base font-semibold capitalize">{nomeDoMes}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase">
+          {nomeDoMes}
+        </h2>
         <button
           type="button"
           onClick={() => {
@@ -200,7 +206,7 @@ export function CalendarioDeTarefas({
           {/* O título numa linha só e o botão "Nova tarefa", pequeno, na linha de baixo, à direita —
               nada quebra em duas linhas no celular. */}
           <div className="mb-2 flex flex-col gap-1">
-            <h3 className="truncate text-sm font-semibold whitespace-nowrap capitalize">
+            <h3 className="truncate text-sm font-semibold whitespace-nowrap first-letter:uppercase">
               {nomeDoDia(escolhido, "longo")}
             </h3>
             {podeEditar && aoCriarNoDia ? (
@@ -353,7 +359,11 @@ function Dia({
       {/* Celular: só pontinhos coloridos. */}
       <div className="mt-1 flex flex-wrap justify-center gap-0.5 md:hidden">
         {tarefas.slice(0, 4).map((tarefa) => (
-          <span key={tarefa.id} style={corDe(tarefa)} className="h-1.5 w-1.5 rounded-full" />
+          <span
+            key={tarefa.id}
+            style={{ backgroundColor: corDe(tarefa).color }}
+            className="h-1.5 w-1.5 rounded-full"
+          />
         ))}
       </div>
       {/* Computador: as tarefas, arrastáveis. */}

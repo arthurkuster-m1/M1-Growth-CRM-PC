@@ -20,6 +20,7 @@ import { idsDoAlvo, MAX_ALVOS_GUARDADOS } from "@/lib/followup/rotina-sweep";
 import { abrirRodada, fecharRodada } from "@/lib/followup/rodadas";
 import { rascunhoDoFluxo } from "@/lib/followup/rascunho";
 import { validateFlowForPublish } from "@/lib/followup/validate-publish";
+import { protecoesDaEmpresa } from "@/lib/automation/protecoes";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -95,6 +96,15 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   }
 
   const admin = createAdminClient();
+  // «Pausar todas» vale também para o clique: quem pausou não quer mensagem saindo por engano.
+  if ((await protecoesDaEmpresa(admin, org)).pausadas) {
+    return fail(
+      "automacoes_pausadas",
+      "As automações estão pausadas. Retome em Automações para poder executar.",
+      409,
+      { requestId },
+    );
+  }
   try {
     const alvos = await alvosPorId(admin, org, corpo.data.alvos);
     if (alvos.length === 0) {

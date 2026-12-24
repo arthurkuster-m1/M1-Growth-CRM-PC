@@ -388,14 +388,20 @@ export function AgendaClient({
   // O título CURTO do celular (uma linha só, sem "de"): "25 out — 31 out", "out 2026", "sáb, 25 out".
   // O completo fica para a tela larga; os dois nunca aparecem juntos.
   const curto = (d: Date, padrao: string) => format(d, t(padrao), { locale: localeDaData });
+  // Dentro do mesmo mês o nome dele aparece uma vez só ("20 – 26 dez"): inteiro, não cabia no celular.
+  const faixaCurta = (de: Date, ate: Date) =>
+    `${curto(de, de.getMonth() === ate.getMonth() ? "d" : "d MMM")} – ${curto(ate, "d MMM")}`;
   const periodoCurto =
     visao === "mes"
       ? curto(ancora, "MMM yyyy")
       : visao === "tres_dias"
-        ? `${curto(ancora, "d MMM")} — ${curto(addDays(ancora, 2), "d MMM")}`
+        ? faixaCurta(ancora, addDays(ancora, 2))
         : visao === "semana"
-          ? `${curto(startOfWeek(ancora, { weekStartsOn: 0 }), "d MMM")} — ${curto(addDays(startOfWeek(ancora, { weekStartsOn: 0 }), 6), "d MMM")}`
-          : curto(ancora, "EEE, d MMM");
+          ? faixaCurta(
+              startOfWeek(ancora, { weekStartsOn: 0 }),
+              addDays(startOfWeek(ancora, { weekStartsOn: 0 }), 6),
+            )
+          : curto(ancora, "EEEEEE, d MMM");
 
   // A cópia do celular do botão de sincronizar: mora no cartão do Google, no fim da página.
   const botaoDeSincronizarNoCelular =
@@ -506,13 +512,13 @@ export function AgendaClient({
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center justify-start gap-1.5 sm:flex-none">
+        <div className="flex min-w-0 flex-1 items-center justify-start gap-0 sm:flex-none sm:gap-1.5">
           {/* "Hoje" é o hoje DA ORGANIZAÇÃO. Com `new Date()` o botão desfazia a âncora do servidor
               e devolvia a semana do navegador. Fica ao lado da seleção de data. */}
           <Button
             variant="outline"
             size="sm"
-            className="h-9 shrink-0 rounded-full px-4 text-xs font-bold lg:h-8"
+            className="h-9 shrink-0 rounded-full px-3 text-xs font-bold sm:px-4 lg:h-8"
             onClick={() => setAncora(ancoraLocalDoDia(hojeNaOrganizacao))}
           >
             {t("Hoje")}

@@ -20,6 +20,8 @@ export const MOTIVO_DA_PARADA: Record<string, string> = {
   missing_config: "Falta preencher alguma configuração desta ação — abra a automação e revise.",
   fora_da_janela_de_envio:
     "Está fora da janela de envio configurada para esse número. A mensagem sai sozinha quando ela reabrir.",
+  modo_de_teste:
+    "Modo de teste ligado: nada saiu daqui. Desligue o modo de teste em Automações, na aba Ajustes, para enviar de verdade.",
   aguardando_o_canal: "A mensagem está na fila e sai assim que o canal aceitar.",
   sem_agente_publicado:
     "O agente escolhido não tem versão publicada. Publique-o em Agentes de IA para a automação poder usá-lo.",

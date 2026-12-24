@@ -52,7 +52,7 @@ export default async function ConnectionsPage() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-5 p-4 sm:gap-6 sm:p-6">
+    <div className="flex h-full flex-col gap-5 p-0 sm:gap-6 sm:p-6">
       <header className="flex items-start gap-3">
         <span
           aria-hidden

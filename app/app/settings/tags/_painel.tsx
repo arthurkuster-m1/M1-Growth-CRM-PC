@@ -403,9 +403,18 @@ export function PainelDeTags({ tags, idioma }: { tags: LinhaDeVocabulario[]; idi
         </div>
       ) : null}
       <Card className="overflow-hidden">
-        <table className="w-full text-sm">
+        {/* No celular a tabela vira lista: as oito colunas não cabem e as ações ficavam cortadas. */}
+        <label className="flex min-h-11 items-center gap-3 border-b border-border/60 px-3 text-sm md:hidden">
+          <CaixaRedonda
+            checked={todasMarcadas}
+            parcial={algumaMarcada && !todasMarcadas}
+            onChange={alternarTodas}
+          />
+          {t("Selecionar todas")}
+        </label>
+        <table className="w-full text-sm max-md:block">
           <caption className="sr-only">{t("Tags da organização e onde são usadas")}</caption>
-          <thead className="bg-muted/50 text-left">
+          <thead className="bg-muted/50 text-left max-md:hidden">
             <tr>
               <th className="w-10 p-3">
                 <CaixaRedonda
@@ -424,12 +433,12 @@ export function PainelDeTags({ tags, idioma }: { tags: LinhaDeVocabulario[]; idi
               <th className="p-3 font-medium">{t("Ações")}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block">
             {grupos.map((g) => (
               <Fragment key={g.chave}>
                 {g.titulo ? (
-                  <tr className="bg-muted/40">
-                    <td colSpan={8} className="px-3 py-1.5 text-xs font-semibold">
+                  <tr className="bg-muted/40 max-md:block">
+                    <td colSpan={8} className="px-3 py-1.5 text-xs font-semibold max-md:block">
                       {g.titulo}{" "}
                       <span className="font-normal text-muted-foreground">({g.linhas.length})</span>
                     </td>
@@ -439,7 +448,7 @@ export function PainelDeTags({ tags, idioma }: { tags: LinhaDeVocabulario[]; idi
                   <tr
                     key={linha.tag}
                     className={cn(
-                      "border-t border-border/60",
+                      "border-t border-border/60 max-md:grid max-md:grid-cols-[auto_1fr] max-md:items-center",
                       marcadas.has(linha.tag) && "bg-primary/5",
                     )}
                   >
@@ -450,7 +459,7 @@ export function PainelDeTags({ tags, idioma }: { tags: LinhaDeVocabulario[]; idi
                         aria-label={`${t("Selecionar")} ${linha.tag}`}
                       />
                     </td>
-                    <td className="p-3">
+                    <td className="p-3 max-md:pl-0">
                       {/* A cor do SERVIDOR, não a do cache do chip: esta lista acabou
                       de ler o vocabulário, e mostrar o que a outra leitura
                       devolveu seria a tela discordando de si mesma por alguns
@@ -464,25 +473,30 @@ export function PainelDeTags({ tags, idioma }: { tags: LinhaDeVocabulario[]; idi
                         // registro sem passar por nenhuma tela de cadastro. Dar cor
                         // (o botão ao lado) traz a etiqueta para o vocabulário —
                         // escolher como ela aparece É curá-la.
-                        <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        <span className="ml-2 inline-block rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                           {t("em uso, fora do vocabulário")}
                         </span>
                       )}
+                      <p className="mt-1.5 text-xs text-muted-foreground md:hidden">
+                        {linha.uso_em_contatos} {t("contato(s),")} {linha.uso_em_leads}{" "}
+                        {t("lead(s) e")} {linha.uso_em_conversas} {t("conversa(s).")}
+                        {linha.em_regras > 0 ? ` ${t("Regras de agente")}: ${linha.em_regras}` : ""}
+                      </p>
                     </td>
-                    <td className="p-3 text-xs text-muted-foreground">
+                    <td className="p-3 text-xs text-muted-foreground max-md:hidden">
                       {categoriaDaTag(linha.tag, config)?.nome ?? "—"}
                     </td>
-                    <td className="p-3 tabular-nums">{linha.uso_em_contatos}</td>
-                    <td className="p-3 tabular-nums">{linha.uso_em_leads}</td>
-                    <td className="p-3 tabular-nums">{linha.uso_em_conversas}</td>
-                    <td className="p-3 tabular-nums">
+                    <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_contatos}</td>
+                    <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_leads}</td>
+                    <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_conversas}</td>
+                    <td className="p-3 tabular-nums max-md:hidden">
                       {linha.em_regras > 0 ? (
                         <span className="font-medium">{linha.em_regras}</span>
                       ) : (
                         <span className="text-muted-foreground">0</span>
                       )}
                     </td>
-                    <td className="flex flex-wrap gap-2 p-3">
+                    <td className="flex flex-wrap gap-2 p-3 max-md:col-span-2 max-md:pt-0">
                       <Button
                         size="sm"
                         variant="outline"

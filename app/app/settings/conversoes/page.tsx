@@ -241,7 +241,7 @@ export default async function ConversoesPage({
   )}`;
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Conversões")}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
@@ -251,7 +251,7 @@ export default async function ConversoesPage({
         </p>
       </header>
 
-      <nav className="flex gap-1 border-b" aria-label={t("Seções de conversões")}>
+      <nav className="flex gap-1 overflow-x-auto border-b" aria-label={t("Seções de conversões")}>
         {(
           [
             ["configuracao", t("Configuração")],
@@ -266,8 +266,8 @@ export default async function ConversoesPage({
             aria-current={aba === chave ? "page" : undefined}
             className={
               aba === chave
-                ? "-mb-px border-b-2 border-primary px-3 py-2 text-sm font-medium"
-                : "px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                ? "-mb-px flex min-h-11 shrink-0 items-center border-b-2 border-primary px-3 py-2 text-sm font-medium whitespace-nowrap lg:min-h-0"
+                : "flex min-h-11 shrink-0 items-center px-3 py-2 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground lg:min-h-0"
             }
           >
             {rotulo}

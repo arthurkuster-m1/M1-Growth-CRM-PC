@@ -99,6 +99,13 @@ do **nome** (provisório; vira uma coluna própria na unificação). Código: `l
 4. **Rastro**: toda execução aparece em Execuções, com o motivo de não ter rodado.
 5. **Quem ligou**: selo de autoria já existe; mantido.
 
+**Feito em 24/12/2026** (`lib/automation/protecoes.ts`, guardado em `organizations.settings.automacoes`, sem migration):
+- **Pausar todas:** nada novo começa (e não é refeito depois); quem está no meio espera e continua ao retomar.
+- **Limite por lead e da empresa, por dia:** a mensagem que passaria do limite espera as 8h do dia seguinte. Desligados
+  por padrão; a tela sugere 3 por lead e 200 na empresa.
+- **Modo de teste:** a automação roda, mas mensagem, webhook e evento da Meta não saem; o histórico mostra o que teria saído.
+- Não alcançam campanhas, lembretes da Agenda, conversas da equipe nem a IA respondendo quem chamou.
+
 ## 7. Testes
 - Modelos conferidos contra o **mesmo schema da API** (`lib/automation/modelos-prontos.test.ts`).
 - Categorias e passos da regra são funções puras com teste (`categorias`, `passos-da-regra`).

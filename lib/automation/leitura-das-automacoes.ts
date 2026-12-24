@@ -346,7 +346,7 @@ export function linhaDoTempo(
       passos.push({
         ...base,
         resultado: "esperando",
-        explicacao: "Fora do horário de envio ou no limite do dia. Sai sozinho quando puder.",
+        explicacao: MOTIVO_DO_ADIAMENTO[String(p.motivo ?? "")] ?? MOTIVO_DO_ADIAMENTO.padrao!,
       });
     } else if (ESPERANDO.has(e.event_type)) {
       const anterior = passos.at(-1);
@@ -387,6 +387,15 @@ export function linhaDoTempo(
   }
   return passos;
 }
+
+const MOTIVO_DO_ADIAMENTO: Record<string, string> = {
+  padrao: "Fora do horário de envio ou no limite do dia. Sai sozinho quando puder.",
+  pausadas: "As automações foram pausadas. Continua daqui quando você retomar.",
+  limite_por_lead:
+    "Este lead já recebeu o limite de mensagens automáticas de hoje. Sai amanhã cedo.",
+  limite_da_empresa:
+    "A empresa já usou o limite de mensagens automáticas de hoje. Sai amanhã cedo.",
+};
 
 const COLUNAS_DA_EXECUCAO =
   "id, pointer_id, version_id, contact_id, subject_kind, subject_id, current_node_id, status, started_at, updated_at, next_eval_at, last_error, cancel_reason, source_event_id, contacts:contact_id(name, display_name, phone_number), followup_flow_pointers!inner(name, surface)";

@@ -6,11 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCases, type CaseListItem } from "@/hooks/ai/useCases";
 import { STATUS_BADGE_VARIANT, STATUS_LABEL, tipoDeCasoLabel } from "@/lib/ai/case-copy";
-import { Robot } from "@/lib/ui/icons";
+import { CaretLeft, Robot } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
 import { CaseDetail } from "./CaseDetail";
@@ -32,7 +33,10 @@ export function CaseList() {
 
   return (
     <div className="flex min-h-0 flex-1 gap-6">
-      <div className="flex w-full max-w-xs shrink-0 flex-col gap-4">
+      {/* No celular cabe uma coluna: a lista, ou o caso aberto com o botão de voltar. */}
+      <div
+        className={cn("flex w-full shrink-0 flex-col gap-4 lg:max-w-xs", selectedId && "max-lg:hidden")}
+      >
         <Tabs value={tab} onValueChange={(v) => setTab(v as "open" | "resolved")}>
           <TabsList>
             <TabsTrigger value="open">{t("Abertos")}{data ? ` (${data.open_count})` : ""}</TabsTrigger>
@@ -71,7 +75,16 @@ export function CaseList() {
         )}
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className={cn("min-w-0 flex-1", !selectedId && "max-lg:hidden")}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mb-4 lg:hidden"
+          onClick={() => setSelectedId(null)}
+        >
+          <CaretLeft size={14} aria-hidden />
+          {t("Voltar")}
+        </Button>
         <CaseDetail caseId={selectedId} />
       </div>
     </div>

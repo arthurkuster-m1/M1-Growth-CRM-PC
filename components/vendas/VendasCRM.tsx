@@ -812,7 +812,7 @@ export function VendasCRM() {
           >
             ‹
           </button>
-          <span className="min-w-36 text-center text-sm font-medium capitalize">
+          <span className="inline-block min-w-36 text-center text-sm font-medium first-letter:uppercase">
             {new Intl.DateTimeFormat("pt-BR", {
               month: "long",
               year: "numeric",

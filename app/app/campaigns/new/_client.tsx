@@ -115,7 +115,7 @@ export function NovaCampanha({ campanhaId }: { campanhaId?: string } = {}) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="mx-auto max-w-3xl space-y-4 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Novo disparo")}</h1>
         <p className="text-sm text-muted-foreground">

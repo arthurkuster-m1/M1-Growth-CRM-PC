@@ -49,6 +49,17 @@ function montar(trilha: RespostaDaTrilha = base) {
   );
 }
 
+/** O seletor do app é um popup (não o `<select>` do navegador): abre e clica na opção. */
+async function escolherNoPopup(
+  user: ReturnType<typeof userEvent.setup>,
+  botao: HTMLElement,
+  texto: string,
+) {
+  await user.click(botao);
+  const abertos = screen.getAllByRole("dialog");
+  await user.click(within(abertos[abertos.length - 1]!).getByRole("button", { name: texto }));
+}
+
 beforeEach(() => {
   get.mockReset();
   put.mockReset();
@@ -115,9 +126,10 @@ describe("MotoresDoGuia", () => {
     expect(ligar).toBeDisabled();
     expect(within(pago).getByText(/escolha o responsável e escreva a meta/)).toBeInTheDocument();
 
-    await user.selectOptions(
+    await escolherNoPopup(
+      user,
       await within(pago).findByLabelText("Responsável"),
-      MEMBROS[0]!.user_id,
+      MEMBROS[0]!.full_name,
     );
     await user.type(within(pago).getByLabelText("Meta"), "20 leads em 30 dias");
     await user.type(within(pago).getByLabelText(/Verba de teste/), "1.500,00");
@@ -179,9 +191,10 @@ describe("MotoresDoGuia", () => {
     montar();
     const afil = screen.getByText("Afiliados").closest("li")!;
     await user.click(within(afil).getByRole("button", { name: "Ligar" }));
-    await user.selectOptions(
+    await escolherNoPopup(
+      user,
       await within(afil).findByLabelText("Responsável"),
-      MEMBROS[0]!.user_id,
+      MEMBROS[0]!.full_name,
     );
     await user.type(within(afil).getByLabelText("Meta"), "10 afiliados ativos");
     const janela = within(afil).getByLabelText(/Janela de medição/);

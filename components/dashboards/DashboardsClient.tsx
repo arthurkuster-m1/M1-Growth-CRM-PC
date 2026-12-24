@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Atendimento, type DadosDeAtendimento } from "@/components/dashboards/Atendimento";
 import { PerdasPanel } from "@/components/dashboards/PerdasPanel";
@@ -136,6 +136,15 @@ export function DashboardsClient({
   const painel: Painel = abas.some((a) => a.id === escolhido)
     ? escolhido
     : (abas[0]?.id ?? escolhido);
+  // No celular a fila de abas não cabe inteira: a escolhida (inclusive a que veio pelo link) rola para a vista.
+  const filaDeAbas = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fila = filaDeAbas.current;
+    const aba = fila?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (fila && aba) {
+      fila.scrollLeft = aba.offsetLeft - fila.offsetLeft - (fila.clientWidth - aba.offsetWidth) / 2;
+    }
+  }, [painel]);
 
   const atendimento = useQuery({
     queryKey: ["dashboard-atendimento", janela.de, janela.ate],
@@ -246,6 +255,7 @@ export function DashboardsClient({
       </header>
 
       <div
+        ref={filaDeAbas}
         role="tablist"
         aria-label={t("Dashboards")}
         className="flex max-w-full [scrollbar-width:none] gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"

@@ -234,3 +234,47 @@ describe("requireRole — o header só RECUSA, nunca escolhe a organização", (
     expect(res.org.orgId).toBe(ORG_DO_COOKIE);
   });
 });
+
+describe("modo agência — o pedido nomeia o cliente que edita", () => {
+  const AGENCIA = "33333333-3333-4333-8333-333333333333";
+  const CLIENTE = "44444444-4444-4444-8444-444444444444";
+  const de = (role: Role) =>
+    ({
+      ...user,
+      organizations: [
+        {
+          organization_id: AGENCIA,
+          organization_name: "Agência",
+          role: "admin",
+          org_status: "active",
+        },
+        { organization_id: CLIENTE, organization_name: "Cliente", role, org_status: "active" },
+      ],
+    }) as unknown as AuthUser;
+  const pedido = (cookie: string) => {
+    vi.mocked(orgAtivaSemPortao).mockResolvedValue({
+      orgId: cookie,
+      name: "x",
+      role: "admin",
+      org_status: "active",
+    });
+    vi.mocked(headers).mockResolvedValue({
+      get: (c: string) =>
+        c === HEADER_ORG_DA_ABA ? AGENCIA : c === "X-Agencia-Cliente" ? CLIENTE : null,
+    } as never);
+  };
+
+  it("editar um cliente seu de dentro da tela da agência não é aba divergente", async () => {
+    vi.mocked(loadAuthUser).mockResolvedValue(de("manager"));
+    pedido(CLIENTE);
+    const r = await requireRole("agent");
+    expect(r.ok && r.org.orgId).toBe(CLIENTE);
+  });
+
+  it("nomear um cliente em que a pessoa não é gestora não desliga a trava", async () => {
+    vi.mocked(loadAuthUser).mockResolvedValue(de("agent"));
+    pedido(CLIENTE);
+    const r = await requireRole("agent");
+    expect(!r.ok && r.response.status).toBe(409);
+  });
+});
