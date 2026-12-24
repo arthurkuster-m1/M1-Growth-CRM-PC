@@ -1316,7 +1316,7 @@ export function TarefasMotorClient({
       className={
         contatoFixo || semTitulo
           ? "flex w-full min-w-0 flex-col gap-3"
-          : "mx-auto flex w-full max-w-none min-w-0 flex-col gap-4 p-4 sm:px-8 sm:py-6 2xl:px-12"
+          : "mx-auto flex w-full max-w-none min-w-0 flex-col gap-4 p-0 sm:px-8 sm:py-6 2xl:px-12"
       }
     >
       <header className="flex flex-col gap-3">
@@ -1337,6 +1337,7 @@ export function TarefasMotorClient({
           )}
         </div>
         <AbasDeVisualizacao
+          duasLinhasNoCelular
           abas={abas}
           ativaId={ativaId}
           podeEditar={podeEditar}

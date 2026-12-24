@@ -15,11 +15,14 @@ export function Capa({
   tom,
   icone,
   className,
+  comTexto = false,
   children,
 }: {
   tom: TomDaCapa;
   icone: ReactNode;
   className?: string;
+  /** Há texto por cima: no celular o ícone sobe para o canto e encolhe, para não atravessar a leitura. */
+  comTexto?: boolean;
   children?: ReactNode;
 }) {
   const base = BASE_DA_COR[tom];
@@ -33,7 +36,13 @@ export function Capa({
     >
       <span className="pointer-events-none absolute -top-10 -left-8 h-36 w-36 rounded-full bg-white/10" />
       <span className="pointer-events-none absolute -right-10 -bottom-14 h-44 w-44 rounded-full bg-black/10" />
-      <span className="pointer-events-none absolute right-5 bottom-3 text-white/25 [&>svg]:h-20 [&>svg]:w-20">
+      <span
+        className={cn(
+          "pointer-events-none absolute right-5 bottom-3 text-white/25 [&>svg]:h-20 [&>svg]:w-20",
+          comTexto &&
+            "max-sm:top-4 max-sm:right-4 max-sm:bottom-auto max-sm:[&>svg]:h-10 max-sm:[&>svg]:w-10",
+        )}
+      >
         {icone}
       </span>
       {children}

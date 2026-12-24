@@ -64,7 +64,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   }
   if (campanha.isError || !campanha.data) {
     return (
-      <div className="p-6">
+      <div className="p-0 sm:p-6">
         <Card className="p-6 text-center">
           <p className="text-sm text-error-fg">{t("Não foi possível carregar a campanha.")}</p>
           <Button size="sm" variant="outline" className="mt-2" onClick={() => campanha.refetch()}>
@@ -94,7 +94,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   disponiveis.push("duplicar");
 
   return (
-    <div className="space-y-4 p-6">
+    <div className="space-y-4 p-0 sm:p-6">
       <div>
         <Link
           href={

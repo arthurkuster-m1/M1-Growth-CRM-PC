@@ -125,7 +125,7 @@ export function FormularioDeSmtp({
     });
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
+    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">
           {t("Servidor de e-mail desta instalação")}
@@ -249,7 +249,7 @@ export function FormularioDeSmtp({
           </p>
         ) : null}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span data-testid="smtp-estado" className="text-xs text-muted-foreground">
             {transporte === "smtp"
               ? t("Em uso: o e-mail está saindo por este servidor.")

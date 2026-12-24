@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import { useT } from "@/hooks/i18n/useT";
@@ -302,7 +303,14 @@ export function AgendaInterativa({
               </span>{" "}
               {t(
                 "Os blocos ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista.",
-              )}
+              )}{" "}
+              {/* A mesma saída do painel de marcação: em instalação nova o motivo costuma ser este. */}
+              <Link
+                href="/app/team?aba=atendimento"
+                className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-2 hover:underline lg:min-h-0"
+              >
+                {t("Configurar meus horários de atendimento")}
+              </Link>
             </>
           ) : (
             <>

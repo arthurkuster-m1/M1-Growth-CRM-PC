@@ -32,7 +32,7 @@ export function CronogramaDaAgencia({
   if (!cliente)
     return <p className="text-sm text-muted-foreground">{t("Nenhum cliente disponível.")}</p>;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <AbasDeCliente clientes={clientes} valor={cliente.id} aoEscolher={setId} />
       <ClienteDaAgenciaProvider key={cliente.id} cliente={cliente}>
         <CronogramaDoCliente />

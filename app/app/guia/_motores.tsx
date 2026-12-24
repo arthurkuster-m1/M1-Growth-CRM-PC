@@ -10,6 +10,7 @@ import {
   type PedidoDeMotor,
   type RespostaDaTrilha,
 } from "@/hooks/guia/useTrilhaDoGuia";
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { apiClient } from "@/lib/api/client";
 import { recomendarMotores } from "@/lib/guia/motores";
 import { chaveDaPaginaDoMotor } from "@/lib/guia/pagina-do-motor";
@@ -80,7 +81,7 @@ function Formulario({
         <label htmlFor={`${id}-resp`} className="text-base font-medium sm:text-sm">
           Responsável
         </label>
-        <select
+        <SelectDoApp
           id={`${id}-resp`}
           className={CAMPO}
           value={responsavel}
@@ -92,7 +93,7 @@ function Formulario({
               {m.full_name?.trim() || "Sem nome"}
             </option>
           ))}
-        </select>
+        </SelectDoApp>
       </div>
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-meta`} className="text-base font-medium sm:text-sm">

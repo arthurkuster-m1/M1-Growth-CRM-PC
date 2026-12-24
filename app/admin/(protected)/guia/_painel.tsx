@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { apiClient } from "@/lib/api/client";
 import {
   AREAS_DA_FASE,
@@ -185,7 +186,7 @@ function Formulario({
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5">
           <span className={rotulo}>Quem faz</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={r.quem}
             onChange={(e) => mudar("quem", e.target.value as Rascunho["quem"])}
@@ -193,24 +194,24 @@ function Formulario({
             <option value="agencia">Agência</option>
             <option value="cliente">Cliente</option>
             <option value="ambos">Agência e cliente</option>
-          </select>
+          </SelectDoApp>
         </label>
         <label className="grid gap-1.5">
           <span className={rotulo}>Tipo</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={r.tipo}
             onChange={(e) => mudar("tipo", e.target.value as Rascunho["tipo"])}
           >
             <option value="ciencia">Ciência (dá para verificar)</option>
             <option value="arte">Arte (decisão humana)</option>
-          </select>
+          </SelectDoApp>
         </label>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="grid gap-1.5">
           <span className={rotulo}>Quando</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={r.tipoDePrazo}
             onChange={(e) => mudar("tipoDePrazo", e.target.value as Rascunho["tipoDePrazo"])}
@@ -218,7 +219,7 @@ function Formulario({
             <option value="dias">Em dias da fase</option>
             <option value="recorrencia">Repete</option>
             <option value="sobDemanda">Quando houver demanda</option>
-          </select>
+          </SelectDoApp>
         </label>
         {r.tipoDePrazo === "dias" ? (
           <>
@@ -245,7 +246,7 @@ function Formulario({
         {r.tipoDePrazo === "recorrencia" ? (
           <label className="grid gap-1.5 sm:col-span-2">
             <span className={rotulo}>Ritmo</span>
-            <select
+            <SelectDoApp
               className={CAMPO}
               value={r.recorrencia}
               onChange={(e) => mudar("recorrencia", e.target.value as Rascunho["recorrencia"])}
@@ -255,7 +256,7 @@ function Formulario({
                   {ROTULO_DO_RITMO[x]}
                 </option>
               ))}
-            </select>
+            </SelectDoApp>
           </label>
         ) : null}
       </div>
@@ -295,7 +296,7 @@ function Formulario({
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5">
           <span className={rotulo}>O app marca como feita quando…</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={r.passo}
             onChange={(e) => mudar("passo", e.target.value)}
@@ -306,11 +307,11 @@ function Formulario({
                 {p.id} · {p.titulo}
               </option>
             ))}
-          </select>
+          </SelectDoApp>
         </label>
         <label className="grid gap-1.5">
           <span className={rotulo}>Só vale se o motor estiver ligado</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={r.motor}
             onChange={(e) => mudar("motor", e.target.value)}
@@ -321,7 +322,7 @@ function Formulario({
                 {m.nome}
               </option>
             ))}
-          </select>
+          </SelectDoApp>
         </label>
       </div>
       <label className="flex min-h-11 items-center gap-3 text-base">
@@ -547,7 +548,7 @@ export function PainelDaConfiguracaoDoGuia() {
         </p>
         <label className="grid gap-1.5">
           <span className="text-base font-medium">Editar o Guia de</span>
-          <select
+          <SelectDoApp
             className={CAMPO}
             value={empresaId ?? ""}
             onChange={(e) => {
@@ -562,7 +563,7 @@ export function PainelDaConfiguracaoDoGuia() {
                 {o.nome}
               </option>
             ))}
-          </select>
+          </SelectDoApp>
         </label>
         <p className="rounded-xl bg-secondary px-4 py-3 text-base">
           {empresaId

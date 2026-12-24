@@ -21,7 +21,7 @@ export function PaginaDaAgencia({
   children: ReactNode;
 }) {
   return (
-    <div className="flex w-full min-w-0 flex-col gap-4 p-3 sm:p-5">
+    <div className="flex w-full min-w-0 flex-col gap-4 p-0 sm:p-5">
       <Capa tom={tom} icone={null} className="rounded-3xl">
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-4 p-5 sm:px-8 sm:py-6">
           <div className="flex min-w-0 items-center gap-4">

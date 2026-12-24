@@ -482,7 +482,7 @@ export function ImportarLeadsPagina() {
     resumo.comErro === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-4 p-4 sm:px-8 sm:py-6 2xl:px-12">
+    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-4 p-0 sm:px-8 sm:py-6 2xl:px-12">
       <LinkVoltar href="/app/clientes">{t("CRM")}</LinkVoltar>
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Importar leads em massa")}</h1>
@@ -548,7 +548,7 @@ export function ImportarLeadsPagina() {
               list="fontes-do-custo-da-importacao"
               placeholder={t("Fonte (igual à origem)")}
               aria-label={t("Fonte do custo")}
-              className="w-56 min-w-0"
+              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
               onChange={(e) => setFonteDoCusto(e.target.value)}
             />
             <datalist id="fontes-do-custo-da-importacao">
@@ -563,7 +563,7 @@ export function ImportarLeadsPagina() {
               inputMode="decimal"
               placeholder="R$"
               aria-label={t("Custo")}
-              className="w-28"
+              className="w-28 shrink-0"
               onChange={(e) => setCusto(e.target.value)}
             />
           </div>

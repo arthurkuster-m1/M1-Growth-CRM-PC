@@ -75,7 +75,7 @@ export function SeletorDeHorarioLivre({
     <div className="flex flex-col gap-3" data-testid="seletor-de-horario-livre">
       <div className="rounded-2xl bg-secondary/60 p-3">
         <div className="flex items-center px-1 pb-2">
-          <p className="flex-1 text-base font-semibold capitalize">{nomeDoMes}</p>
+          <p className="flex-1 text-base font-semibold first-letter:uppercase">{nomeDoMes}</p>
           <button type="button" aria-label={t("Mês anterior")} onClick={() => setMes((m) => somarMeses(m, -1))} className="grid h-9 w-9 place-items-center rounded-lg hover:bg-secondary">
             <CaretLeft size={16} aria-hidden />
           </button>

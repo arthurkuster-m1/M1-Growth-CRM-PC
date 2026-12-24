@@ -216,7 +216,7 @@ function PainelVisual({
       className="m-2 rounded-[22px] border border-border bg-surface p-4"
     >
       <div className="mb-2 flex flex-col gap-1">
-        <h3 className="truncate text-sm font-semibold whitespace-nowrap capitalize">
+        <h3 className="truncate text-sm font-semibold whitespace-nowrap first-letter:uppercase">
           {rotuloDoDia}
         </h3>
         <div className="flex items-center justify-between gap-2">

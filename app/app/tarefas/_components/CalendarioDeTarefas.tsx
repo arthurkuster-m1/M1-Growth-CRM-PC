@@ -123,7 +123,9 @@ export function CalendarioDeTarefas({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate text-base font-semibold capitalize">{nomeDoMes}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase">
+          {nomeDoMes}
+        </h2>
         <button
           type="button"
           onClick={() => {
@@ -204,7 +206,7 @@ export function CalendarioDeTarefas({
           {/* O título numa linha só e o botão "Nova tarefa", pequeno, na linha de baixo, à direita —
               nada quebra em duas linhas no celular. */}
           <div className="mb-2 flex flex-col gap-1">
-            <h3 className="truncate text-sm font-semibold whitespace-nowrap capitalize">
+            <h3 className="truncate text-sm font-semibold whitespace-nowrap first-letter:uppercase">
               {nomeDoDia(escolhido, "longo")}
             </h3>
             {podeEditar && aoCriarNoDia ? (

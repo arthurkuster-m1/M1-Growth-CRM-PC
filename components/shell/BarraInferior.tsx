@@ -181,7 +181,13 @@ export function BarraInferior() {
                   aqui ? "text-accent" : "text-muted-foreground",
                 )}
               >
-                <Icone size={22} weight={aqui ? "fill" : "regular"} aria-hidden />
+                {/* O contador mora no ícone, e não na aba: solto no canto da aba, o ponto parecia
+                    pertencer à aba vizinha. */}
+                <span className="relative -m-1 p-1">
+                  <Icone size={22} weight={aqui ? "fill" : "regular"} aria-hidden />
+                  {aba.contador === "fila" && <ContadorDaFila compacto />}
+                  {aba.contador === "casos" && <ContadorDeCasos compacto />}
+                </span>
                 <span className="w-full truncate text-center text-[10px] leading-tight">
                   {t(aba.label)}
                 </span>
@@ -192,8 +198,6 @@ export function BarraInferior() {
                   "tem coisa aqui", sem pedir leitura. O rótulo acessível com a
                   contagem exata continua no `aria-label` do próprio contador.
                 */}
-                {aba.contador === "fila" && <ContadorDaFila compacto />}
-                {aba.contador === "casos" && <ContadorDeCasos compacto />}
               </Link>
             </li>
           );

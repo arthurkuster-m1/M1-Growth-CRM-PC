@@ -315,7 +315,7 @@ export function ProspectingClient({ campanhaId }: { campanhaId?: string } = {}) 
     if (excluiu) setConfirmandoExclusao(false);
   }
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-8">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-0 md:p-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">CRM</p>

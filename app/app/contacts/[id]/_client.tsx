@@ -121,7 +121,7 @@ function ContactDetailInner({ contactId }: Props) {
 
   if (q.isLoading) {
     return (
-      <div className="space-y-4 p-6">
+      <div className="space-y-4 p-0 sm:p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-32 w-full" />
       </div>
@@ -130,7 +130,7 @@ function ContactDetailInner({ contactId }: Props) {
 
   if (q.isError || !q.data) {
     return (
-      <div className="p-6">
+      <div className="p-0 sm:p-6">
         <Card className="p-6 text-center text-sm text-error-fg">
           {t("Erro ao carregar contato.")}
         </Card>
@@ -174,7 +174,7 @@ function ContactDetailInner({ contactId }: Props) {
   );
 
   return (
-    <div className="min-w-0 space-y-4 p-4 sm:p-6">
+    <div className="min-w-0 space-y-4 p-0 sm:p-6">
       {contact.is_anonymized && (
         <div
           role="alert"

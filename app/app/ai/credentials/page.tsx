@@ -198,7 +198,7 @@ export default async function CredentialsPage() {
     ambiente.gateway || Object.values(ambiente.chavesDeProvedor).some(Boolean);
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
+    <div className="flex h-full flex-col gap-6 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Chaves de acesso à IA", idioma)}</h1>
         <p className="text-sm text-muted-foreground">

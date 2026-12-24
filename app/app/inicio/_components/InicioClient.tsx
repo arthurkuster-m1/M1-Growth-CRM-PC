@@ -319,7 +319,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
   const passo = modo === "dia" ? 1 : 7;
 
   return (
-    <div className="mx-auto flex w-full max-w-[2000px] flex-col gap-4 p-3 sm:gap-5 sm:p-5 lg:p-6">
+    <div className="mx-auto flex w-full max-w-[2000px] flex-col gap-4 p-0 sm:gap-5 sm:p-5 lg:p-6">
       {/* ── saudação ─────────────────────────────────────────────────────── */}
       <section
         aria-labelledby="inicio-saudacao"
@@ -441,7 +441,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
 
           <Link
             href="/app/tarefas"
-            className="mt-auto pt-4 text-xs font-medium text-primary hover:underline"
+            className="mt-auto pt-4 text-xs font-medium text-primary hover:underline max-lg:py-3 max-lg:text-sm"
           >
             {t("Ver todas as tarefas")} →
           </Link>
@@ -472,7 +472,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
                     aria-pressed={modo === valor}
                     onClick={() => setModo(valor)}
                     className={cn(
-                      "rounded-md px-2.5 py-1 font-medium transition-colors",
+                      "rounded-md px-2.5 py-1 font-medium transition-colors max-lg:min-h-9 max-lg:px-3",
                       modo === valor
                         ? "bg-card text-foreground shadow-sm"
                         : "text-muted-foreground hover:text-foreground",
@@ -659,7 +659,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
               </ul>
               <Link
                 href="/app/ai/inbox"
-                className="mt-auto pt-4 text-xs font-medium text-primary hover:underline"
+                className="mt-auto pt-4 text-xs font-medium text-primary hover:underline max-lg:py-3 max-lg:text-sm"
               >
                 {t("Ver todos os alertas")} →
               </Link>

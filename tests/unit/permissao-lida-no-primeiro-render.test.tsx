@@ -1,4 +1,5 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { act, useLayoutEffect } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -17,20 +18,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  * Quem tem a notificação bloqueada via, por um instante, um controle pronto
  * para uso que sumia na frente dele.
  *
- * ## Por que `renderToStaticMarkup`, e não Testing Library
+ * ## Por que uma fotografia no `useLayoutEffect`, e não Testing Library
  *
  * É a escolha do instrumento, e ela é o teste inteiro. `render()` da Testing
  * Library roda os efeitos dentro de `act()` — com ele, o código ANTIGO e o NOVO
  * produzem o MESMO resultado final, e o teste ficaria verde sobre o defeito.
  *
- * `renderToStaticMarkup` **não roda efeitos**. É exatamente a fatia de tempo
- * onde o defeito vive: o que a pessoa vê antes de o efeito chegar. Um valor
- * correto aqui só é possível se a leitura acontecer no RENDER.
+ * O `useLayoutEffect` do pai lê o DOM depois do primeiro desenho e ANTES de
+ * qualquer `useEffect`: é a fatia de tempo onde o defeito vive. Aqui já se usou
+ * `renderToStaticMarkup`, mas ele é o renderizador do SERVIDOR, e no servidor a
+ * permissão é sempre `unsupported` (é o que mantém a hidratação sem erro #418).
  *
  * ## O que isto NÃO cobre, declarado
  *
- * Não mede o que o usuário vê no navegador — mede a árvore que o React produz
- * sem efeitos. `tests/e2e/notificacoes-diz-o-que-falta.spec.ts` continua sendo
+ * Não mede o que o usuário vê no navegador — mede o primeiro DOM que o React
+ * produz, antes dos efeitos. `tests/e2e/notificacoes-diz-o-que-falta.spec.ts` continua sendo
  * quem exercita a tela, e ele concede a permissão de propósito para isolar a
  * variável VAPID.
  */
@@ -53,10 +55,22 @@ afterEach(() => {
 
 async function markupSemEfeitos(): Promise<string> {
   vi.resetModules();
-  const { NotificationPrefsClient } = await import(
-    "@/app/app/settings/notifications/_client"
-  );
-  return renderToStaticMarkup(<NotificationPrefsClient />);
+  const { NotificationPrefsClient } = await import("@/app/app/settings/notifications/_client");
+  // O primeiro desenho no NAVEGADOR: o `useLayoutEffect` do pai roda depois do DOM pronto e antes de
+  // qualquer `useEffect`, então o que ele lê é o que a pessoa vê primeiro. O renderizador de servidor
+  // não serve aqui: ele devolve o valor do servidor, onde não existe permissão a ler.
+  let primeiroDesenho = "";
+  const caixa = document.createElement("div");
+  function Fotografia() {
+    useLayoutEffect(() => {
+      primeiroDesenho = caixa.innerHTML;
+    }, []);
+    return <NotificationPrefsClient />;
+  }
+  const raiz = createRoot(caixa);
+  act(() => raiz.render(<Fotografia />));
+  act(() => raiz.unmount());
+  return primeiroDesenho;
 }
 
 /**

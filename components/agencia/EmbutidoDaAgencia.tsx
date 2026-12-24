@@ -17,6 +17,9 @@ let fetchOriginal: typeof window.fetch | null = null;
  * reconfere contra as associações da pessoa (`clienteDoPedido`). Idempotente.
  */
 function instalarCliente(clienteId: string): void {
+  // No servidor não há janela, e o módulo é compartilhado entre pedidos: guardar o cliente ali o
+  // vazaria para outra pessoa. Só o navegador instala.
+  if (typeof window === "undefined") return;
   definirClienteDaAgencia(clienteId);
   marcarEmbutido(clienteId);
   if (fetchOriginal) return;

@@ -47,6 +47,17 @@ function montar() {
 }
 
 describe("Configuração do Guia (agência)", () => {
+  /** O seletor do app é um popup (não o `<select>` do navegador): abre e clica na opção. */
+  async function escolherNoPopup(
+    user: ReturnType<typeof userEvent.setup>,
+    botao: HTMLElement,
+    texto: string,
+  ) {
+    await user.click(botao);
+    const abertos = screen.getAllByRole("dialog");
+    await user.click(within(abertos[abertos.length - 1]!).getByRole("button", { name: texto }));
+  }
+
   beforeEach(() => {
     get.mockReset();
     put.mockClear();
@@ -179,7 +190,7 @@ describe("Configuração do Guia (agência)", () => {
     montar();
     await screen.findByRole("region", { name: "Onboarding" });
     expect(screen.getByText(/Você está editando o padrão/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Editar o Guia de"), "Clínica Sorriso");
+    await escolherNoPopup(user, screen.getByLabelText("Editar o Guia de"), "Clínica Sorriso");
     await waitFor(() =>
       expect(get).toHaveBeenLastCalledWith(
         "/api/v1/admin/guia/acoes?empresa=11111111-1111-4111-8111-111111111111",
@@ -202,7 +213,8 @@ describe("Configuração do Guia (agência)", () => {
       empresaId: "11111111-1111-4111-8111-111111111111",
     });
     // voltar ao padrão: sem empresaId
-    await user.selectOptions(
+    await escolherNoPopup(
+      user,
       screen.getByLabelText("Editar o Guia de"),
       "Todas as empresas (padrão da agência)",
     );

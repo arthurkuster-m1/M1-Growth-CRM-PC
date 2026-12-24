@@ -113,7 +113,7 @@ export function ConfigurarVisualizacao(props: Props) {
           side="bottom"
           className="max-h-[92dvh] gap-3 overflow-y-auto rounded-t-3xl p-4 pb-8"
         >
-          <SheetTitle className="text-center text-base font-semibold">
+          <SheetTitle className="pb-3 text-center text-base font-semibold">
             {t("Configurar visualização")}
           </SheetTitle>
           <SheetDescription className="sr-only">

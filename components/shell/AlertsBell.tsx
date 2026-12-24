@@ -71,7 +71,7 @@ function SinoVisivel({ temCentral }: { temCentral: boolean }) {
           {total > 0 ? (
             <span
               data-testid="alerts-bell-count"
-              className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-destructive-foreground"
+              className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-destructive-foreground lg:-top-0.5 lg:-right-0.5"
             >
               {total > 99 ? "99+" : total}
             </span>

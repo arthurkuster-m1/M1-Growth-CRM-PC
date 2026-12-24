@@ -329,6 +329,11 @@
 .fi-item__lado { display: grid; justify-items: end; gap: 2px; flex-shrink: 0; }
 .fi-item__valor { font-family: var(--font-num); font-variant-numeric: tabular-nums lining-nums; font-weight: 600; white-space: nowrap; }
 .fi-item__valor.is-in { color: var(--color-success-fg); }
+/* No celular o "Pagar" vira só o visto: com a palavra, sobravam três letras para o nome do lançamento. */
+@media (max-width: 480px) {
+  .fi-item__pagar { width: 44px; height: 44px; min-width: 44px; padding: 0; justify-content: center; }
+  .fi-item__pagar > span { display: none; }
+}
 .fi-item.is-cancelado .fi-item__main, .fi-item.is-cancelado .fi-item__valor { text-decoration: line-through; opacity: 0.55; }
 
 .fi-faturas-topo { display: grid; gap: var(--space-2); grid-template-columns: minmax(0, 1fr); }

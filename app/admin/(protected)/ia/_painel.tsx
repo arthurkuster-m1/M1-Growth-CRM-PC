@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { Button } from "@/components/ui/button";
 import {
   PROVEDORES_DA_AGENCIA,
@@ -171,7 +172,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm">
             <span>Provedor</span>
-            <select
+            <SelectDoApp
               className={campo}
               value={provider}
               onChange={(e) => setProvider(e.target.value as ProvedorDaAgencia)}
@@ -181,7 +182,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
                   {p.rotulo}
                 </option>
               ))}
-            </select>
+            </SelectDoApp>
           </label>
           <label className="space-y-1 text-sm">
             <span>Nome (para você reconhecer)</span>
@@ -248,7 +249,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
                 {s === "chave_inativa" ? (
                   <span className="text-xs text-amber-600">chave desligada</span>
                 ) : null}
-                <select
+                <SelectDoApp
                   aria-label={`Chave de ${cl.nome}`}
                   className="rounded-lg border border-border bg-background px-2 py-1.5 text-sm"
                   value={cl.chaveId ?? ""}
@@ -269,7 +270,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
                       {c.ativa ? "" : " (desligada)"}
                     </option>
                   ))}
-                </select>
+                </SelectDoApp>
               </li>
             );
           })}

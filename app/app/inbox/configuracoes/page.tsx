@@ -17,7 +17,7 @@ export default async function ConfiguracoesDoInboxPage() {
   const gerente = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
   return (
-    <div className="flex h-full flex-col gap-6 p-4 sm:p-6">
+    <div className="flex h-full flex-col gap-6 p-0 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Configurações do Inbox")}</h1>
         <p className="text-sm text-muted-foreground">

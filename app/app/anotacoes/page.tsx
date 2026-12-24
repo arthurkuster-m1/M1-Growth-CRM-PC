@@ -17,7 +17,7 @@ export default async function AnotacoesPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-5 p-4 sm:px-8 sm:py-6 2xl:px-12">
+    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-5 p-0 sm:px-8 sm:py-6 2xl:px-12">
       <Suspense fallback={<div className="h-64 animate-pulse rounded-3xl bg-secondary" />}>
         <Anotacoes
           descricao={t("Informações importantes e ideias para revisitar, organizadas em páginas.")}
