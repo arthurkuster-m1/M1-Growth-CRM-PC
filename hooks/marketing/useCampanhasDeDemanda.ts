@@ -569,7 +569,10 @@ export function useLandingPagesDaCampanha(campanhaId: string) {
   return {
     lps: consulta.data ?? [],
     carregando: consulta.isLoading,
-    criar: async (entrada: EdicaoDeLp & { name: string }): Promise<LandingPage | null> => {
+    /** `landing_page_id`: a ficha de uma página que já existe na central. */
+    criar: async (
+      entrada: EdicaoDeLp & { name: string; landing_page_id?: string },
+    ): Promise<LandingPage | null> => {
       try {
         const r = await apiClient.post<{ data: { landing_page: LandingPage } }>(
           `${BASE}/${campanhaId}/landing-pages`,

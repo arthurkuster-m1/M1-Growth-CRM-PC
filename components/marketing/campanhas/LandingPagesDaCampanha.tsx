@@ -3,6 +3,7 @@
 import { TituloDaSecao } from "@/components/marketing/campanhas/visual/Pecas";
 import { Check, Globe, LinkSimple, Plus, TextAa, Trash } from "@/lib/ui/icons";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -19,9 +20,12 @@ import {
   ColecaoDaCampanha,
   type CampoDaColecao,
 } from "@/components/marketing/campanhas/ColecaoDaCampanha";
+import { EscolherLandingPage } from "@/components/marketing/campanhas/EscolherLandingPage";
 import { AcoesDaColecao } from "@/components/marketing/campanhas/AcoesDaColecao";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { LinkComVer } from "@/components/marketing/campanhas/LinkComVer";
+import { useClienteDaAgencia } from "@/components/agencia/ClienteDaAgenciaProvider";
+import { enderecoDaLp } from "@/components/marketing/lps/comum";
 import { CelulaDeTexto } from "@/components/motor/CelulaDeTexto";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
@@ -321,6 +325,18 @@ export function LandingPagesDaCampanha({
         <div className="flex flex-wrap items-center gap-2">
           <FiltroDePeriodoDaCampanha periodo={periodo} />
           {podeEditar ? (
+            <EscolherLandingPage
+              jaNaCampanha={lps.flatMap((lp) => lp.landing_page_id ?? [])}
+              aoEscolher={async (p) => {
+                const nova = await criar({ name: p.name, url: p.url, landing_page_id: p.id });
+                if (nova) {
+                  setNovaId(nova.id);
+                  toast.success("Landing page ligada a esta campanha.");
+                }
+              }}
+            />
+          ) : null}
+          {podeEditar ? (
             <button
               type="button"
               onClick={async () => {
@@ -340,7 +356,7 @@ export function LandingPagesDaCampanha({
       </div>
       <p className="text-xs text-muted-foreground">
         {t(
-          "Cadastre o link de cada LP que está rodando. As métricas vêm dos criativos cuja página de destino é o mesmo link. Leads, conversão, vendas e faturamento vêm do CRM, pela origem de cada lead e de cada venda.",
+          "Cadastre o link de cada LP que está rodando: se ele já existe em Estratégia › Posicionamento › Landing pages, as duas ficam ligadas. As métricas vêm dos criativos cuja página de destino é o mesmo link. Leads, conversão, vendas e faturamento vêm do CRM, pela origem de cada lead e de cada venda.",
         )}
       </p>
 
@@ -439,6 +455,8 @@ function CartaoDaLp({
   const [verificando, setVerificando] = useState(false);
   const [laudo, setLaudo] = useState<Laudo | null>(null);
   const { confirmar, dialogo } = useConfirmar();
+  // A ficha é da agência, e abre na empresa em que a pessoa está (não dentro do Modo agência).
+  const outroCliente = useClienteDaAgencia();
 
   async function pre() {
     if (vendo) return setVendo(false);
@@ -553,6 +571,14 @@ function CartaoDaLp({
               {t("Abrir em nova aba")}
             </a>
           </>
+        ) : null}
+        {podeEditar && lp.landing_page_id && !outroCliente ? (
+          <Link
+            href={enderecoDaLp(lp.landing_page_id)}
+            className="inline-flex h-9 items-center rounded-xl border px-3 text-sm font-medium whitespace-nowrap hover:bg-secondary"
+          >
+            Abrir a ficha
+          </Link>
         ) : null}
         {podeEditar ? (
           <button

@@ -498,6 +498,12 @@ const PARES: Array<{
     arquivo: "lib/campanhas/tipos.ts",
     simbolo: "STATUS_DO_DESTINATARIO",
   },
+  {
+    tabela: "landing_pages",
+    coluna: "status",
+    arquivo: "lib/marketing/landing-pages-central.ts",
+    simbolo: "STATUS_DA_PAGINA",
+  },
 ];
 
 /** Tira um nível de parênteses externos, se ele envolver a expressão inteira. */

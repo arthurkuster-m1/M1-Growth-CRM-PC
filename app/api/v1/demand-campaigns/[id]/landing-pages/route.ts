@@ -32,8 +32,21 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId: a.requestId,
     });
   }
+  // À parte: num banco sem a 0739 só falta o atalho para a ficha, e a tela abre igual.
+  const { data: fichas } = await a.supabase
+    .from("demand_campaign_landing_pages")
+    .select("id, landing_page_id")
+    .eq("organization_id", a.orgId)
+    .eq("campaign_id", id)
+    .limit(200);
+  const fichaDe = new Map((fichas ?? []).map((f) => [f.id as string, f.landing_page_id as string]));
   return ok(
-    { landing_pages: (data ?? []).map((l) => lpDaLinha(l as Record<string, unknown>)) },
+    {
+      landing_pages: (data ?? []).map((l) => ({
+        ...lpDaLinha(l as Record<string, unknown>),
+        landing_page_id: fichaDe.get(l.id as string) ?? null,
+      })),
+    },
     { requestId: a.requestId },
   );
 }

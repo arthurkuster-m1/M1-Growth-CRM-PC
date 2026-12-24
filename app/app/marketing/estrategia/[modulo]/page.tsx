@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { iconeDoModulo } from "@/components/marketing/icones";
+import { AtalhoDasLps } from "@/components/marketing/lps/AtalhoDasLps";
 import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
 import { SubpaginasDoModulo } from "@/components/marketing/SubpaginasDoModulo";
 import { PaginaDoModulo } from "@/components/marketing/PaginaDoModulo";
@@ -10,6 +11,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { modulosPublicados } from "@/lib/marketing/publicadas";
 import { moduloPorChave } from "@/lib/marketing/modulos";
+import { ehDaAgencia } from "@/lib/marketing/so-agencia";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Estratégia" };
@@ -42,6 +44,7 @@ export default async function ModuloDaEstrategiaPage({
       estado={publicado ? undefined : t("Em breve")}
       voltar={{ href: "/app/marketing/estrategia", rotulo: t("Estratégia") }}
     >
+      {modulo.chave === "posicionamento-zmot" && (await ehDaAgencia()) ? <AtalhoDasLps /> : null}
       <PaginaDoModulo
         chave={modulo.chave}
         titulo={textos.titulo}

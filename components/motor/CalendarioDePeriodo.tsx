@@ -390,6 +390,7 @@ export function SeletorDePeriodo({
   aoVoltarAoPadrao,
   rotuloVoltar,
   max,
+  texto,
 }: {
   /** Quando passado, o painel ganha o botão de voltar ao período padrão da tela. */
   aoVoltarAoPadrao?: () => void;
@@ -397,6 +398,8 @@ export function SeletorDePeriodo({
   rotuloVoltar?: string;
   /** Último dia que se pode escolher (ex.: ontem, nas telas que não leem o dia em andamento). */
   max?: string;
+  /** O que o botão mostra no lugar das datas (ex.: "Desde o começo"). */
+  texto?: string;
   de: string;
   ate: string;
   aoMudar: (p: { de: string; ate: string }) => void;
@@ -440,7 +443,8 @@ export function SeletorDePeriodo({
       }}
     >
       <Gatilho vazio={!de || !ate} className={className} rotulo={rotulo}>
-        {de && ate ? `${formatarDiaBr(de)} → ${formatarDiaBr(ate)}` : t("Escolher período")}
+        {texto ??
+          (de && ate ? `${formatarDiaBr(de)} → ${formatarDiaBr(ate)}` : t("Escolher período"))}
       </Gatilho>
       <PopoverContent
         align="start"

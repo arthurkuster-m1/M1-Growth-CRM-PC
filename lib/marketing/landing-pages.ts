@@ -21,6 +21,8 @@ export interface LandingPage {
   notes: string;
   position: number;
   created_at: string;
+  /** A ficha desta página na central de Landing pages (0739). */
+  landing_page_id?: string | null;
 }
 
 export const COLUNAS_DA_LP = "id, campaign_id, name, url, status, notes, position, created_at";
@@ -39,7 +41,11 @@ const camposSchema = z.object({
   position: z.number().finite(),
 });
 
-export const novaLpSchema = camposSchema.partial().required({ name: true });
+export const novaLpSchema = camposSchema
+  // `landing_page_id`: uma página que já existe na central; o link vem dela.
+  .extend({ landing_page_id: z.string().uuid() })
+  .partial()
+  .required({ name: true });
 export const edicaoDeLpSchema = camposSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: "Nada para alterar." });

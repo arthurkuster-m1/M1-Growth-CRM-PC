@@ -844,6 +844,10 @@ export const AUDIT_ACTIONS = [
   "conteudo_conta.disconnected",
   "conteudo_post.linked",
   "conteudo_post.unlinked",
+  // Central de landing pages (migration 0739): o planejamento salva sozinho e não audita.
+  "landing_page.created",
+  "landing_page.updated",
+  "landing_page.deleted",
   // Páginas de Marketing (migration 0587): só os eventos que importam (publicar, despublicar e os
   // links sem login); gravar rascunho não audita, para o log não encher a cada tecla.
   "marketing_page.published",

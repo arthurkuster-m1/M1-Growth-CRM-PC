@@ -261,6 +261,17 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
+    // Subpágina de Posicionamento: a porta fica lá e na busca, sem mais um item no menu.
+    href: "/app/marketing/estrategia/posicionamento-zmot/landing-pages",
+    label: "Landing pages",
+    description:
+      "Todas as páginas da empresa: resultados, planejamento, anotações, prompts e códigos.",
+    icon: "Globe",
+    group: "marketing",
+    section: "Estratégia e oferta",
+    minRole: "manager",
+  },
+  {
     href: "/app/marketing/cronograma",
     label: "Cronograma",
     description: "As tarefas da semana: o que é da agência e o que é do cliente.",

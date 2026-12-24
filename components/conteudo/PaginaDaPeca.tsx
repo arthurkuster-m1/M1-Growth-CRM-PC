@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ControleDoEditor } from "@/components/anotacoes/EditorDeNotas";
@@ -47,6 +47,7 @@ import {
   type DadosDaPeca,
   type TextosDaPeca,
 } from "@/hooks/conteudo/usePecas";
+import { useSalvarSozinho } from "@/hooks/useSalvarSozinho";
 import { nosDosBlocos } from "@/lib/anotacoes/converter-blocos";
 import { emBranco, MAXIMO_DE_BLOCOS_NA_RAIZ, semAnotacoes } from "@/lib/anotacoes/documento";
 import { documentoEmTexto } from "@/lib/anotacoes/documento-em-texto";
@@ -179,72 +180,18 @@ function PecaDoCliente({ dados }: { dados: DadosDaPeca }) {
   );
 }
 
-/** Guarda o texto sozinho, uma gravação por vez e na ordem; `esperar` termina o que está pendente. */
-function useSalvarSozinho(id: string) {
-  const { salvarConteudo } = useAcoesDasPecas();
-  const [estado, setEstado] = useState<"salvo" | "salvando" | "erro">("salvo");
-  const pendente = useRef<TextosDaPeca | null>(null);
-  const relogio = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fila = useRef<Promise<boolean>>(Promise.resolve(true));
-  const gravar = useRef(salvarConteudo);
-  useEffect(() => {
-    gravar.current = salvarConteudo;
-  });
-
-  const esperar = useCallback((): Promise<boolean> => {
-    if (relogio.current) clearTimeout(relogio.current);
-    relogio.current = null;
-    fila.current = fila.current.then(async () => {
-      const lote = pendente.current;
-      if (!lote) return true;
-      pendente.current = null;
-      try {
-        await gravar.current(id, lote);
-        if (!pendente.current) setEstado("salvo");
-        return true;
-      } catch {
-        // Nada se perde: o que não gravou volta para a fila, por baixo do que foi escrito depois.
-        pendente.current = { ...lote, ...(pendente.current ?? {}) };
-        setEstado("erro");
-        return false;
-      }
-    });
-    return fila.current;
-  }, [id]);
-
-  const mudar = useCallback(
-    (parte: TextosDaPeca) => {
-      pendente.current = { ...(pendente.current ?? {}), ...parte };
-      setEstado("salvando");
-      if (relogio.current) clearTimeout(relogio.current);
-      relogio.current = setTimeout(() => void esperar(), 900);
-    },
-    [esperar],
-  );
-
-  useEffect(() => {
-    const aoSair = (e: BeforeUnloadEvent) => {
-      if (pendente.current) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", aoSair);
-    return () => {
-      window.removeEventListener("beforeunload", aoSair);
-      void esperar();
-    };
-  }, [esperar]);
-
-  return { estado, mudar, esperar };
-}
-
 function PecaDaAgencia({ dados, voltarPara }: { dados: DadosDaPeca; voltarPara: string }) {
   const { peca, gancho_id, historico, org_id } = dados;
   const { linhas, canais, pecas } = usePecas();
-  const { editar, mudarStatus, trocarStatus, apagar, trocarGancho, marcar } = useAcoesDasPecas();
+  const { editar, mudarStatus, trocarStatus, apagar, trocarGancho, marcar, salvarConteudo } =
+    useAcoesDasPecas();
   const { etapas, legenda_limite, hora_prevista } = dados;
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
-  const { estado, mudar, esperar } = useSalvarSozinho(peca.id);
+  const { estado, mudar, esperar } = useSalvarSozinho<TextosDaPeca>((lote) =>
+    salvarConteudo(peca.id, lote),
+  );
   // O texto na tela é o da pessoa; o do servidor só entra quando a peça abre.
   const [blocos, setBlocos] = useState(peca.blocos);
   const [criativos, setCriativos] = useState(peca.criativos);
