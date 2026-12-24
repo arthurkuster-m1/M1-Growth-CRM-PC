@@ -62,16 +62,34 @@ void esbuild
       contents: `
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { lerTextoDaPagina } from "@/lib/marketing/texto-estruturado";
 const alvos = process.argv.slice(2).flatMap((a) =>
   statSync(a).isDirectory() ? readdirSync(a).filter((n) => n.endsWith(".md")).map((n) => join(a, n)) : [a]);
 if (!alvos.length) { console.error("Uso: node conferir.mjs <arquivo ou pasta> ..."); process.exit(2); }
-let erros = 0;
-for (const arquivo of alvos) {
-  const linhas = readFileSync(arquivo, "utf8").split(/\\r?\\n/);
+// Linha igual à do molde = texto de exemplo esquecido. É aviso: coluna vazia (link sem endereço) e
+// imagem ficam iguais de propósito.
+const blocoDe = (linhas) => {
   const abre = linhas.findIndex((l) => /^\`\`\`/.test(l));
   const fecha = abre < 0 ? -1 : linhas.findIndex((l, i) => i > abre && /^\`\`\`\\s*$/.test(l));
+  return { abre, fecha };
+};
+const linhasDe = (arquivo) => readFileSync(arquivo, "utf8").split(/\\r?\\n/);
+const ehExemplo = (l) => l.trim().length > 30 && !/^(#|:::)/.test(l) && !/\\|\\s*(\\||$)/.test(l);
+const pastaDosMoldes = fileURLToPath(new URL("reference", import.meta.url));
+const exemplos = new Set(readdirSync(pastaDosMoldes).filter((n) => !n.startsWith("_")).flatMap((n) => {
+  const linhas = linhasDe(join(pastaDosMoldes, n));
+  const { abre, fecha } = blocoDe(linhas);
+  return linhas.slice(abre + 1, fecha).filter(ehExemplo).map((l) => l.trim());
+}));
+let erros = 0;
+for (const arquivo of alvos) {
+  const linhas = linhasDe(arquivo);
+  const { abre, fecha } = blocoDe(linhas);
   if (abre < 0 || fecha < 0) { console.log("ERRO " + arquivo + ": sem o bloco de código da página"); erros++; continue; }
+  linhas.slice(abre + 1, fecha).forEach((l, i) => {
+    if (exemplos.has(l.trim())) console.log("AVISO " + arquivo + ", linha " + (abre + 2 + i) + ": texto de exemplo do molde: " + l.trim().slice(0, 80));
+  });
   let n = 0;
   const lido = lerTextoDaPagina(linhas.slice(abre + 1, fecha).join("\\n"), () => "i" + n++);
   if (!lido.problemas.length && lido.blocos.length) { console.log("OK   " + arquivo + ": " + lido.blocos.length + " blocos"); continue; }
