@@ -60,6 +60,28 @@ describe("destinos da Central", () => {
     expect(l.queries[0]?.org).toBe(ORG);
     if (ref === "channel_session") expect(l.queries[0]?.archived).toBe(true);
   });
+  it("parcela a cobrar: o gestor cai nas parcelas do cliente; o atendente, na ficha dele", async () => {
+    for (const [role, href] of [
+      ["manager", `/app/financas/clientes?cliente=${ID}`],
+      ["agent", `/app/contacts/${ID}`],
+    ] as const) {
+      const l = leitor();
+      const [item] = await resolverDestinosDosAvisos(l.client, ORG, role, [aviso("other", "cobranca_do_cliente")]);
+      expect(item?.destination).toMatchObject({ estado: "disponivel", href });
+      expect(l.queries).toEqual([{ table: "contacts", org: ORG, ids: [ID] }]);
+    }
+  });
+  it("todo tipo de aviso leva a alguma página, mesmo sem registro para abrir", async () => {
+    const avisos = Object.keys(POLITICAS_DE_AVISO).map(kind => aviso(kind, "coisa_desconhecida", null));
+    const itens = await resolverDestinosDosAvisos(leitor().client, ORG, "admin", avisos);
+    for (const { kind, destination: d } of itens) expect((d.estado === "disponivel" ? d : d.pagina)?.href, kind).toMatch(/^\/app\//);
+    // O aviso antigo, um por empresa, já abre as vencidas; quem é atendente não recebe porta fechada.
+    const velho = aviso("other", "parcelas_vencidas", ORG);
+    const [gestor] = await resolverDestinosDosAvisos(leitor().client, ORG, "manager", [velho]);
+    expect(gestor?.destination).toMatchObject({ pagina: { href: "/app/financas/clientes?situacao=vencidas" } });
+    const [atendente] = await resolverDestinosDosAvisos(leitor().client, ORG, "agent", [velho]);
+    expect(atendente?.destination).not.toHaveProperty("pagina");
+  });
   it("consulta por tipo e deduplica IDs, não N+1", async () => {
     const l = leitor();
     await resolverDestinosDosAvisos(l.client, ORG, "agent", [...Array.from({ length: 150 }, () => aviso()), aviso("handoff", "contact")]);

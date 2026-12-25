@@ -127,6 +127,8 @@ export interface Venda {
   recurrence_active: boolean;
   /** Assinatura: quantos meses de parcelas previstas o sistema mantém à frente (1 a 12). */
   recurrence_ahead: number;
+  /** Contrato com prazo: o total de parcelas mensais (vazio = sem prazo). Migration 0741. */
+  recurrence_months?: number | null;
   created_at: string;
   itens?: ItemDaVenda[];
   parcelas?: ParcelaDaVenda[];
@@ -189,6 +191,7 @@ const camposSchema = z.object({
   closed_on: dia.nullable(),
   recurrence_active: z.boolean(),
   recurrence_ahead: z.number().int().min(1).max(12),
+  recurrence_months: z.number().int().min(1).max(120).nullable(),
   /** Quem da equipe é o responsável pela venda (mora no card do funil da venda). */
   responsavel_id: z.string().uuid().nullable(),
   itens: z.array(itemSchema).max(50),
@@ -304,10 +307,14 @@ export function statusDaOportunidade(
 }
 
 /** As colunas da oportunidade que a venda lê (com as junções que as telas pedem). */
-export const SELECAO_DA_OPORTUNIDADE =
+const COLUNAS_DA_OPORTUNIDADE =
   "id, contact_id, pipeline_id, stage_id, status, title, nome_da_venda, description, value_cents, currency, expected_close_date, paid_on, closed_at, created_at, owner_user_id, demand_campaign_id, demand_landing_page_id, demand_creative_id, source, source_metadata, is_recurring, recurrence_active, recurrence_ahead, payment_method, installments, reference, notes, proxima_acao, proxima_acao_em, " +
   "contact:contacts(name, display_name, phone_number), campaign:demand_campaigns(name), creative:demand_campaign_creatives(name), landing_page:demand_campaign_landing_pages(name), pipeline:crm_pipelines(name), stage:crm_stages!crm_leads_stage_id_fkey(name), " +
   "items:crm_sale_items(id, product_id, product_name, quantity, amount_cents, position), payments:crm_sale_payments(id, number, due_on, paid_on, amount_cents, status, forma, origem_do_pagamento, id_externo)";
+
+export const SELECAO_DA_OPORTUNIDADE = `recurrence_months, ${COLUNAS_DA_OPORTUNIDADE}`;
+/** A mesma leitura num banco que ainda não recebeu a 0741 (o prazo do contrato). */
+export const SELECAO_DA_OPORTUNIDADE_SEM_PRAZO = COLUNAS_DA_OPORTUNIDADE;
 
 /** Uma oportunidade (linha de `crm_leads` com `SELECAO_DA_OPORTUNIDADE`) no formato da venda. */
 export function vendaDaOportunidade(l: Record<string, unknown>): Venda {
@@ -360,6 +367,7 @@ export function vendaDaOportunidade(l: Record<string, unknown>): Venda {
     closed_on: fechado ?? (l.paid_on as string | null) ?? null,
     recurrence_active: l.recurrence_active === true,
     recurrence_ahead: Number(l.recurrence_ahead) || 1,
+    recurrence_months: Number(l.recurrence_months) || null,
     created_at: l.created_at,
     contact: l.contact,
     campaign: l.campaign,

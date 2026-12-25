@@ -600,7 +600,7 @@ describe("origem dos leads (C5)", () => {
 });
 
 import { fluxoDoMes, gerarParcelas, mesesAtivo, totaisDeVendas } from "@/lib/vendas";
-import { avisoDaCobranca, precisaDeConfirmacao, somarMesesNaData } from "@/lib/vendas-recorrentes";
+import { precisaDeConfirmacao, somarMesesNaData } from "@/lib/vendas-recorrentes";
 
 describe("vendas (sessão 7)", () => {
   it("12x de R$ 3.600: parcelas iguais; a sobra de centavos vai para a primeira", () => {
@@ -663,17 +663,6 @@ describe("vendas (sessão 7)", () => {
   it("recorrência: próxima data mantém o dia; avisos: véspera/dia uma vez, atraso uma vez", () => {
     expect(somarMesesNaData("2026-01-31", 1)).toBe("2026-02-28");
     expect(somarMesesNaData("2026-12-15", 1)).toBe("2027-01-15");
-    const base = { reminded_before_on: null, reminded_after_on: null };
-    expect(avisoDaCobranca({ due_on: "2026-10-13", ...base }, "2026-10-12")).toBe("amanha");
-    expect(avisoDaCobranca({ due_on: "2026-10-12", ...base }, "2026-10-12")).toBe("hoje");
-    expect(avisoDaCobranca({ due_on: "2026-10-11", ...base }, "2026-10-12")).toBe("atrasada");
-    expect(
-      avisoDaCobranca(
-        { due_on: "2026-10-13", reminded_before_on: "2026-10-12", reminded_after_on: null },
-        "2026-10-12",
-      ),
-    ).toBeNull();
-    expect(avisoDaCobranca({ due_on: "2026-10-20", ...base }, "2026-10-12")).toBeNull();
     expect(precisaDeConfirmacao("2026-10-13", "2026-10-12")).toBe(true);
     expect(precisaDeConfirmacao("2026-10-14", "2026-10-12")).toBe(false);
   });

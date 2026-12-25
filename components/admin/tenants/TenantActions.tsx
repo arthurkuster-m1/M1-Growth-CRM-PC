@@ -32,7 +32,7 @@ export function TenantActions({ organizationId, organizationName, status }: Tena
 
   return (
     <>
-      <div className="space-y-4 rounded-lg border bg-card p-5">
+      <div id="empresa-acoes" className="scroll-mt-24 space-y-4 rounded-lg border bg-card p-5">
         <h2 className="text-sm font-semibold tracking-wider text-text-muted uppercase">
           {t("Ações")}
         </h2>

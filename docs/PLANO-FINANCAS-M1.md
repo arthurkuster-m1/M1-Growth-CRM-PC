@@ -138,3 +138,21 @@ Pedido do Arthur: deixar as Finanças do CRM "extremamente parecidas" com o app 
 - CRM › Vendas ganhou a coluna "Categoria de receita" (só preenche para gerente ou acima).
 - Categoria ou anotação mudada à mão não é sobrescrita.
 - A 0721 foi aplicada na VPS em 22/12/2026.
+
+## 12. Clientes, contrato com prazo e alertas que levam ao lugar certo (25/12/2026)
+
+Pedido do Arthur: "quero que todo alerta leve para algum lugar"; nas Finanças, "uma área de gestão de clientes" com todas as parcelas previstas e pagas de cada um; e "fechei um contrato de 6 meses" gerando sozinho os 6 lançamentos previstos.
+
+**O que já existia:** a venda (a oportunidade) tem parcelas (`crm_sale_payments`) e cada parcela já vira uma entrada das Finanças por gatilho (seção 4). A recorrência existia sem prazo: o cron mantém N meses à frente para sempre.
+
+| Fase | Entrega |
+|---|---|
+| **C1 — Contrato com prazo** | `crm_leads.recurrence_months` (migration **0741**; vazio = sem prazo). Na venda, "Recorrente" pergunta **Contrato com prazo** (3, 6, 12 ou outro número de meses) ou **Sem prazo**. Escolher os meses gera na hora todas as parcelas, no valor por mês, a partir da primeira cobrança. O cron nunca passa do prazo e encerra a recorrência um mês depois da última parcela, se nada ficou em aberto. Renovar = aumentar o número de meses. |
+| **C2 — Finanças › Clientes** | `/app/financas/clientes` (gerente ou acima). Lista de clientes com recebido, a receber e vencido, ou todas as parcelas; busca, situação e mês. Cliente aberto (`?cliente=`): as vendas dele com as parcelas, e em cada parcela receber, mudar valor/vencimento, desfazer e cancelar. "Abrir a venda" abre o mesmo painel do CRM. `?parcela=` abre no cliente dono dela; `?situacao=vencidas` filtra. |
+| **C3 — Alertas com destino** | O aviso "Parcelas vencidas" deixa de ser um por empresa e vira **um por cliente**, com a lista das parcelas; o toque abre Finanças › Clientes naquele cliente (atendente, que não vê as Finanças, cai na ficha do contato). Receber, adiar ou cancelar atualiza o aviso na hora. Todo aviso da Central sem um registro para abrir ganha um botão para a página do assunto (`PAGINA_DO_ASSUNTO`, `lib/ai/inbox-destino.ts`). |
+
+**Regras:**
+- O dinheiro continua morando nas parcelas da venda. A tela Clientes não tem tabela própria: lê e grava as parcelas pelas mesmas rotas do CRM, e o gatilho atualiza os Lançamentos.
+- "A receber" é o que ainda está no prazo; "vencido" é separado. Os três números somam o total.
+- Parcela prevista de venda perdida conta como cancelada (mesma regra do gatilho).
+- Sem a 0741 aplicada tudo continua funcionando; só o prazo do contrato não fica guardado (as parcelas são geradas do mesmo jeito).

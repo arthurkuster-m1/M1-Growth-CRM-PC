@@ -17,9 +17,12 @@ import {
   completarItensComProduto,
   definirResponsavelDaVenda,
   gravarItensEParcelas,
+  gravarOportunidade,
+  lerOportunidades,
 } from "@/lib/vendas-servidor";
+import { atualizarCobrancaDoCliente } from "@/lib/vendas-cobrancas-servidor";
 import { faltaParaPagar, mensagemDaFalta } from "@/lib/vendas-pagamento";
-import { SELECAO_DA_OPORTUNIDADE, edicaoDeVendaSchema, vendaDaOportunidade } from "@/lib/vendas";
+import { edicaoDeVendaSchema, vendaDaOportunidade } from "@/lib/vendas";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -47,7 +50,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
 
   const { data: existe } = await supabase
     .from("crm_leads")
-    .select("id, status, owner_user_id, payment_method")
+    .select("id, status, owner_user_id, payment_method, contact_id")
     .eq("id", id)
     .eq("organization_id", orgId)
     .maybeSingle();
@@ -102,11 +105,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     ...(pagamentos && pagamentos.length > 0 ? { installments: pagamentos.length } : {}),
   };
   if (Object.keys(patch).length > 0) {
-    const { error } = await supabase
-      .from("crm_leads")
-      .update(patch)
-      .eq("id", id)
-      .eq("organization_id", orgId);
+    const { error } = await gravarOportunidade(patch, (c) =>
+      supabase.from("crm_leads").update(c).eq("id", id).eq("organization_id", orgId),
+    );
     if (error) return fail("internal_error", "Erro ao salvar a venda.", 500, { requestId });
   }
   if (responsavel !== undefined) {
@@ -214,11 +215,14 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
   // A venda puxa o compromisso: quem comprou compareceu (ver o helper).
   await concluirCompromissosDaVenda(supabase, orgId, id);
 
-  const { data: venda } = await supabase
-    .from("crm_leads")
-    .select(SELECAO_DA_OPORTUNIDADE)
-    .eq("id", id)
-    .single();
+  // O dinheiro mudou: o aviso de parcela vencida deste cliente acompanha na hora.
+  if (pagamentos !== undefined || status !== undefined) {
+    await atualizarCobrancaDoCliente(orgId, (existe as { contact_id: string | null }).contact_id);
+  }
+
+  const { data: venda } = await lerOportunidades((colunas) =>
+    supabase.from("crm_leads").select(colunas).eq("id", id).single(),
+  );
   return ok(
     { venda: vendaDaOportunidade(venda as unknown as Record<string, unknown>) },
     { requestId },
@@ -251,11 +255,17 @@ export async function DELETE(_req: NextRequest, ctx: Ctx): Promise<Response> {
       { requestId },
     );
   }
-  const { error } = await supabase
+  const { data: apagada, error } = await supabase
     .from("crm_leads")
     .delete()
     .eq("id", id)
-    .eq("organization_id", orgId);
+    .eq("organization_id", orgId)
+    .select("contact_id")
+    .maybeSingle();
   if (error) return fail("internal_error", "Erro ao apagar a venda.", 500, { requestId });
+  await atualizarCobrancaDoCliente(
+    orgId,
+    (apagada as { contact_id: string | null } | null)?.contact_id ?? null,
+  );
   return ok({ apagado: true }, { requestId });
 }

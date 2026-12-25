@@ -15,7 +15,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api/client";
 import { useT } from "@/hooks/i18n/useT";
+import { cn } from "@/lib/utils";
+import { MAXIMO_DE_MESES, parcelasDoContrato } from "@/lib/vendas-contrato";
 import { somarMesesNaData } from "@/lib/vendas-recorrentes";
+import { PrazoDoContrato } from "@/components/vendas/PrazoDoContrato";
 import { useCatalogoDeProdutos } from "@/hooks/vendas/useCatalogoDeProdutos";
 import { lerNumero } from "@/lib/marketing/calculadora";
 import { SeletorDaFormaDePagamento } from "@/components/vendas/SeletorDaFormaDePagamento";
@@ -78,7 +81,7 @@ export interface ClienteOpcao {
 export interface DadosDaVenda {
   id?: string;
   contact_id: string;
-  status: "interesse" | "comprometida" | "concluida" | "cancelada";
+  status: "interesse" | "comprometida" | "concluida" | "recorrencia_ativa" | "cancelada";
   itens: Array<{ product_id: string; quantity: number; amount_cents: number }>;
   pagamentos: Array<{
     number: number;
@@ -99,6 +102,8 @@ export interface DadosDaVenda {
   name?: string;
   /** Assinatura: quantos meses de parcelas previstas o sistema mantém à frente (1 a 12). */
   recurrence_ahead?: number;
+  /** Contrato com prazo: o total de meses (null = sem prazo). */
+  recurrence_months?: number | null;
   /** Quem da equipe é o responsável pela venda (só vem quando mudou). */
   responsavel_id?: string | null;
   /** Oportunidade nova: o funil em que ela entra. */
@@ -227,6 +232,13 @@ export function DialogoDaVenda({
   // Rascunho da recorrência: só vale (e gera as parcelas) quando clicar em "Aplicar".
   const [mesesRascunho, setMesesRascunho] = useState(venda?.recurrence_ahead ?? 1);
   const [valorRascunho, setValorRascunho] = useState<string | null>(null);
+  // Contrato com prazo ("fechei 6 meses"): o total de meses. Venda que já era recorrente e não tem
+  // prazo continua sem prazo; marcar Recorrente agora começa pelo contrato.
+  const [mesesDoContrato, setMesesDoContrato] = useState(venda?.recurrence_months ?? null);
+  const [comPrazo, setComPrazo] = useState(
+    !venda?.is_recurring || (venda.recurrence_months ?? null) !== null,
+  );
+  const [mesesTexto, setMesesTexto] = useState(String(venda?.recurrence_months ?? ""));
   const [referencia, setReferencia] = useState(venda?.reference ?? "");
   // Comentários e descrição são um bloco só: o que havia nos dois vira um texto.
   const [notas, setNotas] = useState(
@@ -492,7 +504,33 @@ export function DialogoDaVenda({
   }
 
   /** O valor da última parcela (é o que a próxima copia), no formato do campo. */
-  const valorMensal = parcelas.length > 0 ? parcelas[parcelas.length - 1]!.valor : "";
+  const valorMensal =
+    parcelas.length > 0 ? parcelas[parcelas.length - 1]!.valor : total > 0 ? textoDe(total) : "";
+  /**
+   * O contrato com prazo gera TODAS as parcelas na hora em que se escolhe os meses (ou muda o valor
+   * por mês): cada uma já é um lançamento previsto nas Finanças quando a venda grava.
+   */
+  function aplicarContrato(meses: number | null, inicio?: string) {
+    const lido = lerNumero(valorRascunho ?? valorMensal);
+    if (!meses || lido === null || lido <= 0) return;
+    const n = Math.min(MAXIMO_DE_MESES, Math.max(1, Math.round(meses)));
+    setMesesDoContrato(n);
+    setMesesTexto(String(n));
+    setValorRascunho(null);
+    setParcelas((l) =>
+      parcelasDoContrato(
+        // Mudou a data da primeira cobrança: as datas recomeçam dela.
+        (inicio ? [] : l).map((p) => ({ ...p, amount_cents: centavos(p.valor) })),
+        { meses: n, valorCents: Math.round(lido * 100), inicio: inicio || primeiro || hoje() },
+      ).map((p) => ({
+        number: p.number,
+        due_on: p.due_on,
+        valor: textoDe(p.amount_cents),
+        recebida: p.recebida,
+        paid_on: p.paid_on,
+      })),
+    );
+  }
   /**
    * APLICAR a recorrência: o valor mensal vale para todas as parcelas ainda não recebidas e as
    * parcelas previstas são geradas (ou aparadas) até `meses` à frente, na hora — a previsão e o
@@ -600,7 +638,7 @@ export function DialogoDaVenda({
   function aplicarQtdDeParcelas() {
     const n = Math.max(1, Math.min(120, Math.round(lerNumero(qtd) ?? 1)));
     if (total <= 0) return;
-    if (recorrente && parcelas.some((p) => p.recebida)) return;
+    if (recorrente && (comPrazo || parcelas.some((p) => p.recebida))) return;
     if (parcelas.length === n) return;
     const recebidas = parcelas.filter((p) => p.recebida);
     if (recebidas.length === 0) {
@@ -735,8 +773,10 @@ export function DialogoDaVenda({
       status:
         base.length === 0
           ? "interesse"
-          : todasRecebidas && !(recorrente && recorrenciaAtiva)
-            ? "concluida"
+          : todasRecebidas
+            ? recorrente && recorrenciaAtiva
+              ? "recorrencia_ativa"
+              : "concluida"
             : "comprometida",
       itens: itensValidos.map((i) => ({
         product_id: i.produtoId,
@@ -755,6 +795,7 @@ export function DialogoDaVenda({
       recurrence_active: recorrente && recorrenciaAtiva,
       // Escolheu os meses e não clicou em Aplicar? Vale a escolha (a rotina diária completa).
       recurrence_ahead: recorrente ? mesesRascunho : mesesAFrente,
+      recurrence_months: recorrente && comPrazo ? mesesDoContrato : null,
       reference: referencia.trim(),
       notes: notas.trim(),
       expected_close_date: previsao || null,
@@ -856,6 +897,8 @@ export function DialogoDaVenda({
     recorrenciaAtiva,
     mesesRascunho,
     mesesAFrente,
+    comPrazo,
+    mesesDoContrato,
     proximoPassoEm,
     proximoPasso,
     camposEditados,
@@ -1496,27 +1539,33 @@ export function DialogoDaVenda({
                     <span className="text-xs text-muted-foreground">{resumoDaTaxa}</span>
                   ) : null}
                 </label>
-                <label className="grid grid-cols-1 gap-1">
-                  <span className="text-xs text-muted-foreground">{t("Número de parcelas")}</span>
-                  <input
-                    value={qtd}
-                    inputMode="numeric"
-                    onChange={(e) => setQtd(e.target.value.replace(/\D/g, ""))}
-                    onBlur={aplicarQtdDeParcelas}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        aplicarQtdDeParcelas();
-                      }
-                    }}
-                    className={CAMPO}
-                  />
-                </label>
+                {recorrente && recorrenciaAtiva && comPrazo ? null : (
+                  <label className="grid grid-cols-1 gap-1">
+                    <span className="text-xs text-muted-foreground">{t("Número de parcelas")}</span>
+                    <input
+                      value={qtd}
+                      inputMode="numeric"
+                      onChange={(e) => setQtd(e.target.value.replace(/\D/g, ""))}
+                      onBlur={aplicarQtdDeParcelas}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          aplicarQtdDeParcelas();
+                        }
+                      }}
+                      className={CAMPO}
+                    />
+                  </label>
+                )}
                 <label className="grid grid-cols-1 gap-1">
                   <span className="text-xs text-muted-foreground">{t("Primeira parcela em")}</span>
                   <CampoDeData
                     valor={primeiro}
-                    aoMudar={setPrimeiro}
+                    aoMudar={(dia) => {
+                      setPrimeiro(dia);
+                      if (recorrente && comPrazo && dia && !parcelas.some((p) => p.recebida))
+                        aplicarContrato(mesesDoContrato, dia);
+                    }}
                     rotulo={t("Primeira parcela em")}
                     className="w-full"
                   />
@@ -1568,14 +1617,48 @@ export function DialogoDaVenda({
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {recorrenciaAtiva
-                      ? t(
-                          "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera, no dia e no dia seguinte para você confirmar se o lead pagou e se o valor mudou. Nada é dado como pago sozinho.",
-                        )
+                      ? comPrazo
+                        ? "Escolha por quantos meses é o contrato: todas as parcelas são criadas agora como previstas e já aparecem nas Finanças. O sistema avisa na véspera do vencimento; nada é dado como pago sozinho."
+                        : "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera do vencimento para você confirmar se o cliente pagou e se o valor mudou. Nada é dado como pago sozinho."
                       : t(
                           "Encerrada: a oportunidade e as parcelas já recebidas ficam no histórico (e no LTV). Nenhuma parcela nova é criada nem cobrada.",
                         )}
                   </p>
                   {recorrenciaAtiva ? (
+                    <div role="group" aria-label="Prazo da recorrência" className="grid grid-cols-2 gap-2">
+                      {[
+                        { prazo: true, rotulo: "Contrato com prazo" },
+                        { prazo: false, rotulo: "Sem prazo" },
+                      ].map((o) => (
+                        <button
+                          key={o.rotulo}
+                          type="button"
+                          aria-pressed={comPrazo === o.prazo}
+                          onClick={() => setComPrazo(o.prazo)}
+                          className={cn(
+                            "min-h-11 rounded-xl border bg-card px-2 text-sm font-medium",
+                            comPrazo === o.prazo
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "hover:bg-secondary",
+                          )}
+                        >
+                          {o.rotulo}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {recorrenciaAtiva && comPrazo ? (
+                    <PrazoDoContrato
+                      texto={mesesTexto}
+                      aoDigitar={setMesesTexto}
+                      aoAplicar={aplicarContrato}
+                      escolhido={mesesDoContrato}
+                      valor={valorRascunho ?? valorMensal}
+                      aoMudarValor={setValorRascunho}
+                      parcelas={parcelas.map((p) => ({ ...p, cents: centavos(p.valor) }))}
+                    />
+                  ) : null}
+                  {recorrenciaAtiva && !comPrazo ? (
                     <>
                       <div className="grid gap-2 sm:grid-cols-2">
                         <label className="grid gap-1">
@@ -1700,7 +1783,7 @@ export function DialogoDaVenda({
                   {t("Gere as parcelas para registrar quando cada uma cai na conta.")}
                 </p>
               )}
-              {parcelas.length > 0 && Math.abs(diferenca) > 1 ? (
+              {!recorrente && parcelas.length > 0 && Math.abs(diferenca) > 1 ? (
                 <p
                   role="alert"
                   className="rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-fg"

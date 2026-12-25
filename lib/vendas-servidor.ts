@@ -2,6 +2,9 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { comColunasNovas } from "@/lib/financas/servidor";
+import { SELECAO_DA_OPORTUNIDADE, SELECAO_DA_OPORTUNIDADE_SEM_PRAZO } from "@/lib/vendas";
+
 /**
  * Toda venda é de um PRODUTO CADASTRADO (Produtos e Ofertas). Confere que cada item aponta para
  * um produto desta empresa e completa o nome (o nome da venda é o do cadastro, mesmo que o valor
@@ -90,9 +93,37 @@ interface ParcelaParaGravar {
   status: "prevista" | "recebida" | "cancelada";
 }
 
+interface ParcelaExistente {
+  id: string;
+  number: number;
+  status: string;
+}
+
+/**
+ * Qual parcela gravada é qual parcela da tela: a 1ª em aberto ou recebida é a 1ª da tela, e assim
+ * por diante. As canceladas ficam de fora dos dois lados (a tela não as edita), e por isso o número
+ * não serve: com a nº 2 cancelada, a tela manda 1 e 2 onde o banco tem 1 e 3. As novas continuam a
+ * numeração do banco, sem repetir.
+ */
+export function casarParcelas<T extends { number: number; status: string }>(
+  existentes: readonly ParcelaExistente[],
+  daTela: readonly T[],
+): { pares: Array<{ alvo: string; parcela: T }>; novas: T[]; sobrando: string[] } {
+  const emOrdem = <P extends { number: number; status: string }>(l: readonly P[]) =>
+    l.filter((p) => p.status !== "cancelada").sort((a, b) => a.number - b.number);
+  const vivas = emOrdem(existentes);
+  const tela = emOrdem(daTela);
+  const maior = Math.max(0, ...existentes.map((p) => p.number));
+  return {
+    pares: tela.slice(0, vivas.length).map((parcela, i) => ({ alvo: vivas[i]!.id, parcela })),
+    novas: tela.slice(vivas.length).map((p, i) => ({ ...p, number: maior + i + 1 })),
+    sobrando: vivas.slice(tela.length).map((p) => p.id),
+  };
+}
+
 /**
  * Grava os produtos e as parcelas de uma OPORTUNIDADE. Os itens substituem os anteriores; as
- * parcelas são atualizadas pelo número (e só se cria/apaga o que mudou), assim forma, origem, id
+ * parcelas são atualizadas pela ordem (e só se cria/apaga o que mudou), assim forma, origem, id
  * externo, quem confirmou e os avisos de cada parcela não se perdem. Parcela cancelada fica.
  * Devolve `false` se algum passo falhou.
  */
@@ -130,18 +161,9 @@ export async function gravarItensEParcelas(
       .select("id, number, status")
       .eq("lead_id", leadId)
       .eq("organization_id", organizationId);
-    const vivas = ((existentes ?? []) as Array<{ id: string; number: number; status: string }>)
-      .filter((p) => p.status !== "cancelada")
-      .sort((a, b) => a.number - b.number);
-    const usadas = new Set<string>();
-    const novas: ParcelaParaGravar[] = [];
-    for (const p of pagamentos) {
-      const alvo = vivas.find((e) => e.number === p.number && !usadas.has(e.id));
-      if (!alvo) {
-        novas.push(p);
-        continue;
-      }
-      usadas.add(alvo.id);
+    const gravadas = (existentes ?? []) as ParcelaExistente[];
+    const { pares, novas, sobrando } = casarParcelas(gravadas, pagamentos);
+    for (const { alvo, parcela: p } of pares) {
       const { error } = await supabase
         .from("crm_sale_payments")
         .update({
@@ -150,11 +172,10 @@ export async function gravarItensEParcelas(
           amount_cents: p.amount_cents,
           status: p.status,
         })
-        .eq("id", alvo.id)
+        .eq("id", alvo)
         .eq("organization_id", organizationId);
       if (error) return false;
     }
-    const sobrando = vivas.filter((e) => !usadas.has(e.id)).map((e) => e.id);
     if (sobrando.length > 0) {
       await supabase
         .from("crm_sale_payments")
@@ -243,6 +264,7 @@ export function camposDaOportunidade(c: {
   is_recurring?: boolean;
   recurrence_active?: boolean;
   recurrence_ahead?: number;
+  recurrence_months?: number | null;
   payment_method?: string;
   installments?: number;
   reference?: string;
@@ -257,10 +279,32 @@ export function camposDaOportunidade(c: {
   if (c.is_recurring !== undefined) o.is_recurring = c.is_recurring;
   if (c.recurrence_active !== undefined) o.recurrence_active = c.recurrence_active;
   if (c.recurrence_ahead !== undefined) o.recurrence_ahead = c.recurrence_ahead;
+  if (c.recurrence_months !== undefined) o.recurrence_months = c.recurrence_months;
   if (c.payment_method !== undefined) o.payment_method = c.payment_method;
   if (c.installments !== undefined) o.installments = c.installments;
   if (c.reference !== undefined) o.reference = c.reference;
   if (c.notes !== undefined) o.notes = c.notes;
   if (c.demand_campaign_id !== undefined) o.demand_campaign_id = c.demand_campaign_id;
   return o;
+}
+
+type Resposta = { error: { code?: string; message?: string } | null };
+
+/**
+ * Lê oportunidades com as colunas da venda. A 0741 (prazo do contrato) é aplicada à mão na VPS
+ * depois do deploy: até lá a leitura é refeita sem ela, e as vendas não somem da tela.
+ */
+export const lerOportunidades = <R extends Resposta>(rodar: (colunas: string) => PromiseLike<R>) =>
+  comColunasNovas(SELECAO_DA_OPORTUNIDADE, SELECAO_DA_OPORTUNIDADE_SEM_PRAZO, rodar);
+
+/** O mesmo cuidado ao gravar: sem a coluna, grava todo o resto (nada tinha sido gravado). */
+export async function gravarOportunidade<R extends Resposta>(
+  campos: Record<string, unknown>,
+  rodar: (campos: Record<string, unknown>) => PromiseLike<R>,
+): Promise<R> {
+  const r = await rodar(campos);
+  if (!r.error || !("recurrence_months" in campos)) return r;
+  if (r.error.code !== "PGRST204" && r.error.code !== "42703") return r;
+  const { recurrence_months: _prazo, ...resto } = campos;
+  return rodar(resto);
 }

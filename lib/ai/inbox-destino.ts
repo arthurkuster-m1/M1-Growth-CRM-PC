@@ -7,10 +7,16 @@ import { logger } from "@/lib/logger";
 /** DTO projetado no servidor. O browser nunca deriva URLs de referências livres. */
 export type DestinoDoAviso =
   | { estado: "disponivel"; rotulo: string; href: string; orientacao?: string }
-  | { estado: "sem_permissao" | "indisponivel" | "sem_destino"; orientacao: string };
+  | {
+      estado: "sem_permissao" | "indisponivel" | "sem_destino";
+      orientacao: string;
+      /** Não há um registro para abrir, mas o assunto tem uma página: todo aviso leva a algum lugar. */
+      pagina?: { rotulo: string; href: string };
+    };
 
 interface ReferenciaDoAviso { kind: string; ref_kind: string | null; ref_id: string | null }
-interface Alvo { tabela: string; papel: Role; rotulo: string; href: (id: string, pipelineId?: string) => string; ativo?: boolean }
+interface Alvo { tabela: string; papel: Role; rotulo: string; href: (id: string, pipelineId?: string) => string; ativo?: boolean;
+  /** Quem é gestor abre outro lugar (as Finanças, que o atendente não vê). */ doGestor?: { rotulo: string; href: (id: string) => string } }
 
 /** Apenas entidades que têm produtor e superfície atual; agenda nasce com a Task 6. */
 export const REFERENCIAS_DE_AVISO = {
@@ -18,6 +24,10 @@ export const REFERENCIAS_DE_AVISO = {
   appointment: {tabela:"calendar_appointments",papel:"agent",rotulo:"Abrir compromisso",href:(id:string)=>`/app/agenda?compromisso=${id}`},
   conversation: { tabela: "conversations", papel: "agent", rotulo: "Abrir conversa", href: (id: string) => `/app/inbox/${id}` },
   contact: { tabela: "contacts", papel: "agent", rotulo: "Ver contato", href: (id: string) => `/app/contacts/${id}` },
+  // As parcelas a cobrar de um cliente (`lib/vendas-cobrancas-servidor.ts`): o gestor cai na gestão de
+  // pagamentos dele, com a venda de cada parcela; o atendente, na ficha, onde estão as vendas.
+  cobranca_do_cliente: { tabela: "contacts", papel: "agent", rotulo: "Ver as vendas do cliente", href: (id: string) => `/app/contacts/${id}`,
+    doGestor: { rotulo: "Ver as parcelas", href: (id: string) => `/app/financas/clientes?cliente=${id}` } },
   lead: { tabela: "crm_leads", papel: "agent", rotulo: "Abrir negócio", href: (id: string, pipelineId?: string) => `/app/pipelines/${pipelineId}?lead=${id}` },
   followup_enrollment: { tabela: "followup_enrollments", papel: "viewer", rotulo: "Abrir acompanhamento", href: (id: string) => `/app/ai/followups/enrollments/${id}` },
   channel_session: { tabela: "channel_sessions", papel: "admin", rotulo: "Revisar conexão", href: () => "/app/connections", ativo: true },
@@ -119,7 +129,7 @@ export const POLITICAS_DE_AVISO = {
     orientacao: "A IA não respondeu nem vai responder sozinha às conversas que chegaram durante a suspensão. Abra o Inbox e procure-as nas abas Fila e Automático.",
     geral: { papel: "agent", href: "/app/inbox", rotulo: "Abrir o Inbox" },
   },
-  other: { refs: ["lead", "channel_session", "appointment", "ai_agent", "ai_provider_credential", "agent_case"], orientacao: "Confira a situação descrita neste aviso com a pessoa responsável." },
+  other: { refs: ["cobranca_do_cliente", "lead", "channel_session", "appointment", "ai_agent", "ai_provider_credential", "agent_case"], orientacao: "Confira a situação descrita neste aviso com a pessoa responsável." },
 } satisfies Record<InboxKind, Politica>;
 
 /**
@@ -144,6 +154,80 @@ const ROTULO_POR_KIND: Record<string, string> = {
 const SEM_DESTINO: DestinoDoAviso = { estado: "sem_destino", orientacao: "Este aviso não tem um contexto que possa ser aberto nesta versão." };
 const INDISPONIVEL: DestinoDoAviso = { estado: "indisponivel", orientacao: "Este contexto não está disponível para você. Ele pode ter sido removido ou seu acesso pode ter mudado." };
 const uuid = z.uuid();
+
+const INBOX: ContextoGeral = { papel: "agent", href: "/app/inbox", rotulo: "Abrir o Inbox" };
+const AGENDA: ContextoGeral = { papel: "agent", href: "/app/agenda", rotulo: "Abrir a Agenda" };
+const CASOS: ContextoGeral = { papel: "agent", href: "/app/ai/cases", rotulo: "Ver os atendimentos" };
+const OPORTUNIDADES: ContextoGeral = { papel: "agent", href: "/app/clientes?visao=oportunidades", rotulo: "Abrir Oportunidades" };
+const CLIENTES: ContextoGeral = { papel: "agent", href: "/app/clientes?visao=clientes", rotulo: "Abrir Clientes" };
+const USO_DE_IA: ContextoGeral = { papel: "manager", href: "/app/ai/usage", rotulo: "Abrir uso de IA" };
+const FOLLOWUPS: ContextoGeral = { papel: "manager", href: "/app/ai/followups", rotulo: "Abrir os follow-ups" };
+const AGENTES: ContextoGeral = { papel: "manager", href: "/app/ai/agents", rotulo: "Abrir os assistentes" };
+const CREDENCIAIS: ContextoGeral = { papel: "admin", href: "/app/ai/credentials", rotulo: "Revisar credenciais" };
+
+/**
+ * A PÁGINA DO ASSUNTO: para onde o aviso leva quando não há (ou não existe mais) o registro dele.
+ * É a mesma página para todo aviso do tipo, então não conta nada sobre o registro. O `Record` cobra:
+ * tipo de aviso novo sem página = erro de build.
+ */
+const PAGINA_DO_ASSUNTO: Record<InboxKind, ContextoGeral> = {
+  case_stale: CASOS,
+  aviso_de_caso_nao_entregue: CASOS,
+  appointment_outcome_required: AGENDA,
+  appointment_recovery_review: AGENDA,
+  routing_unassigned: INBOX,
+  handoff: INBOX,
+  snooze_expired: INBOX,
+  capabilities_missing: INBOX,
+  message_send_stuck: INBOX,
+  promise_unfulfilled: INBOX,
+  jev_pedido_de_humano: INBOX,
+  jev_parar_de_receber: INBOX,
+  org_reativada: INBOX,
+  job_dead: INBOX,
+  event_dead: CONEXOES,
+  qr_rescan: CONEXOES,
+  channel_template_review: CONEXOES,
+  channel_number_alert: CONEXOES,
+  canal_mudo_sem_numero: CONEXOES,
+  budget_exceeded: USO_DE_IA,
+  budget_warning: USO_DE_IA,
+  followup_dead: FOLLOWUPS,
+  followup_sem_agente: FOLLOWUPS,
+  next_action_ambiguous: OPORTUNIDADES,
+  risk_backlog_seeded: OPORTUNIDADES,
+  reactivation_expired: OPORTUNIDADES,
+  contact_proposal_expired: CLIENTES,
+  voice_call_missed: CLIENTES,
+  midia_nao_lida: { papel: "manager", href: "/app/ai/providers", rotulo: "Revisar provedores de IA" },
+  conhecimento_nao_indexado: { papel: "manager", href: "/app/ai/knowledge/sources", rotulo: "Abrir base de conhecimento" },
+  proposta_pronta_para_revisao: OPORTUNIDADES,
+  other: INBOX,
+};
+
+/** `other` junta avisos de origens diferentes: a página vem da referência (inclusive as que não abrem). */
+const PAGINA_DO_AVULSO: Record<string, ContextoGeral> = {
+  cobranca_do_cliente: CLIENTES,
+  lead: OPORTUNIDADES,
+  appointment: AGENDA,
+  agent_case: CASOS,
+  channel_session: CONEXOES,
+  number_health: CONEXOES,
+  janela_de_envio_fechada: CONEXOES,
+  ai_agent: AGENTES,
+  ai_provider_credential: CREDENCIAIS,
+  cache_hit_ratio: USO_DE_IA,
+  lgpd_escalation: { papel: "admin", href: "/app/lgpd/requests", rotulo: "Abrir solicitações LGPD" },
+  // O formato antigo, um por empresa: some na primeira rodada diária das cobranças.
+  parcelas_vencidas: { papel: "manager", href: "/app/financas/clientes?situacao=vencidas", rotulo: "Ver as parcelas vencidas" },
+};
+
+function paginaDoAssunto(item: ReferenciaDoAviso, papel: Role): { rotulo: string; href: string } | undefined {
+  if (!Object.hasOwn(PAGINA_DO_ASSUNTO, item.kind)) return undefined;
+  const doAvulso = item.kind === "other" && item.ref_kind && Object.hasOwn(PAGINA_DO_AVULSO, item.ref_kind) ? PAGINA_DO_AVULSO[item.ref_kind] : undefined;
+  const pagina = doAvulso ?? PAGINA_DO_ASSUNTO[item.kind as InboxKind];
+  return permite(papel, pagina.papel) ? { rotulo: pagina.rotulo, href: pagina.href } : undefined;
+}
 function politica(item: ReferenciaDoAviso): Politica | undefined {
   return Object.hasOwn(POLITICAS_DE_AVISO, item.kind) ? POLITICAS_DE_AVISO[item.kind as InboxKind] : undefined;
 }
@@ -214,7 +298,9 @@ export async function resolverDestinosDosAvisos<T extends ReferenciaDoAviso>(
         if (a) {
           destination = !permite(papel, a.papel) ? semPermissao(a.papel)
             : visiveis.get(item.ref_kind!)?.has(item.ref_id!)
-              ? { estado: "disponivel", rotulo: ROTULO_POR_KIND[item.kind] ?? a.rotulo, href: a.href(item.ref_id!, funilPorLead.get(item.ref_id!)) }
+              ? a.doGestor && permite(papel, "manager")
+                ? { estado: "disponivel", rotulo: a.doGestor.rotulo, href: a.doGestor.href(item.ref_id!) }
+                : { estado: "disponivel", rotulo: ROTULO_POR_KIND[item.kind] ?? a.rotulo, href: a.href(item.ref_id!, funilPorLead.get(item.ref_id!)) }
               : INDISPONIVEL;
         } else if (item.ref_kind === "ai_budget" || item.ref_kind === "organization") {
           destination = item.ref_id !== organizationId ? INDISPONIVEL
@@ -223,6 +309,10 @@ export async function resolverDestinosDosAvisos<T extends ReferenciaDoAviso>(
             : { estado: "disponivel", href: item.ref_kind === "ai_budget" ? "/app/ai/usage" : "/app/clientes?visao=oportunidades", rotulo: item.ref_kind === "ai_budget" ? "Abrir uso de IA" : "Abrir Oportunidades" };
         } else destination = { estado: "sem_destino", orientacao: p.orientacao };
       }
+    }
+    if (destination.estado !== "disponivel") {
+      const pagina = paginaDoAssunto(item, papel);
+      if (pagina) destination = { ...destination, pagina };
     }
     return { ...item, destination };
   });

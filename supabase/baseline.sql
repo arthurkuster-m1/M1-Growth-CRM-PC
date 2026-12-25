@@ -63257,3 +63257,16 @@ comment on table public.landing_pages is
   'As landing pages da empresa: a ficha de cada uma, com ou sem campanha. Lida e escrita por gerente ou acima. O link identifica a página e liga as LPs das campanhas.';
 
 notify pgrst, 'reload schema';
+
+-- ---- migration 0741 ----
+alter table public.crm_leads
+  add column if not exists recurrence_months smallint;
+
+alter table public.crm_leads drop constraint if exists crm_leads_recurrence_months_check;
+alter table public.crm_leads add constraint crm_leads_recurrence_months_check
+  check (recurrence_months between 1 and 120);
+
+comment on column public.crm_leads.recurrence_months is
+  'Venda recorrente: total de parcelas mensais do contrato. Nulo = sem prazo (o sistema mantém recurrence_ahead previstas à frente).';
+
+notify pgrst, 'reload schema';

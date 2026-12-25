@@ -63,6 +63,8 @@ export function alertaDaCentral(
   const resumo = resumoDoAlerta(item.kind);
   const assunto = item.assunto ?? null;
   const destino = item.destination;
+  // O registro do aviso ou, sem ele, a página do assunto.
+  const lugar = destino?.estado === "disponivel" ? destino : destino?.pagina;
   const doSistema = (DO_SISTEMA as Record<string, string>)[item.kind] || "";
   // Título e corpo são linhas gravadas com dado de gente: saem como vieram, nunca por `t()`.
   const titulo = assunto?.nome || (doSistema ? t(doSistema) : item.title);
@@ -103,8 +105,7 @@ export function alertaDaCentral(
       item.body ?? "",
       t(destino?.orientacao ?? item.orientacao ?? ""),
     ].filter(Boolean),
-    botoes:
-      destino?.estado === "disponivel" ? [{ rotulo: t(destino.rotulo), href: destino.href }] : [],
+    botoes: lugar ? [{ rotulo: t(lugar.rotulo), href: lugar.href }] : [],
     quando: item.created_at,
   };
 }

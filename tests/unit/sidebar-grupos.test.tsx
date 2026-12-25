@@ -153,6 +153,7 @@ describe("Sidebar agrupado", () => {
       "Visão geral",
       "Mês",
       "Ano",
+      "Clientes",
       "Faturas",
       "Lançamentos",
       "Configurações",

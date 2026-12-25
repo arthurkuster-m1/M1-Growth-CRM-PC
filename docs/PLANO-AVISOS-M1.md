@@ -5,7 +5,7 @@ Criado em 31/10/2026 (pedido do Arthur). Plano à parte, frente 16 do `docs/PLAN
 ## Como está hoje
 - **Central de avisos** = tabela `agent_inbox_items` (~40 tipos: `handoff`, `budget_warning`, `appointment_outcome_required`,
   `message_send_stuck`, `qr_rescan`, `followup_dead`, `capabilities_missing`, parcelas vencidas — `other` com `ref_kind =
-  parcelas_vencidas` —, etc.). Gravidade `info | warn | critical`; situação `open | ack | resolved`. 71 arquivos leem/escrevem.
+  cobranca_do_cliente` —, etc.). Gravidade `info | warn | critical`; situação `open | ack | resolved`. 71 arquivos leem/escrevem.
 - **Onde aparece:** menu **Agentes de IA › Alertas** (`/app/ai/inbox`, "O que a IA encontrou e precisa de uma decisão sua"),
   hoje dentro do grupo de IA — por isso quem não usa IA nem vê.
 - **Sino do topo** (`AlertsBell`) e **notificações do navegador/celular** (mensagens, ligações, CRM; sons; Configurações ›

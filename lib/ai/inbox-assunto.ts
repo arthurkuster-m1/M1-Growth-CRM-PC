@@ -37,6 +37,7 @@ type Linha = Record<string, string | null>;
 const DE_PESSOA: Record<string, { tabela: string; colunas: string }> = {
   conversation: { tabela: "conversations", colunas: "id, contact_id" },
   contact: { tabela: "contacts", colunas: "id" },
+  cobranca_do_cliente: { tabela: "contacts", colunas: "id" },
   lead: { tabela: "crm_leads", colunas: "id, contact_id" },
   agent_case: { tabela: "agent_cases", colunas: "id, conversation_id, lead_id" },
   appointment: { tabela: "calendar_appointments", colunas: "id, contact_id" },
@@ -124,7 +125,7 @@ export async function resolverAssuntosDosAvisos<T extends Aviso>(
       if (!linha) continue;
       pontas.set(item, {
         contato:
-          item.ref_kind === "contact"
+          item.ref_kind === "contact" || item.ref_kind === "cobranca_do_cliente"
             ? linha.id!
             : item.ref_kind === "agent_case"
               ? (conversas.get(linha.conversation_id ?? "")?.contact_id ?? null)

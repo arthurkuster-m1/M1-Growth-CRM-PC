@@ -20,7 +20,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
-import { SELECAO_DA_OPORTUNIDADE, vendaDaOportunidade } from "@/lib/vendas";
+import { vendaDaOportunidade } from "@/lib/vendas";
+import { lerOportunidades } from "@/lib/vendas-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -104,11 +105,13 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const leadIds = [...new Set(leadPorCompromisso.values())];
   const { data: oportunidades } = leadIds.length
-    ? await supabase
-        .from("crm_leads")
-        .select(SELECAO_DA_OPORTUNIDADE)
-        .eq("organization_id", orgId)
-        .in("id", leadIds)
+    ? await lerOportunidades((colunas) =>
+        supabase
+          .from("crm_leads")
+          .select(colunas)
+          .eq("organization_id", orgId)
+          .in("id", leadIds),
+      )
     : { data: [] as Linha[] };
   const vendaPorLead = new Map(
     ((oportunidades ?? []) as unknown as Linha[]).map((o) => [

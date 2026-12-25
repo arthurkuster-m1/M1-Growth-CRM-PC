@@ -202,6 +202,15 @@ export const NAV_CATALOG = [
     minRole: "manager",
   },
   {
+    href: "/app/financas/clientes",
+    label: "Finanças · Clientes",
+    description:
+      "As parcelas de cada cliente: recebidas, previstas e vencidas. Dê baixa e mude o combinado.",
+    icon: "CurrencyDollar",
+    group: "atendimento",
+    minRole: "manager",
+  },
+  {
     href: "/app/financas/faturas",
     label: "Finanças · Faturas",
     description: "Faturas dos cartões: total do app × total do banco, em aberto, e pagar a fatura.",

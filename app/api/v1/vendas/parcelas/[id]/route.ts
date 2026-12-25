@@ -3,8 +3,10 @@
  *   { acao: "receber", amount_cents?, paid_on? }  — o lead pagou (pode confirmar o valor real);
  *   { acao: "negociar", amount_cents }            — o valor mudou; segue prevista;
  *   { acao: "adiar", due_on }                     — novo vencimento (o lembrete volta a valer);
+ *   { acao: "editar", amount_cents?, due_on? }    — valor e vencimento de uma vez;
+ *   { acao: "reabrir" }                           — desfaz o recebimento ou o cancelamento;
  *   { acao: "cancelar" }                          — esta parcela não vai acontecer.
- * Receber ou cancelar fecha o aviso da Central.
+ * O aviso de cobrança do cliente na Central acompanha na hora.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -12,10 +14,11 @@ import { z } from "zod";
 
 import { concluirCompromissosDaVenda } from "@/lib/agenda/concluir-compromissos-da-venda";
 import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { atualizarCobrancaDoCliente } from "@/lib/vendas-cobrancas-servidor";
 import { faltaParaPagar, mensagemDaFalta } from "@/lib/vendas-pagamento";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +37,12 @@ const corpoSchema = z.discriminatedUnion("acao", [
     amount_cents: z.number().int().min(0).max(100_000_000_000),
   }),
   z.object({ acao: z.literal("adiar"), due_on: dia }),
+  z.object({
+    acao: z.literal("editar"),
+    amount_cents: z.number().int().min(1).max(100_000_000_000).optional(),
+    due_on: dia.optional(),
+  }),
+  z.object({ acao: z.literal("reabrir") }),
   z.object({ acao: z.literal("cancelar") }),
   z.object({ acao: z.literal("forma"), forma: z.string().trim().max(60) }),
 ]);
@@ -104,37 +113,46 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       : c.acao === "negociar"
         ? { amount_cents: c.amount_cents }
         : c.acao === "adiar"
-          ? { due_on: c.due_on, reminded_before_on: null, reminded_after_on: null }
-          : c.acao === "forma"
-            ? { forma: c.forma || null }
-            : { status: "cancelada" };
+          ? { due_on: c.due_on }
+          : c.acao === "editar"
+            ? {
+                ...(c.amount_cents !== undefined ? { amount_cents: c.amount_cents } : {}),
+                ...(c.due_on ? { due_on: c.due_on } : {}),
+              }
+            : c.acao === "reabrir"
+              ? { status: "prevista", paid_on: null, confirmed_at: null, confirmed_by: null }
+              : c.acao === "forma"
+                ? { forma: c.forma || null }
+                : { status: "cancelada" };
+  if (Object.keys(patch).length === 0) {
+    return fail("validation_failed", "Nada para alterar.", 422, { requestId });
+  }
 
   const { data, error } = await supabase
     .from("crm_sale_payments")
     .update(patch)
     .eq("id", id)
     .eq("organization_id", orgId)
-    .select("id, lead_id")
+    .select("id, lead_id, venda:crm_leads(contact_id)")
     .maybeSingle();
   if (error) return fail("internal_error", "Erro ao atualizar a parcela.", 500, { requestId });
   if (!data) return fail("not_found", "Parcela não encontrada.", 404, { requestId });
 
-  if (c.acao === "receber" || c.acao === "cancelar") {
-    // Fecha o aviso da Central deste cliente (a cobrança foi resolvida).
-    const leadId = (data as { lead_id: string | null }).lead_id;
-    if (leadId) {
-      await createAdminClient()
-        .from("agent_inbox_items")
-        .update({ status: "resolved" })
-        .eq("organization_id", orgId)
-        .eq("ref_kind", "lead")
-        .eq("ref_id", leadId)
-        .eq("status", "open")
-        .like("title", "Cobrança:%");
-      // O pagamento entrou: quem pagou compareceu (a venda puxa o compromisso).
-      if (c.acao === "receber") await concluirCompromissosDaVenda(supabase, orgId, leadId);
-    }
-  }
+  const { lead_id: leadId, venda } = data as unknown as {
+    lead_id: string | null;
+    venda: { contact_id: string | null } | null;
+  };
+  await audit({
+    action: "vendas.parcela_alterada",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "crm_sale_payments",
+    resourceId: id,
+    metadata: c,
+  });
+  // O pagamento entrou: quem pagou compareceu (a venda puxa o compromisso).
+  if (c.acao === "receber" && leadId) await concluirCompromissosDaVenda(supabase, orgId, leadId);
+  if (c.acao !== "forma") await atualizarCobrancaDoCliente(orgId, venda?.contact_id ?? null);
   return ok({ id }, { requestId });
 }
 

@@ -18,8 +18,8 @@ export interface AlertaDaEmpresa {
   assunto: string;
   /** O que aconteceu, curto (o fim da linha). */
   resumo: string;
-  /** A página do admin onde se resolve; `null` quando é nesta mesma tela. */
-  pagina: "health" | "lgpd" | null;
+  /** Onde se resolve. `acoes` e `onboarding` são blocos desta mesma tela. */
+  pagina: "health" | "lgpd" | "lead_da_agencia" | "acoes" | "onboarding";
   /** A frase inteira, mostrada ao abrir. */
   texto: string;
   /** Complemento já formatado (motivo, data), sem tradução. */
@@ -45,7 +45,7 @@ export function alertasDaEmpresa(entrada: {
       gravidade: "critico",
       assunto: "Acesso",
       resumo: "Empresa suspensa",
-      pagina: null,
+      pagina: "acoes",
       texto: "A empresa está suspensa: ninguém dela consegue usar o sistema.",
       detalhe: org.suspended_reason ?? undefined,
     });
@@ -56,7 +56,7 @@ export function alertasDaEmpresa(entrada: {
       gravidade: "critico",
       assunto: "LGPD",
       resumo: "Empresa anonimizada",
-      pagina: null,
+      pagina: "lgpd",
       texto: "Empresa anonimizada (LGPD): ações de gestão não estão disponíveis.",
     });
   }
@@ -66,7 +66,7 @@ export function alertasDaEmpresa(entrada: {
       gravidade: "atencao",
       assunto: "Mensalidade",
       resumo: "Pagamento pendente",
-      pagina: null,
+      pagina: "lead_da_agencia",
       texto: "A mensalidade desta empresa está pendente.",
       detalhe: mensalidade.proximo_pagamento
         ? formatarDia(mensalidade.proximo_pagamento)
@@ -79,7 +79,7 @@ export function alertasDaEmpresa(entrada: {
       gravidade: "atencao",
       assunto: "Onboarding",
       resumo: "Falta finalizar",
-      pagina: null,
+      pagina: "onboarding",
       texto: "O onboarding ainda não foi finalizado.",
     });
   }

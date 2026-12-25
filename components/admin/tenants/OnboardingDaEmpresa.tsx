@@ -27,7 +27,10 @@ export function OnboardingDaEmpresa({ org }: { org: TenantOrganization }) {
     iso ? new Date(iso).toLocaleString(tag, { dateStyle: "short", timeStyle: "short" }) : "—";
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <section
+      id="empresa-onboarding"
+      className="scroll-mt-24 rounded-2xl border border-border bg-card p-4 sm:p-5"
+    >
       <h2 className="mb-2 text-xs font-medium tracking-wide text-text-muted uppercase">
         {t("Onboarding")}
       </h2>

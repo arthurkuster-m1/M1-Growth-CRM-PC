@@ -20,8 +20,11 @@ import {
   definirResponsavelDaVenda,
   destinoDeUmaOportunidadeNova,
   gravarItensEParcelas,
+  gravarOportunidade,
+  lerOportunidades,
 } from "@/lib/vendas-servidor";
-import { SELECAO_DA_OPORTUNIDADE, novaVendaSchema, vendaDaOportunidade } from "@/lib/vendas";
+import { atualizarCobrancaDoCliente } from "@/lib/vendas-cobrancas-servidor";
+import { novaVendaSchema, vendaDaOportunidade } from "@/lib/vendas";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { createClient } from "@/lib/supabase/server";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -42,16 +45,18 @@ export async function GET(req: NextRequest): Promise<Response> {
     return fail("validation_failed", "Parâmetros inválidos.", 422, { requestId });
   }
   const supabase = await createClient();
-  let q = supabase
-    .from("crm_leads")
-    .select(SELECAO_DA_OPORTUNIDADE)
-    .eq("organization_id", authz.org.orgId)
-    .not("contact_id", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(LIMITE);
-  if (contato) q = q.eq("contact_id", contato);
-  if (lead && z.string().uuid().safeParse(lead).success) q = q.eq("id", lead);
-  const { data, error } = await q;
+  const { data, error } = await lerOportunidades((colunas) => {
+    let q = supabase
+      .from("crm_leads")
+      .select(colunas)
+      .eq("organization_id", authz.org.orgId)
+      .not("contact_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(LIMITE);
+    if (contato) q = q.eq("contact_id", contato);
+    if (lead && z.string().uuid().safeParse(lead).success) q = q.eq("id", lead);
+    return q;
+  });
   if (error) return fail("internal_error", "Erro ao carregar as vendas.", 500, { requestId });
   return ok(
     {
@@ -173,11 +178,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       ...(pagamentos && pagamentos.length > 0 ? { installments: pagamentos.length } : {}),
     };
     if (Object.keys(patch).length > 0) {
-      const { error } = await supabase
-        .from("crm_leads")
-        .update(patch)
-        .eq("id", leadId)
-        .eq("organization_id", orgId);
+      const alvo = leadId;
+      const { error } = await gravarOportunidade(patch, (campos) =>
+        supabase.from("crm_leads").update(campos).eq("id", alvo).eq("organization_id", orgId),
+      );
       if (error) return fail("internal_error", "Erro ao registrar a venda.", 500, { requestId });
     }
   } else {
@@ -198,9 +202,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       phone_number: string | null;
     };
     const titulo = (nomeDoContato(c) ?? c.phone_number ?? "Venda").slice(0, 200);
-    const { data: criada, error } = await supabase
-      .from("crm_leads")
-      .insert({
+    const { data: criada, error } = await gravarOportunidade(
+      {
         organization_id: orgId,
         contact_id: corpo.data.contact_id,
         ...destino,
@@ -212,9 +215,9 @@ export async function POST(req: NextRequest): Promise<Response> {
         ...camposDaOportunidade(campos),
         ...(valor > 0 ? { value_cents: valor } : {}),
         ...(pagamentos && pagamentos.length > 0 ? { installments: pagamentos.length } : {}),
-      })
-      .select("id")
-      .single();
+      },
+      (novos) => supabase.from("crm_leads").insert(novos).select("id").single(),
+    );
     if (error || !criada) {
       return fail("internal_error", "Erro ao registrar a venda.", 500, { requestId });
     }
@@ -240,11 +243,11 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (responsavel !== undefined) {
     await definirResponsavelDaVenda(supabase, orgId, leadId, responsavel);
   }
-  const { data } = await supabase
-    .from("crm_leads")
-    .select(SELECAO_DA_OPORTUNIDADE)
-    .eq("id", leadId)
-    .single();
+  const idDaVenda = leadId;
+  await atualizarCobrancaDoCliente(orgId, corpo.data.contact_id);
+  const { data } = await lerOportunidades((colunas) =>
+    supabase.from("crm_leads").select(colunas).eq("id", idDaVenda).single(),
+  );
   return ok(
     { venda: vendaDaOportunidade(data as unknown as Record<string, unknown>) },
     { requestId, status: 201 },

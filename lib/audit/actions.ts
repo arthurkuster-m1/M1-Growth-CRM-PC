@@ -716,6 +716,8 @@ export const AUDIT_ACTIONS = [
   "ia_agencia.chave_atribuida",
   // Corrigir à mão um campo do Raio-X do cliente (0711), ou voltar ao texto automático.
   "guia.raio_x_alterado",
+  // Receber, adiar, mudar o valor, cancelar ou reabrir uma parcela da venda. O que mudou vai junto.
+  "vendas.parcela_alterada",
   "financas.lancamento_criado",
   "financas.lancamento_alterado",
   "financas.lancamento_removido",

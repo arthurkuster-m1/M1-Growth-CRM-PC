@@ -2,6 +2,7 @@
 
 import { ehCtrlEnter } from "../kit/cx";
 import { useState } from "react";
+import { Link } from "@/components/financas/rota";
 import { dataBR, faturaPadrao, hoje } from "@/lib/financas/formato";
 import { OpcoesContas, SeletorFatura } from "./comuns";
 import { CriarCategoriaSheet } from "./FormCategoria";
@@ -57,6 +58,8 @@ function Formulario({
   const [data, setData] = useState(l.data);
   // Entrada que veio de uma venda (ou cobrança da Meta): valor, data e situação são da origem; aqui só se ajusta conta, categoria e anotação.
   const bloqueado = l.origem === "venda" || l.origem === "meta";
+  // "venda:<parcela>[:<produto>]": leva à parcela, na área de Clientes.
+  const parcela = l.origem === "venda" ? l.ref_externa?.split(":")[1] : undefined;
   const [status, setStatus] = useState<StatusLancamento>(l.status);
   const [nota, setNota] = useState(l.nota ?? "");
   const [cat, setCat] = useState(l.category_id);
@@ -145,6 +148,17 @@ function Formulario({
           <br />
           <b>{brl(l.valor_cents)}</b> · {dataBR(l.data)} ·{" "}
           {l.status === "pago" ? "pago" : l.status === "pendente" ? "previsto" : "cancelado"}
+          {parcela ? (
+            <>
+              <br />
+              <Link
+                className="inline-flex min-h-11 items-center font-semibold underline"
+                to={`/financas/clientes?parcela=${parcela}`}
+              >
+                Ver as parcelas deste cliente
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : (
         <>
