@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  carteiraDasEntradas,
   filtrarParcelas,
   linhasDeParcelas,
   resumoDosClientes,
@@ -92,5 +93,45 @@ describe("finanças por cliente", () => {
     expect(filtrarParcelas(linhas, { cliente: "ana", situacao: "vencida" })).toHaveLength(1);
     expect(filtrarParcelas(linhas, { mes: "2026-11" })).toHaveLength(1);
     expect(filtrarParcelas(linhas, { busca: "aurea" })).toHaveLength(1);
+  });
+});
+
+describe("entradas avulsas do cliente", () => {
+  const entrada = (id: string, extra: object) =>
+    ({
+      id,
+      contact_id: "ana",
+      cliente: "Ana Souza",
+      telefone: null,
+      data: "2026-12-20",
+      valor_cents: 5_000,
+      tipo: "entrada",
+      status: "pago",
+      nota: "Bônus de indicação",
+      origem: "manual",
+      ...extra,
+    }) as unknown as Parameters<typeof carteiraDasEntradas>[0][number];
+  const outras = carteiraDasEntradas([
+    entrada("e1", {}),
+    entrada("e2", { status: "previsto", data: "2027-01-05" }),
+    entrada("e3", { contact_id: "rui", cliente: "Rui" }),
+  ]);
+
+  it("viram um grupo por cliente, somado aos números dele e sem contar como venda", () => {
+    expect(outras.map((o) => [o.cliente, o.avulsa, o.parcelas.length])).toEqual([
+      ["Ana Souza", true, 2],
+      ["Rui", true, 1],
+    ]);
+    const ana = resumoDosClientes(linhasDeParcelas([venda({}), ...outras], HOJE)).find(
+      (c) => c.contact_id === "ana",
+    )!;
+    expect(ana.vendas).toBe(1);
+    expect(ana.recebido).toBe(105_000);
+  });
+
+  it("não têm posição de parcela e são achadas pela anotação", () => {
+    const linhas = linhasDeParcelas(outras, HOJE);
+    expect(linhas.every((l) => l.posicao === null)).toBe(true);
+    expect(filtrarParcelas(linhas, { busca: "bônus" })).toHaveLength(3);
   });
 });

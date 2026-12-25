@@ -88,11 +88,15 @@ describe("página da venda × página da oportunidade", () => {
     expect(screen.queryByLabelText("Anotações da oportunidade")).toBeNull();
   });
 
-  it("a parcela única já nasce gerada, com valor e vencimento, sem apertar nada", () => {
+  it("oportunidade sem parcela abre como possível venda: nada vai para as Finanças sozinho", () => {
     abrir("venda");
-    expect(screen.getByLabelText("Valor da parcela 1")).toHaveValue("12500,00");
-    expect(screen.getByLabelText("Vencimento da parcela 1")).toBeTruthy();
-    expect(screen.getByLabelText("Parcela recebida 1")).toBeTruthy();
+    expect(screen.getByLabelText("Valor da venda")).toHaveValue("R$\u00a012.500,00");
+    expect(screen.getByRole("button", { name: "Possível" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("lancamento-da-venda").textContent).toContain("ainda não fechou");
+    expect(screen.getByLabelText("Anotação (opcional)")).toBeTruthy();
   });
 
   it("abrir uma venda existente não põe o foco no título (não levanta o teclado)", () => {

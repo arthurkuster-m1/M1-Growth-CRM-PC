@@ -7,7 +7,8 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { SecaoDaFicha } from "@/components/leads/SecaoDaFicha";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
@@ -18,6 +19,9 @@ import { INTERFACE_COMPLETA } from "@/lib/navigation/interface";
 import { IDIOMAS } from "@/lib/i18n/idiomas";
 import { copyToClipboard } from "@/lib/clipboard";
 import { Copy } from "@/lib/ui/icons";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
+import { simboloDaMoeda } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 const MOEDAS = ["BRL", "USD", "EUR", "MXN", "ARS", "CLP", "COP"];
 const PAISES = ["BR", "PT", "US", "MX", "AR", "CL", "CO", "ES"];
@@ -137,38 +141,65 @@ function CampoDeNumero({
   rotulo,
   valor,
   sufixo,
+  moeda,
   vazioSignifica,
   onSalvar,
 }: {
   rotulo: string;
   valor: number | null;
   sufixo?: string;
+  /** Dinheiro: o código da moeda; formata enquanto se digita. */
+  moeda?: string;
   vazioSignifica?: string;
   onSalvar: (novo: number | null, anterior: number | null) => void;
 }) {
-  const [texto, setTexto] = useState(valor === null ? "" : String(valor));
+  const simbolo = moeda ? simboloDaMoeda(moeda) : undefined;
+  const inicial =
+    valor === null ? "" : moeda ? textoDaMoeda(Math.round(valor * 100), simbolo) : String(valor);
+  const [texto, setTexto] = useState(inicial);
   function confirmar() {
     const limpo = texto.trim().replace(",", ".");
-    const novo = limpo === "" ? null : Number(limpo);
+    const cents = moeda ? centavosDaMoeda(texto) : null;
+    const novo = moeda
+      ? cents === null
+        ? null
+        : cents / 100
+      : limpo === ""
+        ? null
+        : Number(limpo);
     if (novo !== null && (!Number.isFinite(novo) || novo < 0)) {
-      setTexto(valor === null ? "" : String(valor));
+      setTexto(inicial);
       return;
     }
     if (novo !== valor) onSalvar(novo, valor);
   }
+  const comum = {
+    placeholder: vazioSignifica,
+    onBlur: confirmar,
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) =>
+      e.key === "Enter" && e.currentTarget.blur(),
+    "aria-label": rotulo,
+  };
   return (
     <Linha rotulo={rotulo}>
       <div className="flex items-center gap-2">
-        <Input
-          inputMode="decimal"
-          value={texto}
-          placeholder={vazioSignifica}
-          onChange={(e) => setTexto(e.target.value)}
-          onBlur={confirmar}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          className="max-w-40"
-          aria-label={rotulo}
-        />
+        {moeda ? (
+          <CampoDeMoeda
+            {...comum}
+            simbolo={simbolo}
+            valor={texto}
+            aoMudar={setTexto}
+            className={cn(CLASSE_DO_INPUT, "max-w-40")}
+          />
+        ) : (
+          <Input
+            {...comum}
+            inputMode="decimal"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            className="max-w-40"
+          />
+        )}
         {sufixo ? <span className="text-xs text-text-muted">{sufixo}</span> : null}
       </div>
     </Linha>
@@ -391,7 +422,7 @@ export function FichaDaEmpresa({
             key={`ia-${org.ai_budget_cents}`}
             rotulo={t("Orçamento mensal de IA")}
             valor={orcamentoReais}
-            sufixo={org.currency}
+            moeda={org.currency}
             vazioSignifica={t("Sem limite")}
             onSalvar={(novo, ant) =>
               salvar(

@@ -156,3 +156,20 @@ Pedido do Arthur: "quero que todo alerta leve para algum lugar"; nas Finanças, 
 - "A receber" é o que ainda está no prazo; "vencido" é separado. Os três números somam o total.
 - Parcela prevista de venda perdida conta como cancelada (mesma regra do gatilho).
 - Sem a 0741 aplicada tudo continua funcionando; só o prazo do contrato não fica guardado (as parcelas são geradas do mesmo jeito).
+
+## 13. Finanças como central: a venda lançada como uma entrada, e a entrada com cliente (25/12/2026)
+
+Pedido do Arthur: na oportunidade, "o mesmo formulário, o mesmo estilo de fazer um lançamento de entrada" (com anotação, situação e se é contrato); "o previsto e o comprometido é a mesma coisa"; na entrada das Finanças, "um campo novo de poder selecionar o cliente existente", que pode ficar vazio; e todo campo de valor formatado como moeda ao digitar.
+
+| Fase | Entrega |
+|---|---|
+| **D1 — Cliente no lançamento** | `fin_transactions.contact_id` (migration **0742**, opcional). Campo "Cliente (opcional)" em Lançar e em Editar, só nas entradas. Entrada que vem de venda: o banco põe o cliente da venda (gatilho `fn_fin_contato_do_lancamento`), e ele não se muda pelas Finanças. O mesmo gatilho recusa contato de outra empresa. |
+| **D2 — Sem contar duas vezes** | Ao escolher um cliente que tem parcela em aberto, Lançar avisa e leva até a parcela. Em Finanças › Clientes, as entradas avulsas aparecem num grupo "Outras entradas" do cliente e entram nos números dele; as de venda continuam vindo das parcelas. |
+| **D3 — Pagamento da oportunidade** | O bloco usa as peças do Lançar: valor grande, contrato ou não (com prazo ou sem), à vista ou parcelado, data, forma, **Pago / Previsto / Possível** e anotação. "Possível" é a oportunidade sem parcela: abrir ou editar uma delas não cria mais dinheiro previsto sozinho nas Finanças. A tabela de parcelas aparece quando há mais de uma. A anotação aparece em Finanças › Clientes. Gerente ou acima tem o atalho "Ver este cliente nas Finanças". |
+| **D4 — "Comprometido" virou "Previsto"** | Só o texto: por dentro o status continua `comprometida`. A planilha de importação aceita os dois nomes. |
+| **D5 — Moeda ao digitar** | Um campo só no app (`components/ui/CampoDeMoeda.tsx`, regras em `lib/moeda-digitada.ts`): "1000" vira "R$ 1.000,00"; a vírgula leva aos centavos. Vale também nas Finanças, que antes entravam pelos centavos. |
+
+**Regras:**
+- Tirar o contrato de uma venda já gravada pergunta antes: as parcelas previstas saem das Finanças.
+- Venda de um produto só: o valor se digita uma vez, no Pagamento. Com vários, o valor é de cada produto e o Pagamento mostra a soma.
+- Sem a 0742 aplicada: tudo funciona, menos salvar uma entrada **com** cliente, que avisa o que falta.

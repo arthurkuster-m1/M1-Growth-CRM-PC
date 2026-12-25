@@ -208,6 +208,7 @@ export function CampanhasDeDemanda() {
       vazioRotulo="—"
       permitirVazio
       inputMode="decimal"
+      moeda={campo === "budget" || campo === "goal_cpl" || campo === "goal_revenue"}
       podeEditar={podeEditar}
       aoSalvar={(texto) => {
         if (texto.trim() === "") return void editar([c.id], { [campo]: null });

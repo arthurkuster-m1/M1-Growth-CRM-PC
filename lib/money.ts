@@ -20,7 +20,8 @@
  * Devolve null quando não dá para ler um número — quem chama decide a mensagem.
  */
 export function parseReaisToCents(input: string): number | null {
-  const raw = input.trim();
+  // O campo de dinheiro entrega "R$ 1.000,00": só o símbolo da moeda sai da frente.
+  const raw = input.trim().replace(/^(?:[A-Za-z]{0,3}\$|[€£¥₲]|Gs\.?)\s*/, "");
   if (raw.length === 0) return null;
   if (!/^[\d.,\s]+$/.test(raw)) return null;
 

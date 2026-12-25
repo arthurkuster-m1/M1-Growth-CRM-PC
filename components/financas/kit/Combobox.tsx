@@ -16,6 +16,8 @@ type Props = {
   /** Quando o texto digitado não bate com nenhuma opção, oferece "Criar …" e chama isto com o texto. */
   onCriar?: (texto: string) => void;
   rotuloCriar?: string;
+  /** Quem busca é o chamador (lista grande, no servidor): recebe o texto e devolve as `opcoes` já filtradas. */
+  aoDigitar?: (texto: string) => void;
   id?: string;
   disabled?: boolean;
   className?: string;
@@ -36,6 +38,7 @@ export function Combobox({
   vazio = "Nada encontrado",
   onCriar,
   rotuloCriar = "Criar",
+  aoDigitar,
   id,
   disabled,
   className,
@@ -57,8 +60,8 @@ export function Combobox({
     if (!digitou) setTexto(atual?.label ?? "");
   }, [atual?.label, digitou]);
   const visiveis = useMemo(
-    () => (digitou ? filtrarOpcoes(opcoes, texto) : opcoes),
-    [opcoes, texto, digitou],
+    () => (digitou && !aoDigitar ? filtrarOpcoes(opcoes, texto) : opcoes),
+    [opcoes, texto, digitou, aoDigitar],
   );
   useEffect(() => {
     if (aberto && !doMouse.current)
@@ -175,6 +178,7 @@ export function Combobox({
           }}
           onChange={(e) => {
             setTexto(e.target.value);
+            aoDigitar?.(e.target.value);
             setDigitou(true);
             setAtivo(0);
             if (!aberto) setAberto(true);
@@ -183,6 +187,7 @@ export function Combobox({
             if (!confirmou.current) {
               setDigitou(false);
               setTexto(atual?.label ?? "");
+              aoDigitar?.("");
             }
             setAberto(false);
           }}

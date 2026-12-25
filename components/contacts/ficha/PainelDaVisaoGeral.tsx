@@ -193,7 +193,7 @@ export function PainelDaVisaoGeral({
                           {reais(falta > 0 ? falta : v.amount_cents)}
                         </p>
                         <SeloDaFicha cor={v.status === "interesse" ? "blue" : "yellow"}>
-                          {v.status === "interesse" ? t("Interesse") : t("Comprometida")}
+                          {v.status === "interesse" ? t("Interesse") : t("Prevista")}
                         </SeloDaFicha>
                       </div>
                     </button>

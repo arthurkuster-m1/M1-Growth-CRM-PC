@@ -58,6 +58,13 @@ export function respostaDeErroDoBanco(
   requestId: string,
   contexto: string,
 ): Response {
+  if (/contact_id/.test(erro.message ?? "") && (faltaMigration(erro) || erro.code === "PGRST204"))
+    return fail(
+      "financas_sem_migration",
+      "O banco ainda não recebeu a atualização que liga o lançamento ao cliente (migration 0742). Lance sem cliente por enquanto, ou aplique a atualização na VPS.",
+      503,
+      { requestId },
+    );
   if (faltaMigration(erro)) {
     return fail(
       "financas_sem_migration",
@@ -141,8 +148,19 @@ export async function comColunasNovas<R extends { error: ErroDoBanco | null }>(
   rodar: (colunas: string) => PromiseLike<R>,
 ): Promise<R> {
   const r = await rodar(novas);
-  if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) return rodar(antigas);
+  if (semColuna(r.error)) return rodar(antigas);
   return r;
+}
+/** O banco ainda não tem a coluna pedida (ou a ligação com a tabela que ela traz). */
+export const semColuna = (e: ErroDoBanco | null | undefined) =>
+  !!e && ["42703", "PGRST204", "PGRST200"].includes(e.code ?? "");
+
+/** O mesmo para os lançamentos, que ganharam colunas duas vezes: 0720 e 0742 (o cliente). */
+export async function comColunasDoLancamento<R extends { error: ErroDoBanco | null }>(
+  rodar: (colunas: string) => PromiseLike<R>,
+): Promise<R> {
+  const r = await comColunasNovas(COLUNAS_DO_LANCAMENTO_0742, COLUNAS_DO_LANCAMENTO_0720, rodar);
+  return semColuna(r.error) ? rodar(COLUNAS_DO_LANCAMENTO) : r;
 }
 
 /** O mês de hoje ("AAAA-MM") no fuso do Brasil: o servidor roda em UTC. */
@@ -159,6 +177,7 @@ export const mesDeHojeNoBrasil = () =>
 export const COLUNAS_DO_LANCAMENTO =
   "id,data,valor_cents,tipo,status,nota,category_id,account_id,account_destino_id,fatura_mes,parcela_atual,parcela_total,created_by,created_at,origem,ref_externa";
 export const COLUNAS_DO_LANCAMENTO_0720 = `${COLUNAS_DO_LANCAMENTO},reserva_id,recurring_id`;
+export const COLUNAS_DO_LANCAMENTO_0742 = `${COLUNAS_DO_LANCAMENTO_0720},contact_id,contato:contacts(name,display_name,phone_number)`;
 export const COLUNAS_DA_CONTA =
   "id,nome,tipo,ativa,ordem,rendimento_pct,rendimento_base,dia_fechamento,dia_vencimento,conta_pagamento_id";
 export const COLUNAS_DA_CATEGORIA =

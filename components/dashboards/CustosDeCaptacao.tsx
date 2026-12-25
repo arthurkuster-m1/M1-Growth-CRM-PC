@@ -7,12 +7,14 @@ import { useState } from "react";
 import { brl } from "@/components/dashboards/base";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { registrarDesfazer } from "@/lib/motor/desfazer";
 import { Trash } from "@/lib/ui/icons";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { centavosDaMoeda } from "@/lib/moeda-digitada";
 
 interface Custo {
   id: string;
@@ -137,7 +139,7 @@ export function CustosDeCaptacao({
     }
   };
 
-  const numero = Number(valor.replace(/\./g, "").replace(",", "."));
+  const numero = (centavosDaMoeda(valor) ?? 0) / 100;
   const pode = fonte.trim().length > 0 && Number.isFinite(numero) && numero > 0 && !salvando;
   const adicionar = async () => {
     setSalvando(true);
@@ -189,12 +191,11 @@ export function CustosDeCaptacao({
             <option key={f} value={f} />
           ))}
         </datalist>
-        <Input
-          value={valor}
-          inputMode="decimal"
-          placeholder={t("Valor (R$)")}
+        <CampoDeMoeda
+          valor={valor}
+          aoMudar={setValor}
           aria-label={t("Valor")}
-          onChange={(e) => setValor(e.target.value)}
+          className={CLASSE_DO_INPUT}
         />
         <CampoDeData valor={dia} rotulo={t("Dia")} limpavel={false} aoMudar={setDia} />
         <Input

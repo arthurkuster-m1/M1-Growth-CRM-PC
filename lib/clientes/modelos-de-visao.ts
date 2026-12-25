@@ -216,7 +216,7 @@ export const MODELO_ORIGEM: ModeloDeVisao = {
 export const MODELO_VENDAS: ModeloDeVisao = {
   id: "vendas-e-pagamentos",
   nome: "Vendas e pagamentos",
-  descricao: "O dinheiro de cada oportunidade: pago, em interesse e comprometido.",
+  descricao: "O dinheiro de cada oportunidade: pago, em interesse e previsto.",
   tipo: "tabela",
   config: colunas([
     "nome",

@@ -74,7 +74,7 @@ function statusDaVenda(texto: string): StatusDeVendaDaPlanilha | null {
   const t = semAcento(texto);
   if (!t) return null;
   if (/^(interesse|interessado|lead|potencial)/.test(t)) return "interesse";
-  if (/^(comprometid|fechad|vendid|em andamento|parcelad)/.test(t)) return "comprometida";
+  if (/^(comprometid|previst|fechad|vendid|em andamento|parcelad)/.test(t)) return "comprometida";
   if (/^(concluid|pag[oa]|quitad|recebid)/.test(t)) return "concluida";
   if (/^(cancelad|perdid)/.test(t)) return "cancelada";
   return null;
@@ -179,7 +179,7 @@ export function lerLinhasDeClientes(
     if (statusTexto !== "" && status === null) {
       erros.push({
         linha: numero,
-        motivo: `${t("status da venda não reconhecido")} ("${statusTexto}") — ${t("use Interesse, Comprometida, Concluída ou Cancelada")}`,
+        motivo: `${t("status da venda não reconhecido")} ("${statusTexto}") — ${t("use Interesse, Prevista, Concluída ou Cancelada")}`,
       });
       continue;
     }

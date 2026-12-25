@@ -15,7 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LinkVoltar } from "@/components/ui/LinkVoltar";
 import {
@@ -47,6 +48,8 @@ import type { LinhaDeLead, LinhaGrade } from "./GradeDeLeads";
 import { SeletorDeColunas } from "./SeletorDeColunas";
 import { colunasQueFaltam, moverColuna, ocultarColuna } from "@/lib/leads/ordem-das-colunas";
 import { celulaUnicaAlterada, useHistorico } from "./usar-historico";
+import { centavosDaMoeda } from "@/lib/moeda-digitada";
+import { cn } from "@/lib/utils";
 
 // A grade usa `window`: carrega só no navegador.
 const GradeDeLeads = dynamic(() => import("./GradeDeLeads"), {
@@ -440,7 +443,7 @@ export function ImportarLeadsPagina() {
         ],
       });
       void queryClient.invalidateQueries({ queryKey: ["clientes"] });
-      const valorDoCusto = Number(custo.replace(/\./g, "").replace(",", "."));
+      const valorDoCusto = (centavosDaMoeda(custo) ?? 0) / 100;
       if (Number.isFinite(valorDoCusto) && valorDoCusto > 0 && fonteDoCusto.trim()) {
         try {
           await apiClient.post("/api/v1/dashboards/prospeccao/custos", {
@@ -558,13 +561,11 @@ export function ImportarLeadsPagina() {
                 ),
               )}
             </datalist>
-            <Input
-              value={custo}
-              inputMode="decimal"
-              placeholder="R$"
+            <CampoDeMoeda
+              valor={custo}
+              aoMudar={setCusto}
               aria-label={t("Custo")}
-              className="w-28 shrink-0"
-              onChange={(e) => setCusto(e.target.value)}
+              className={cn(CLASSE_DO_INPUT, "w-32 shrink-0")}
             />
           </div>
         </div>

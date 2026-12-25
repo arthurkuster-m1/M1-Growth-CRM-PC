@@ -7,18 +7,14 @@ import { cn } from "@/lib/utils";
 const reais = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
-const CAMPO =
-  "h-11 w-full min-w-0 rounded-xl border bg-card px-3 text-base outline-hidden focus:border-primary/60 sm:text-sm";
 const ATALHOS = [3, 6, 12];
 
-/** "Fechei com esse cliente 6 meses": quantos meses, quanto por mês e o que isso gera. */
+/** "Fechei com esse cliente 6 meses": quantos meses e o que isso gera. */
 export function PrazoDoContrato({
   texto,
   aoDigitar,
   aoAplicar,
   escolhido,
-  valor,
-  aoMudarValor,
   parcelas,
 }: {
   texto: string;
@@ -26,8 +22,6 @@ export function PrazoDoContrato({
   aoAplicar: (meses: number | null) => void;
   /** Os meses já aplicados (null = ainda não escolheu). */
   escolhido: number | null;
-  valor: string;
-  aoMudarValor: (texto: string) => void;
   parcelas: ReadonlyArray<{ due_on: string; cents: number; recebida: boolean }>;
 }) {
   const meses = Number(texto) || null;
@@ -51,19 +45,7 @@ export function PrazoDoContrato({
   const datas = parcelas.map((p) => p.due_on).sort();
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid content-start gap-1">
-          <span className="text-sm text-muted-foreground">Valor por mês</span>
-          <input
-            value={valor}
-            inputMode="decimal"
-            onChange={(e) => aoMudarValor(e.target.value.replace(/[^\d.,]/g, ""))}
-            onFocus={lembrar}
-            onBlur={aoSair}
-            onKeyDown={noEnter}
-            className={CAMPO}
-          />
-        </label>
+      <div className="grid gap-3">
         <div className="grid content-start gap-1">
           <span className="text-sm text-muted-foreground">Duração do contrato, em meses</span>
           <div className="flex gap-2">
@@ -77,7 +59,7 @@ export function PrazoDoContrato({
                 className={cn(
                   "h-11 min-w-11 rounded-xl border bg-card px-3 text-sm font-semibold tabular-nums",
                   escolhido === n
-                    ? "border-emerald-600 bg-emerald-600 text-white"
+                    ? "border-emerald-600 bg-emerald-600 text-white!"
                     : "hover:bg-secondary",
                 )}
               >
@@ -93,7 +75,7 @@ export function PrazoDoContrato({
               onFocus={lembrar}
               onBlur={aoSair}
               onKeyDown={noEnter}
-              className={cn(CAMPO, "flex-1")}
+              className="fi-input min-w-0 flex-1"
             />
           </div>
         </div>

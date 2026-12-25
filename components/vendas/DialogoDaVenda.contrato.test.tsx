@@ -48,7 +48,7 @@ const venda = (extra: Partial<Venda> = {}) =>
     ...extra,
   }) as unknown as Venda;
 
-function abrir(v: Venda) {
+function abrir(v: Venda, abrirComStatus?: "concluida") {
   const salvo: DadosDaVenda[] = [];
   render(
     <QueryClientProvider
@@ -56,6 +56,7 @@ function abrir(v: Venda) {
     >
       <DialogoDaVenda
         venda={v}
+        abrirComStatus={abrirComStatus}
         modo="venda"
         contatoInicial={{ contact_id: "c-1", nome: "Ana Souza" }}
         clientes={[]}
@@ -74,8 +75,8 @@ afterEach(cleanup);
 describe("DialogoDaVenda: contrato com prazo", () => {
   it("6 meses geram 6 parcelas previstas no valor do produto, uma por mês", async () => {
     const salvo = abrir(venda());
-    fireEvent.click(screen.getByRole("checkbox", { name: /Recorrente/ }));
-    // Marcar Recorrente ainda não inventa prazo: quem escolhe é a pessoa.
+    fireEvent.click(screen.getByRole("switch", { name: /É um contrato/ }));
+    // Dizer que é contrato ainda não inventa prazo: quem escolhe é a pessoa.
     expect(screen.getByTestId("resumo-do-contrato").textContent).toContain("Informe o valor");
     fireEvent.click(screen.getByRole("button", { name: "6 meses" }));
     const resumo = screen.getByTestId("resumo-do-contrato").textContent!.replace(/\u00a0/g, " ");
@@ -148,5 +149,100 @@ describe("DialogoDaVenda: contrato com prazo", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
     expect(salvo[0]).toMatchObject({ recurrence_months: null, recurrence_ahead: 2 });
+  });
+
+  it("o valor por mês combinado vai para o produto sem preço", async () => {
+    const salvo = abrir(venda({ itens: [{ ...venda().itens![0]!, amount_cents: 0 }] }));
+    fireEvent.click(screen.getByRole("switch", { name: /É um contrato/ }));
+    fireEvent.change(screen.getByLabelText("Valor por mês"), { target: { value: "800" } });
+    fireEvent.click(screen.getByRole("button", { name: "3 meses" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]!.itens[0]!.amount_cents).toBe(80_000);
+    expect(salvo[0]!.pagamentos.map((p) => p.amount_cents)).toEqual([80_000, 80_000, 80_000]);
+  });
+
+  it("contrato gravado não perde as parcelas previstas num toque: pergunta antes", async () => {
+    const salvo = abrir(
+      venda({
+        is_recurring: true,
+        recurrence_active: true,
+        recurrence_months: 2,
+        parcelas: ["2027-01-10", "2027-02-10"].map((due_on, i) => ({
+          number: i + 1,
+          due_on,
+          paid_on: null,
+          amount_cents: 150_000,
+          status: "prevista" as const,
+        })),
+      }),
+    );
+    const contrato = screen.getByRole("switch", { name: /É um contrato/ });
+    fireEvent.click(contrato);
+    expect(contrato.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Tirar o contrato" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]).toMatchObject({ is_recurring: false, recurrence_months: null });
+    expect(salvo[0]!.pagamentos.map((p) => p.amount_cents)).toEqual([150_000]);
+  });
+});
+
+describe("DialogoDaVenda: o lançamento da venda", () => {
+  it("à vista: valor, situação e anotação, como uma entrada das Finanças", async () => {
+    const salvo = abrir(venda({ responsavel_id: "u-1" }));
+    fireEvent.change(screen.getByLabelText("Valor da venda"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pago" }));
+    // Corrigir o valor depois de marcar Pago corrige a parcela, sem criar outra com a diferença.
+    fireEvent.change(screen.getByLabelText("Valor da venda"), { target: { value: "1200" } });
+    fireEvent.change(screen.getByLabelText("Anotação (opcional)"), {
+      target: { value: "Sinal por Pix" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]).toMatchObject({ status: "concluida", notes: "Sinal por Pix" });
+    expect(salvo[0]!.itens[0]!.amount_cents).toBe(120_000);
+    expect(salvo[0]!.pagamentos.map((p) => [p.amount_cents, p.status])).toEqual([
+      [120_000, "recebida"],
+    ]);
+  });
+
+  it("parcelado em 3 divide o valor; voltar para à vista junta de novo", async () => {
+    const salvo = abrir(venda());
+    fireEvent.click(screen.getByRole("button", { name: "Parcelado" }));
+    const vezes = screen.getByLabelText("Número de parcelas");
+    fireEvent.change(vezes, { target: { value: "3" } });
+    fireEvent.blur(vezes);
+    expect(screen.getByLabelText("Valor da parcela 3")).toHaveValue("R$\u00a0500,00");
+    fireEvent.click(screen.getByRole("button", { name: "À vista" }));
+    expect(screen.queryByLabelText("Valor da parcela 1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]!.pagamentos.map((p) => [p.amount_cents, p.status])).toEqual([
+      [150_000, "prevista"],
+    ]);
+  });
+
+  it("só interesse grava sem parcela; Previsto cria a parcela na data da venda", async () => {
+    const salvo = abrir(venda());
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]).toMatchObject({ status: "interesse", pagamentos: [] });
+    cleanup();
+    const outro = abrir(venda());
+    fireEvent.click(screen.getByRole("button", { name: "Previsto" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(outro).toHaveLength(1));
+    expect(outro[0]!.pagamentos).toMatchObject([
+      { due_on: "2027-01-10", amount_cents: 150_000, status: "prevista" },
+    ]);
+  });
+
+  it("aberta para registrar um pagamento, já vem Pago", async () => {
+    const salvo = abrir(venda(), "concluida");
+    expect(screen.getByRole("button", { name: "Pago" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
+    await waitFor(() => expect(salvo).toHaveLength(1));
+    expect(salvo[0]!.pagamentos).toMatchObject([{ amount_cents: 150_000, status: "recebida" }]);
   });
 });

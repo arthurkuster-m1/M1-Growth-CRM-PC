@@ -13,6 +13,8 @@ import {
   type ClienteComChave,
   type ProvedorDaAgencia,
 } from "@/lib/ia-da-agencia/tipos";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { centavosDaMoeda } from "@/lib/moeda-digitada";
 
 interface Props {
   chavesIniciais: ChaveDaAgencia[];
@@ -64,7 +66,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
   }
 
   async function cadastrar() {
-    const tetoCents = teto.trim() === "" ? null : Math.round(Number(teto.replace(",", ".")) * 100);
+    const tetoCents = centavosDaMoeda(teto);
     if (tetoCents !== null && !(tetoCents >= 0))
       return setErro("O teto precisa ser um valor em reais.");
     const e = await rodar(() =>
@@ -214,12 +216,7 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
           </label>
           <label className="space-y-1 text-sm">
             <span>Teto por mês, em R$ (opcional)</span>
-            <input
-              className={campo}
-              inputMode="decimal"
-              value={teto}
-              onChange={(e) => setTeto(e.target.value)}
-            />
+            <CampoDeMoeda className={campo} valor={teto} aoMudar={setTeto} />
           </label>
         </div>
         <Button

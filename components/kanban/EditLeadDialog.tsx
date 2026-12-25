@@ -14,14 +14,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useEditLead } from "@/hooks/kanban/useUpdateLead";
 import type { Lead } from "@/lib/types/leads";
 import { updateLeadSchema, type UpdateLeadInput } from "@/lib/schemas/leads";
 import { MOEDA_PADRAO, parseReaisToCents, simboloDaMoeda } from "@/lib/money";
-import { EcoDoValor } from "./EcoDoValor";
 
 interface FormShape {
   title: string;
@@ -145,13 +145,22 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
               {/* O rótulo segue a moeda do NEGÓCIO (a organização é a reserva):
                   `R$` em duro mentia para quem opera em euro. */}
               <Label htmlFor="valueReais">{t("Valor")} ({simboloDaMoeda(moedaDoValor)})</Label>
-              <Input
-                id="valueReais"
-                inputMode="decimal"
-                placeholder="0,00"
-                {...form.register("valueReais")}
+              <Controller
+                control={form.control}
+                name="valueReais"
+                render={({ field }) => (
+                  <CampoDeMoeda
+                    id="valueReais"
+                    ref={field.ref}
+                    name={field.name}
+                    onBlur={field.onBlur}
+                    simbolo={simboloDaMoeda(moedaDoValor)}
+                    valor={typeof field.value === "string" ? field.value : ""}
+                    aoMudar={field.onChange}
+                    className={CLASSE_DO_INPUT}
+                  />
+                )}
               />
-              <EcoDoValor control={form.control} moeda={moedaDoValor} />
               {form.formState.errors.valueReais && (
                 <p className="text-xs text-error-fg">
                   {form.formState.errors.valueReais.message}

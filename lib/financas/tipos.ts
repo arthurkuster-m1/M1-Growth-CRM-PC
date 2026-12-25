@@ -69,6 +69,13 @@ export type Lancamento = {
   reserva_id?: string | null;
   /** previsto criado por um lançamento recorrente */
   recurring_id?: string | null;
+  /** o cliente do lançamento (0742); `contato` é o nome dele, para mostrar */
+  contact_id?: string | null;
+  contato?: {
+    name: string | null;
+    display_name: string | null;
+    phone_number: string | null;
+  } | null;
 };
 /** Um previsto de gasto por mês que se consome sozinho conforme os gastos reais. */
 export type Reserva = {
@@ -91,7 +98,12 @@ export type NovoLancamento = Pick<
   | "category_id"
   | "account_id"
   | "account_destino_id"
-> & { fatura_mes?: string | null; parcela_atual?: number | null; parcela_total?: number | null };
+> & {
+  fatura_mes?: string | null;
+  parcela_atual?: number | null;
+  parcela_total?: number | null;
+  contact_id?: string | null;
+};
 export type Saldo = {
   account_id: string;
   saldo_atual_cents: number;

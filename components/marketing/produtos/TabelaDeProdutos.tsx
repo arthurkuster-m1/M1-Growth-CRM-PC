@@ -41,6 +41,7 @@ import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import { Check, Copy, Package, TextAa, Trash } from "@/lib/ui/icons";
 import { CopiarProdutos } from "@/components/marketing/produtos/CopiarProdutos";
 import { toast } from "sonner";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
 
 const ID_DA_PADRAO = "padrao";
 const MODULO = "produtos-e-ofertas";
@@ -386,7 +387,7 @@ export function TabelaDeProdutos({
             rotulo={t("Preço")}
             vazioRotulo="—"
             permitirVazio
-            inputMode="decimal"
+            moeda
             podeEditar={podeEditar}
             aoSalvar={(texto) => {
               const n = texto.trim() === "" ? null : lerNumero(texto);
@@ -916,12 +917,10 @@ function PrecoEmMassa({ aplicar }: { aplicar: (preco: number | null) => void }) 
   const n = texto.trim() === "" ? null : lerNumero(texto);
   return (
     <div className="space-y-2 p-1.5">
-      <input
-        value={texto}
-        inputMode="decimal"
-        placeholder="R$ 0,00"
+      <CampoDeMoeda
+        valor={texto}
+        aoMudar={setTexto}
         aria-label={t("Preço")}
-        onChange={(e) => setTexto(e.target.value)}
         className="h-10 w-full rounded-xl border bg-card px-2 text-sm"
       />
       <button

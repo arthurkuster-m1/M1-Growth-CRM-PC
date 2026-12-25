@@ -13,10 +13,8 @@ import { audit } from "@/lib/audit";
 import { mudancaDeLancamentoSchema } from "@/lib/financas/validacao";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
-  COLUNAS_DO_LANCAMENTO,
-  COLUNAS_DO_LANCAMENTO_0720,
   autorizarFinancas,
-  comColunasNovas,
+  comColunasDoLancamento,
   lerCorpo,
   respostaDeErroDoBanco,
 } from "@/lib/financas/servidor";
@@ -51,6 +49,11 @@ export async function PATCH(req: NextRequest, { params }: Contexto): Promise<Res
     .maybeSingle();
   if (!atual) return fail("not_found", "Lançamento não encontrado.", 404, { requestId });
   if (atual.origem === "venda" || atual.origem === "meta") {
+    // o cliente é o da venda: quem o põe é o banco
+    if ("contact_id" in corpo.dados)
+      return fail("validation_failed", "O cliente desta entrada é o da venda. Altere lá.", 422, {
+        requestId,
+      });
     const mexeNoQueENaOrigem = (
       ["valor_cents", "data", "status", "tipo", "account_destino_id", "fatura_mes"] as const
     ).some(
@@ -71,17 +74,14 @@ export async function PATCH(req: NextRequest, { params }: Contexto): Promise<Res
     }
   }
 
-  const { data, error } = await comColunasNovas(
-    COLUNAS_DO_LANCAMENTO_0720,
-    COLUNAS_DO_LANCAMENTO,
-    (colunas) =>
-      supabase
-        .from("fin_transactions")
-        .update(corpo.dados)
-        .eq("id", id)
-        .eq("organization_id", orgId)
-        .select(colunas)
-        .maybeSingle(),
+  const { data, error } = await comColunasDoLancamento((colunas) =>
+    supabase
+      .from("fin_transactions")
+      .update(corpo.dados)
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .select(colunas)
+      .maybeSingle(),
   );
   if (error) return respostaDeErroDoBanco(error, requestId, "lancamentos.mudar");
   if (!data) return fail("not_found", "Lançamento não encontrado.", 404, { requestId });

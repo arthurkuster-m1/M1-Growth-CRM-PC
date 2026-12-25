@@ -474,7 +474,7 @@ export function DesignSystemClient() {
           <Legenda>Oportunidade</Legenda>
           <div className="flex flex-wrap gap-2">
             <Etiqueta ponto cor="blue">Interesse</Etiqueta>
-            <Etiqueta ponto cor="yellow">Comprometida</Etiqueta>
+            <Etiqueta ponto cor="yellow">Prevista</Etiqueta>
             <Etiqueta ponto cor="green">Concluída</Etiqueta>
             <Etiqueta ponto cor="red">Cancelada</Etiqueta>
           </div>

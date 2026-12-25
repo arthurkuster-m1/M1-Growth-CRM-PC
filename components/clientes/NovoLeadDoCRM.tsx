@@ -20,7 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -39,6 +40,7 @@ import { proximoTelefone } from "@/lib/contacts/mascara-de-telefone";
 import { MOEDA_PADRAO, simboloDaMoeda } from "@/lib/money";
 import { Plus, X } from "@/lib/ui/icons";
 import { enviarLeadsParaOCRM, useCamposDosFunis } from "./usarFunisComCampos";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 
 export interface FunilDoPopup {
   id: string;
@@ -181,7 +183,13 @@ export function NovoLeadDoCRM({
           "Previsão de fechamento",
           "Observações",
         );
-        lin.push(produto?.nome ?? "", valor.trim(), statusDaVenda, previsao, descricao.trim());
+        lin.push(
+          produto?.nome ?? "",
+          textoDaMoeda(centavosDaMoeda(valor)),
+          statusDaVenda,
+          previsao,
+          descricao.trim(),
+        );
         for (const d of definicoes) {
           cab.push(d.label);
           lin.push(comoTexto(camposDoFunilValores[d.key]));
@@ -398,12 +406,12 @@ export function NovoLeadDoCRM({
                   <Label htmlFor="nl-valor">
                     {t("Valor da venda")} ({simbolo})
                   </Label>
-                  <Input
+                  <CampoDeMoeda
                     id="nl-valor"
-                    inputMode="decimal"
-                    placeholder="0,00"
-                    value={valor}
-                    onChange={(e) => setValor(e.target.value)}
+                    simbolo={simbolo}
+                    valor={valor}
+                    aoMudar={setValor}
+                    className={CLASSE_DO_INPUT}
                   />
                 </div>
                 <div className="min-w-0 space-y-1.5">
@@ -414,7 +422,7 @@ export function NovoLeadDoCRM({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="interesse">{t("Interesse")}</SelectItem>
-                      <SelectItem value="comprometida">{t("Comprometida")}</SelectItem>
+                      <SelectItem value="comprometida">{t("Prevista")}</SelectItem>
                       <SelectItem value="concluida">{t("Concluída")}</SelectItem>
                       <SelectItem value="cancelada">{t("Cancelada")}</SelectItem>
                     </SelectContent>

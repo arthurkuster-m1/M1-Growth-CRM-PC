@@ -959,7 +959,7 @@ function PaginaExistente({
                                   {formatMoney(p.amount_cents, venda.currency)}
                                 </span>
                                 <Tag cor={p.status === "recebida" ? "verde" : "amarelo"}>
-                                  {p.status === "recebida" ? t("Pago") : t("Comprometido")}
+                                  {p.status === "recebida" ? t("Pago") : t("Previsto")}
                                 </Tag>
                               </li>
                             ))}

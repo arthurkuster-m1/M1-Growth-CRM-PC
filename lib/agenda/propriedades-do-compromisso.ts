@@ -83,7 +83,7 @@ export const ROTULO_DO_LINK: Record<string, string> = {
 /** Os status da venda (`crm_sales.status`) nas palavras do produto. */
 export const ROTULO_DA_VENDA_NA_AGENDA: Record<string, string> = {
   interesse: "Em interesse",
-  comprometida: "Comprometida",
+  comprometida: "Prevista",
   concluida: "Paga",
   cancelada: "Não comprou",
 };

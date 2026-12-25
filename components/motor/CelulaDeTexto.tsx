@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { normalizarMoeda } from "@/lib/moeda-digitada";
 
 interface Props {
   valor: string;
@@ -29,6 +31,8 @@ interface Props {
    */
   caixaGrande?: boolean;
   className?: string;
+  /** O texto é um valor em dinheiro: formata "R$ 1.000,00" enquanto se digita. */
+  moeda?: boolean;
 }
 
 /**
@@ -37,7 +41,7 @@ interface Props {
  * célula volta ao valor anterior em vez de mostrar um erro por um deslize de teclado.
  */
 export function CelulaDeTexto({
-  valor,
+  valor: valorDado,
   aoSalvar,
   iniciarEditando = false,
   aoTerminarEdicao,
@@ -50,7 +54,9 @@ export function CelulaDeTexto({
   inputMode,
   caixaGrande = false,
   className,
+  moeda = false,
 }: Props) {
+  const valor = moeda ? normalizarMoeda(valorDado) : valorDado;
   const [editando, setEditando] = useState(iniciarEditando);
   const [rascunho, setRascunho] = useState(valor);
   const campo = useRef<HTMLInputElement>(null);
@@ -181,23 +187,28 @@ export function CelulaDeTexto({
     );
   }
 
+  const comum = {
+    ref: campo,
+    "aria-label": rotulo,
+    onBlur: terminar,
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") e.currentTarget.blur();
+      if (e.key === "Escape") {
+        cancelando.current = true;
+        e.currentTarget.blur();
+      }
+    },
+    className:
+      "w-full rounded-xl border border-primary/50 bg-background px-2 py-1.5 text-sm ring-2 ring-primary/20 outline-hidden",
+  };
+  if (moeda) return <CampoDeMoeda {...comum} valor={rascunho} aoMudar={setRascunho} />;
   return (
     <input
-      ref={campo}
+      {...comum}
       value={rascunho}
-      aria-label={rotulo}
       maxLength={permitirVazio ? 2000 : 255}
       inputMode={inputMode}
       onChange={(e) => setRascunho(e.target.value)}
-      onBlur={terminar}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          cancelando.current = true;
-          e.currentTarget.blur();
-        }
-      }}
-      className="w-full rounded-xl border border-primary/50 bg-background px-2 py-1.5 text-sm ring-2 ring-primary/20 outline-hidden"
     />
   );
 }

@@ -9,7 +9,7 @@ import { SeletorDePeriodo } from "@/components/motor/CalendarioDePeriodo";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { chaveDoDia, somarDias } from "@/lib/inicio/datas";
 import { useT } from "@/hooks/i18n/useT";
-import { formatarMoeda, lerNumero } from "@/lib/marketing/calculadora";
+import { lerNumero } from "@/lib/marketing/calculadora";
 import {
   FUSO_DO_CRONOGRAMA,
   MAXIMO_DA_JANELA,
@@ -35,6 +35,7 @@ import {
 import type { Periodo } from "@/lib/marketing/periodos";
 import { ArrowDown, ArrowUp, Archive, CaretDown, CaretRight, Plus, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { textoDaMoeda } from "@/lib/moeda-digitada";
 
 export const CAMPO =
   "w-full rounded-xl border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20";
@@ -110,7 +111,7 @@ type AcoesDeItem = {
 /** O texto do campo de valor a partir do número guardado, no formato do tipo. */
 export function textoDoValor(valor: number | null, tipo: TipoDeMeta): string {
   if (valor === null) return "";
-  if (tipo === "moeda") return formatarMoeda(String(Math.round(valor * 100)));
+  if (tipo === "moeda") return textoDaMoeda(Math.round(valor * 100));
   return String(valor).replace(".", ",");
 }
 
@@ -289,7 +290,7 @@ function LinhaDeMeta({
                 <option value="leads">{t("Leads do CRM")}</option>
                 <option value="vendas">{t("Vendas fechadas")}</option>
                 <option value="faturamento">{t("Faturamento recebido")}</option>
-                <option value="a_receber">{t("A receber (comprometido)")}</option>
+                <option value="a_receber">{t("A receber (previsto)")}</option>
                 <option value="investido">{t("Investimento em anúncios")}</option>
                 <option value="cpl">{t("CPL (custo por lead)")}</option>
                 <option value="roas">{t("ROAS (retorno sobre o investido)")}</option>

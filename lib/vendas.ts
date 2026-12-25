@@ -29,7 +29,7 @@ export type StatusDaVenda = (typeof STATUS_DA_VENDA)[number];
  */
 export const ROTULO_DO_STATUS_DA_VENDA: Record<StatusDaVenda, string> = {
   interesse: "Possível venda",
-  comprometida: "Comprometido",
+  comprometida: "Previsto",
   concluida: "Pago",
   recorrencia_ativa: "Recorrência ativa",
   recorrencia_encerrada: "Recorrência encerrada",
@@ -284,7 +284,7 @@ export function vendaDaLinha(l: Record<string, unknown>): Venda {
 
 /**
  * A situação de uma OPORTUNIDADE vista como venda (derivada, nunca digitada): o dinheiro mora nas
- * PARCELAS (prevista = comprometido, recebida = pago, cancelada) e a oportunidade só tem a etapa
+ * PARCELAS (prevista = previsto, recebida = pago, cancelada) e a oportunidade só tem a etapa
  * do funil. Aqui só se traduz para o vocabulário das telas de venda.
  */
 export function statusDaOportunidade(

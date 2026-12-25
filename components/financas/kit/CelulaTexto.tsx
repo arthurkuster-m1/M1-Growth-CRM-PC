@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { CellProps } from "react-datasheet-grid";
-import { calcularExpressao, centavosParaCampo, digitosParaCentavos } from "@/lib/financas/formato";
+import { calcularExpressao, centavosParaCampo } from "@/lib/financas/formato";
+import { digitarMoeda } from "@/lib/moeda-digitada";
 
 /**
  * Como a célula foi aberta para edição (comportamento do Excel): DIGITANDO sobre a célula selecionada apaga o que tinha e começa do zero;
@@ -36,13 +37,6 @@ export function posicionarCursor(el: HTMLInputElement) {
     const n = el.value.length;
     el.setSelectionRange(n, n);
   }
-}
-
-/** Valor com máscara de banco: só números, as 2 últimas casas são os centavos ("12180" → "121,80"); "-" no começo = negativo; "=" começa uma conta. */
-export function mascaraValor(t: string): string {
-  if (/^\s*=/.test(t)) return t;
-  const neg = /^\s*[-−–(]/.test(t);
-  return (neg ? "-" : "") + centavosParaCampo(digitosParaCentavos(t));
 }
 
 /** Célula de texto da planilha. `columnData.valor`: aplica a máscara de valor (e resolve "=16+105,80" ao sair da célula). */
@@ -100,9 +94,22 @@ export function CelulaTexto({
       style={{ pointerEvents: focus ? "auto" : "none" }}
       onChange={(e) => {
         let v = e.target.value;
-        if (valor) {
-          v = mascaraValor(v);
+        // Dinheiro como no app inteiro ("1000" → "1.000,00"); "=" no começo é conta e fica como está.
+        if (valor && !/^\s*=/.test(v)) {
+          const nativo = e.nativeEvent as Partial<InputEvent>;
+          const r = digitarMoeda({
+            antes: atual.current ?? "",
+            agora: v,
+            cursor: e.target.selectionStart ?? v.length,
+            dado: nativo.data,
+            tipo: nativo.inputType,
+            simbolo: "",
+            aceitaNegativo: true,
+          });
+          v = r.texto;
+          atual.current = v;
           e.target.value = v;
+          e.target.setSelectionRange(r.cursor, r.cursor);
         }
         setRowData(v.trim() || null);
       }}

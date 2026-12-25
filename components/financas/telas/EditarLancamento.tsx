@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link } from "@/components/financas/rota";
 import { dataBR, faturaPadrao, hoje } from "@/lib/financas/formato";
 import { OpcoesContas, SeletorFatura } from "./comuns";
+import { CampoDoCliente } from "./CampoDoCliente";
 import { CriarCategoriaSheet } from "./FormCategoria";
 import {
   Button,
@@ -68,6 +69,7 @@ function Formulario({
   const [fatura, setFatura] = useState<string | null>(
     l.fatura_mes ? l.fatura_mes.slice(0, 7) : null,
   );
+  const [clienteId, setClienteId] = useState(l.contact_id ?? null);
   const [criandoCat, setCriandoCat] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -114,6 +116,7 @@ function Formulario({
         data,
         status,
         nota: nota.trim() || null,
+        ...(clienteId !== (l.contact_id ?? null) ? { contact_id: clienteId } : {}),
         ...(transf
           ? { account_id: conta, account_destino_id: destino }
           : {
@@ -195,6 +198,9 @@ function Formulario({
             rotuloCriar="Criar categoria"
           />
         </Field>
+      )}
+      {l.tipo === "entrada" && !bloqueado && (
+        <CampoDoCliente valor={clienteId} aoMudar={setClienteId} />
       )}
       <Field label={transf ? "De" : "Conta"}>
         <Select

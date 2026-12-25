@@ -62,6 +62,8 @@ import {
   type StatusDaVenda,
   type Venda,
 } from "@/lib/vendas";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 
 const COR: Record<StatusDaVenda, CorDaOpcao> = {
   interesse: "purple",
@@ -80,7 +82,7 @@ function rotuloDoStatusDaVenda(t: (s: string) => string, s: StatusDaVenda): stri
     case "interesse":
       return t("Possível venda");
     case "comprometida":
-      return t("Comprometido");
+      return t("Previsto");
     case "concluida":
       return t("Pago");
     case "recorrencia_ativa":
@@ -1041,7 +1043,7 @@ export function VendasCRM() {
             aria-pressed={soComRecebimento}
             onClick={() => setSoComRecebimento((x) => !x)}
             title={t(
-              "Só as vendas com algum pagamento recebido no mês escolhido (mesmo comprometidas)",
+              "Só as vendas com algum pagamento recebido no mês escolhido (mesmo previstas)",
             )}
             className={cn(
               "h-9 shrink-0 rounded-lg border px-3 text-xs font-medium whitespace-nowrap",
@@ -1247,7 +1249,7 @@ function CobrancaParaConfirmar({
   aoCancelar: () => void;
 }) {
   const t = useT();
-  const [valor, setValor] = useState((parcela.amount_cents / 100).toFixed(2).replace(".", ","));
+  const [valor, setValor] = useState(textoDaMoeda(parcela.amount_cents));
   const [novaData, setNovaData] = useState("");
   const [forma, setForma] = useState(formaInicial);
   const atrasada = parcela.due_on < hoje;
@@ -1256,9 +1258,7 @@ function CobrancaParaConfirmar({
     : parcela.due_on === hoje
       ? t("Vence hoje")
       : t("Vence amanhã");
-  const valorEmCentavos = Math.round(
-    (Number(valor.replace(/\./g, "").replace(",", ".")) || 0) * 100,
-  );
+  const valorEmCentavos = centavosDaMoeda(valor) ?? 0;
   return (
     <li className="grid grid-cols-1 gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_auto] sm:items-center">
       <div className="min-w-0">
@@ -1273,12 +1273,11 @@ function CobrancaParaConfirmar({
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1 text-xs text-muted-foreground">
           {t("Valor")}
-          <input
-            value={valor}
-            inputMode="decimal"
-            onChange={(e) => setValor(e.target.value.replace(/[^\d.,]/g, ""))}
+          <CampoDeMoeda
+            valor={valor}
+            aoMudar={setValor}
             aria-label={t("Valor recebido")}
-            className="h-9 w-28 rounded-xl border bg-card px-2 text-right text-sm tabular-nums"
+            className="h-9 w-32 rounded-xl border bg-card px-2 text-right text-sm tabular-nums"
           />
         </label>
         <div className="w-48">

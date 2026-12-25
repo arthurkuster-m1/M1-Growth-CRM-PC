@@ -50,6 +50,7 @@ import {
 import { OpcoesContas, SeletorFatura } from "./comuns";
 import { LancamentoItem } from "./LancamentoItem";
 import { EditarLancamento } from "./EditarLancamento";
+import { CampoDoCliente, ParcelasEmAbertoDoCliente } from "./CampoDoCliente";
 import { CriarCategoriaSheet } from "./FormCategoria";
 import { OrcamentoDoLancamento } from "./OrcamentoDoLancamento";
 
@@ -110,6 +111,8 @@ export function Lancar() {
   const [status, setStatus] = useState<StatusLancamento>("pago");
   const [statusManual, setStatusManual] = useState(false);
   const [nota, setNota] = useState(() => params.get("nota") ?? "");
+  const [clienteId, setClienteId] = useState(() => params.get("cliente"));
+  const doCliente = tipo === "entrada" ? { contact_id: clienteId } : {};
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [criandoCat, setCriandoCat] = useState<string | null>(null); // texto digitado que virou "Criar categoria"
@@ -228,6 +231,7 @@ export function Lancar() {
           category_id: categoryId,
           account_destino_id: null,
           fatura_mes: ehCartao ? `${p.fatura}-01` : null,
+          ...doCliente,
           parcela_atual: comParcelas ? p.numero : null,
           parcela_total: comParcelas ? p.total : null,
         })),
@@ -238,6 +242,7 @@ export function Lancar() {
       );
       setValor(0);
       setNota("");
+      setClienteId(null);
       setPartes([
         { cat: null, valor: 0 },
         { cat: null, valor: 0 },
@@ -319,6 +324,7 @@ export function Lancar() {
         category_id: tipo === "transferencia" ? null : catId,
         account_destino_id: tipo === "transferencia" ? destinoId : null,
         fatura_mes: ehCartao && contaSel ? `${faturaInicial}-01` : null,
+        ...doCliente,
       });
       salvarConta(contaId);
       toast(
@@ -329,6 +335,7 @@ export function Lancar() {
       setValor(0);
       setChaveValor((k) => k + 1);
       setNota("");
+      setClienteId(null);
       setCatId(null);
       setStatusManual(false);
       setFaturaManual(null); // o próximo lançamento volta ao padrão (pago, ou previsto se a data for futura)
@@ -490,6 +497,8 @@ export function Lancar() {
               />
             </Field>
           )}
+          {tipo === "entrada" && <CampoDoCliente valor={clienteId} aoMudar={setClienteId} />}
+          {tipo === "entrada" && clienteId && <ParcelasEmAbertoDoCliente cliente={clienteId} />}
           {tipo !== "transferencia" && (
             <div className="fi-stack" style={{ gap: 8 }} data-testid="dividir">
               <div className="fi-row fi-row--between">

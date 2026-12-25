@@ -37,7 +37,7 @@ interface Dados {
 }
 
 const ROTULO_DA_PARCELA: Record<string, string> = {
-  prevista: "Comprometido",
+  prevista: "Previsto",
   recebida: "Pago",
   cancelada: "Cancelado",
 };

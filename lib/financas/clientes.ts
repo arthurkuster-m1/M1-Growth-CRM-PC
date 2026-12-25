@@ -1,8 +1,10 @@
 /**
  * FINANÇAS › CLIENTES (puro): as parcelas das vendas vistas por cliente. Nada é guardado aqui: o
- * dinheiro mora nas parcelas da venda (`crm_sale_payments`), as mesmas que viram Lançamentos.
+ * dinheiro mora nas parcelas da venda (`crm_sale_payments`), as mesmas que viram Lançamentos. As
+ * entradas avulsas ligadas a um cliente (0742) entram como mais um grupo dele, "Outras entradas".
  */
 import { semAcento } from "@/components/financas/kit/busca";
+import type { Lancamento } from "@/lib/financas/tipos";
 import { precisaDeConfirmacao } from "@/lib/vendas-recorrentes";
 
 export interface ParcelaDaCarteira {
@@ -13,6 +15,8 @@ export interface ParcelaDaCarteira {
   amount_cents: number;
   status: "prevista" | "recebida" | "cancelada";
   forma: string | null;
+  /** Entrada avulsa: o lançamento das Finanças, para abrir e editar ali mesmo. */
+  lancamento?: Lancamento;
 }
 
 export interface VendaDaCarteira {
@@ -28,7 +32,53 @@ export interface VendaDaCarteira {
   /** Contrato com prazo: o total de meses (null = sem prazo ou venda comum). */
   meses: number | null;
   forma: string | null;
+  /** A anotação da venda. */
+  nota?: string | null;
+  /** Não é venda: as entradas lançadas à mão nas Finanças para este cliente. */
+  avulsa?: boolean;
   parcelas: ParcelaDaCarteira[];
+}
+
+/** Os lançamentos de entrada ligados a um cliente → um grupo por cliente, no formato das vendas. */
+export function carteiraDasEntradas(
+  entradas: ReadonlyArray<
+    Lancamento & { contact_id: string; cliente: string; telefone: string | null }
+  >,
+): VendaDaCarteira[] {
+  const grupos = new Map<string, VendaDaCarteira>();
+  for (const { cliente, telefone, ...l } of entradas) {
+    let g = grupos.get(l.contact_id);
+    if (!g) {
+      g = {
+        id: `avulsas:${l.contact_id}`,
+        contact_id: l.contact_id,
+        cliente,
+        telefone,
+        nome: "Outras entradas",
+        produtos: "",
+        perdida: false,
+        recorrente: false,
+        recorrencia_ativa: false,
+        meses: null,
+        forma: null,
+        avulsa: true,
+        parcelas: [],
+      };
+      grupos.set(l.contact_id, g);
+    }
+    g.parcelas.push({
+      id: l.id,
+      number: g.parcelas.length + 1,
+      due_on: l.data,
+      paid_on: l.status === "pago" ? l.data : null,
+      amount_cents: l.valor_cents,
+      status:
+        l.status === "pago" ? "recebida" : l.status === "cancelado" ? "cancelada" : "prevista",
+      forma: null,
+      lancamento: l,
+    });
+  }
+  return [...grupos.values()];
 }
 
 export type Situacao = "recebida" | "vencida" | "a_receber" | "cancelada";
@@ -72,7 +122,8 @@ export function linhasDeParcelas(
         agora:
           situacao === "vencida" ||
           (situacao === "a_receber" && precisaDeConfirmacao(p.due_on, hoje)),
-        posicao: posicao > 0 && vivas.length > 1 ? `${posicao} de ${vivas.length}` : null,
+        posicao:
+          posicao > 0 && vivas.length > 1 && !venda.avulsa ? `${posicao} de ${vivas.length}` : null,
       };
     });
   });
@@ -117,7 +168,7 @@ export function resumoDosClientes(linhas: readonly LinhaDeParcela[]): ResumoDoCl
       contact_id,
       nome: lista[0]!.venda.cliente,
       telefone: lista[0]!.venda.telefone,
-      vendas: new Set(lista.map((l) => l.venda.id)).size,
+      vendas: new Set(lista.filter((l) => !l.venda.avulsa).map((l) => l.venda.id)).size,
       proxima:
         lista
           .filter((l) => l.situacao === "vencida" || l.situacao === "a_receber")
@@ -146,7 +197,9 @@ export function filtrarParcelas(
     if (mes && !dataDaParcela(l).startsWith(mes)) return false;
     if (termos.length === 0) return true;
     const v = l.venda;
-    const texto = semAcento(`${v.cliente} ${v.telefone ?? ""} ${v.nome} ${v.produtos}`);
+    const texto = semAcento(
+      `${v.cliente} ${v.telefone ?? ""} ${v.nome} ${v.produtos} ${l.lancamento?.nota ?? ""}`,
+    );
     return termos.every((x) => texto.includes(x));
   });
 }

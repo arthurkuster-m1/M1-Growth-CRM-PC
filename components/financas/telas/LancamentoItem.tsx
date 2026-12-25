@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUp, ArrowsLeftRight, Check } from "@/lib/ui/icons";
 import { Badge, brl, cx } from "@/components/financas/kit";
 import { dataCurta, mesCurto } from "@/lib/financas/formato";
+import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { useFinancas, type Lancamento } from "@/lib/financas/dados";
 
 export function useDescricao() {
@@ -16,7 +17,13 @@ export function useDescricao() {
       };
     return {
       titulo: categoria(l.category_id)?.nome ?? "Sem categoria",
-      sub: [origem, l.fatura_mes ? `fatura ${mesCurto(l.fatura_mes.slice(0, 7))}` : null, l.nota]
+      // na venda, o nome já está na anotação
+      sub: [
+        l.origem === "venda" ? null : nomeDoContato(l.contato),
+        origem,
+        l.fatura_mes ? `fatura ${mesCurto(l.fatura_mes.slice(0, 7))}` : null,
+        l.nota,
+      ]
         .filter(Boolean)
         .join(" · "),
     };

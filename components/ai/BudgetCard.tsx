@@ -45,7 +45,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 import { Label } from "@/components/ui/label";
 import { PISO_DE_TETO_CENTS } from "@/lib/agent-engine/edge/llm/orcamento";
 import { useAiBudget, useUpdateBudget, type BudgetStatus } from "@/hooks/ai/useAiBudget";
@@ -316,7 +318,7 @@ function EditBudgetDialog({ status }: { status: BudgetStatus }) {
   const [open, setOpen] = useState(false);
   const update = useUpdateBudget();
   const [limitUsd, setLimitUsd] = useState<string>(
-    (status.monthly_limit_cents / 100).toFixed(2),
+    textoDaMoeda(status.monthly_limit_cents, "US$"),
   );
   const [thresholdPct, setThresholdPct] = useState<number>(status.alarm_threshold_pct);
   const [modo, setModo] = useState<Modo>(status.enforcement_mode);
@@ -324,7 +326,7 @@ function EditBudgetDialog({ status }: { status: BudgetStatus }) {
 
   useEffect(() => {
     if (open) {
-      setLimitUsd((status.monthly_limit_cents / 100).toFixed(2));
+      setLimitUsd(textoDaMoeda(status.monthly_limit_cents, "US$"));
       setThresholdPct(status.alarm_threshold_pct);
       setModo(status.enforcement_mode);
       setImediato(false);
@@ -333,10 +335,9 @@ function EditBudgetDialog({ status }: { status: BudgetStatus }) {
 
   // Campo vazio é INVÁLIDO, e não zero: `Number("")` é 0, e cair em "sem teto"
   // por um campo apagado seria desarmar a proteção sem ninguém escolher isso.
-  const digitado = limitUsd.trim();
-  const valorUsd = digitado === "" ? Number.NaN : Number(digitado.replace(",", "."));
-  const centsValidos = Number.isFinite(valorUsd) && valorUsd >= 0;
-  const centsDigitados = centsValidos ? Math.round(valorUsd * 100) : 0;
+  const digitado = centavosDaMoeda(limitUsd);
+  const centsValidos = digitado !== null && digitado >= 0;
+  const centsDigitados = centsValidos ? digitado : 0;
   const tetoParaCopy = centsValidos ? centsDigitados : status.monthly_limit_cents;
 
   // A ESCADA, na tela. O servidor recusa `off → bloquear` com 422; aqui a opção
@@ -445,14 +446,13 @@ function EditBudgetDialog({ status }: { status: BudgetStatus }) {
 
           <div className="space-y-1.5">
             <Label htmlFor="limit-usd">{t("Limite mensal (US$)")}</Label>
-            <Input
+            <CampoDeMoeda
               id="limit-usd"
-              type="number"
-              min={0}
-              step="0.01"
-              value={limitUsd}
-              onChange={(e) => setLimitUsd(e.target.value)}
+              simbolo="US$"
+              valor={limitUsd}
+              aoMudar={setLimitUsd}
               aria-invalid={tetoInsuficiente || !centsValidos}
+              className={CLASSE_DO_INPUT}
             />
             {tetoInsuficiente && (
               <p className="text-xs text-destructive">

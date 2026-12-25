@@ -104,6 +104,8 @@ import {
   TituloDaSecao,
 } from "@/components/marketing/campanhas/visual/Pecas";
 import { cn } from "@/lib/utils";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { textoDaMoeda } from "@/lib/moeda-digitada";
 
 const CAMPO =
   "h-10 w-full rounded-xl border bg-card px-3 text-sm outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:opacity-60";
@@ -202,9 +204,28 @@ function NumeroGravavel({
   prefixo?: string;
   className?: string;
 }) {
-  const inicial = valor === null ? "" : String(valor).replace(".", ",");
+  const dinheiro = prefixo === "R$";
+  const inicial =
+    valor === null
+      ? ""
+      : dinheiro
+        ? textoDaMoeda(Math.round(valor * 100))
+        : String(valor).replace(".", ",");
   const [v, setV] = useState(inicial);
   useEffect(() => setV(inicial), [inicial]);
+  const comum = {
+    disabled: desabilitado,
+    "aria-label": rotulo,
+    onBlur: () => {
+      if (v === inicial) return;
+      if (v.trim() === "") return aoGravar(null);
+      const n = lerNumero(v);
+      if (n === null || n < 0) return setV(inicial);
+      aoGravar(inteiro ? Math.round(n) : n);
+    },
+    className: cn(CAMPO, className),
+  };
+  if (dinheiro) return <CampoDeMoeda {...comum} valor={v} aoMudar={setV} />;
   return (
     <div className="relative">
       {prefixo ? (
@@ -213,20 +234,12 @@ function NumeroGravavel({
         </span>
       ) : null}
       <input
+        {...comum}
         value={v}
         inputMode="decimal"
         maxLength={16}
-        disabled={desabilitado}
-        aria-label={rotulo}
         onChange={(e) => setV(e.target.value.replace(/[^\d.,]/g, ""))}
-        onBlur={() => {
-          if (v === inicial) return;
-          if (v.trim() === "") return aoGravar(null);
-          const n = lerNumero(v);
-          if (n === null || n < 0) return setV(inicial);
-          aoGravar(inteiro ? Math.round(n) : n);
-        }}
-        className={cn(CAMPO, prefixo && "pl-10", className)}
+        className={cn(comum.className, prefixo && "pl-10")}
       />
     </div>
   );

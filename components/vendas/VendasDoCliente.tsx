@@ -104,7 +104,7 @@ export function VendasDoCliente({
                     }`
                   : v.status === "concluida"
                     ? `${t("Recebida")} ${dataBr(v.paid_on)}`
-                    : t("Comprometida")}
+                    : t("Prevista")}
               {v.campanha ? ` · ${v.campanha}` : ""}
             </span>
           </span>

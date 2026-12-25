@@ -40,7 +40,7 @@ const dataBr = (iso: string | null) => (iso ? iso.split("-").reverse().join("/")
 
 const ROTULO: Record<StatusDaVenda, string> = {
   interesse: "Possível venda",
-  comprometida: "Comprometido",
+  comprometida: "Previsto",
   concluida: "Pago",
   recorrencia_ativa: "Recorrência ativa",
   recorrencia_encerrada: "Recorrência encerrada",

@@ -101,6 +101,9 @@ function Conteudo({
           ? ` · recebida em ${dataBR(l.paid_on ?? l.due_on)}${forma ? ` (${nomeDaForma(forma)})` : ""}`
           : ""}
       </p>
+      {l.venda.nota ? (
+        <p className="t-body break-words whitespace-pre-line">{l.venda.nota}</p>
+      ) : null}
 
       {aberta ? (
         <>

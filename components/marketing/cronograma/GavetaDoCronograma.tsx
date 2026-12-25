@@ -152,7 +152,7 @@ function FormularioDaMeta({
     leads: t("Leads do CRM"),
     vendas: t("Vendas fechadas"),
     faturamento: t("Faturamento recebido"),
-    a_receber: t("A receber (comprometido)"),
+    a_receber: t("A receber (previsto)"),
     investido: t("Investimento em anúncios"),
     cpl: t("CPL (custo por lead)"),
     roas: t("ROAS (retorno sobre o investido)"),

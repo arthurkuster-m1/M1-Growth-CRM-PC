@@ -18,7 +18,8 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { CampoDeCentavos } from "@/components/ui/CampoDeMoeda";
+import { CLASSE_DO_INPUT, Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -1053,15 +1054,14 @@ export function AgentForm(props: Props) {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="cost_budget_cents">{t("Custo máximo por atendimento (centavos)")}</Label>
-                <Input
+                <Label htmlFor="cost_budget_cents">{t("Custo máximo por atendimento, em dólar")}</Label>
+                <CampoDeCentavos
                   id="cost_budget_cents"
-                  type="number"
-                  min={1}
-                  max={10000}
-                  value={form.cost_budget_cents}
-                  onChange={(e) => patch({ cost_budget_cents: Number(e.target.value) })}
+                  simbolo="US$"
+                  centavos={form.cost_budget_cents}
+                  aoMudar={(c) => patch({ cost_budget_cents: c ?? 0 })}
                   disabled={disabled}
+                  className={CLASSE_DO_INPUT}
                 />
               </div>
               <div className="space-y-1">

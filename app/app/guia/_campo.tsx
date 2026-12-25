@@ -23,6 +23,8 @@ import {
 import { nomeDaPergunta } from "@/lib/guia/respostas-em-texto";
 import { ArrowSquareOut, Plus, Star, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { normalizarMoeda } from "@/lib/moeda-digitada";
 
 export type Salvar = (id: string, e: EntradaDeResposta) => void;
 
@@ -75,6 +77,15 @@ function marcarInvalido(el: HTMLElement, invalido: boolean) {
   else el.removeAttribute("aria-invalid");
 }
 
+/** Dinheiro: formata enquanto se digita e grava ao sair, como os outros campos. */
+function CampoDeDinheiro({
+  inicial,
+  ...resto
+}: { inicial: string } & Omit<React.ComponentProps<typeof CampoDeMoeda>, "valor" | "aoMudar">) {
+  const [valor, setValor] = useState(inicial);
+  return <CampoDeMoeda {...resto} valor={valor} aoMudar={setValor} />;
+}
+
 function CampoDeTexto({
   p,
   r,
@@ -86,7 +97,7 @@ function CampoDeTexto({
   salvar: Salvar;
   rotuladoPor: string;
 }) {
-  const atual = textoDoValor(p, r);
+  const atual = p.tipo === "dinheiro" ? normalizarMoeda(textoDoValor(p, r)) : textoDoValor(p, r);
   const comum = {
     id: `f0-${p.id}`,
     className: CAMPO,
@@ -113,6 +124,10 @@ function CampoDeTexto({
     },
   };
   // A `key` troca o campo quando a resposta muda por fora (Desfazer, outra pessoa).
+  if (p.tipo === "dinheiro") {
+    const { defaultValue, ...resto } = comum;
+    return <CampoDeDinheiro key={atual} inicial={defaultValue} {...resto} enterKeyHint="next" />;
+  }
   if (p.tipo === "longo") return <textarea key={atual} rows={3} {...comum} />;
   return (
     <input
@@ -129,15 +144,13 @@ function CampoDeTexto({
       }
       enterKeyHint="next"
       placeholder={
-        p.tipo === "dinheiro"
-          ? "R$ 0,00"
-          : p.tipo === "percentual"
-            ? "0%"
-            : p.id === "A4a"
-              ? "@empresa"
-              : p.tipo === "link"
-                ? "empresa.com.br"
-                : undefined
+        p.tipo === "percentual"
+          ? "0%"
+          : p.id === "A4a"
+            ? "@empresa"
+            : p.tipo === "link"
+              ? "empresa.com.br"
+              : undefined
       }
     />
   );
@@ -416,7 +429,7 @@ function CampoDeProdutos({
 
   const campo = (
     i: number,
-    chave: "nome" | "preco" | "margem" | "vendas",
+    chave: "nome" | "margem" | "vendas",
     rotulo: string,
     extra: React.InputHTMLAttributes<HTMLInputElement>,
   ) => (
@@ -477,7 +490,18 @@ function CampoDeProdutos({
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {campo(i, "preco", "Preço", { inputMode: "decimal", placeholder: "R$ 0,00" })}
+              <label className="grid gap-1 text-sm text-muted-foreground">
+                Preço
+                <CampoDeMoeda
+                  className={cn(CAMPO, "text-foreground")}
+                  data-campo={p.id}
+                  aria-label={`Preço do produto ${i + 1}`}
+                  enterKeyHint="next"
+                  valor={l.preco}
+                  aoMudar={(preco) => setLinhas(mudar(i, { preco }))}
+                  onBlur={aoSair}
+                />
+              </label>
               <label className="grid gap-1 text-sm text-muted-foreground">
                 Cobrança
                 <SelectDoApp

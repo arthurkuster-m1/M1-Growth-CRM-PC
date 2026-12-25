@@ -156,7 +156,7 @@ interface Linha extends ClienteDaLista {
 const TODOS = "todos";
 const ROTULO_DA_VENDA: Record<string, string> = {
   interesse: "Possível venda",
-  comprometida: "Comprometido",
+  comprometida: "Previsto",
   concluida: "Pago",
   recorrencia_ativa: "Recorrência ativa",
   recorrencia_encerrada: "Recorrência encerrada",
@@ -1611,7 +1611,7 @@ export function ClientesCRM({
     },
     {
       id: "previsto",
-      titulo: t("Valor comprometido"),
+      titulo: t("Valor previsto"),
       icone: <TextAa size={14} aria-hidden />,
       largura: 140,
       padrao: ehOportunidades,
@@ -2327,7 +2327,7 @@ export function ClientesCRM({
     },
     {
       id: "previsto",
-      titulo: t("Valor comprometido"),
+      titulo: t("Valor previsto"),
       tipo: "numero",
       valorDe: (l) => (l.participacao?.previsto_cents ?? 0) / 100,
     },
@@ -2995,7 +2995,7 @@ export function ClientesCRM({
       id: "abertos",
       rotulo: t("Valor em aberto"),
       valor: moeda(totalEmAberto),
-      detalhe: `${moeda(totalAReceber)} ${t("comprometido")} · ${moeda(totalInteresse)} ${t("em interesse")}`,
+      detalhe: `${moeda(totalAReceber)} ${t("previsto")} · ${moeda(totalInteresse)} ${t("em interesse")}`,
     },
     {
       id: "semcontato",

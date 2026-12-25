@@ -27,6 +27,14 @@ describe("lançamento novo", () => {
     expect(r.lancamentos[0]!.status).toBe("pago");
   });
 
+  it("o cliente é opcional e, quando vem, é o id de um contato", () => {
+    const comCliente = (contact_id: unknown) =>
+      criarLancamentosSchema.safeParse({ lancamentos: [{ ...base, tipo: "entrada", contact_id }] })
+        .success;
+    expect([UUID, null, undefined].map(comCliente)).toEqual([true, true, true]);
+    expect(comCliente("Ana")).toBe(false);
+  });
+
   it("NÃO aceita organização, origem nem autor vindos do corpo (são do servidor)", () => {
     for (const intruso of [
       { organization_id: UUID },

@@ -51,7 +51,7 @@ const corDoStatusDaVenda = (s: string) =>
 
 const ROTULO_VENDA: Record<string, string> = {
   interesse: "Interesse",
-  comprometida: "Comprometida",
+  comprometida: "Prevista",
   concluida: "Concluída",
   cancelada: "Cancelada",
 };

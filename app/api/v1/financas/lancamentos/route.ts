@@ -20,10 +20,8 @@ import { audit } from "@/lib/audit";
 import { criarLancamentosSchema, dataIso, mesIso } from "@/lib/financas/validacao";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import {
-  COLUNAS_DO_LANCAMENTO,
-  COLUNAS_DO_LANCAMENTO_0720,
   autorizarFinancas,
-  comColunasNovas,
+  comColunasDoLancamento,
   lerCorpo,
   lerTodas,
   respostaDeErroDoBanco,
@@ -165,7 +163,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
     return resultado;
   };
-  const resultado = await comColunasNovas(COLUNAS_DO_LANCAMENTO_0720, COLUNAS_DO_LANCAMENTO, ler);
+  const resultado = await comColunasDoLancamento(ler);
   if (resultado.error) return respostaDeErroDoBanco(resultado.error, requestId, "lancamentos.ler");
   return ok(resultado.data, { requestId });
 }
@@ -181,16 +179,16 @@ export async function POST(req: NextRequest): Promise<Response> {
   const corpo = await lerCorpo(req, criarLancamentosSchema, requestId);
   if (!corpo.ok) return corpo.response;
 
-  const linhas = corpo.dados.lancamentos.map((l) => ({
+  // Sem cliente, a coluna nem vai: o lançamento comum não depende da 0742 já estar no banco.
+  const linhas = corpo.dados.lancamentos.map(({ contact_id: cliente, ...l }) => ({
     ...l,
+    ...(cliente ? { contact_id: cliente } : {}),
     organization_id: orgId,
     origem: "manual" as const,
     created_by: userId,
   }));
-  const { data, error } = await comColunasNovas(
-    COLUNAS_DO_LANCAMENTO_0720,
-    COLUNAS_DO_LANCAMENTO,
-    (colunas) => supabase.from("fin_transactions").insert(linhas).select(colunas),
+  const { data, error } = await comColunasDoLancamento((colunas) =>
+    supabase.from("fin_transactions").insert(linhas).select(colunas),
   );
   if (error) return respostaDeErroDoBanco(error, requestId, "lancamentos.criar");
 

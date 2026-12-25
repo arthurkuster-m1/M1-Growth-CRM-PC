@@ -13,7 +13,8 @@ import {
   cloneElement,
 } from "react";
 import { cx } from "./cx";
-import { centavosParaCampo, digitosParaCentavos } from "@/lib/financas/formato";
+import { CampoDeCentavos, useMascaraDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 import {
   contaDoValor,
   descricaoDaConta,
@@ -171,35 +172,23 @@ export function Chips<T extends string>({
   );
 }
 
-/** Campo de dinheiro estilo banco: digita só números e as 2 últimas casas são os centavos (4590 → 45,90). Valor em centavos.
- *  Com `permitirNegativo`, digitar "-" (ou "−") inverte o sinal: -4590 → "-45,90" (reembolso, estorno). */
+/** Campo de dinheiro (o mesmo do app inteiro): "1000" vira "R$ 1.000,00" ao digitar; a vírgula leva aos centavos. Valor em centavos.
+ *  Com `permitirNegativo`, "-" (ou "−") deixa o valor negativo (reembolso, estorno). */
 export const ValorInput = forwardRef<
   HTMLInputElement,
   { value: number; onChange: (centavos: number) => void; permitirNegativo?: boolean } & Omit<
     InputHTMLAttributes<HTMLInputElement>,
-    "value" | "onChange" | "type"
+    "value" | "defaultValue" | "onChange" | "type"
   >
 >(function ValorInput({ value, onChange, permitirNegativo, className, ...p }, ref) {
-  const [neg, setNeg] = useState(value < 0);
-  const negativo = permitirNegativo && (value < 0 || (value === 0 && neg));
-  const texto = (negativo ? "-" : "") + centavosParaCampo(Math.abs(value));
   return (
-    <input
+    <CampoDeCentavos
+      {...p}
       ref={ref}
       className={cx("fi-input", "fi-input--money", className)}
-      inputMode={permitirNegativo ? "text" : "numeric"}
-      autoComplete="off"
-      placeholder="0,00"
-      value={texto}
-      onChange={(e) => {
-        const t = e.target.value;
-        const c = digitosParaCentavos(t);
-        if (!permitirNegativo) return onChange(c);
-        const marcou = /[-−–]/.test(t);
-        setNeg(marcou);
-        onChange(marcou ? -c : c);
-      }}
-      {...p}
+      centavos={value}
+      aceitaNegativo={permitirNegativo}
+      aoMudar={(c) => onChange(c ?? 0)}
     />
   );
 });
@@ -224,7 +213,15 @@ export const ValorConta = forwardRef<
     onChange(fora(totalDaConta(n)));
   };
   const prefixo = c.termos.length === 0 && c.neg && permitirNegativo ? "-" : "";
-  const texto = prefixo + centavosParaCampo(c.atual);
+  // O que a pessoa escreveu vale enquanto disser o mesmo número que está na conta.
+  const [escrito, setEscrito] = useState("");
+  const doValor = (cents: number) =>
+    cents === 0 ? prefixo : textoDaMoeda(prefixo ? -cents : cents);
+  const texto =
+    Math.abs(centavosDaMoeda(escrito) ?? 0) === c.atual && escrito.startsWith("-") === !!prefixo
+      ? escrito
+      : doValor(c.atual);
+  const digitar = useMascaraDeMoeda(texto, { aceitaNegativo: !!prefixo });
   const desc = descricaoDaConta(c);
   return (
     <div className="fi-valorconta">
@@ -233,7 +230,7 @@ export const ValorConta = forwardRef<
         className={cx("fi-input", "fi-input--money", className)}
         inputMode="text"
         autoComplete="off"
-        placeholder="0,00"
+        placeholder="R$ 0,00"
         value={texto}
         onKeyDown={(e) => {
           if ((e.key === "Enter" || e.key === "=") && c.termos.length > 0) {
@@ -243,13 +240,17 @@ export const ValorConta = forwardRef<
         }}
         onChange={(e) => {
           const t = e.target.value;
-          let n: Conta = { ...c, atual: digitosParaCentavos(t) };
+          const novo = digitar(e);
           const sinais = (t.match(/[-−–]/g) ?? []).length,
             esperados = prefixo ? 1 : 0;
-          if (t.includes("+")) n = operar(n, "+", !!permitirNegativo);
-          else if (sinais > esperados) n = operar(n, "-", !!permitirNegativo);
-          else if (sinais < esperados) n = { ...n, neg: false };
-          aplicar(n);
+          // "+" e "−" confirmam o que já estava no campo e começam o próximo número.
+          if (t.includes("+") || sinais > esperados) {
+            setEscrito("");
+            return aplicar(operar(c, t.includes("+") ? "+" : "-", !!permitirNegativo));
+          }
+          setEscrito(novo);
+          const n: Conta = { ...c, atual: Math.abs(centavosDaMoeda(novo) ?? 0) };
+          aplicar(sinais < esperados ? { ...n, neg: false } : n);
         }}
         {...p}
       />

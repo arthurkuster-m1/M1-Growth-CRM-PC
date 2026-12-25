@@ -34,6 +34,7 @@ import { dataBR, hoje, mesCurto, mesValido } from "@/lib/financas/formato";
 import { ArrowLeft, CaretRight, UsersThree, Warning } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { EditarLancamento } from "./EditarLancamento";
 import { GerirParcela } from "./GerirParcela";
 
 const SITUACOES: Array<{ id: Situacao; plural: string; uma: string; tom: Tom }> = [
@@ -68,6 +69,7 @@ export function Clientes() {
   });
   const linhas = useMemo(() => linhasDeParcelas(consulta.data ?? [], hoje()), [consulta.data]);
 
+  const aberta = linhas.find((l) => l.id === gerindo) ?? null;
   const parcelaPedida = params.get("parcela");
   const cliente =
     params.get("cliente") ?? linhas.find((l) => l.id === parcelaPedida)?.venda.contact_id ?? null;
@@ -100,7 +102,7 @@ export function Clientes() {
           <p className="t-body-sm">
             {cliente
               ? "As vendas e as parcelas deste cliente"
-              : "As parcelas das vendas, previstas e pagas, de cada cliente"}
+              : "As parcelas das vendas e as outras entradas, previstas e pagas, de cada cliente"}
           </p>
         </div>
         {cliente ? (
@@ -113,6 +115,12 @@ export function Clientes() {
               <ArrowLeft size={16} weight="bold" aria-hidden />
               Todos os clientes
             </Button>
+            <Link
+              className="fi-btn fi-btn--secondary flex-1"
+              to={`/financas/lancar?tipo=entrada&cliente=${cliente}`}
+            >
+              Lançar entrada
+            </Link>
             <Link className="fi-btn fi-btn--secondary flex-1" to={`/app/contacts/${cliente}`}>
               Abrir a ficha
             </Link>
@@ -154,7 +162,7 @@ export function Clientes() {
             }
           >
             Registre a venda no CRM com as parcelas (ou um contrato com prazo) e elas aparecem aqui
-            sozinhas.
+            sozinhas. Uma entrada lançada nas Finanças também aparece, se tiver o cliente escolhido.
           </EmptyState>
         </Card>
       ) : (
@@ -261,8 +269,13 @@ export function Clientes() {
         </>
       )}
 
+      <EditarLancamento
+        l={aberta?.lancamento ?? null}
+        onClose={() => setGerindo(null)}
+        onMudou={() => void consulta.refetch()}
+      />
       <GerirParcela
-        l={linhas.find((l) => l.id === gerindo) ?? null}
+        l={aberta?.lancamento ? null : aberta}
         aoFechar={() => setGerindo(null)}
         aoAbrirVenda={(id) => {
           setGerindo(null);
@@ -320,7 +333,9 @@ function LinhaDoCliente({ c, aoAbrir }: { c: ResumoDoCliente; aoAbrir: () => voi
           <span className="min-w-0">
             <span className="block text-base font-semibold break-words">{c.nome}</span>
             <span className="block text-sm text-muted-foreground">
-              {c.vendas} {c.vendas === 1 ? "venda" : "vendas"}
+              {c.vendas === 0
+                ? "Sem venda, só outras entradas"
+                : `${c.vendas} ${c.vendas === 1 ? "venda" : "vendas"}`}
               {p
                 ? ` · ${p.situacao === "vencida" ? "venceu" : "próxima"} ${dataBR(p.due_on, true)}`
                 : " · nada em aberto"}
@@ -384,21 +399,26 @@ function VendasDaCarteira({
                 <h2 className="text-base font-semibold break-words">{venda.nome || "Venda"}</h2>
                 <p className="text-sm text-muted-foreground">
                   {tipoDaVenda(venda)}
-                  {vivas.length > 0 ? ` · ${pagas} de ${vivas.length} pagas` : ""}
+                  {vivas.length > 0 && !venda.avulsa ? ` · ${pagas} de ${vivas.length} pagas` : ""}
                   {` · recebido ${brl(recebido)}`}
                   {aReceber > 0 ? ` · a receber ${brl(aReceber)}` : ""}
                   {vencido > 0 ? (
                     <span className="font-semibold text-error-fg"> · vencido {brl(vencido)}</span>
                   ) : null}
                 </p>
+                {venda.nota ? (
+                  <p className="text-sm break-words whitespace-pre-line">{venda.nota}</p>
+                ) : null}
               </div>
-              <Button
-                variant="secondary"
-                className="w-full sm:w-auto"
-                onClick={() => aoAbrirVenda(venda.id)}
-              >
-                Abrir a venda
-              </Button>
+              {venda.avulsa ? null : (
+                <Button
+                  variant="secondary"
+                  className="w-full sm:w-auto"
+                  onClick={() => aoAbrirVenda(venda.id)}
+                >
+                  Abrir a venda
+                </Button>
+              )}
             </div>
             <ul>
               {parcelas.map((l) => (
@@ -418,6 +438,7 @@ function VendasDaCarteira({
 }
 
 function tipoDaVenda(v: VendaDaCarteira): string {
+  if (v.avulsa) return "Lançadas direto nas Finanças";
   if (v.perdida) return "Venda cancelada";
   if (!v.recorrente) return "Venda única";
   if (v.meses) return `Contrato de ${v.meses} ${v.meses === 1 ? "mês" : "meses"}`;
@@ -469,8 +490,10 @@ function Parcela({
             {quando}
             {l.posicao ? ` · parcela ${l.posicao}` : ""}
           </span>
-          {comCliente ? (
-            <span className="text-sm break-words text-muted-foreground">{l.venda.nome}</span>
+          {comCliente || l.lancamento?.nota ? (
+            <span className="text-sm break-words text-muted-foreground">
+              {l.lancamento?.nota || l.venda.nome}
+            </span>
           ) : null}
         </span>
         <span className="grid shrink-0 justify-items-end gap-1">
@@ -491,7 +514,7 @@ function Parcela({
             l.agora ? "border-transparent bg-primary text-primary-foreground" : "bg-card",
           )}
         >
-          {aberta ? "Receber" : "Ver"}
+          {aberta && !l.lancamento ? "Receber" : "Ver"}
         </span>
       </button>
     </li>

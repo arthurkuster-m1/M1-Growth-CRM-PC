@@ -20,7 +20,11 @@ import { MAXIMO_DE_MESES, parcelasDoContrato } from "@/lib/vendas-contrato";
 import { somarMesesNaData } from "@/lib/vendas-recorrentes";
 import { PrazoDoContrato } from "@/components/vendas/PrazoDoContrato";
 import { useCatalogoDeProdutos } from "@/hooks/vendas/useCatalogoDeProdutos";
-import { lerNumero } from "@/lib/marketing/calculadora";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
+import { Field, Input, Segmented, Switch, Textarea, ValorInput } from "@/components/financas/kit";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { useAuth } from "@/hooks/auth/AuthProvider";
+import { roleAtLeast } from "@/lib/auth/types";
 import { SeletorDaFormaDePagamento } from "@/components/vendas/SeletorDaFormaDePagamento";
 import { useTaxasDePagamento } from "@/hooks/financeiro/useTaxasDePagamento";
 import { taxaDoRecebimento } from "@/lib/financeiro/taxas";
@@ -111,8 +115,13 @@ export interface DadosDaVenda {
 }
 
 const hoje = () => new Date().toISOString().slice(0, 10);
-const centavos = (texto: string) => Math.round((lerNumero(texto) ?? 0) * 100);
-const textoDe = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+const centavos = (texto: string) => centavosDaMoeda(texto) ?? 0;
+const textoDe = (cents: number) => textoDaMoeda(cents);
+/** O valor da venda como ela abre no formulário: a soma dos produtos ou, sem eles, o dela. */
+const somaDosItens = (v: Venda | null | undefined) =>
+  v?.itens && v.itens.length > 0
+    ? v.itens.reduce((s, i) => s + i.amount_cents, 0)
+    : (v?.amount_cents ?? 0);
 const reais = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -214,7 +223,7 @@ export function DialogoDaVenda({
   const [busca, setBusca] = useState("");
   const [funilNovo, setFunilNovo] = useState(funilInicial ?? funis?.[0]?.id ?? "");
   const [contato, setContato] = useState(venda?.contact_id ?? contatoInicial?.contact_id ?? "");
-  // O dinheiro mora nas PARCELAS (comprometido, pago, cancelado); a oportunidade só tem a etapa
+  // O dinheiro mora nas PARCELAS (previsto, pago, cancelado); a oportunidade só tem a etapa
   // do funil. O pagamento aparece sempre: a primeira parcela recebida leva a etapa a Comprou.
   const { produtos } = useCatalogoDeProdutos();
   const [itens, setItens] = useState<Array<{ produtoId: string; valor: string }>>(() => {
@@ -431,9 +440,35 @@ export function DialogoDaVenda({
         },
       ];
     }
+    // Aberta para registrar o pagamento: a parcela única já vem pronta, na situação pedida.
+    const valor = somaDosItens(venda);
+    if (
+      existentes.length === 0 &&
+      valor > 0 &&
+      !venda?.is_recurring &&
+      (abrirComStatus === "comprometida" || abrirComStatus === "concluida")
+    ) {
+      const pago = abrirComStatus === "concluida";
+      return [
+        {
+          number: 1,
+          due_on: venda?.expected_on ?? hoje(),
+          valor: textoDe(valor),
+          recebida: pago,
+          paid_on: pago ? hoje() : null,
+        },
+      ];
+    }
     return existentes;
   });
-  const [qtd, setQtd] = useState(String(Math.max(1, venda?.installments ?? 1)));
+  const [qtd, setQtd] = useState(String(Math.max(2, venda?.installments ?? 2)));
+  const [parcelado, setParcelado] = useState((venda?.installments ?? 1) > 1);
+  // À vista e ainda sem valor: a situação escolhida espera a parcela nascer.
+  const [pagoAoGerar, setPagoAoGerar] = useState(false);
+  // Oportunidade ainda sem parcela é só interesse: abrir ou editar outro campo não cria dinheiro
+  // previsto nas Finanças. Vira venda quando se escolhe Previsto, Pago, parcelas ou contrato.
+  const [soInteresse, setSoInteresse] = useState(Boolean(venda) && parcelas.length === 0);
+  const [confirmandoSemContrato, setConfirmandoSemContrato] = useState(false);
   const [primeiro, setPrimeiro] = useState(venda?.expected_on ?? hoje());
   const [salvando, setSalvando] = useState(false);
 
@@ -466,12 +501,22 @@ export function DialogoDaVenda({
   }, [venda?.id, venda?.contact_id]);
 
   const total = itens.reduce((s, i) => s + centavos(i.valor), 0);
+  const emParcelas = !recorrente && (parcelado || parcelas.length > 1);
+  const umaVez = !recorrente && !emParcelas;
+  /** Um produto só, sem contrato: o valor se digita uma vez, no bloco Pagamento. */
+  const valorNoPagamento = itens.length === 1 && !recorrente;
+  const semParcela = soInteresse && parcelas.length === 0;
+  const pago = parcelas[0] ? parcelas[0].recebida : pagoAoGerar;
+  const rotuloDaData = umaVez ? (pago ? "Recebido em" : "Vence em") : "Primeira parcela em";
+  const { user, activeOrg } = useAuth();
+  const podeVerFinancas =
+    (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "manager");
   const taxasDePagamento = useTaxasDePagamento();
   // O que a taxa da forma escolhida custa nesta venda, e quanto sobra líquido.
   const resumoDaTaxa = (() => {
     const cfg = (taxasDePagamento.data ?? []).find((x) => x.forma === forma);
     if (!cfg || total <= 0) return null;
-    const r = taxaDoRecebimento(cfg, total, Number(qtd) || 1);
+    const r = taxaDoRecebimento(cfg, total, emParcelas ? Number(qtd) || 1 : 1);
     if (r.taxa_cents <= 0) return null;
     return cfg.payer === "client"
       ? `${t("Taxa de")} ${reais(r.taxa_cents)} ${t("paga pelo cliente final")}`
@@ -503,25 +548,92 @@ export function DialogoDaVenda({
     setParcelas(proximas);
   }
 
+  /** O campo grande do bloco Pagamento: o valor da venda ou, no contrato, o de cada mês. */
+  function mudarValor(cents: number) {
+    const texto = textoDe(cents);
+    if (recorrente) {
+      setValorRascunho(texto);
+      return;
+    }
+    setItens((l) => (l.length === 1 ? [{ ...l[0]!, valor: texto }] : l));
+    // Venda de uma parcela só: corrigir o valor corrige a parcela, paga ou não.
+    setParcelas((l) => (umaVez && l.length === 1 ? [{ ...l[0]!, valor: texto }] : l));
+  }
+  function mudarSituacao(nova: "interesse" | "previsto" | "pago") {
+    const recebida = nova === "pago";
+    setPagoAoGerar(recebida);
+    setSoInteresse(nova === "interesse");
+    if (nova === "interesse") {
+      setParcelas([]);
+      return;
+    }
+    if (!parcelas[0]) {
+      if (total > 0) gerar(1, recebida);
+      return;
+    }
+    // Venda nova com data que já passou: foi nesse dia que o dinheiro entrou.
+    if (recebida && !venda && parcelas[0].due_on < hoje()) {
+      setParcelas([{ ...parcelas[0], recebida, paid_on: parcelas[0].due_on }]);
+    } else marcarParcelaNoFormulario(0, recebida);
+  }
+  function mudarData(dia: string) {
+    if (umaVez && parcelas[0]?.recebida) {
+      if (dia) setParcelas([{ ...parcelas[0], paid_on: dia }]);
+      return;
+    }
+    setPrimeiro(dia);
+    if (umaVez && dia)
+      setParcelas((l) => (l.length === 1 ? [{ ...l[0]!, due_on: dia }] : l));
+    if (recorrente && comPrazo && dia && !parcelas.some((p) => p.recebida))
+      aplicarContrato(mesesDoContrato, dia);
+  }
+  function mudarContrato(liga: boolean) {
+    if (liga) {
+      setRecorrente(true);
+      // De partida, o valor da venda é o de cada mês.
+      if (total > 0) setValorRascunho(textoDe(total));
+    }
+    // Contrato já gravado tem parcelas previstas nas Finanças: não some num toque sem querer.
+    else if (venda?.is_recurring && parcelas.some((p) => !p.recebida))
+      setConfirmandoSemContrato(true);
+    else tirarContrato();
+  }
+  function tirarContrato() {
+    setConfirmandoSemContrato(false);
+    setRecorrente(false);
+    setParcelado(false);
+    setValorRascunho(null);
+    dividirEm(1);
+  }
+
   /** O valor da última parcela (é o que a próxima copia), no formato do campo. */
   const valorMensal =
     parcelas.length > 0 ? parcelas[parcelas.length - 1]!.valor : total > 0 ? textoDe(total) : "";
+  /** O produto sem preço (ou com o preço do mês anterior) acompanha o valor por mês combinado. */
+  function acompanharNoProduto(cents: number) {
+    setItens((l) =>
+      l.length === 1 && [0, centavos(valorMensal)].includes(centavos(l[0]!.valor))
+        ? [{ ...l[0]!, valor: textoDe(cents) }]
+        : l,
+    );
+  }
   /**
    * O contrato com prazo gera TODAS as parcelas na hora em que se escolhe os meses (ou muda o valor
    * por mês): cada uma já é um lançamento previsto nas Finanças quando a venda grava.
    */
   function aplicarContrato(meses: number | null, inicio?: string) {
-    const lido = lerNumero(valorRascunho ?? valorMensal);
-    if (!meses || lido === null || lido <= 0) return;
+    const valorCents = centavos(valorRascunho ?? valorMensal);
+    if (!meses || valorCents <= 0) return;
     const n = Math.min(MAXIMO_DE_MESES, Math.max(1, Math.round(meses)));
     setMesesDoContrato(n);
     setMesesTexto(String(n));
+    acompanharNoProduto(valorCents);
     setValorRascunho(null);
     setParcelas((l) =>
       parcelasDoContrato(
         // Mudou a data da primeira cobrança: as datas recomeçam dela.
         (inicio ? [] : l).map((p) => ({ ...p, amount_cents: centavos(p.valor) })),
-        { meses: n, valorCents: Math.round(lido * 100), inicio: inicio || primeiro || hoje() },
+        { meses: n, valorCents, inicio: inicio || primeiro || hoje() },
       ).map((p) => ({
         number: p.number,
         due_on: p.due_on,
@@ -538,10 +650,11 @@ export function DialogoDaVenda({
    */
   function aplicarRecorrencia() {
     const n = Math.min(12, Math.max(1, mesesRascunho));
-    const lido = lerNumero(valorRascunho ?? valorMensal);
-    const base = lido !== null && lido >= 0 ? Math.round(lido * 100) : centavos(valorMensal);
+    const base = centavos(valorRascunho ?? valorMensal);
+    if (base <= 0) return;
     const novo = textoDe(base);
     setMesesAFrente(n);
+    acompanharNoProduto(base);
     setValorRascunho(null);
     setParcelas((l) => {
       const recebidas = l.filter((x) => x.recebida);
@@ -597,16 +710,21 @@ export function DialogoDaVenda({
     );
   }
 
-  function gerar() {
-    const n = Math.max(1, Math.min(120, Math.round(lerNumero(qtd) ?? 1)));
+  const editouParcelaRef = useRef(false);
+  const ultimoGeradoRef = useRef<string | null>(null);
+  function gerar(
+    n = emParcelas ? Math.min(120, Math.max(2, Number(qtd) || 2)) : 1,
+    recebida = pagoAoGerar,
+  ) {
+    ultimoGeradoRef.current = `${total}|${primeiro}`;
     const lista = gerarParcelas(total, n, primeiro || hoje());
     setParcelas(
       lista.map((p: ParcelaDaVenda) => ({
         number: p.number,
         due_on: p.due_on,
         valor: textoDe(p.amount_cents),
-        recebida: false,
-        paid_on: null,
+        recebida: n === 1 && recebida,
+        paid_on: n === 1 && recebida ? (p.due_on < hoje() ? p.due_on : hoje()) : null,
       })),
     );
   }
@@ -614,10 +732,8 @@ export function DialogoDaVenda({
   // As parcelas nascem sozinhas: com valor e sem nenhuma recebida, a tabela já aparece (vencimento,
   // valor e recebida) e acompanha o total e a data da primeira parcela. Parou de acompanhar quando
   // a pessoa editou uma parcela na mão, para não apagar o que ela digitou.
-  const editouParcelaRef = useRef(false);
-  const ultimoGeradoRef = useRef<string | null>(null);
   useEffect(() => {
-    if (recorrente || total <= 0) return;
+    if (recorrente || soInteresse || total <= 0) return;
     if (parcelas.some((p) => p.recebida) || editouParcelaRef.current) return;
     const chave = `${total}|${primeiro}`;
     if (ultimoGeradoRef.current === null) {
@@ -629,25 +745,29 @@ export function DialogoDaVenda({
     ultimoGeradoRef.current = chave;
     gerar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [total, primeiro, recorrente]);
+  }, [total, primeiro, recorrente, soInteresse]);
 
   /**
-   * Mudou o número de parcelas (Enter ou sair do campo): as parcelas são geradas na hora. As já
-   * recebidas ficam; o que falta é dividido nas demais.
+   * Mudou o número de parcelas: elas são geradas na hora. As já recebidas ficam; o que falta é
+   * dividido nas demais (nada faltando, nenhuma nova).
    */
-  function aplicarQtdDeParcelas() {
-    const n = Math.max(1, Math.min(120, Math.round(lerNumero(qtd) ?? 1)));
-    if (total <= 0) return;
-    if (recorrente && (comPrazo || parcelas.some((p) => p.recebida))) return;
-    if (parcelas.length === n) return;
+  function dividirEm(vezes: number) {
+    const n = Math.max(1, Math.min(120, Math.round(vezes)));
+    if (n > 1) setQtd(String(n));
+    setSoInteresse(false);
+    if (total <= 0 || (!recorrente && parcelas.length === n)) return;
+    editouParcelaRef.current = false;
     const recebidas = parcelas.filter((p) => p.recebida);
     if (recebidas.length === 0) {
-      gerar();
+      gerar(n);
       return;
     }
     const jaRecebido = recebidas.reduce((a2, p) => a2 + centavos(p.valor), 0);
-    const restantes = Math.max(1, n - recebidas.length);
-    const novas = gerarParcelas(Math.max(0, total - jaRecebido), restantes, primeiro || hoje());
+    const falta = Math.max(0, total - jaRecebido);
+    const novas =
+      falta === 0
+        ? []
+        : gerarParcelas(falta, Math.max(1, n - recebidas.length), primeiro || hoje());
     setParcelas(
       [
         ...recebidas,
@@ -1420,10 +1540,13 @@ export function DialogoDaVenda({
             {itens.map((it, i) => (
               <div
                 key={i}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[1fr_8rem_auto]"
+                className={cn(
+                  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2",
+                  !valorNoPagamento && "sm:grid-cols-[1fr_9rem_auto]",
+                )}
               >
                 <SeletorEmPopup
-                  className="col-span-2 sm:col-span-1"
+                  className={valorNoPagamento ? undefined : "col-span-2 sm:col-span-1"}
                   rotulo={`${t("Produto")} ${i + 1}`}
                   valor={it.produtoId}
                   opcoes={produtos.map((p) => ({ id: p.id, rotulo: p.nome }))}
@@ -1447,20 +1570,17 @@ export function DialogoDaVenda({
                     );
                   }}
                 />
-                <input
-                  value={it.valor}
-                  inputMode="decimal"
-                  onChange={(e) =>
-                    setItens((l) =>
-                      l.map((x, k) =>
-                        k === i ? { ...x, valor: e.target.value.replace(/[^\d.,]/g, "") } : x,
-                      ),
-                    )
-                  }
-                  placeholder="R$ 0,00"
-                  aria-label={`${t("Valor")} ${i + 1}`}
-                  className={CAMPO}
-                />
+                {/* Um produto só: o valor dele é o do lançamento, no bloco Pagamento. */}
+                {valorNoPagamento ? null : (
+                  <CampoDeMoeda
+                    valor={it.valor}
+                    aoMudar={(v) =>
+                      setItens((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)))
+                    }
+                    ariaLabel={`${t("Valor")} ${i + 1}`}
+                    className={CAMPO}
+                  />
+                )}
                 <button
                   type="button"
                   aria-label={t("Tirar item")}
@@ -1509,81 +1629,67 @@ export function DialogoDaVenda({
             </div>
           </Fase>
 
-          {true ? (
-            <Fase titulo={t("Pagamento")} cor="green">
-              {!ehVenda && venda && venda.lead_id ? (
-                <div className="grid gap-1">
-                  <span className="text-xs text-muted-foreground">
-                    {t("Status da oportunidade")}
-                  </span>
-                  <SeletorEmPopup
-                    rotulo={t("Status da oportunidade")}
-                    valor={statusAtual}
-                    opcoes={STATUS_DA_VENDA.map((st) => ({
-                      id: st,
-                      rotulo: rotuloDoStatus(t, st),
-                      cor: COR_DO_STATUS[st],
-                    }))}
-                    aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    {t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
-                  </span>
+          {/* O mesmo formulário de uma entrada nas Finanças: valor, contrato ou não, data, situação,
+              forma e anotação. Cada parcela daqui é um lançamento de entrada lá. */}
+          <Fase titulo={t("Pagamento")} cor="green">
+            <div className="fi-raiz fi-stack" style={{ gap: 14 }} data-testid="lancamento-da-venda">
+              <Field
+                label={recorrente ? "Valor por mês" : "Valor da venda"}
+                hint={!recorrente && itens.length > 1 ? "É a soma dos produtos acima." : undefined}
+              >
+                <ValorInput
+                  value={recorrente ? centavos(valorRascunho ?? valorMensal) : total}
+                  onChange={mudarValor}
+                  readOnly={!recorrente && itens.length > 1}
+                  disabled={recorrente && !recorrenciaAtiva}
+                  onBlur={() => {
+                    if (recorrente && comPrazo && valorRascunho !== null)
+                      aplicarContrato(mesesDoContrato);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || !recorrente) return;
+                    e.preventDefault();
+                    if (comPrazo) aplicarContrato(mesesDoContrato);
+                    else aplicarRecorrencia();
+                  }}
+                />
+              </Field>
+
+              <div className="fi-row fi-row--between">
+                <span className="fi-label">É um contrato (paga todo mês)</span>
+                <Switch
+                  checked={recorrente}
+                  onChange={mudarContrato}
+                  label="É um contrato (paga todo mês)"
+                />
+              </div>
+              {confirmandoSemContrato ? (
+                <div
+                  role="alert"
+                  className="grid gap-2 rounded-xl bg-warning-bg p-3 text-sm text-warning-fg"
+                >
+                  <p>
+                    Deixar de ser contrato tira as parcelas previstas dos próximos meses, aqui e nas
+                    Finanças. As já recebidas ficam.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="fi-btn fi-btn--secondary"
+                      onClick={() => setConfirmandoSemContrato(false)}
+                    >
+                      Manter o contrato
+                    </button>
+                    <button type="button" className="fi-btn fi-btn--danger" onClick={tirarContrato}>
+                      Tirar o contrato
+                    </button>
+                  </div>
                 </div>
               ) : null}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className="grid grid-cols-1 gap-1">
-                  <span className="text-xs text-muted-foreground">{t("Forma de pagamento")}</span>
-                  <SeletorDaFormaDePagamento valor={forma} aoEscolher={setForma} />
-                  {resumoDaTaxa ? (
-                    <span className="text-xs text-muted-foreground">{resumoDaTaxa}</span>
-                  ) : null}
-                </label>
-                {recorrente && recorrenciaAtiva && comPrazo ? null : (
-                  <label className="grid grid-cols-1 gap-1">
-                    <span className="text-xs text-muted-foreground">{t("Número de parcelas")}</span>
-                    <input
-                      value={qtd}
-                      inputMode="numeric"
-                      onChange={(e) => setQtd(e.target.value.replace(/\D/g, ""))}
-                      onBlur={aplicarQtdDeParcelas}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          aplicarQtdDeParcelas();
-                        }
-                      }}
-                      className={CAMPO}
-                    />
-                  </label>
-                )}
-                <label className="grid grid-cols-1 gap-1">
-                  <span className="text-xs text-muted-foreground">{t("Primeira parcela em")}</span>
-                  <CampoDeData
-                    valor={primeiro}
-                    aoMudar={(dia) => {
-                      setPrimeiro(dia);
-                      if (recorrente && comPrazo && dia && !parcelas.some((p) => p.recebida))
-                        aplicarContrato(mesesDoContrato, dia);
-                    }}
-                    rotulo={t("Primeira parcela em")}
-                    className="w-full"
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={recorrente}
-                    onChange={(e) => setRecorrente(e.target.checked)}
-                  />
-                  {t("Recorrente (mensalidade, assinatura)")}
-                </label>
-              </div>
+
               {recorrente ? (
                 <div
-                  className={`grid gap-2 rounded-xl border border-l-4 px-3 py-3 text-sm ${
+                  className={`grid gap-3 rounded-xl border border-l-4 px-3 py-3 text-sm ${
                     recorrenciaAtiva
                       ? "border-l-emerald-500 bg-emerald-500/5"
                       : "border-l-slate-400 bg-secondary/50"
@@ -1591,7 +1697,7 @@ export function DialogoDaVenda({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">
-                      {recorrenciaAtiva ? t("Recorrência ativa") : t("Recorrência encerrada")}
+                      {recorrenciaAtiva ? "Contrato ativo" : "Contrato encerrado"}
                     </span>
                     {recorrenciaAtiva ? (
                       <button
@@ -1601,68 +1707,52 @@ export function DialogoDaVenda({
                           setRecorrenciaAtiva(false);
                           setParcelas((l) => l.filter((p) => p.recebida));
                         }}
-                        className="h-8 rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-xs font-medium text-red-700 hover:bg-red-500/20 dark:text-red-300"
+                        className="min-h-11 rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-sm font-medium text-red-700! hover:bg-red-500/20 dark:text-red-300!"
                       >
-                        {t("Encerrar recorrência")}
+                        Encerrar contrato
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setRecorrenciaAtiva(true)}
-                        className="h-8 rounded-lg border px-3 text-xs font-medium hover:bg-secondary"
+                        className="min-h-11 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
                       >
-                        {t("Reativar recorrência")}
+                        Reativar contrato
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  {recorrenciaAtiva ? (
+                    <Segmented
+                      block
+                      value={comPrazo ? "com" : "sem"}
+                      onChange={(v) => setComPrazo(v === "com")}
+                      options={[
+                        { value: "com", label: "Com prazo" },
+                        { value: "sem", label: "Sem prazo" },
+                      ]}
+                    />
+                  ) : null}
+                  <p className="text-sm text-muted-foreground">
                     {recorrenciaAtiva
                       ? comPrazo
-                        ? "Escolha por quantos meses é o contrato: todas as parcelas são criadas agora como previstas e já aparecem nas Finanças. O sistema avisa na véspera do vencimento; nada é dado como pago sozinho."
-                        : "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera do vencimento para você confirmar se o cliente pagou e se o valor mudou. Nada é dado como pago sozinho."
-                      : t(
-                          "Encerrada: a oportunidade e as parcelas já recebidas ficam no histórico (e no LTV). Nenhuma parcela nova é criada nem cobrada.",
-                        )}
+                        ? "Todas as parcelas do prazo são criadas agora como previstas e já aparecem nas Finanças."
+                        : "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera do vencimento."
+                      : "As parcelas já recebidas ficam no histórico. Nenhuma parcela nova é criada nem cobrada."}
                   </p>
-                  {recorrenciaAtiva ? (
-                    <div role="group" aria-label="Prazo da recorrência" className="grid grid-cols-2 gap-2">
-                      {[
-                        { prazo: true, rotulo: "Contrato com prazo" },
-                        { prazo: false, rotulo: "Sem prazo" },
-                      ].map((o) => (
-                        <button
-                          key={o.rotulo}
-                          type="button"
-                          aria-pressed={comPrazo === o.prazo}
-                          onClick={() => setComPrazo(o.prazo)}
-                          className={cn(
-                            "min-h-11 rounded-xl border bg-card px-2 text-sm font-medium",
-                            comPrazo === o.prazo
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "hover:bg-secondary",
-                          )}
-                        >
-                          {o.rotulo}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
                   {recorrenciaAtiva && comPrazo ? (
                     <PrazoDoContrato
                       texto={mesesTexto}
                       aoDigitar={setMesesTexto}
                       aoAplicar={aplicarContrato}
                       escolhido={mesesDoContrato}
-                      valor={valorRascunho ?? valorMensal}
-                      aoMudarValor={setValorRascunho}
                       parcelas={parcelas.map((p) => ({ ...p, cents: centavos(p.valor) }))}
                     />
                   ) : null}
                   {recorrenciaAtiva && !comPrazo ? (
                     <>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-2">
                         <label className="grid gap-1">
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-sm text-muted-foreground">
                             {t("Manter quantos meses de previsão à frente")}
                           </span>
                           <SeletorEmPopup
@@ -1676,35 +1766,22 @@ export function DialogoDaVenda({
                             aoEscolher={(v) => setMesesRascunho(Number(v))}
                           />
                         </label>
-                        <label className="grid gap-1">
-                          <span className="text-xs text-muted-foreground">{t("Valor mensal")}</span>
-                          <input
-                            value={valorRascunho ?? valorMensal}
-                            inputMode="decimal"
-                            aria-label={t("Valor mensal")}
-                            onChange={(e) =>
-                              setValorRascunho(e.target.value.replace(/[^\d.,]/g, ""))
-                            }
-                            onKeyDown={(e) => e.key === "Enter" && aplicarRecorrencia()}
-                            className={CAMPO}
-                          />
-                        </label>
                       </div>
                       <button
                         type="button"
                         onClick={aplicarRecorrencia}
-                        className="h-10 w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 sm:w-fit"
+                        className="min-h-11 w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white! hover:bg-emerald-700 sm:w-fit"
                       >
                         {t("Aplicar e gerar as parcelas")}
                       </button>
                       {mesesRascunho !== mesesAFrente || valorRascunho !== null ? (
-                        <p className="text-xs text-amber-700 dark:text-amber-300">
+                        <p className="text-sm text-amber-700 dark:text-amber-300">
                           {t(
                             "Mudou os meses ou o valor? Clique em Aplicar para ver as parcelas e a previsão.",
                           )}
                         </p>
                       ) : null}
-                      <p className="rounded-lg bg-background/70 px-3 py-2 text-xs">
+                      <p className="rounded-lg bg-background/70 px-3 py-2 text-sm">
                         <strong className="tabular-nums">{reais(previstoCents)}</strong>{" "}
                         {t("a receber")} ({abertasCont}{" "}
                         {abertasCont === 1 ? t("parcela") : t("parcelas")}) · {t("já recebido")}{" "}
@@ -1713,17 +1790,92 @@ export function DialogoDaVenda({
                     </>
                   ) : null}
                 </div>
-              ) : null}
+              ) : (
+                <>
+                  <Segmented
+                    block
+                    value={emParcelas ? "parcelado" : "avista"}
+                    onChange={(v) => {
+                      setParcelado(v === "parcelado");
+                      dividirEm(v === "parcelado" ? Math.max(2, Number(qtd) || 2) : 1);
+                    }}
+                    options={[
+                      { value: "avista", label: "À vista" },
+                      { value: "parcelado", label: "Parcelado" },
+                    ]}
+                  />
+                  {emParcelas ? (
+                    <Field label="Número de parcelas" hint="De 2 a 120">
+                      <Input
+                        inputMode="numeric"
+                        value={qtd}
+                        onChange={(e) => setQtd(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                        onBlur={() => dividirEm(Math.max(2, Number(qtd) || 2))}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter") return;
+                          e.preventDefault();
+                          dividirEm(Math.max(2, Number(qtd) || 2));
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+                </>
+              )}
 
-              {parcelas.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="fi-field">
+                  <span className="fi-label">{rotuloDaData}</span>
+                  <CampoDeData
+                    valor={
+                      umaVez && parcelas[0]
+                        ? ((pago ? parcelas[0].paid_on : null) ?? parcelas[0].due_on)
+                        : primeiro
+                    }
+                    aoMudar={mudarData}
+                    rotulo={rotuloDaData}
+                    className="h-11 w-full"
+                  />
+                </div>
+                <div className="fi-field">
+                  <span className="fi-label">{t("Forma de pagamento")}</span>
+                  <SeletorDaFormaDePagamento
+                    valor={forma}
+                    aoEscolher={setForma}
+                    className="h-11"
+                  />
+                  {resumoDaTaxa ? <span className="fi-hint">{resumoDaTaxa}</span> : null}
+                </div>
+              </div>
+
+              {umaVez ? (
+                <div className="fi-field">
+                  <span className="fi-label">Situação</span>
+                  <Segmented
+                    block
+                    value={semParcela ? "interesse" : pago ? "pago" : "previsto"}
+                    onChange={mudarSituacao}
+                    options={[
+                      { value: "pago", label: "Pago" },
+                      { value: "previsto", label: "Previsto" },
+                      ...(pago ? [] : [{ value: "interesse" as const, label: "Possível" }]),
+                    ]}
+                  />
+                  {semParcela && statusAtual !== "cancelada" ? (
+                    <span className="fi-hint">
+                      Possível venda, ainda não fechou: nada vai para as Finanças. Quando fechar, escolha Previsto ou
+                      Pago.
+                    </span>
+                  ) : null}
+                </div>
+              ) : parcelas.length > 0 ? (
                 <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full min-w-max text-sm">
+                  <table className="w-full min-w-max text-sm max-sm:[&_td]:px-1 max-sm:[&_th]:px-1 max-sm:[&_:is(td,th):first-child]:pl-2">
                     <thead className="bg-secondary/60 text-xs text-muted-foreground">
                       <tr>
                         <th className="px-3 py-2 text-left font-medium">#</th>
                         <th className="px-3 py-2 text-left font-medium">{t("Vence em")}</th>
                         <th className="px-3 py-2 text-right font-medium">{t("Valor")}</th>
-                        <th className="px-3 py-2 text-center font-medium">{t("Já recebida")}</th>
+                        <th className="px-3 py-2 text-center font-medium">{t("Recebida")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1740,17 +1892,15 @@ export function DialogoDaVenda({
                                   l.map((x, k) => (k === i ? { ...x, due_on: dia } : x)),
                                 );
                               }}
-                              className="h-9"
+                              className="h-11 max-sm:px-2 max-sm:[&_svg]:hidden! sm:h-9"
                             />
                           </td>
                           <td className="px-2 py-1 text-right">
-                            <input
-                              value={p.valor}
-                              inputMode="decimal"
-                              aria-label={`${t("Valor da parcela")} ${i + 1}`}
-                              onChange={(e) => {
+                            <CampoDeMoeda
+                              valor={p.valor}
+                              ariaLabel={`${t("Valor da parcela")} ${i + 1}`}
+                              aoMudar={(v) => {
                                 editouParcelaRef.current = true;
-                                const v = e.target.value.replace(/[^\d.,]/g, "");
                                 setParcelas((l) =>
                                   l.map((x, k) => (k === i ? { ...x, valor: v } : x)),
                                 );
@@ -1762,7 +1912,7 @@ export function DialogoDaVenda({
                                 }
                               }}
                               onBlur={() => aplicarValorDaParcela(i)}
-                              className="h-9 w-28 rounded-xl border bg-card px-2 text-right text-sm tabular-nums"
+                              className="fi-input w-28! px-2! text-right tabular-nums sm:w-32!"
                             />
                           </td>
                           <td className="px-3 py-1 text-center">
@@ -1780,7 +1930,9 @@ export function DialogoDaVenda({
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {t("Gere as parcelas para registrar quando cada uma cai na conta.")}
+                  {recorrente
+                    ? "As parcelas aparecem aqui, cada uma com o vencimento e a marca de recebida."
+                    : "Informe o valor para as parcelas aparecerem aqui."}
                 </p>
               )}
               {!recorrente && parcelas.length > 0 && Math.abs(diferenca) > 1 ? (
@@ -1792,8 +1944,48 @@ export function DialogoDaVenda({
                   {t("As parcelas serão ajustadas ao total ao salvar.")}
                 </p>
               ) : null}
-            </Fase>
-          ) : null}
+
+              <Field label="Anotação (opcional)">
+                <Textarea
+                  rows={2}
+                  autoAjuste
+                  maxLength={2000}
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  placeholder="Ex.: o que foi combinado sobre o pagamento"
+                />
+              </Field>
+
+              {venda && podeVerFinancas ? (
+                <a
+                  href={`/app/financas/clientes?cliente=${venda.contact_id}`}
+                  className="fi-btn fi-btn--secondary fi-btn--block"
+                >
+                  Ver este cliente nas Finanças
+                </a>
+              ) : null}
+              {!ehVenda && venda && venda.lead_id ? (
+                <div className="grid gap-1">
+                  <span className="text-sm text-muted-foreground">
+                    {t("Status da oportunidade")}
+                  </span>
+                  <SeletorEmPopup
+                    rotulo={t("Status da oportunidade")}
+                    valor={statusAtual}
+                    opcoes={STATUS_DA_VENDA.map((st) => ({
+                      id: st,
+                      rotulo: rotuloDoStatus(t, st),
+                      cor: COR_DO_STATUS[st],
+                    }))}
+                    aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    {t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          </Fase>
 
           {/* 7 · números principais da venda. */}
           {ehVenda ? null : (
@@ -1804,7 +1996,7 @@ export function DialogoDaVenda({
               {[
                 [t("Valor pago"), reais(recebidoCents)],
                 [t("Em interesse"), reais(parcelas.length === 0 ? total : 0)],
-                [t("Valor comprometido"), reais(previstoCents)],
+                [t("Valor previsto"), reais(previstoCents)],
               ].map(([r, v]) => (
                 <div key={r} className="rounded-2xl border border-border bg-card/50 px-2 py-3">
                   <div className="text-[11px] text-muted-foreground">{r}</div>
@@ -1824,18 +2016,7 @@ export function DialogoDaVenda({
                   semBloco
                 />
               </Fase>
-            ) : (
-              <Fase titulo={t("Anotações da oportunidade")} cor="gray">
-                <textarea
-                  rows={4}
-                  value={notas}
-                  onChange={(e) => setNotas(e.target.value)}
-                  placeholder={t("Anotações rápidas sobre esta oportunidade…")}
-                  aria-label={t("Anotações da oportunidade")}
-                  className="w-full rounded-xl border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
-                />
-              </Fase>
-            )
+            ) : null
           ) : (
             <>
               {/* 9 · anotações: as mesmas do perfil do lead, só desta oportunidade. */}

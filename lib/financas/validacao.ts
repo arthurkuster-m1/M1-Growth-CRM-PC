@@ -18,6 +18,8 @@ const campos = {
   fatura_mes: diaUmIso.nullish(),
   parcela_atual: z.number().int().min(1).max(60).nullish(),
   parcela_total: z.number().int().min(2).max(60).nullish(),
+  /** De quem é a entrada (um contato do CRM). O banco confere se é da mesma empresa. */
+  contact_id: z.string().uuid().nullish(),
 } as const;
 
 /** Um lançamento novo. `organization_id`, `origem` e `created_by` NUNCA vêm do corpo. */

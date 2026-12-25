@@ -328,7 +328,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   // que o contato saiu da operação (ou voltou), não o nome da coluna.
   contact_marked_personal: "Marcado como pessoal",
   contact_unmarked_personal: "Desmarcado como pessoal",
-  payment_committed: "Parcela comprometida",
+  payment_committed: "Parcela prevista",
   payment_received: "Pagamento recebido",
   payment_cancelled: "Parcela cancelada",
   payment_rescheduled: "Vencimento da parcela alterado",

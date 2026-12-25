@@ -18,6 +18,7 @@ import { MOTORES } from "@/lib/guia/trilha";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 import { formatCentsBRL, parseReaisToCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
 
 interface Membro {
   user_id: string;
@@ -113,14 +114,7 @@ function Formulario({
           <label htmlFor={`${id}-verba`} className="text-base font-medium sm:text-sm">
             Verba de teste (opcional)
           </label>
-          <input
-            id={`${id}-verba`}
-            className={CAMPO}
-            inputMode="decimal"
-            placeholder="R$ 0,00"
-            value={verba}
-            onChange={(e) => setVerba(e.target.value)}
-          />
+          <CampoDeMoeda id={`${id}-verba`} className={CAMPO} valor={verba} aoMudar={setVerba} />
           <span className="text-sm text-muted-foreground sm:text-xs">
             O teto que o motor pode gastar antes de provar o custo por cliente.
           </span>

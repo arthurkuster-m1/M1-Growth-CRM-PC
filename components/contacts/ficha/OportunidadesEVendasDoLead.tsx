@@ -18,7 +18,7 @@ const reais = (c: number) => moedaDoNumero(c / 100);
 
 const ROTULO_DA_VENDA: Record<StatusDaVenda, string> = {
   interesse: "Possível venda",
-  comprometida: "Comprometido",
+  comprometida: "Previsto",
   concluida: "Pago",
   recorrencia_ativa: "Recorrência ativa",
   recorrencia_encerrada: "Recorrência encerrada",

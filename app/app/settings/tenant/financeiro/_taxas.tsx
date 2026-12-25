@@ -13,17 +13,14 @@ import { CHAVE_DAS_TAXAS, useTaxasDePagamento } from "@/hooks/financeiro/useTaxa
 import { apiClient } from "@/lib/api/client";
 import type { QuemPaga, TaxaDaForma } from "@/lib/financeiro/taxas";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
+import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 
 const PARCELAS = Array.from({ length: 12 }, (_, i) => i + 1);
 
 const bpsParaTexto = (bps: number | undefined) =>
   bps === undefined ? "" : (bps / 100).toFixed(2).replace(".", ",");
 const textoParaBps = (v: string) => {
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
-};
-const centavosParaTexto = (c: number) => (c / 100).toFixed(2).replace(".", ",");
-const textoParaCentavos = (v: string) => {
   const n = Number(v.replace(",", "."));
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
 };
@@ -34,7 +31,7 @@ function Linha({ taxa, podeEditar }: { taxa: TaxaDaForma; podeEditar: boolean })
   const credito = taxa.forma === "cartao_credito";
   const [payer, setPayer] = useState<QuemPaga>(taxa.payer);
   const [pct, setPct] = useState(bpsParaTexto(taxa.percent_bps));
-  const [fixo, setFixo] = useState(centavosParaTexto(taxa.fixed_cents));
+  const [fixo, setFixo] = useState(textoDaMoeda(taxa.fixed_cents));
   const [porParcela, setPorParcela] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(taxa.installment_bps).map(([k, v]) => [k, bpsParaTexto(v)])),
   );
@@ -64,7 +61,7 @@ function Linha({ taxa, podeEditar }: { taxa: TaxaDaForma; podeEditar: boolean })
         name: taxa.name,
         payer,
         percent_bps: textoParaBps(pct),
-        fixed_cents: textoParaCentavos(fixo),
+        fixed_cents: centavosDaMoeda(fixo) ?? 0,
         installment_bps,
       });
       await qc.invalidateQueries({ queryKey: CHAVE_DAS_TAXAS });
@@ -125,12 +122,11 @@ function Linha({ taxa, podeEditar }: { taxa: TaxaDaForma; podeEditar: boolean })
         ) : null}
         <label className="grid gap-1 text-xs text-muted-foreground">
           {t("Taxa fixa por cobrança (R$)")}
-          <input
-            value={fixo}
+          <CampoDeMoeda
+            valor={fixo}
+            aoMudar={setFixo}
             disabled={!podeEditar}
-            inputMode="decimal"
-            onChange={(e) => setFixo(e.target.value.replace(/[^\d.,]/g, ""))}
-            className={campo}
+            className={campo.replace("w-24", "w-28")}
           />
         </label>
       </div>

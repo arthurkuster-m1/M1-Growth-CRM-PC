@@ -154,7 +154,7 @@ export function OrigemDosLeads({
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">{t("A receber (comprometido)")}</p>
+            <p className="text-xs text-muted-foreground">{t("A receber (previsto)")}</p>
             <p className="text-base font-semibold tabular-nums">
               {moedaDoNumero(origem.faturamento.aReceber / 100)}
             </p>
