@@ -45,10 +45,32 @@ export interface Digitacao {
   tipo?: string | null;
   simbolo?: string;
   aceitaNegativo?: boolean;
+  /** O `peloPonto` da tecla anterior. */
+  peloPonto?: boolean;
 }
 
-/** O texto certo do campo depois de uma tecla, e onde o cursor deve ficar. */
-export function digitarMoeda(d: Digitacao): { texto: string; cursor: number } {
+export interface Digitado {
+  texto: string;
+  cursor: number;
+  /** Um ponto levou aos centavos e ainda pode ser o do milhar: o 3º número depois dele decide. */
+  peloPonto: boolean;
+}
+
+/**
+ * O texto certo do campo depois de uma tecla, e onde o cursor deve ficar. O ponto serve aos dois
+ * costumes: "249.90" são centavos e "1.500" é o milhar (vira milhar no terceiro número).
+ */
+export function digitarMoeda(d: Digitacao): Digitado {
+  const r = aplicarTecla(d);
+  const numero = /^\d$/.test(d.dado ?? "");
+  return {
+    texto: r.texto,
+    cursor: r.cursor,
+    peloPonto: !r.milhar && (d.dado === "." || (numero && !!d.peloPonto)),
+  };
+}
+
+function aplicarTecla(d: Digitacao): { texto: string; cursor: number; milhar?: boolean } {
   const simbolo = d.simbolo ?? REAL;
   const apagando = (d.tipo ?? "").startsWith("delete");
   const negativo = !!d.aceitaNegativo && /[-−–(]/.test(d.agora);
@@ -148,6 +170,8 @@ export function digitarMoeda(d: Digitacao): { texto: string; cursor: number } {
     return zerou ? montar(inteiro, "", inteiro.length, false) : montar(inteiro, cent, onde, true);
   }
   if (cent.length > 2) {
+    if (d.peloPonto && cent.length === 3 && onde === 3)
+      return { ...montar(inteiro + cent, "", inteiro.length + 3, false), milhar: true };
     // No fim de um valor ",00" (tocou no canto do campo): o número entra nos reais.
     if (cent.length === 3 && onde === 3 && cent.startsWith("00"))
       return montar(inteiro + cent[2], "", inteiro.length + 1, false);

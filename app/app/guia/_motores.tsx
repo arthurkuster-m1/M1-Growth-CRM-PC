@@ -16,7 +16,8 @@ import { recomendarMotores } from "@/lib/guia/motores";
 import { chaveDaPaginaDoMotor } from "@/lib/guia/pagina-do-motor";
 import { MOTORES } from "@/lib/guia/trilha";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
-import { formatCentsBRL, parseReaisToCents } from "@/lib/money";
+import { formatCentsBRL } from "@/lib/money";
+import { centavosDaMoeda } from "@/lib/moeda-digitada";
 import { cn } from "@/lib/utils";
 import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
 
@@ -64,7 +65,7 @@ function Formulario({
       : "",
   );
   const [janela, setJanela] = useState(String(atual?.janelaDias ?? 30));
-  const verbaCents = verba.trim() === "" ? null : parseReaisToCents(verba);
+  const verbaCents = verba.trim() === "" ? null : centavosDaMoeda(verba);
   const janelaDias = Number(janela);
   const valido =
     responsavel !== "" &&

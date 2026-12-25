@@ -36,6 +36,7 @@ export function useMascaraDeMoeda(
 ) {
   const campo = useRef<HTMLInputElement | null>(null);
   const cursor = useRef<number | null>(null);
+  const peloPonto = useRef(false);
   const [, redesenhar] = useReducer((n: number) => n + 1, 0);
 
   // Depois de o React escrever o texto formatado, o cursor iria para o fim: volta para onde estava.
@@ -56,9 +57,11 @@ export function useMascaraDeMoeda(
         cursor: e.target.selectionStart ?? e.target.value.length,
         dado: nativo.data,
         tipo: nativo.inputType,
+        peloPonto: peloPonto.current,
         ...opcoes,
       });
       cursor.current = r.cursor;
+      peloPonto.current = r.peloPonto;
       redesenhar(); // o texto pode não mudar (vírgula repetida): mesmo assim o cursor precisa voltar
       return r.texto;
     },

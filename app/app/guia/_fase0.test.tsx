@@ -250,7 +250,7 @@ describe("Fase 0 do Guia", () => {
     await user.keyboard("Consulta{Enter}1");
     await waitFor(() => expect(put).toHaveBeenCalled());
     await user.keyboard("50{Enter}60{Enter}40");
-    expect(within(bloco).getByLabelText("Preço do produto 1")).toHaveValue("150");
+    expect(within(bloco).getByLabelText("Preço do produto 1")).toHaveValue("R$\u00a0150,00");
     expect(within(bloco).getByLabelText("Margem (%) do produto 1")).toHaveValue("60");
     expect(within(bloco).getByLabelText("Vendas por mês do produto 1")).toHaveValue("40");
   });
@@ -318,15 +318,17 @@ describe("modo guia", () => {
     expect(within(janela).getByLabelText("Produto ou serviço 1 do produto 1")).toHaveValue("");
   });
 
-  it("Enter não escolhe opção sozinho e valor ilegível segura a pergunta", async () => {
+  it("no campo de dinheiro, letra não entra (e nada ilegível é gravado)", async () => {
     const ate = ["A1", "A2", "A3", "A5", "A6", "G0a"];
     get.mockResolvedValue({
       data: { ...vazia, respostas: Object.fromEntries(ate.map((id) => [id, { naoSei: true }])) },
     });
     const { user, janela } = await comecar();
-    await user.keyboard("abc{Enter}");
-    expect(put).not.toHaveBeenCalled();
     expect(within(janela).getByRole("heading", { name: /Quanto faturaram/ })).toBeInTheDocument();
+    await user.keyboard("abc");
+    expect(document.activeElement).toHaveValue("");
+    await user.keyboard("{Enter}");
+    expect(put).not.toHaveBeenCalled();
   });
 
   it("Esc sai e guarda o que foi digitado", async () => {

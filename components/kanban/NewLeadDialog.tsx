@@ -36,7 +36,8 @@ import {
 } from "@/lib/leads/negocio-aberto-duplicado";
 import type { Lead } from "@/lib/types/leads";
 import { createLeadSchema, type CreateLeadInput } from "@/lib/schemas/leads";
-import { MOEDA_PADRAO, parseReaisToCents, simboloDaMoeda } from "@/lib/money";
+import { MOEDA_PADRAO, simboloDaMoeda } from "@/lib/money";
+import { centavosDaMoeda } from "@/lib/moeda-digitada";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import type { Contact } from "@/lib/types/contacts";
 import { SeletorDeContato } from "./SeletorDeContato";
@@ -184,7 +185,7 @@ export function NewLeadDialog({
     const reais = values.valueReais.trim();
     let valueCents: number | null = null;
     if (reais.length > 0) {
-      valueCents = parseReaisToCents(reais);
+      valueCents = centavosDaMoeda(reais);
       if (valueCents === null) {
         form.setError("valueReais", { message: t("Valor inválido") });
         return;

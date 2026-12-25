@@ -6,6 +6,7 @@ import { centavosDaMoeda, digitarMoeda, normalizarMoeda, textoDaMoeda } from "./
 function campo(inicial = "", opcoes: { aceitaNegativo?: boolean } = {}) {
   let texto = inicial;
   let cursor = inicial.length;
+  let peloPonto = false;
   const eu = {
     cursorEm: (n: number) => ((cursor = n), eu),
     teclar: (teclas: string) => {
@@ -21,8 +22,10 @@ function campo(inicial = "", opcoes: { aceitaNegativo?: boolean } = {}) {
           cursor: apaga ? cursor - 1 : cursor + 1,
           dado: apaga ? null : k,
           tipo: apaga ? "deleteContentBackward" : "insertText",
+          peloPonto,
           ...opcoes,
         });
+        peloPonto = r.peloPonto;
         texto = r.texto;
         cursor = r.cursor;
       }
@@ -47,6 +50,15 @@ describe("dinheiro enquanto se digita", () => {
     expect(campo().teclar("12,507").ver()).toBe("R$ 12,50|");
     expect(campo().teclar(",5").ver()).toBe("R$ 0,5|0");
     expect(campo().teclar("0,75").ver()).toBe("R$ 0,75|");
+  });
+  it("o ponto do milhar também vale: o terceiro número depois dele decide", () => {
+    expect(campo().teclar("1.50").ver()).toBe("R$ 1,50|");
+    expect(campo().teclar("1.500").ver()).toBe("R$ 1.500|,00");
+    expect(campo().teclar("1.500,50").ver()).toBe("R$ 1.500,50|");
+    expect(campo().teclar("12.000.000,00").ver()).toBe("R$ 12.000.000,00|");
+    expect(campo().teclar("1.000").ver()).toBe("R$ 1.000|,00");
+    // Depois de apagar ou de uma vírgula, os centavos são centavos.
+    expect(campo().teclar("1,500").ver()).toBe("R$ 1,50|");
   });
   it("apagar tira os centavos digitados e depois os reais, até esvaziar", () => {
     const c = campo().teclar("1000,57");
