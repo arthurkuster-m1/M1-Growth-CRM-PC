@@ -12,7 +12,7 @@ import { lerPlano, type Plano } from "./planos";
  *
  * Erro de leitura vale `completo`. O plano é limite comercial, não isolamento (esse é da RLS): uma
  * falha do banco não pode trancar uma empresa para fora do que ela paga. A coluna também pode ainda
- * não existir (migration 0744, aplicada à mão), e aí nada muda para ninguém.
+ * não existir (migration 0745, aplicada à mão), e aí nada muda para ninguém.
  */
 const VALIDADE_MS = 20_000;
 const memoria = new Map<string, { ate: number; plano: Plano }>();

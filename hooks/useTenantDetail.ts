@@ -26,7 +26,7 @@ export interface TenantOrganization {
   ai_budget_cents: number | null;
   media_retention_days: number;
   interface_settings: InterfaceSettings | null;
-  /** `null` = o banco ainda não tem a coluna (migration 0744). */
+  /** `null` = o banco ainda não tem a coluna (migration 0745). */
   plano?: Plano | null;
   onboarded_at: string | null;
   suspended_at: string | null;

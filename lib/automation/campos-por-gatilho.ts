@@ -105,6 +105,7 @@ export const CAMPOS_POR_GATILHO: Record<(typeof TRIGGER_EVENTS)[number], CampoDo
   ],
   "lead.tag_added": [...LEAD_FIELDS, TAG_ADDED_FIELD],
   "contact.tag_added": [TAG_ADDED_FIELD],
+  "appointment.upcoming": AGENDAMENTO_FIELDS,
   "appointment.created": AGENDAMENTO_FIELDS,
   "appointment.confirmed": AGENDAMENTO_FIELDS,
   "appointment.rescheduled": AGENDAMENTO_FIELDS,

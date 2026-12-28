@@ -45,6 +45,7 @@ import { FREQUENCIAS, type Rotina } from "@/lib/automation/rotina";
 import { MAX_ATRASO_MINUTOS } from "@/lib/followup/api-schemas";
 import { FREQUENCIAS_DA_ROTINA } from "@/lib/followup/vocabulario";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
+import { GATILHO_CHEGANDO, lerGatilhoChegando } from "@/lib/agenda/horario-chegando";
 import {
   GATILHO_DA_LISTA,
   GATILHO_SUMIDO,
@@ -240,6 +241,10 @@ function DoEvento({ g, onChange }: { g: GatilhoDeEvento; onChange: (g: GatilhoDe
         />
       )}
 
+      {g.evento === GATILHO_CHEGANDO && (
+        <Chegando config={g.config} onChange={(config) => onChange({ ...g, config })} />
+      )}
+
       <Condicoes
         campos={CAMPOS_POR_GATILHO[g.evento]}
         condicoes={g.condicoes}
@@ -253,6 +258,38 @@ function DoEvento({ g, onChange }: { g: GatilhoDeEvento; onChange: (g: GatilhoDe
           onChange(m > 0 ? { ...resto, atrasoMinutos: m } : resto);
         }}
       />
+    </div>
+  );
+}
+
+/** «Horário chegando»: quantas horas antes, e se é só para quem não confirmou. */
+function Chegando({ config, onChange }: { config: Config; onChange: (c: Config) => void }) {
+  const g = lerGatilhoChegando(config);
+  const gravar = (horas: number, soSemConfirmacao: boolean) =>
+    onChange({ horas, so_sem_confirmacao: soSemConfirmacao });
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="gatilho-horas">Quantas horas antes</Label>
+        <Input
+          id="gatilho-horas"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={168}
+          value={g.horas}
+          onChange={(e) => gravar(Number(e.target.value), g.soSemConfirmacao)}
+        />
+      </div>
+      <label className="flex min-h-11 items-center gap-3 text-sm">
+        <Switch
+          checked={g.soSemConfirmacao}
+          onCheckedChange={(v) => gravar(g.horas, v)}
+          aria-label="Só quem não confirmou"
+        />
+        Só quem não confirmou
+      </label>
+      <Explicacao>Confere de 10 em 10 minutos, uma vez por horário marcado.</Explicacao>
     </div>
   );
 }

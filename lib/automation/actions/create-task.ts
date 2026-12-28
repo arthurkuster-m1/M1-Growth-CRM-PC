@@ -25,10 +25,14 @@ async function execute(
     typeof config.titulo === "string" ? tituloComVariaveis(config.titulo, ctx.context) : "";
   const venceEmDias = typeof config.vence_em_dias === "number" ? config.vence_em_dias : null;
   const prioridade = typeof config.prioridade === "string" ? config.prioridade : null;
-  const atribuirA = atribuicao(config.atribuir_a);
+  let atribuirA = atribuicao(config.atribuir_a);
 
   const lead = ctx.context.lead as { id: string } | undefined;
   const contact = ctx.context.contact as { id: string } | undefined;
+  // Gatilho de agenda não tem lead: o "dono" é quem atende o compromisso.
+  const atendente = (ctx.context.appointment as { owner_user_id?: string | null } | undefined)
+    ?.owner_user_id;
+  if (atribuirA === "dono_do_lead" && !lead && atendente) atribuirA = { usuario_id: atendente };
 
   if (!titulo || venceEmDias === null || !atribuirA || !prioridade) {
     return { type: "create_task", status: "skipped", detail: { reason: "missing_input" } };

@@ -4,7 +4,7 @@ import { lerPlano, type Plano } from "./planos";
 
 /**
  * O plano da empresa que a sessão está usando, para o porteiro das páginas (`proxy.ts`). A escolha da
- * empresa é da função do banco (`fn_plano_da_sessao`, migration 0744), com a sessão da própria pessoa.
+ * empresa é da função do banco (`fn_plano_da_sessao`, migration 0745), com a sessão da própria pessoa.
  *
  * Memória de vinte segundos por pessoa e empresa: a navegação do app pede várias páginas de uma vez.
  * Falha (ou função que ainda não existe no banco) vale `completo`; o porquê está em `servidor.ts`.

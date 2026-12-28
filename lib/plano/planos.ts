@@ -25,7 +25,7 @@ export const ROTULO_DO_PLANO: Record<Plano, string> = {
 export const CODIGO_PLANO = "plano_nao_inclui";
 export const MENSAGEM_DO_PLANO = "Este recurso faz parte do plano Completo.";
 
-/** Ausente ou desconhecido vale `completo`: a coluna pode ainda não existir no banco (migration 0744). */
+/** Ausente ou desconhecido vale `completo`: a coluna pode ainda não existir no banco (migration 0745). */
 export function lerPlano(valor: unknown): Plano {
   return valor === "essencial" ? "essencial" : "completo";
 }

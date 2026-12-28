@@ -53,6 +53,7 @@ const DO_GATILHO: Record<string, CategoriaDeAutomacao> = {
   "message.failed": "interno",
   "lead.tag_added": "interno",
   "contact.tag_added": "interno",
+  "appointment.upcoming": "agenda",
   "appointment.created": "agenda",
   "appointment.confirmed": "agenda",
   "appointment.rescheduled": "agenda",

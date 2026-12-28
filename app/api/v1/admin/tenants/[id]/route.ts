@@ -75,7 +75,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return fail("not_found", "Tenant not found", 404, { requestId });
   }
 
-  // Leitura à parte: a coluna (migration 0744) pode ainda não existir no banco, e aí a ficha abre
+  // Leitura à parte: a coluna (migration 0745) pode ainda não existir no banco, e aí a ficha abre
   // igual, com `plano: null`.
   const { data: linhaDoPlano } = await admin
     .from("organizations")
@@ -311,7 +311,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return semColuna && parsed.data.plano
         ? fail(
             "migration_pendente",
-            "Falta aplicar no banco a atualização dos planos (migration 0744).",
+            "Falta aplicar no banco a atualização dos planos (migration 0745).",
             503,
             { requestId },
           )

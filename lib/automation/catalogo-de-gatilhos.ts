@@ -166,6 +166,13 @@ export const GATILHOS: readonly GatilhoDoCatalogo[] = [
     "Um compromisso entrou na agenda",
   ),
   ev(
+    "appointment.upcoming",
+    "agenda",
+    "Hourglass",
+    "Horário chegando",
+    "Tantas horas antes do compromisso, para quem não confirmou",
+  ),
+  ev(
     "appointment.confirmed",
     "agenda",
     "CalendarCheck",
@@ -289,7 +296,9 @@ export function configInicialDoGatilho(g: GatilhoDoCatalogo): Record<string, unk
         ? { dias: 24, unidade: "horas", direcao: "sem_atendimento" }
         : g.ref.evento === "lead.stage_stale"
           ? { dias: 5 }
-          : g.ref.evento === "contact.inactive"
+          : g.ref.evento === "appointment.upcoming"
+            ? { horas: 3, so_sem_confirmacao: true }
+            : g.ref.evento === "contact.inactive"
             ? { filtro: { sumido_ha_dias: 30, agendamento: "sem_marcado" }, repetir_dias: 0 }
             : g.ref.evento === "contact.in_list"
               ? { lista_id: null, filtro: {}, repetir_dias: 0 }
