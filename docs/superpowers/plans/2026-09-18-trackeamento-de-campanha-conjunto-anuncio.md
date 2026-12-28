@@ -114,7 +114,7 @@ medir a verdade e a instalação subiu para 1.41.0. As cinco branches e o remote
 `fork` foram removidos da pasta de produção, que voltou a `HEAD detached at
 v1.41.0`, limpa. Nada do trabalho se perdeu: tudo estava publicado no fork.
 
-**Para quem retomar:** este plano agora vive em `DeskcommCRM-contrib`, e as duas
+**Para quem retomar:** este plano agora vive em `M1 Growth CRM-contrib`, e as duas
 branches pendentes já estão visíveis lá por `origin` (o fork). Trabalhar dali.
 
 ## Diário de execução

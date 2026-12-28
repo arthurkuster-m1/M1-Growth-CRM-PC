@@ -6,7 +6,7 @@
 
 Na VPS (`ssh hg-vps`, `deskcommcrm-app-1` @ `1.9.1`):
 
-- O agente **publicado** é o **Suporte Deskcomm**.
+- O agente **publicado** é o **Suporte M1 Growth CRM**.
 - Quem **pega as conversas para atender** é o **Atendente Clínica Vitalis**, que está **PAUSADO**.
 - Antes, quem estava ativo era o Vitalis. Hipótese do dono: ele "impregnou" — o agente que
   um dia esteve publicado continua assumindo mesmo depois de desativado.
@@ -62,7 +62,7 @@ o que a UI diz é o que acontece na execução.
 
 ## MEDIÇÃO NA VPS (2026-08-28, banco `aws-1-us-west-2.pooler.supabase.com`)
 
-Org medida: `988371bf-b118-4090-b4f3-dc07ae9366c9` (Deskcomm Administracao Ltda).
+Org medida: `988371bf-b118-4090-b4f3-dc07ae9366c9` (M1 Growth CRM Administracao Ltda).
 Sessão de canal VIVA: `66491066-1b9f-4e8e-ad9e-91052db0e66b` ("Lia", `WORKING`).
 
 ### 1. O seletor de agente está CERTO. Medido, não inferido.
@@ -71,7 +71,7 @@ Sessão de canal VIVA: `66491066-1b9f-4e8e-ad9e-91052db0e66b` ("Lia", `WORKING`)
 
 | agente | priority | `published_version_id` | arquivado |
 |---|---|---|---|
-| Suporte DeskcommCRM (`13858061`) | 1000 | **preenchido** (`99ad9c50`, v5) | não |
+| Suporte M1 Growth CRM (`13858061`) | 1000 | **preenchido** (`99ad9c50`, v5) | não |
 | Vitoria - Atendente Clinica Vitalis (`726a3eb6`) | 999 | **NULL** | não |
 
 O pause fez o que promete: `published_version_id = null` + versão `superseded`.
@@ -198,9 +198,9 @@ que dois workers ainda usam como critério de "quem atende"**.
 > ferramentas, sem os funis e sem os guardrails da versão publicada.
 
 Na VPS isso está armado agora: a org tem `is_active=true` em **dois** agentes —
-`13858061` (Suporte DeskcommCRM, publicado) e `fceb2e33` ("Atendente IA", `rag_bot`,
+`13858061` (Suporte M1 Growth CRM, publicado) e `fceb2e33` ("Atendente IA", `rag_bot`,
 `is_default=true`, **não publicado, tela diz "Rascunho"**). Pausar o Suporte
-DeskcommCRM entrega o atendimento ao "Atendente IA".
+M1 Growth CRM entrega o atendimento ao "Atendente IA".
 
 Prova de que o worker legado está vivo em produção — log de hoje:
 ```
@@ -313,7 +313,7 @@ sessão não gaste tempo nelas de novo:
 
 ## O QUE **NÃO** ESTÁ CONSERTADO (e é do dono decidir)
 
-**A persona da Clínica Vitalis na resposta do Suporte Deskcomm não é bug de código.**
+**A persona da Clínica Vitalis na resposta do Suporte M1 Growth CRM não é bug de código.**
 A memória da organização (`/app/ai/memory`) e as skills (`/app/ai/skills`) são
 deliberadamente **por organização** — a própria tela diz "Regras e aprendizados que
 TODOS os agentes de IA desta organização seguem em qualquer conversa". A org
@@ -629,7 +629,7 @@ enxerga código.
 |---|---|---|
 | Vitoria — Atendente Clinica Vitalis | **publicada** (`is_active=f`) | **999** |
 | Atendente IA | publicada | 0 |
-| Suporte Deskcomm | **sem `published_version_id`** | — |
+| Suporte M1 Growth CRM | **sem `published_version_id`** | — |
 
 Pausar não tira do ar: quem decide é a publicação. E o agente que o dono quer no ar
 nunca teve versão publicada. Ações são dele (arquivar a Vitoria, publicar o Suporte).

@@ -948,7 +948,7 @@
     "title": "Configuração da instalação tem tela, não .env (Liga/Desliga em /admin)"
    },
    {
-    "body": "## O problema, medido\n## O que já está decidido\n## Escopo proposto\n3. **Documento do contato.** O validador passa a vir do perfil. Regra adotada do #928, e ela é a parte boa daquele PR:\n   recorte do #928, porque o dono o listou entre o que entra já e porque é vazamento de hoje. O que pertence a esta\n## O que NÃO entra\n  pontos) é o **recorte do #928**, não esta issue.\n## Riscos\n  errada, ou o artigo errado, é pior do que não citar artigo nenhum. O #928 acertou a postura: cita nome e número da lei\n## Direções de teste\n## Contexto\nVeio do **PR #928** de @cabindaferreira, que usa o DeskcommCRM em Angola e adaptou a instalação dele. O PR trocava o\nverificador. O que era genérico do #928 já foi separado num recorte próprio, com a autoria dele.",
+    "body": "## O problema, medido\n## O que já está decidido\n## Escopo proposto\n3. **Documento do contato.** O validador passa a vir do perfil. Regra adotada do #928, e ela é a parte boa daquele PR:\n   recorte do #928, porque o dono o listou entre o que entra já e porque é vazamento de hoje. O que pertence a esta\n## O que NÃO entra\n  pontos) é o **recorte do #928**, não esta issue.\n## Riscos\n  errada, ou o artigo errado, é pior do que não citar artigo nenhum. O #928 acertou a postura: cita nome e número da lei\n## Direções de teste\n## Contexto\nVeio do **PR #928** de @cabindaferreira, que usa o M1 Growth CRM em Angola e adaptou a instalação dele. O PR trocava o\nverificador. O que era genérico do #928 já foi separado num recorte próprio, com a autoria dele.",
     "createdAt": "2026-09-16T23:25:49Z",
     "number": 1033,
     "state": "CLOSED",

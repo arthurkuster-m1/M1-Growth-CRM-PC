@@ -11,7 +11,7 @@ import { marcaDaSaida, NEUTROS_DE_SAIDA } from "@/lib/branding/saida";
  * ─── O que existia antes: nada ──────────────────────────────────────────────
  *
  * Zero `app/icon.*`, zero `app/favicon.ico`, zero `public/favicon*` (medido:
- * `public/` tem dois arquivos, `.gitkeep` e `llms.txt`). O navegador pedia
+ * `public/` não traz favicon). O navegador pedia
  * `/favicon.ico` por conta própria e recebia 404 — em produção, 19.435 bytes,
  * porque o 404 é a `app/not-found.tsx` INTEIRA servida para um pedido de
  * ícone. Na prática: aba sem marca nenhuma, para nós e para todo revendedor.

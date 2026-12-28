@@ -1,4 +1,4 @@
-# Contributing — DeskcommCRM
+# Contributing — M1 Growth CRM
 
 🇧🇷 Português · [🇺🇸 English](CONTRIBUTING.en.md)
 

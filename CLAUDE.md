@@ -1,6 +1,6 @@
 # CLAUDE.md — M1 Growth CRM
 
-Fork independente (MIT) do DeskcommCRM. **Estado do projeto, VPS, próximos passos: [`CONTEXTO-M1.md`](CONTEXTO-M1.md)** (leia primeiro).
+Produto oficial da M1. **Estado do projeto, VPS, próximos passos: [`CONTEXTO-M1.md`](CONTEXTO-M1.md)** (leia primeiro).
 A doutrina completa do upstream está em [`CLAUDE.upstream.md`](CLAUDE.upstream.md) — **não é carregada sozinha**; abra só a seção que a tarefa pedir (schema, WAHA, audit, LGPD, testes, migrations).
 
 ## Como trabalhar com o Arthur

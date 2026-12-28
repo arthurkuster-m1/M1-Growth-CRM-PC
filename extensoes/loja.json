@@ -1,6 +1,6 @@
 {
   "deskcomm/retorno-de-paciente": {
-    "publisher_label": "Deskcomm",
+    "publisher_label": "M1 Growth CRM",
     "repository": "https://github.com/melgarafael/DeskcommCRM",
     "tags": [
       "clinica",
@@ -10,7 +10,7 @@
     "published_at": "2026-09-18"
   },
   "deskcomm/carrinho-abandonado": {
-    "publisher_label": "Deskcomm",
+    "publisher_label": "M1 Growth CRM",
     "repository": "https://github.com/melgarafael/DeskcommCRM",
     "tags": [
       "ecommerce",
@@ -20,7 +20,7 @@
     "published_at": "2026-09-18"
   },
   "deskcomm/primeira-semana": {
-    "publisher_label": "Deskcomm",
+    "publisher_label": "M1 Growth CRM",
     "repository": "https://github.com/melgarafael/DeskcommCRM",
     "tags": [
       "equipe",

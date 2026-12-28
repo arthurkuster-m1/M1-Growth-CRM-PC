@@ -1361,7 +1361,7 @@ fi
 
 echo "proxy reverso: quem está com as portas 80/443"
 # A versão anterior só sabia procurar Traefik. Qualquer outro proxy — inclusive o
-# Caddy de OUTRO DeskcommCRM na mesma VPS — caía no ramo "portas livres", e a
+# Caddy de OUTRO M1 Growth CRM na mesma VPS — caía no ramo "portas livres", e a
 # instalação seguia até a fase 4 para morrer com "Bind for 0.0.0.0:80 failed:
 # port is already allocated". Medido numa VPS com produção rodando.
 # dono_das_portas lê o que o `docker ps` imprime de verdade. Os casos com "->"
@@ -1379,7 +1379,7 @@ dono_ok "app em 8080->80 NÃO é ocupante (80 do host livre)" \
   '' 'phpmyadmin|web|phpmyadmin:latest|0.0.0.0:8080->80/tcp'
 dono_ok "proxy sem privilégio (80->8080) É ocupante" \
   'traefik|infra|traefik:v3' 'traefik|infra|traefik:v3|0.0.0.0:80->8080/tcp'
-dono_ok "Caddy de outro Deskcomm é encontrado" \
+dono_ok "Caddy de outro M1 Growth CRM é encontrado" \
   'outro-caddy-1|outro|caddy:2-alpine' 'outro-caddy-1|outro|caddy:2-alpine|0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp'
 dono_ok "contêiner sem porta publicada é ignorado" \
   '' 'worker|app|meu/worker|'
@@ -1421,11 +1421,11 @@ dec_ok "portas livres → nosso Caddy"        caddy    ""        ""          "cr
 # PRÓPRIO Caddy. Tratar isso como intruso bloqueia a instalação que o kit manda
 # rodar de novo para corrigir uma resposta, e sem nem um comando acionável.
 dec_ok "re-execução: portas com esta mesma instalação" caddy "80 e 443" "crm" "crm" "caddy:2-alpine" "crm-caddy-1"
-dec_ok "Caddy de OUTRO Deskcomm → bloqueia" bloqueia "80 e 443" "outro"     "crm" "caddy:2-alpine" "outro-caddy-1"
-# O fixture acima nomeia "outro Deskcomm" mas usa projeto DIFERENTE ("outro" vs
+dec_ok "Caddy de OUTRO M1 Growth CRM → bloqueia" bloqueia "80 e 443" "outro"     "crm" "caddy:2-alpine" "outro-caddy-1"
+# O fixture acima nomeia "outro M1 Growth CRM" mas usa projeto DIFERENTE ("outro" vs
 # "crm") — e é justamente o nome do projeto que NÃO difere no caso real: o
 # projeto do compose é o basename da pasta, e toda cópia do repo se chama
-# DeskcommCRM. Medido numa VPS de produção em 2026-08-24: a instalação de uma
+# M1 Growth CRM. Medido numa VPS de produção em 2026-08-24: a instalação de uma
 # aula em /root/apagar7/DeskcommCRM viu o Caddy da produção em
 # /root/DeskcommCRM com o MESMO projeto `deskcommcrm`, concluiu "é a
 # re-execução" e subiu por cima — trocando o banco do CRM no ar sem um aviso.
@@ -2609,13 +2609,13 @@ echo "integração: instalar de uma CÓPIA IRMÃ, com o CRM já no ar (2026-08-2
 # regra (dentro de decide_proxy) ou o call site (deixar de passar a árvore). Um
 # teste só da função fica verde enquanto o produto instala por cima da produção.
 #
-# A VPS deste teste é a que aconteceu de verdade: um DeskcommCRM no ar em
+# A VPS deste teste é a que aconteceu de verdade: um M1 Growth CRM no ar em
 # /root/DeskcommCRM (Caddy publicando 80/443, projeto `deskcommcrm`), e o
-# instalador rodando de OUTRA cópia — cuja pasta também se chama DeskcommCRM,
+# instalador rodando de OUTRA cópia — cuja pasta também se chama M1 Growth CRM,
 # então o projeto colide e a versão anterior dizia "é a re-execução, siga".
 TMP_IRMA="$(mktemp -d)"
 (
-  montar_vps "$TMP_IRMA" "DeskcommCRM" <<'STUB'
+  montar_vps "$TMP_IRMA" "M1-Growth-CRM" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$DOCKER_LOG"
 case "$1" in
@@ -2640,7 +2640,7 @@ STUB
 
   # 1. Recusa. O sintoma do defeito era instalar em silêncio; qualquer coisa que
   #    não seja parar aqui é o defeito de volta.
-  if ! grep -q 'Já existe um DeskcommCRM NO AR' <<<"$saida"; then
+  if ! grep -q 'Já existe um M1 Growth CRM NO AR' <<<"$saida"; then
     printf '  ✗ NÃO recusou a instalação por cima da que está no ar\n'
     printf '     últimas linhas: %s\n' "$(printf '%s' "$saida" | tail -3 | tr '\n' ' ')"; exit 1
   fi
@@ -2681,7 +2681,7 @@ STUB2
   chmod +x "$VPS_RAIZ/bin/docker"
   saida="$(rodar install.sh --yes)"
   chegou_na_deteccao || exit 1
-  if grep -q 'Já existe um DeskcommCRM NO AR' <<<"$saida"; then
+  if grep -q 'Já existe um M1 Growth CRM NO AR' <<<"$saida"; then
     printf '  ✗ bloqueou a RE-EXECUÇÃO legítima (mesma árvore) — o kit manda rodar de novo\n'; exit 1
   fi
   printf '  ✓ e a re-execução de dentro da própria árvore continua passando\n'

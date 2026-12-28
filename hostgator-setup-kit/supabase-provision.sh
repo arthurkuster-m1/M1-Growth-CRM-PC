@@ -178,7 +178,7 @@ moldura() {
   printf '\033[36m╰%s╯\033[0m\n' "$(printf '─%.0s' $(seq 1 $((larg + 2))))" >&2
 }
 
-moldura "DeskcommCRM · criando seu banco no Supabase"
+moldura "M1 Growth CRM · criando seu banco no Supabase"
 
 if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
   c_red "✖ Falta o token de acesso do Supabase."
