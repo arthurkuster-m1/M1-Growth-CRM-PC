@@ -173,3 +173,25 @@ Pedido do Arthur: na oportunidade, "o mesmo formulário, o mesmo estilo de fazer
 - Tirar o contrato de uma venda já gravada pergunta antes: as parcelas previstas saem das Finanças.
 - Venda de um produto só: o valor se digita uma vez, no Pagamento. Com vários, o valor é de cada produto e o Pagamento mostra a soma.
 - Sem a 0742 aplicada: tudo funciona, menos salvar uma entrada **com** cliente, que avisa o que falta.
+
+## 14. Clientes em tabela estilo Notion (28/12/2026, sem migration)
+
+Pedido do Arthur: a página Clientes "em formato tabela", com colunas que se alteram, cada cliente como item mãe e as parcelas como itens filhos, filtros iguais aos do CRM, e propriedades que sirvam à agência (mensalidade) e a clínicas, barbearias, veterinárias e dentistas (cliente que volta, sem mensalidade).
+
+- **Peças:** `components/financas/telas/Clientes.tsx` (capa, endereço e modais) e `telas/clientes/` (`TabelaDeClientes`, `TabelaDeParcelas`, `visoes.ts` com as abas prontas, `pecas.tsx`). As contas estão em `lib/financas/clientes.ts` (`fichasDosClientes`), puras e testadas.
+- **Peças novas do motor, para qualquer tela:** `TabelaComVisoes` + `useVisoesDaTela` (abas de fábrica e salvas, busca, filtros, colunas, tudo junto) e a prop `filhasDe` da `TabelaDoMotor` (itens dentro do item, nas mesmas colunas). Dentro das Finanças, a tabela do motor vai num bloco `.fi-fora`.
+- **Abas prontas:** Todos, Cobrança, Mensalidades (agência) e Retorno (quem volta sem mensalidade). Apagada, uma aba pronta volta pelo "+".
+
+| Propriedade | Como se calcula |
+|---|---|
+| Status | **Atrasado**: tem parcela vencida. **Em dia**: tem parcela no prazo, mensalidade em vigor, horário marcado, ou pagou há pouco. **Hora de voltar**: sem nada em aberto nem horário marcado, e já passou do retorno esperado. **Inativo**: sem pagar há mais tempo que a janela de cliente ativo do CRM. **Sem pagamento**: nunca pagou e não tem nada combinado. |
+| LTV / LTV previsto | Tudo o que já pagou / mais o que está em aberto. |
+| Meses ativos | Meses diferentes com pagamento. |
+| Ticket médio por mês | LTV dividido pelos meses ativos. |
+| Mensalidade (MRR) | Soma do valor mensal dos contratos e mensalidades em vigor. |
+| Compras / Valor por compra | Vendas com algum pagamento mais entradas avulsas / LTV dividido por elas. |
+| Volta a cada / Retorno esperado | Intervalo médio entre as compras / última compra mais esse intervalo. Só sem mensalidade e com duas compras ou mais. |
+| Pagas em dia | Das parcelas de venda pagas, quantas entraram até o vencimento. |
+
+- **Filtro de mês e de situação das parcelas recorta os valores:** Recebido, A receber, Vencido e as parcelas mostradas passam a ser só daquele pedaço. LTV, meses ativos, ticket e o resto são sempre da vida inteira.
+- As entradas avulsas ligadas ao cliente contam em tudo isto (o LTV da ficha do CRM conta só vendas, e pode ser menor).

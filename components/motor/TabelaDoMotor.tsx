@@ -74,6 +74,19 @@ export interface ColunaDoMotor<T> extends DefinicaoDeColuna {
   texto?: (linha: T) => string;
 }
 
+/** Uma linha FILHA (item dentro do item): fica logo abaixo da mãe, nas mesmas colunas. */
+export interface LinhaFilha {
+  id: string;
+  /** O que aparece em cada coluna, pelo id dela. Coluna sem nada aqui fica vazia. */
+  celulas?: Readonly<Record<string, ReactNode>>;
+  /** No lugar das células: um conteúdo na largura toda (o título que separa as filhas). */
+  faixa?: ReactNode;
+  /** Clicar na linha. O teclado chega pelo botão que a célula do título trouxer. */
+  aoClicar?: () => void;
+  /** Destacada, e a tela rola até ela ao aparecer. */
+  destaque?: boolean;
+}
+
 interface Props<T> {
   linhas: readonly T[];
   idDe: (linha: T) => string;
@@ -102,6 +115,11 @@ interface Props<T> {
    * lista inteira NA ORDEM em que os grupos a mostram (a seleção por faixa depende disso).
    */
   grupos?: readonly { chave: string; titulo: ReactNode; linhas: readonly T[] }[];
+  /**
+   * Os itens FILHOS da linha, quando ela está aberta (fechada = nada). Quem abre e fecha é a tela,
+   * num botão da célula do título. As filhas não se ordenam, não se filtram nem entram nos totais.
+   */
+  filhasDe?: (linha: T) => readonly LinhaFilha[] | null | undefined;
   /** O botão "⋯" do fim da linha (menu de ações). */
   acoesDaLinha?: (linha: T) => ReactNode;
   aoCriar?: () => void;
@@ -250,6 +268,62 @@ function LinhaOrdenavel({
   );
 }
 
+function LinhaFilhaDaTabela({
+  filha,
+  grade,
+  idsDasColunas,
+  vaziasAntes,
+  vaziaDepois,
+}: {
+  filha: LinhaFilha;
+  grade: string;
+  idsDasColunas: readonly string[];
+  /** As colunas de seleção e de arraste, que a filha deixa em branco. */
+  vaziasAntes: number;
+  vaziaDepois: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { destaque, aoClicar } = filha;
+  useEffect(() => {
+    if (destaque) ref.current?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [destaque]);
+
+  if (filha.faixa !== undefined) {
+    return (
+      <div role="row" data-filha="faixa" className="border-b bg-secondary/40">
+        {/* Presa à esquerda: continua à vista quando a tabela larga rola para o lado. */}
+        <div role="cell" className="sticky left-0 w-[100cqw] max-w-full">
+          {filha.faixa}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={ref}
+      role="row"
+      data-filha="linha"
+      onClick={aoClicar}
+      style={{ gridTemplateColumns: grade }}
+      className={cn(
+        "grid min-h-12 items-center border-b md:min-h-10",
+        destaque ? "bg-primary/10" : "bg-secondary/20",
+        aoClicar && "cursor-pointer hover:bg-secondary/70",
+      )}
+    >
+      {Array.from({ length: vaziasAntes }, (_, i) => (
+        <div key={i} role="cell" />
+      ))}
+      {idsDasColunas.map((id) => (
+        <div key={id} role="cell" className="min-w-0 overflow-x-clip px-0.5 py-1">
+          {filha.celulas?.[id]}
+        </div>
+      ))}
+      {vaziaDepois ? <div role="cell" /> : null}
+    </div>
+  );
+}
+
 /**
  * A alça do lado direito do cabeçalho: arrastar muda a largura da coluna, ao vivo, e a
  * escolha só é entregue ao soltar. Pelo teclado, as setas mudam de 10 em 10 px.
@@ -379,6 +453,7 @@ export function TabelaDoMotor<T>({
   aoSelecionarTodas,
   carregando = false,
   grupos,
+  filhasDe,
   acoesDaLinha,
   aoCriar,
   aoCriarRapido,
@@ -833,62 +908,77 @@ export function TabelaDoMotor<T>({
                     {recolhidos.has(bloco.chave)
                       ? null
                       : bloco.linhas.map((linha) => (
-                          <LinhaOrdenavel
-                            key={idDe(linha)}
-                            id={idDe(linha)}
-                            grade={grade}
-                            rotuloDoArraste={t("Arrastar para reordenar")}
-                            podeReordenar={podeReordenar && comAlca}
-                            semAlca={!comAlca}
-                            selecionada={selecionadas.has(idDe(linha))}
-                            celulaDeSelecao={
-                              comSelecao ? (
-                                <CaixaDeSelecao
-                                  estado={selecionadas.has(idDe(linha)) ? "marcada" : "vazia"}
-                                  rotulo={t("Selecionar linha")}
-                                  visivel={celular || selecionadas.size > 0}
-                                  aoClicar={(e) =>
-                                    aoSelecionar!(idDe(linha), { faixa: e.shiftKey })
-                                  }
-                                />
-                              ) : undefined
-                            }
-                          >
-                            {colunas.map((c, ci) => {
-                              const li = posicaoDaLinha.get(idDe(linha)) ?? 0;
-                              const dentro = dentroDaFaixa(faixa, li, ci);
-                              const noFoco = Boolean(sel && sel.foco.l === li && sel.foco.c === ci);
-                              return (
-                                <div
-                                  key={c.id}
-                                  role="cell"
-                                  data-pl={planilha ? li : undefined}
-                                  data-pc={planilha ? ci : undefined}
-                                  aria-selected={planilha ? dentro : undefined}
-                                  onMouseDown={
-                                    planilha
-                                      ? (e) => aoPressionarCelula(e, { l: li, c: ci })
-                                      : undefined
-                                  }
-                                  onMouseEnter={
-                                    planilha ? () => aoEntrarNaCelula({ l: li, c: ci }) : undefined
-                                  }
-                                  className={cn(
-                                    "min-w-0 overflow-x-clip px-0.5 py-1",
-                                    dentro && "bg-primary/10",
-                                    dentro && noFoco && "ring-2 ring-primary/60 ring-inset",
-                                  )}
-                                >
-                                  {c.celula(linha)}
+                          <Fragment key={idDe(linha)}>
+                            <LinhaOrdenavel
+                              id={idDe(linha)}
+                              grade={grade}
+                              rotuloDoArraste={t("Arrastar para reordenar")}
+                              podeReordenar={podeReordenar && comAlca}
+                              semAlca={!comAlca}
+                              selecionada={selecionadas.has(idDe(linha))}
+                              celulaDeSelecao={
+                                comSelecao ? (
+                                  <CaixaDeSelecao
+                                    estado={selecionadas.has(idDe(linha)) ? "marcada" : "vazia"}
+                                    rotulo={t("Selecionar linha")}
+                                    visivel={celular || selecionadas.size > 0}
+                                    aoClicar={(e) =>
+                                      aoSelecionar!(idDe(linha), { faixa: e.shiftKey })
+                                    }
+                                  />
+                                ) : undefined
+                              }
+                            >
+                              {colunas.map((c, ci) => {
+                                const li = posicaoDaLinha.get(idDe(linha)) ?? 0;
+                                const dentro = dentroDaFaixa(faixa, li, ci);
+                                const noFoco = Boolean(
+                                  sel && sel.foco.l === li && sel.foco.c === ci,
+                                );
+                                return (
+                                  <div
+                                    key={c.id}
+                                    role="cell"
+                                    data-pl={planilha ? li : undefined}
+                                    data-pc={planilha ? ci : undefined}
+                                    aria-selected={planilha ? dentro : undefined}
+                                    onMouseDown={
+                                      planilha
+                                        ? (e) => aoPressionarCelula(e, { l: li, c: ci })
+                                        : undefined
+                                    }
+                                    onMouseEnter={
+                                      planilha
+                                        ? () => aoEntrarNaCelula({ l: li, c: ci })
+                                        : undefined
+                                    }
+                                    className={cn(
+                                      "min-w-0 overflow-x-clip px-0.5 py-1",
+                                      dentro && "bg-primary/10",
+                                      dentro && noFoco && "ring-2 ring-primary/60 ring-inset",
+                                    )}
+                                  >
+                                    {c.celula(linha)}
+                                  </div>
+                                );
+                              })}
+                              {comAcoes || comFim ? (
+                                <div role="cell" className="grid place-items-center">
+                                  {acoesDaLinha?.(linha)}
                                 </div>
-                              );
-                            })}
-                            {comAcoes || comFim ? (
-                              <div role="cell" className="grid place-items-center">
-                                {acoesDaLinha?.(linha)}
-                              </div>
-                            ) : null}
-                          </LinhaOrdenavel>
+                              ) : null}
+                            </LinhaOrdenavel>
+                            {filhasDe?.(linha)?.map((filha) => (
+                              <LinhaFilhaDaTabela
+                                key={filha.id}
+                                filha={filha}
+                                grade={grade}
+                                idsDasColunas={colunas.map((c) => c.id)}
+                                vaziasAntes={(comSelecao ? 1 : 0) + (comAlca ? 1 : 0)}
+                                vaziaDepois={comAcoes || comFim}
+                              />
+                            ))}
+                          </Fragment>
                         ))}
                   </Fragment>
                 ))}
