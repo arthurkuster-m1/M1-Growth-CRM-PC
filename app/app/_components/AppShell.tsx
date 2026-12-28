@@ -15,6 +15,7 @@ import { useNotificacoesPessoais } from "@/hooks/notifications/useNotificacoesPe
 import { useInboundCallAlerts } from "@/hooks/calls/useInboundCallAlerts";
 import { useAtalhoDesfazer } from "@/hooks/motor/useAtalhoDesfazer";
 import { useNotifyOpenFromServiceWorker } from "@/lib/notifications/notify_open";
+import { useMenuRecolhido } from "@/hooks/shell/useMenuRecolhido";
 import { estiloDaReserva, useOcupacaoDoRodape } from "@/lib/ui/rodape-ocupado";
 
 interface AppShellProps {
@@ -34,6 +35,7 @@ interface AppShellProps {
 export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellProps) {
   // Mensagem, lead novo/atribuído, menção, tarefa e avisos: só os da pessoa (migration 0697).
   useNotificacoesPessoais();
+  const menu = useMenuRecolhido(sidebarCollapsed);
   useInboundCallAlerts();
   useAtalhoDesfazer();
   useNotifyOpenFromServiceWorker();
@@ -69,7 +71,7 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
     <div className="flex min-h-dvh w-full bg-background">
       <BarraDeProgressoNavegacao />
       <div className="hidden md:block">
-        <Sidebar collapsed={sidebarCollapsed} />
+        <Sidebar collapsed={menu.recolhido} aoRecolher={menu.alternar} />
       </div>
       {/*
         `min-w-0` é o que permite a coluna de conteúdo ENCOLHER. Um flex item
@@ -91,7 +93,7 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
         cima da lista.
       */}
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-        <TopBar />
+        <TopBar aoAbrirMenu={menu.recolhido ? menu.alternar : undefined} />
         {/*
           O RODAPÉ DESCONTA O QUE AS PEÇAS FIXAS OCUPAM (issue #1305).
 

@@ -89,13 +89,16 @@ describe("Admin Plataforma — troca de tema", () => {
     expect(depois).not.toBe(antes);
   });
 
-  it("o admin monta a barra de cima do app, e ela traz o controle de tema", () => {
-    // O elo que o render acima não prova: a casca do admin usa a `TopBar`, e o menu da pessoa
-    // (dentro dela) monta o `ThemeToggle`. Mesmo limite declarado de `admin-shell-tooltip`.
+  it("o admin monta o menu lateral do app, e o perfil no pé dele traz o controle de tema", () => {
+    // O elo que o render acima não prova: a casca do admin usa o `Sidebar`, que monta o
+    // `UserMenu`, e é ele que troca o tema (botão e atalho). Mesmo limite declarado de `admin-shell-tooltip`.
     const raiz = process.cwd();
     const casca = readFileSync(join(raiz, "components/admin/AdminShell.tsx"), "utf8");
     const menu = readFileSync(join(raiz, "components/shell/UserMenu.tsx"), "utf8");
-    expect(casca).toContain("<TopBar />");
-    expect(menu).toContain("<ThemeToggle");
+    const lateral = readFileSync(join(raiz, "components/shell/Sidebar.tsx"), "utf8");
+    expect(casca).toContain("<Sidebar ");
+    expect(lateral).toContain("<UserMenu ");
+    expect(menu).toContain("onClick={trocarTema}");
+    expect(menu).toContain('useHotkeys("mod+shift+l", trocarTema');
   });
 });

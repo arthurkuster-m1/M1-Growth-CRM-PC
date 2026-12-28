@@ -5,6 +5,7 @@ import { BarraDeProgressoNavegacao } from "@/components/shell/BarraDeProgressoNa
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TopBar } from "@/components/shell/TopBar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useMenuRecolhido } from "@/hooks/shell/useMenuRecolhido";
 import { useAtalhoDesfazer } from "@/hooks/motor/useAtalhoDesfazer";
 
 interface AdminShellProps {
@@ -49,15 +50,16 @@ export function AdminShell({
 }: AdminShellProps) {
   // Ctrl+Z desfaz a última edição feita em qualquer tela do painel (ficha da empresa etc.), uma vez só.
   useAtalhoDesfazer();
+  const menu = useMenuRecolhido(sidebarCollapsed);
   return (
     <TooltipProvider>
       <div className="flex min-h-dvh w-full bg-background">
         <BarraDeProgressoNavegacao />
         <div className="hidden md:block">
-          <Sidebar collapsed={sidebarCollapsed} />
+          <Sidebar collapsed={menu.recolhido} aoRecolher={menu.alternar} />
         </div>
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-          <TopBar />
+          <TopBar aoAbrirMenu={menu.recolhido ? menu.alternar : undefined} />
           {/* `overflow-x-hidden` como rede de segurança — mesmo motivo do `AppShell`: se algo
               estourar a largura, a PÁGINA não rola de lado; quem precisa de scroll horizontal é o
               componente específico, contido nele mesmo. */}

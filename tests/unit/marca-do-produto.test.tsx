@@ -19,7 +19,9 @@ import { CORES_DA_MARCA } from "@/lib/branding/desenho";
  * evidência de símbolo, não de comportamento).
  */
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/inbox" }));
+/** Numa página de grupo a barra nasce na faixa de ícones; fora dele, inteira. */
+const rota = { atual: "/app/inicio" };
+vi.mock("next/navigation", () => ({ usePathname: () => rota.atual }));
 vi.mock("@/app/actions/shell/toggleSidebar", () => ({ toggleSidebar: vi.fn() }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/components/connections/ConnectionHealthDot", () => ({
@@ -29,6 +31,7 @@ vi.mock("@/components/connections/ConnectionHealthDot", () => ({
 // número não é o objeto destes casos (o dele mora em contador-de-casos.test.tsx).
 vi.mock("@/components/shell/ContadorDeCasos", () => ({ ContadorDeCasos: () => null }));
 vi.mock("@/components/shell/ContadorDaFila", () => ({ ContadorDaFila: () => null }));
+vi.mock("@/components/shell/UserMenu", () => ({ UserMenu: () => null }));
 vi.mock("@/components/shell/VersionFooter", () => ({ VersionFooter: () => null }));
 
 const usuario = {
@@ -47,10 +50,11 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({ useAuth: () => contexto }));
 
 const PADRAO: Branding = { name: DEFAULT_APP_NAME, logoUrl: null, initial: "D" };
 
-function renderSidebar(marca: Branding, collapsed: boolean) {
+function renderSidebar(marca: Branding, soIcone: boolean) {
+  rota.atual = soIcone ? "/app/inbox" : "/app/inicio";
   return render(
     <MarcaDaInstalacaoProvider marca={marca}>
-      <Sidebar collapsed={collapsed} />
+      <Sidebar collapsed={false} />
     </MarcaDaInstalacaoProvider>,
   );
 }

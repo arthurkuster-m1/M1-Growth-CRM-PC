@@ -24,7 +24,9 @@ import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
  * mostrasse os dois passaria.
  */
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/app/inbox" }));
+/** Numa página de grupo a barra nasce na faixa de ícones; fora dele, inteira. */
+const rota = { atual: "/app/inicio" };
+vi.mock("next/navigation", () => ({ usePathname: () => rota.atual }));
 vi.mock("@/app/actions/shell/toggleSidebar", () => ({ toggleSidebar: vi.fn() }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 // Os dois buscam estado do servidor e não têm nada a ver com o nome da marca.
@@ -35,6 +37,7 @@ vi.mock("@/components/connections/ConnectionHealthDot", () => ({
 // número não é o objeto destes casos (o dele mora em contador-de-casos.test.tsx).
 vi.mock("@/components/shell/ContadorDeCasos", () => ({ ContadorDeCasos: () => null }));
 vi.mock("@/components/shell/ContadorDaFila", () => ({ ContadorDaFila: () => null }));
+vi.mock("@/components/shell/UserMenu", () => ({ UserMenu: () => null }));
 vi.mock("@/components/shell/VersionFooter", () => ({ VersionFooter: () => null }));
 
 /**
@@ -58,10 +61,11 @@ let marcaDaInstalacao: Branding = {
 };
 
 /** A barra como o layout raiz a monta: dentro do provedor da marca. */
-function renderSidebar(props: { collapsed: boolean }) {
+function renderSidebar(props: { soIcone: boolean }) {
+  rota.atual = props.soIcone ? "/app/inbox" : "/app/inicio";
   return render(
     <MarcaDaInstalacaoProvider marca={marcaDaInstalacao}>
-      <Sidebar collapsed={props.collapsed} />
+      <Sidebar collapsed={false} />
     </MarcaDaInstalacaoProvider>,
   );
 }
@@ -90,13 +94,13 @@ describe("o nome da marca na barra lateral", () => {
     // exatamente o que via antes. É também a guarda de vacuidade do caso
     // seguinte — se a barra nunca mostrasse nome nenhum, os dois passariam.
     contexto = { user: usuario, activeOrg: org };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
     expect(screen.getByText("Sistema do Revendedor")).toBeTruthy();
   });
 
   it("com marca da organização, o nome dela SUBSTITUI o da instalação", () => {
     contexto = { user: usuario, activeOrg: { ...org, marca: { nome: "Loja da Ana" } } };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
     expect(screen.getByText("Loja da Ana")).toBeTruthy();
     // A ausência importa tanto quanto a presença: uma barra que mostrasse os
     // dois nomes passaria na asserção de cima e estaria errada.
@@ -107,7 +111,7 @@ describe("o nome da marca na barra lateral", () => {
     // Sem isto, recolher o menu trocaria a marca: o nome viria da organização e
     // a inicial continuaria vindo da INSTALAÇÃO — "L" expandido, "S" recolhido.
     contexto = { user: usuario, activeOrg: { ...org, marca: { nome: "Loja da Ana" } } };
-    renderSidebar({ collapsed: true });
+    renderSidebar({ soIcone: true });
     expect(screen.getByText("L")).toBeTruthy();
     expect(screen.queryByText("S")).toBeNull();
   });
@@ -141,7 +145,7 @@ describe("o logo na barra lateral", () => {
   it("com logo da instalação, a barra desenha a imagem no lugar do nome", () => {
     marcaDaInstalacao = { ...marcaDaInstalacao, logoUrl: LOGO_DA_INSTALACAO };
     contexto = { user: usuario, activeOrg: org };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
 
     expect(imagem().getAttribute("src")).toBe(LOGO_DA_INSTALACAO);
     // A ausência importa: uma barra que mostrasse imagem E nome passaria só na
@@ -155,7 +159,7 @@ describe("o logo na barra lateral", () => {
       user: usuario,
       activeOrg: { ...org, marca: { nome: "Loja da Ana", logoUrl: LOGO_DA_ORG } },
     };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
 
     expect(imagem().getAttribute("src")).toBe(LOGO_DA_ORG);
     // O `alt` acompanha a imagem que está ali: com o logo da org, legendar com o
@@ -170,7 +174,7 @@ describe("o logo na barra lateral", () => {
     // logo do revendedor por causa de um campo em branco.
     marcaDaInstalacao = { ...marcaDaInstalacao, logoUrl: LOGO_DA_INSTALACAO };
     contexto = { user: usuario, activeOrg: { ...org, marca: { logoUrl: "" } } };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
 
     expect(imagem().getAttribute("src")).toBe(LOGO_DA_INSTALACAO);
   });
@@ -180,7 +184,7 @@ describe("o logo na barra lateral", () => {
     // com `src` vazio, todos passariam pelo `getByRole("img")` e o produto
     // mostraria o ícone de imagem quebrada em toda instalação de fábrica.
     contexto = { user: usuario, activeOrg: org };
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
 
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByText("Sistema do Revendedor")).toBeTruthy();
@@ -211,7 +215,7 @@ describe("o nome do app ao lado do logo", () => {
 
   it("símbolo quadrado: o nome definido em Marca aparece ao lado da imagem", () => {
     comLogo();
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
     carregar(512, 512);
     expect(screen.getByText("M1 Growth")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("src")).toBe(LOGO);
@@ -219,15 +223,22 @@ describe("o nome do app ao lado do logo", () => {
 
   it("logotipo largo (já traz o nome): não escreve o nome de novo", () => {
     comLogo();
-    renderSidebar({ collapsed: false });
+    renderSidebar({ soIcone: false });
     carregar(600, 120);
     expect(screen.queryByText("M1 Growth")).toBeNull();
   });
 
   it("com a barra recolhida só o símbolo/inicial, nunca o nome ao lado", () => {
     comLogo();
-    renderSidebar({ collapsed: true });
-    // O nome fica só para leitor de tela (`sr-only`), nunca visível ao lado do ícone.
-    expect(screen.getByText("M1 Growth").className).toContain("sr-only");
+    renderSidebar({ soIcone: true });
+    // O nome fica só no texto alternativo da imagem, nunca escrito ao lado.
+    expect(screen.queryByText("M1 Growth")).toBeNull();
+    carregar(512, 512);
+    expect(screen.queryByText("M1 Growth")).toBeNull();
+    expect(screen.getByRole("img")).toHaveAttribute("alt", "M1 Growth");
+    // Símbolo quadrado cabe na faixa; um logotipo largo dá lugar à inicial.
+    expect(screen.queryByText("M")).toBeNull();
+    carregar(600, 120);
+    expect(screen.getByText("M")).toBeTruthy();
   });
 });

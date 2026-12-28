@@ -15,6 +15,7 @@ import { useTheme } from "@/lib/theme";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useT } from "@/hooks/i18n/useT";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { UserCircle, SignOut, ShieldCheck, Sun, Moon, MonitorPlay } from "@/lib/ui/icons";
 
 function initials(name: string | null, email: string): string {
@@ -30,7 +31,18 @@ function initials(name: string | null, email: string): string {
   return email.slice(0, 2).toUpperCase();
 }
 
-export function UserMenu() {
+/**
+ * A pessoa, no pé do menu lateral: foto e nome abrem o menu dela, e o botão ao lado troca o tema.
+ * Na faixa de ícones só cabe a foto (o tema continua dentro do menu).
+ */
+export function UserMenu({
+  soIcone = false,
+  onNavigate,
+}: {
+  soIcone?: boolean;
+  /** Fecha a gaveta do celular. */
+  onNavigate?: () => void;
+}) {
   const t = useT();
   const user = useUser();
   const { signOut } = useAuth();
@@ -45,22 +57,28 @@ export function UserMenu() {
     theme === "dark" ? t("Escuro") : theme === "system" ? t("Do sistema") : t("Claro");
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className="rounded-full"
+            className={cn(
+              "h-auto min-h-12 min-w-0 flex-1 justify-start gap-3 rounded-xl px-2 text-[15px] font-semibold",
+              soIcone && "justify-center px-0",
+            )}
+            title={soIcone ? t("Menu do usuário") : undefined}
             aria-label={t("Menu do usuário")}
           >
-            <Avatar className="h-8 w-8">
+            <Avatar className="h-9 w-9 shrink-0">
               {user.avatar_url && <AvatarImage src={user.avatar_url} alt="" />}
               <AvatarFallback>{initials(user.full_name, user.email)}</AvatarFallback>
             </Avatar>
+            {soIcone ? null : (
+              <span className="min-w-0 truncate">{user.full_name?.trim() || user.email}</span>
+            )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[250px]">
+        <DropdownMenuContent side="top" align="start" className="min-w-[250px]">
           <DropdownMenuLabel>
             <div className="flex items-center gap-3">
               <Avatar className="h-10 w-10">
@@ -75,7 +93,7 @@ export function UserMenu() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link href="/app/settings/profile" data-testid="menu-meu-perfil">
+            <Link href="/app/settings/profile" data-testid="menu-meu-perfil" onClick={onNavigate}>
               <UserCircle size={16} className="mr-2" aria-hidden />
               {t("Meu perfil")}
             </Link>
@@ -139,6 +157,20 @@ export function UserMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {soIcone ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-11 w-11 shrink-0"
+          onClick={trocarTema}
+          title={`${t("Tema")}: ${nomeDoTema}`}
+          aria-label={`${t("Tema")}: ${nomeDoTema}`}
+          suppressHydrationWarning
+        >
+          <IconeDoTema size={20} aria-hidden suppressHydrationWarning />
+        </Button>
+      )}
     </div>
   );
 }
