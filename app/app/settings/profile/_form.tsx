@@ -235,11 +235,6 @@ export function ProfileForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="email">{t("Email")}</Label>
-            <Input id="email" value={email} disabled />
-            <p className="text-xs text-muted-foreground">{t("Trocar email — em breve.")}</p>
-          </div>
-          <div className="space-y-2">
             <Label htmlFor="birth_date">{t("Data de aniversário")}</Label>
             <Input
               id="birth_date"

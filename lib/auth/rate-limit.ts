@@ -140,6 +140,10 @@ export const AUTH_LIMITS = {
   // A segunda etapa: 6 algarismos que mudam a cada 30s. 10 por 5 min não atrapalha quem erra.
   mfa: { ip: 60, id: 10, windowSec: 300 },
   recoveryCode: { ip: 20, id: 5, windowSec: 3600 },
+  // Troca de e-mail pelo perfil: cada pedido manda um e-mail a um endereço que a pessoa escolhe.
+  email_change: { ip: 20, id: 5, windowSec: 3600 },
+  // O código de 6 algarismos da troca: poucas tentativas, senão dava para adivinhar.
+  email_change_code: { ip: 60, id: 5, windowSec: 900 },
   // Recuperação do primeiro acesso: o teto mais apertado da lista, e de
   // propósito. Cada acerto CRIA uma organização, e o caminho legítimo é
   // usado UMA vez na vida de uma conta — 3 por hora por identidade já é
