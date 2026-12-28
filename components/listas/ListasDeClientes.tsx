@@ -1,0 +1,326 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useEscritaDeListas,
+  useLista,
+  useListas,
+  usePreviaDoFiltro,
+  type ListaNaTela,
+} from "@/hooks/automacoes/useListas";
+import { useContactList } from "@/hooks/contacts/useContactList";
+import { apiClient } from "@/lib/api/client";
+import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { useT } from "@/hooks/i18n/useT";
+import { FILTRO_VAZIO, filtroEmFrase, filtroEstaVazio, type Filtro } from "@/lib/listas/filtro";
+import { Plus, Trash } from "@/lib/ui/icons";
+
+import { CamposDoFiltro } from "./CamposDoFiltro";
+
+const filtro = (parte: Partial<Filtro>): Filtro => ({ ...FILTRO_VAZIO, ...parte });
+
+/** Começos prontos para a lista automática. */
+const PRONTAS: ReadonlyArray<{ nome: string; filtro: Filtro }> = [
+  { nome: "Já compraram", filtro: filtro({ compra: "ja_comprou" }) },
+  { nome: "Ainda não compraram", filtro: filtro({ compra: "nunca_comprou" }) },
+  { nome: "Compraram nos últimos 30 dias", filtro: filtro({ comprou_ate_dias: 30 }) },
+  { nome: "Com parcela atrasada", filtro: filtro({ parcela_atrasada_ha_dias: 1 }) },
+  { nome: "Sumidos há 5 meses", filtro: filtro({ sumido_ha_dias: 150 }) },
+];
+
+const pessoas = (n: number) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
+
+/** As listas da empresa: manuais (você escolhe) e automáticas (por filtro). */
+export function ListasDeClientes() {
+  const { data, isLoading, isError, refetch } = useListas();
+  const [editando, setEditando] = useState<ListaNaTela | "manual" | "filtro" | null>(null);
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2 border-b border-border p-4">
+        <Button type="button" className="h-11" onClick={() => setEditando("filtro")}>
+          <Plus size={18} aria-hidden className="mr-1.5" />
+          Lista automática
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          onClick={() => setEditando("manual")}
+        >
+          <Plus size={18} aria-hidden className="mr-1.5" />
+          Lista manual
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3 p-4" aria-label="Carregando listas">
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </div>
+      ) : isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm">
+          Não foi possível carregar as listas.
+          <Button type="button" variant="outline" className="h-11" onClick={() => void refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      ) : !data?.length ? (
+        <p className="p-4 text-sm text-muted-foreground">
+          Nenhuma lista ainda. A automática se atualiza sozinha pelos filtros; na manual você
+          escolhe as pessoas.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {data.map((l) => (
+            <li key={l.id}>
+              <button
+                type="button"
+                onClick={() => setEditando(l)}
+                className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{l.nome}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {l.tipo === "manual" ? "Manual" : filtroEmFrase(l.filtro)}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-medium">{pessoas(l.total)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="border-t border-border p-4 text-sm text-muted-foreground">
+        Para disparar para uma lista: «Nova automação» e escolha «Clientes de uma lista».
+      </p>
+
+      {editando !== null && (
+        <EditorDeLista
+          key={typeof editando === "string" ? editando : editando.id}
+          alvo={editando}
+          onFechar={() => setEditando(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditorDeLista({
+  alvo,
+  onFechar,
+}: {
+  alvo: ListaNaTela | "manual" | "filtro";
+  onFechar: () => void;
+}) {
+  const existente = typeof alvo === "string" ? null : alvo;
+  const tipo = typeof alvo === "string" ? alvo : alvo.tipo;
+  const [nome, setNome] = useState(existente?.nome ?? "");
+  const [regras, setRegras] = useState<Filtro>(existente?.filtro ?? FILTRO_VAZIO);
+  const [apagando, setApagando] = useState(false);
+  const previa = usePreviaDoFiltro(tipo === "filtro" && !filtroEstaVazio(regras) ? regras : null);
+
+  const salvar = useEscritaDeListas(async () => {
+    const corpo = { nome: nome.trim(), ...(tipo === "filtro" ? { filtro: regras } : {}) };
+    if (existente) await apiClient.patch(`/api/v1/listas/${existente.id}`, corpo);
+    else await apiClient.post("/api/v1/listas", { tipo, ...corpo });
+  });
+  const apagar = useEscritaDeListas(async () => {
+    await apiClient.delete(`/api/v1/listas/${existente!.id}`);
+  });
+
+  return (
+    <Dialog open onOpenChange={(a) => !a && onFechar()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{existente ? existente.nome : "Nova lista"}</DialogTitle>
+          <DialogDescription>
+            {tipo === "filtro"
+              ? "Entra quem cumpre todos os filtros. A lista se atualiza sozinha."
+              : "Você escolhe quem entra. Também dá para pôr gente pelo CRM, selecionando os clientes."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-2">
+          <Label htmlFor="lista-nome">Nome da lista</Label>
+          <Input
+            id="lista-nome"
+            value={nome}
+            maxLength={120}
+            className="h-11 text-base"
+            onChange={(e) => setNome(e.target.value)}
+          />
+        </div>
+
+        {tipo === "filtro" && (
+          <>
+            {!existente && (
+              <div className="flex flex-wrap gap-1.5">
+                {PRONTAS.map((p) => (
+                  <button
+                    key={p.nome}
+                    type="button"
+                    className="min-h-11 rounded-full border border-border px-3 text-sm hover:bg-secondary"
+                    onClick={() => {
+                      setRegras(p.filtro);
+                      setNome(p.nome);
+                    }}
+                  >
+                    {p.nome}
+                  </button>
+                ))}
+              </div>
+            )}
+            <CamposDoFiltro id="lista" filtro={regras} onChange={setRegras} />
+            <div className="rounded-xl bg-info-bg p-3 text-sm text-info-fg">
+              {filtroEstaVazio(regras)
+                ? "Escolha ao menos um filtro."
+                : previa.isError
+                  ? "Não foi possível contar agora."
+                  : !previa.data
+                    ? "Contando…"
+                    : `${pessoas(previa.data.total)} agora${
+                        previa.data.amostra.length ? `: ${previa.data.amostra.join(", ")}…` : "."
+                      }`}
+            </div>
+          </>
+        )}
+
+        {tipo === "manual" && existente && <Membros listaId={existente.id} />}
+
+        <div className="flex flex-wrap justify-between gap-2">
+          {existente ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={apagar.isPending}
+              onClick={() => {
+                if (!apagando) return setApagando(true);
+                apagar.mutate(undefined, { onSuccess: onFechar });
+              }}
+            >
+              <Trash size={16} aria-hidden className="mr-1.5" />
+              {apagando ? "Toque de novo para apagar" : "Apagar lista"}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button
+            type="button"
+            className="h-11"
+            disabled={
+              !nome.trim() || salvar.isPending || (tipo === "filtro" && filtroEstaVazio(regras))
+            }
+            onClick={() =>
+              salvar.mutate(undefined, {
+                onSuccess: () => {
+                  toast.success(
+                    existente
+                      ? "Lista salva"
+                      : tipo === "manual"
+                        ? "Lista criada. Abra para pôr clientes."
+                        : "Lista criada",
+                  );
+                  onFechar();
+                },
+              })
+            }
+          >
+            {salvar.isPending ? "Salvando…" : "Salvar"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Quem está numa lista manual: procurar para pôr, tocar na lixeira para tirar. */
+function Membros({ listaId }: { listaId: string }) {
+  const t = useT();
+  const lista = useLista(listaId);
+  const [termo, setTermo] = useState("");
+  const [busca, setBusca] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setBusca(termo.trim()), 250);
+    return () => clearTimeout(id);
+  }, [termo]);
+  const contatos = useContactList(busca ? { search: busca } : { limit: 6 });
+  const dentro = new Set((lista.data?.clientes ?? []).map((c) => c.id));
+  const achados = busca
+    ? (contatos.data?.pages.flatMap((p) => p.data) ?? [])
+        .filter((c) => !c.is_anonymized && !dentro.has(c.id))
+        .slice(0, 6)
+    : [];
+
+  const por = useEscritaDeListas(async (id: string) => {
+    await apiClient.post(`/api/v1/listas/${listaId}/contatos`, { contact_ids: [id] });
+  });
+  const tirar = useEscritaDeListas(async (id: string) => {
+    await apiClient.delete(`/api/v1/listas/${listaId}/contatos`, { contact_ids: [id] });
+  });
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <Label htmlFor="lista-busca">Adicionar cliente</Label>
+        <Input
+          id="lista-busca"
+          value={termo}
+          placeholder="Procure pelo nome ou telefone"
+          className="h-11 text-base"
+          onChange={(e) => setTermo(e.target.value)}
+        />
+        {achados.length > 0 && (
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {achados.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className="min-h-11 w-full px-3 text-left text-sm hover:bg-secondary"
+                  disabled={por.isPending}
+                  onClick={() => por.mutate(c.id, { onSuccess: () => setTermo("") })}
+                >
+                  {rotuloDoContato(c, t)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-sm font-medium">{pessoas(lista.data?.total ?? 0)} na lista</p>
+      {!!lista.data?.clientes.length && (
+        <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+          {lista.data.clientes.map((c) => (
+            <li key={c.id} className="flex items-center gap-2 pl-3">
+              <span className="min-w-0 flex-1 truncate text-sm">{c.nome}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 w-11 shrink-0"
+                aria-label={`Tirar ${c.nome} da lista`}
+                disabled={tirar.isPending}
+                onClick={() => tirar.mutate(c.id)}
+              >
+                <Trash size={16} aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

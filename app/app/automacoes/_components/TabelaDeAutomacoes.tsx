@@ -156,7 +156,7 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
           <p className="mt-1 text-sm text-muted-foreground">
             {data?.length
               ? "Mude a busca ou o filtro."
-              : "Comece por um modelo pronto aqui embaixo, ou crie do zero."}
+              : "Abra «Modelos prontos» aqui embaixo, ou crie do zero."}
           </p>
         </div>
       ) : (

@@ -48,20 +48,8 @@ export function ModelosProntos({
   const visiveis = todos || categoria ? filtrados : filtrados.slice(0, PRIMEIROS);
 
   return (
-    <section
-      className="overflow-hidden rounded-2xl border border-border bg-card"
-      aria-labelledby="titulo-modelos"
-    >
-      <div className="space-y-3 border-b border-border p-4">
-        <div>
-          <h2 id="titulo-modelos" className="text-lg font-bold tracking-tight">
-            Modelos prontos
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Abra para ver o que cada um faz. Ao usar, ele vira uma automação sua, desligada, para
-            você ajustar.
-          </p>
-        </div>
+    <div>
+      <div className="border-b border-border p-4">
         <div className="flex flex-wrap gap-1.5">
           {[{ id: null, titulo: "Todos" }, ...comModelo].map((c) => (
             <button
@@ -145,7 +133,7 @@ export function ModelosProntos({
           </Button>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

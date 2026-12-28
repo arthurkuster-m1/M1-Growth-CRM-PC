@@ -98,6 +98,7 @@ export function Icone({
 /** Uma cor por família: a pessoa reconhece o tipo do passo antes de ler. */
 export const COR: Record<CategoriaDeGatilho | GrupoDePasso, string> = {
   crm: "bg-info-bg text-info-fg",
+  clientes: "bg-info-bg text-info-fg",
   tags: "bg-accent-soft text-primary",
   conversa: "bg-success-bg text-success-fg",
   agenda: "bg-warning-bg text-warning-fg",

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
+import { ListasDeClientes } from "@/components/listas/ListasDeClientes";
+import { Recolhivel } from "@/components/listas/Recolhivel";
 import { InterruptorAiDecide } from "@/app/app/settings/automacoes/_interruptor";
 import { ActivityTab } from "@/app/app/webhooks/_components/ActivityTab";
 import { Execucoes } from "@/components/automacoes/Execucoes";
@@ -102,6 +104,8 @@ function Automacoes() {
   const criar = useCriarAutomacao();
   const [escolhendo, setEscolhendo] = useState(false);
   const [modelo, setModelo] = useState<string | null>(null);
+  const [listasAbertas, setListasAbertas] = useState(false);
+  const [modelosAbertos, setModelosAbertos] = useState(false);
 
   const canal = (canais.data ?? []).find((c) => c.status === "WORKING") ?? null;
   const nomes = (linhas ?? []).map((l) => l.nome);
@@ -109,6 +113,22 @@ function Automacoes() {
   return (
     <div className="flex flex-col gap-5">
       <TabelaDeAutomacoes onNova={() => setEscolhendo(true)} criando={criar.isPending} />
+      <Recolhivel
+        id="listas-de-clientes"
+        titulo="Listas de clientes"
+        texto="Junte pessoas à mão ou por filtro e dispare automações para elas."
+        aberto={listasAbertas}
+        onAlternar={() => setListasAbertas((v) => !v)}
+      >
+        <ListasDeClientes />
+      </Recolhivel>
+      <Recolhivel
+        id="modelos-prontos"
+        titulo="Modelos prontos"
+        texto="Ao usar, o modelo vira uma automação sua, desligada, para você ajustar."
+        aberto={modelosAbertos}
+        onAlternar={() => setModelosAbertos((v) => !v)}
+      >
       <ModelosProntos
         temCanal={canais.isLoading ? null : canal !== null}
         criando={modelo}
@@ -127,6 +147,7 @@ function Automacoes() {
           );
         }}
       />
+      </Recolhivel>
       <GavetaDeGatilhos
         aberta={escolhendo}
         onFechar={() => setEscolhendo(false)}

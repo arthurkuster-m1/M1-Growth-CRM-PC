@@ -13,6 +13,7 @@ import {
 import type { EventoDeGatilho } from "@/lib/automation/catalogo-de-gatilhos";
 import { erroDaRotina, type Rotina } from "@/lib/automation/rotina";
 import { triggerConfigSchema } from "@/lib/followup/api-schemas";
+import { GATILHO_DA_LISTA, GATILHO_SUMIDO, lerGatilhoDeClientes } from "@/lib/listas/filtro";
 
 export type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string; values?: string[] };
 
@@ -79,6 +80,12 @@ export function erroDoGatilho(triggerConfig: unknown): string | null {
     return "Informe um tempo válido.";
   if (g.evento === GATILHO_ETAPA_PARADA && !configDaEtapaParada(g.config)) {
     return "Informe quantos dias parado.";
+  }
+  if (g.evento === GATILHO_SUMIDO && !lerGatilhoDeClientes(g.evento, g.config)) {
+    return "Informe há quantos dias o cliente está sumido.";
+  }
+  if (g.evento === GATILHO_DA_LISTA && !lerGatilhoDeClientes(g.evento, g.config)) {
+    return "Escolha a lista ou preencha ao menos um filtro.";
   }
   if (g.evento === GATILHO_DE_DATA_DO_FUNIL && !configDoGatilhoDeData(g.config)) {
     return "Escolha o funil, o campo de data e os dias.";

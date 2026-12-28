@@ -15,6 +15,8 @@ export const ABAS_DA_CAMPANHA = [
   "cadencia",
   "extracao",
   "disparos",
+  "lista",
+  "automacoes",
   "funil",
 ] as const;
 export type AbaDaCampanha = (typeof ABAS_DA_CAMPANHA)[number];
@@ -68,7 +70,17 @@ export function abasDaCampanha(
   canal: CanalDaCampanha,
   escolhidas: readonly string[] | null | undefined,
 ): AbaDaCampanha[] {
-  return ["visao", "cadastro", "dia", ...opcionaisDaCampanha(canal, escolhidas), "funil"];
+  const prospeccao = canal === "prospeccao";
+  return [
+    "visao",
+    "cadastro",
+    "dia",
+    // Fixas da Prospecção: quem será abordado e o que dispara sozinho.
+    ...(prospeccao ? (["lista"] as const) : []),
+    ...opcionaisDaCampanha(canal, escolhidas),
+    ...(prospeccao ? (["automacoes"] as const) : []),
+    "funil",
+  ];
 }
 
 export function abaValida(

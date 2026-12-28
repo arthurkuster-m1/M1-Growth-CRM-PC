@@ -18,6 +18,8 @@ import { configDoGatilhoDeData } from "@/lib/automation/gatilho-de-data-do-funil
 import { configDaEtapaParada, configDoSilencio } from "@/lib/automation/gatilhos-de-tempo";
 import type { FotoDoLead } from "@/lib/automation/variaveis";
 import { triggerConfigSchema } from "@/lib/followup/api-schemas";
+import { GATILHO_DA_LISTA, lerGatilhoDeClientes, passaNoFiltro } from "@/lib/listas/filtro";
+import { clientesDaLista, comCampanhas, lerClientes, lerLista } from "@/lib/listas/servidor";
 
 type Linha = Record<string, unknown>;
 
@@ -503,6 +505,22 @@ async function consultaDo(
         condicoes,
       };
     }
+    case "contact.inactive":
+    case "contact.in_list": {
+      const ids = await quemSeEncaixa(admin, organizationId, evento, extra, agora);
+      return {
+        // Uma página só, até 500 pessoas: o bastante para testar e executar à mão (o relógio pega todas).
+        pagina: async (de) => {
+          const achados: Candidato[] = [];
+          for (let i = 0; de === 0 && i < Math.min(ids.length, 500); i += 100) {
+            const lote = ids.slice(i, i + 100);
+            achados.push(...(await daPessoa((q) => q.in("id", lote))(0, lote.length - 1)));
+          }
+          return achados;
+        },
+        condicoes,
+      };
+    }
     case "contact.birthday": {
       const [, mes, dia] = diaDaEmpresa(agora, await fusoDaEmpresa(admin, organizationId))
         .split("-")
@@ -541,4 +559,24 @@ async function fusoDaEmpresa(admin: SupabaseClient, organizationId: string): Pro
 function diaDaEmpresa(agora: Date, fuso: string): string {
   const p = partesNoFuso(agora, fuso);
   return `${p.ano}-${String(p.mes).padStart(2, "0")}-${String(p.dia).padStart(2, "0")}`;
+}
+
+async function quemSeEncaixa(
+  admin: SupabaseClient,
+  organizationId: string,
+  evento: string,
+  bruto: unknown,
+  agora: Date,
+): Promise<string[]> {
+  const g = lerGatilhoDeClientes(evento, bruto);
+  if (!g) return [];
+  if (evento === GATILHO_DA_LISTA && g.lista_id) {
+    const lista = await lerLista(admin, organizationId, g.lista_id);
+    if (!lista) return [];
+    return (await clientesDaLista(admin, organizationId, lista, agora)).map((c) => c.id);
+  }
+  const todos = await lerClientes(admin, organizationId, agora);
+  return (await comCampanhas(admin, organizationId, todos, [g.filtro]))
+    .filter((c) => passaNoFiltro(c, g.filtro, agora))
+    .map((c) => c.id);
 }

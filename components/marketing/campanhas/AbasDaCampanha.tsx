@@ -33,6 +33,10 @@ function rotuloDaAba(t: (s: string) => string, a: AbaDaCampanha): string {
       return t("Extração de leads");
     case "disparos":
       return t("Disparos");
+    case "lista":
+      return t("Lista de leads");
+    case "automacoes":
+      return t("Automações");
     case "funil":
       return t("Funil de conversão");
   }
