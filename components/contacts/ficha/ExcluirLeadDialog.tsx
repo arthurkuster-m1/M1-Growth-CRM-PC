@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 
@@ -37,6 +38,7 @@ export function ExcluirLeadDialog({
   const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const simples = useModeloDeCrm().tipo === "simples";
   const [excluindo, setExcluindo] = useState(false);
 
   async function excluir() {
@@ -50,7 +52,11 @@ export function ExcluirLeadDialog({
         return;
       }
       await queryClient.invalidateQueries();
-      toast.success(t("Lead excluído. Fica 7 dias na Lixeira do CRM."));
+      toast.success(
+        simples
+          ? "Cliente excluído. Fica 7 dias na Lixeira."
+          : t("Lead excluído. Fica 7 dias na Lixeira do CRM."),
+      );
       aoFechar();
       router.push("/app/clientes");
     } catch (e) {
@@ -65,12 +71,14 @@ export function ExcluirLeadDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t("Excluir")} {nome || t("este lead")}?
+            {t("Excluir")} {nome || (simples ? "este cliente" : t("este lead"))}?
           </DialogTitle>
           <DialogDescription>
-            {t(
-              "O lead inteiro será excluído: conversas e mensagens do Inbox, oportunidades, vendas, tarefas e anotações. Uma cópia fica 7 dias na Lixeira do CRM, de onde dá para restaurar.",
-            )}
+            {simples
+              ? "O cliente sai da lista com as conversas, vendas, compromissos e anotações dele. Uma cópia fica 7 dias na Lixeira, de onde dá para restaurar."
+              : t(
+                  "O lead inteiro será excluído: conversas e mensagens do Inbox, oportunidades, vendas, tarefas e anotações. Uma cópia fica 7 dias na Lixeira do CRM, de onde dá para restaurar.",
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -78,7 +86,7 @@ export function ExcluirLeadDialog({
             {t("Cancelar")}
           </Button>
           <Button variant="destructive" onClick={() => void excluir()} disabled={excluindo}>
-            {excluindo ? t("Excluindo…") : t("Excluir lead")}
+            {excluindo ? t("Excluindo…") : simples ? "Excluir cliente" : t("Excluir lead")}
           </Button>
         </DialogFooter>
       </DialogContent>

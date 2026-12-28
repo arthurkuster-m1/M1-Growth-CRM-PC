@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIPOS_DE_CRM } from "@/lib/crm/modelo";
 import { interfaceSettingsSchema, interfaceTemDestino } from "@/lib/navigation/interface";
 
 /** Mesmo vocabulário no formulário e no limite HTTP. */
@@ -15,6 +16,8 @@ export const tenantCreationFields = {
   owner_email: z.string().trim().email(),
   /** A oportunidade desta empresa no CRM da agência (de onde saem entrada e mensalidade). */
   agencia_lead_id: z.string().uuid().optional(),
+  /** O tipo de CRM com que a empresa nasce; ausente = completo. */
+  crm_tipo: z.enum(TIPOS_DE_CRM).optional(),
 };
 export const createTenantSchema = z
   .object(tenantCreationFields)

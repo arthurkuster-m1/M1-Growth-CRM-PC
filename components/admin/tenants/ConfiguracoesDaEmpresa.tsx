@@ -7,7 +7,7 @@ import { useTenantDetail } from "@/hooks/useTenantDetail";
 
 /**
  * A aba CONFIGURAÇÕES da empresa. A cor no Modo agência vem de cima (componente da agência, na
- * página); aqui entram, nesta ordem, as áreas de trabalho (o que aparece no menu dela, uma a
+ * página); aqui entram, nesta ordem, o tipo de CRM (completo ou simples), as áreas de trabalho (o que aparece no menu dela, uma a
  * uma), região e idioma, privacidade (LGPD), limite de IA e marca.
  */
 export function ConfiguracoesDaEmpresa({ id }: { id: string }) {
@@ -27,7 +27,7 @@ export function ConfiguracoesDaEmpresa({ id }: { id: string }) {
       organization={organization}
       counts={counts}
       agenciaLead={agenciaLead}
-      partes={["areas", "regiao", "lgpd", "ia", "marca"]}
+      partes={["crm", "areas", "regiao", "lgpd", "ia", "marca"]}
     />
   );
 }

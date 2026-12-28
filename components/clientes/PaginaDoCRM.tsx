@@ -6,8 +6,10 @@ import { Suspense } from "react";
 
 import { ClientesCRM } from "@/components/clientes/ClientesCRM";
 import { LixeiraDoCRM } from "@/components/clientes/LixeiraDoCRM";
+import { CrmSimples } from "@/components/crm-simples/CrmSimples";
 import { VendasCRM } from "@/components/vendas/VendasCRM";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
@@ -22,25 +24,35 @@ type Visao = (typeof VISOES)[number];
  *  - Clientes: as pessoas (o lead é o cliente), com o ciclo de vida.
  *  - Lixeira: os clientes excluídos nos últimos 7 dias (restaurar ou apagar de vez).
  * Cada visão tem as próprias visualizações salvas, filtros e colunas (o motor das Tarefas).
+ *
+ * Empresa com o CRM SIMPLES (escolha da agência, `lib/crm/modelo.ts`) vê outra página: só clientes
+ * e as vendas de cada um.
  */
 export function PaginaDoCRM() {
+  return useModeloDeCrm().tipo === "simples" ? <CrmSimples /> : <CrmCompleto />;
+}
+
+function CrmCompleto() {
   const t = useT();
   const caminho = usePathname();
   const parametros = useSearchParams();
   const org = useActiveOrg();
   const role = org?.role ?? "viewer";
-  const podeVerVendas = ROLE_RANK[role] >= ROLE_RANK.agent;
+  const daEquipe = ROLE_RANK[role] >= ROLE_RANK.agent;
+  const { recursos } = useModeloDeCrm();
+  const podeVerVendas = daEquipe && recursos.vendas;
 
   const pedida = parametros.get("visao");
   const visao: Visao =
-    VISOES.find((v) => v === pedida && ((v !== "vendas" && v !== "lixeira") || podeVerVendas)) ??
-    "oportunidades";
+    VISOES.find(
+      (v) => v === pedida && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe),
+    ) ?? "oportunidades";
 
   const abas: Array<{ id: Visao; rotulo: string }> = [
     { id: "oportunidades", rotulo: t("Oportunidades") },
     ...(podeVerVendas ? [{ id: "vendas" as const, rotulo: t("Vendas") }] : []),
     { id: "clientes", rotulo: t("Clientes") },
-    ...(podeVerVendas ? [{ id: "lixeira" as const, rotulo: t("Lixeira") }] : []),
+    ...(daEquipe ? [{ id: "lixeira" as const, rotulo: t("Lixeira") }] : []),
   ];
 
   return (
@@ -48,7 +60,7 @@ export function PaginaDoCRM() {
       <nav
         role="tablist"
         aria-label={t("CRM")}
-        className="sticky top-0 z-30 -mx-1 flex items-center gap-1 overflow-x-auto border-b bg-background px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="sticky top-0 z-30 -mx-1 flex [scrollbar-width:none] items-center gap-1 overflow-x-auto border-b bg-background px-1 [&::-webkit-scrollbar]:hidden"
       >
         <span className="mr-3 text-sm font-bold tracking-wide text-foreground uppercase">
           {t("CRM")}
@@ -75,7 +87,9 @@ export function PaginaDoCRM() {
       </nav>
 
       <Suspense fallback={null}>
-        {visao === "oportunidades" ? <ClientesCRM key="oportunidades" modo="oportunidades" /> : null}
+        {visao === "oportunidades" ? (
+          <ClientesCRM key="oportunidades" modo="oportunidades" />
+        ) : null}
         {visao === "vendas" ? <VendasCRM key="vendas" /> : null}
         {visao === "clientes" ? <ClientesCRM key="clientes" modo="clientes" /> : null}
         {visao === "lixeira" ? <LixeiraDoCRM key="lixeira" /> : null}

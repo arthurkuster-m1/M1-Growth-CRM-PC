@@ -11,6 +11,7 @@ import { CadastroDoLead } from "@/components/contacts/ficha/CadastroDoLead";
 import { OportunidadesEVendasDoLead } from "@/components/contacts/ficha/OportunidadesEVendasDoLead";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
 import { TarefasDaOportunidade } from "@/components/vendas/BlocosDaOportunidade";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
@@ -35,6 +36,8 @@ export function VisaoGeralDoLead({
 } & Omit<ComponentProps<typeof CadastroDoLead>, "podeEditar">) {
   const t = useT();
 
+  // CRM simples: os números e as vendas já estão no topo da ficha, sem oportunidade.
+  const simples = useModeloDeCrm().tipo === "simples";
   const vendasQ = useQuery({
     queryKey: ["vendas-do-cliente", contactId],
     retry: false,
@@ -94,18 +97,20 @@ export function VisaoGeralDoLead({
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        {metricas.map(([rotulo, valor]) => (
-          <div key={rotulo} className="min-w-0 rounded-2xl border border-border bg-card/50 p-3">
-            <p className="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              {rotulo}
-            </p>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              <NumeroQueCabe>{valor}</NumeroQueCabe>
-            </p>
-          </div>
-        ))}
-      </div>
+      {simples ? null : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          {metricas.map(([rotulo, valor]) => (
+            <div key={rotulo} className="min-w-0 rounded-2xl border border-border bg-card/50 p-3">
+              <p className="truncate text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                {rotulo}
+              </p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">
+                <NumeroQueCabe>{valor}</NumeroQueCabe>
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <EstiloDosBlocos.Provider value="cartao">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
@@ -123,12 +128,14 @@ export function VisaoGeralDoLead({
           <BlocoRecolhivel titulo={t("Anotações")}>
             <AnotacoesDoLead contactId={contactId} podeEditar={podeEditar} semBloco semNova />
           </BlocoRecolhivel>
-          <OportunidadesEVendasDoLead contactId={contactId} podeEditar={podeEditar} />
+          {simples ? null : (
+            <OportunidadesEVendasDoLead contactId={contactId} podeEditar={podeEditar} />
+          )}
           <CadastroDoLead {...cadastro} podeEditar={podeEditar} />
         </div>
       </EstiloDosBlocos.Provider>
 
-      <RoteirosDoContato contactId={contactId} />
+      {simples ? null : <RoteirosDoContato contactId={contactId} />}
     </div>
   );
 }

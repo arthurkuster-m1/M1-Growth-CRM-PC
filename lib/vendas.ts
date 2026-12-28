@@ -206,6 +206,11 @@ export const novaVendaSchema = camposSchema
     lead_id: z.string().uuid().nullable().optional(),
     /** O funil em que a oportunidade nova entra (sem ele: o último do cliente ou o padrão). */
     pipeline_id: z.string().uuid().nullable().optional(),
+    /**
+     * CRM simples: a venda nova ocupa a oportunidade aberta e ainda VAZIA do cliente (a que o Inbox
+     * cria quando a pessoa chama), para não sobrar um card parado e a origem da campanha continuar.
+     */
+    aproveitar_aberta: z.boolean().optional(),
   });
 
 /** Editar: ausente = não mexe (sem `.default()` de propósito). `itens`/`pagamentos` SUBSTITUEM. */

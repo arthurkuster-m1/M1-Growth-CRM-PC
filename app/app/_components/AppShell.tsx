@@ -2,6 +2,7 @@
 import { AvisoDeReuniaoEncerradaDoApp } from "@/components/agenda/AvisoDeReuniaoEncerradaDoApp";
 import { DestinoPosReuniao } from "@/components/agenda/DestinoPosReuniao";
 import { NovoCompromissoGlobal } from "@/components/agenda/NovoCompromissoGlobal";
+import { VendaPedidaDoCliente } from "@/components/crm-simples/VendaPedidaDoCliente";
 import { PagamentoPedidoDaOportunidade } from "@/components/vendas/PagamentoPedidoDaOportunidade";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -140,6 +141,7 @@ export function AppShell({ sidebarCollapsed, podeAtender, children }: AppShellPr
       <BarraInferior />
       {/* Comprou sem pagamento, de qualquer tela: abre a venda para registrar o sinal. */}
       {podeAtender ? <PagamentoPedidoDaOportunidade /> : null}
+      {podeAtender ? <VendaPedidaDoCliente /> : null}
       {podeAtender ? <DestinoPosReuniao /> : null}
       {/* "Novo agendamento" de qualquer tela abre a página única do compromisso. */}
       {podeAtender ? <NovoCompromissoGlobal /> : null}

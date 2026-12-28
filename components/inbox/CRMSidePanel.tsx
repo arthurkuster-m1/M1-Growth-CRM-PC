@@ -9,6 +9,7 @@ import Link from "next/link";
 import { FichaDoInbox } from "@/components/inbox/FichaDoInbox";
 import { Button } from "@/components/ui/button";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowRight } from "@/lib/ui/icons";
 
@@ -18,6 +19,7 @@ interface Props {
 
 export function CRMSidePanel({ conversation }: Props) {
   const t = useT();
+  const simples = useModeloDeCrm().tipo === "simples";
   const contactId = conversation?.contacts?.id ?? null;
 
   if (!conversation) {
@@ -39,7 +41,7 @@ export function CRMSidePanel({ conversation }: Props) {
           />
           <Button asChild size="sm" variant="ghost" className="self-start">
             <Link href={`/app/contacts/${contactId}`}>
-              {t("Abrir a página completa do lead")}
+              {simples ? t("Abrir a página do cliente") : t("Abrir a página completa do lead")}
               <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
             </Link>
           </Button>

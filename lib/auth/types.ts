@@ -2,6 +2,7 @@ import type { InterfaceSettings } from "@/lib/navigation/interface";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
+import type { ModeloDeCrm } from "@/lib/crm/modelo";
 
 /**
  * Papéis dentro do tenant.
@@ -241,6 +242,11 @@ export interface ActiveOrg {
    * Só o layout de `/app` preenche; ausente vale como nenhuma no menu.
    */
   capacidades_ligadas?: readonly CapacidadeDaOrganizacao[];
+  /**
+   * O modelo de CRM que a agência escolheu para esta empresa (`lib/crm/modelo.ts`): completo ou
+   * simples, e o que está ligado nele. Só o layout de `/app` preenche; ausente vale como completo.
+   */
+  crm_modelo?: ModeloDeCrm;
   /**
    * O que ESTA organização definiu para si — CAMPO A CAMPO, e só o que ela
    * mesma definiu.

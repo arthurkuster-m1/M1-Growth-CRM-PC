@@ -35,6 +35,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VendasDoClienteSimples } from "@/components/crm-simples/VendasDoClienteSimples";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useUnblockContact } from "@/hooks/contacts/useUnblockContact";
 import {
@@ -72,6 +74,7 @@ function ContactDetailInner({ contactId }: Props) {
   const t = useT();
   const q = useContact(contactId);
   const { user, activeOrg } = useAuth();
+  const simples = useModeloDeCrm().tipo === "simples";
   const clientesLigado = activeOrg?.cliente_pela_agenda === true;
   // As DEFINIÇÕES continuam no funil (`crm_pipelines.settings.fields[]`) — só o
   // VALOR mora no contato. `camposDoFunil` é o mesmo leitor que o Kanban usa.
@@ -193,7 +196,7 @@ function ContactDetailInner({ contactId }: Props) {
       <header className="grid gap-3">
         <div className="flex items-start justify-between gap-3">
           <div className="grid min-w-0 gap-2">
-            <LinkVoltar href="/app/clientes">{t("CRM")}</LinkVoltar>
+            <LinkVoltar href="/app/clientes">{simples ? "Clientes" : t("CRM")}</LinkVoltar>
             {/* Sem truncar: nome é dado que a tela existe pra mostrar. Deixa quebrar linha. */}
             <h1 className="min-w-0 text-xl font-semibold tracking-tight sm:text-2xl">
               <CampoInline
@@ -276,7 +279,7 @@ function ContactDetailInner({ contactId }: Props) {
                       className={`${ITEM_DO_MENU} text-error-fg`}
                       onClick={() => setConfirmando("excluir")}
                     >
-                      {t("Excluir lead")}
+                      {simples ? "Excluir cliente" : t("Excluir lead")}
                     </button>
                   )}
                   <DialButton contactId={contactId} hasPhone={!!contact.phone_number} />
@@ -346,9 +349,11 @@ function ContactDetailInner({ contactId }: Props) {
               {t("Excluir")} {displayName}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t(
-                "O lead sai do CRM com todas as oportunidades, vendas (mesmo as pagas), conversas e compromissos dele. Fica 7 dias na Lixeira do CRM e pode ser restaurado nesse prazo; depois some de vez.",
-              )}
+              {simples
+                ? "O cliente sai da lista com todas as vendas (mesmo as pagas), conversas e compromissos dele. Fica 7 dias na Lixeira e pode ser restaurado nesse prazo; depois some de vez."
+                : t(
+                    "O lead sai do CRM com todas as oportunidades, vendas (mesmo as pagas), conversas e compromissos dele. Fica 7 dias na Lixeira do CRM e pode ser restaurado nesse prazo; depois some de vez.",
+                  )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -357,13 +362,15 @@ function ContactDetailInner({ contactId }: Props) {
               onClick={() =>
                 excluir.mutate(contactId, {
                   onSuccess: () => {
-                    toast.success(t("Lead movido para a Lixeira"));
+                    toast.success(
+                      simples ? "Cliente movido para a Lixeira" : t("Lead movido para a Lixeira"),
+                    );
                     router.push("/app/clientes");
                   },
                 })
               }
             >
-              {t("Excluir lead")}
+              {simples ? "Excluir cliente" : t("Excluir lead")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -380,6 +387,14 @@ function ContactDetailInner({ contactId }: Props) {
           aoDecidir={() => void q.refetch()}
         />
       )}
+
+      {simples && !contact.is_anonymized ? (
+        <VendasDoClienteSimples
+          contactId={contactId}
+          nome={displayName}
+          podeEditar={podeEditarFicha}
+        />
+      ) : null}
 
       <Tabs value={aba} onValueChange={irParaAba} className="min-w-0">
         <TabsList className="h-auto w-full max-w-full [scrollbar-width:none] justify-start overflow-x-auto sm:w-fit [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">

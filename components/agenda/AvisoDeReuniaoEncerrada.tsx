@@ -7,11 +7,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { BellRinging } from "@/lib/ui/icons";
 
-import { OPCOES_DE_RESULTADO, useAcoesDoCompromisso } from "./AcoesDoCompromisso";
+import { useOpcoesDeResultado, useAcoesDoCompromisso } from "./AcoesDoCompromisso";
 import type { Agendamento } from "./tipos";
 
 const CHAVE = "m1:agenda:aviso-de-reuniao-encerrada";
@@ -46,6 +47,8 @@ export function AvisoDeReuniaoEncerrada({
   const t = useT();
   const router = useRouter();
   const { resultado } = useAcoesDoCompromisso();
+  const opcoes = useOpcoesDeResultado();
+  const simples = useModeloDeCrm().tipo === "simples";
   const [agora, setAgora] = React.useState(() => Date.now());
   const [escondidos, setEscondidos] = React.useState<string[]>([]);
 
@@ -125,7 +128,7 @@ export function AvisoDeReuniaoEncerrada({
         </div>
         <div className="rounded-2xl bg-secondary/60 px-4 py-3 text-sm" data-testid="dados-do-aviso">
           <div className="font-medium">
-            {detalhe.data?.oportunidade_titulo ?? detalhe.data?.cliente?.nome ?? pendente.quemSeraAtendido ?? pendente.titulo}
+            {(simples ? null : detalhe.data?.oportunidade_titulo) ?? detalhe.data?.cliente?.nome ?? pendente.quemSeraAtendido ?? pendente.titulo}
           </div>
           {detalhe.data ? (
             <div className="text-xs text-muted-foreground first-letter:uppercase">
@@ -149,7 +152,7 @@ export function AvisoDeReuniaoEncerrada({
           ) : null}
         </div>
         <ul className="flex flex-col gap-2">
-          {OPCOES_DE_RESULTADO.map((o) => (
+          {opcoes.map((o) => (
             <li key={o.id}>
               <button
                 type="button"

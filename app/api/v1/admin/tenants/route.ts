@@ -13,6 +13,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { comModeloDeCrm, MODELO_PADRAO } from "@/lib/crm/modelo";
 import { createHash, randomUUID } from "node:crypto";
 
 // ---------------------------------------------------------------------------
@@ -209,8 +210,9 @@ export async function POST(req: NextRequest) {
   }
 
   const admin = createAdminClient();
-  // `agencia_lead_id` não é do recibo de criação (a função SQL não o lê): é ligado logo depois.
-  const { agencia_lead_id: agenciaLeadId, ...dados } = parsed.data;
+  // `agencia_lead_id` e `crm_tipo` não são do recibo de criação (a função SQL não os lê): são
+  // gravados logo depois.
+  const { agencia_lead_id: agenciaLeadId, crm_tipo: crmTipo, ...dados } = parsed.data;
   const request = { ...dados, owner_email: parsed.data.owner_email.trim().toLowerCase() };
   const { data: org, error } = await admin.rpc("fn_create_tenant_with_owner", {
     p_actor: adminCtx.user.id,
@@ -237,6 +239,19 @@ export async function POST(req: NextRequest) {
       await admin.from("organizations").update({ agencia_lead_id: lead.id }).eq("id", org.id);
     }
   }
+  if (org.created && crmTipo === "simples") {
+    const { data: atual } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", org.id)
+      .maybeSingle();
+    await admin
+      .from("organizations")
+      .update({
+        settings: comModeloDeCrm(atual?.settings, { ...MODELO_PADRAO, tipo: "simples" }),
+      })
+      .eq("id", org.id);
+  }
   if (org.created) {
     await audit({
       action: "tenant.created_by_platform_admin",
@@ -251,6 +266,7 @@ export async function POST(req: NextRequest) {
         slug: org.slug,
         display_name: org.display_name,
         creator_role: "admin",
+        crm_tipo: crmTipo ?? "completo",
       },
     });
   }

@@ -25,6 +25,7 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useUser: () => USER,
   useActiveOrg: () => ORG,
   useAuth: () => ({ user: USER, activeOrg: ORG }),
+  useActiveOrgSeguro: () => ORG,
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("next/navigation", () => ({
