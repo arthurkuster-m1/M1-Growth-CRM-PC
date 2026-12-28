@@ -11,8 +11,8 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { apiClient } from "@/lib/api/client";
 import { useDetalhesDosCompromissos } from "@/hooks/agenda/useDetalhesDosCompromissos";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
-import { ROTULO_DA_SITUACAO } from "@/lib/agenda/tipos";
 import {
   PROPRIEDADES_DO_COMPROMISSO,
   PROPRIEDADES_PADRAO,
@@ -305,17 +305,18 @@ function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode
 function StatusEditavel({ c }: { c: Agendamento }) {
   const t = useT();
   const qc = useQueryClient();
+  const palavras = usePalavrasDaAgenda();
   const acoes = useAcoesDoCompromisso();
-  const confirmar = useMutation({
-    mutationFn: async () => {
-      // Volta para "Confirmado" a partir de outro estado: lê a revisão atual antes de gravar.
+  const mudar = useMutation({
+    mutationFn: async (status: "pending" | "confirmed") => {
+      // Volta para um status em aberto a partir de outro estado: lê a revisão atual antes de gravar.
       const atual = await apiClient.get<{ data: { revision: number } }>(
         `/api/v1/agenda/agendamentos/${c.id}`,
       );
       await apiClient.patch("/api/v1/agenda/agendamentos", {
         id: c.id,
         revision: atual.data.revision,
-        status: "confirmed",
+        status,
       });
     },
     onSuccess: () => {
@@ -326,34 +327,42 @@ function StatusEditavel({ c }: { c: Agendamento }) {
   });
   const [agora] = React.useState(() => Date.now());
   const comecou = Date.parse(c.comeca) <= agora;
-  const ocupado = acoes.resultado.isPending || acoes.confirmar.isPending || confirmar.isPending;
+  const ocupado = acoes.resultado.isPending || acoes.confirmar.isPending || mudar.isPending;
   return (
     <MenuDeOpcoes
       gatilho={
         <span data-testid={`status-do-dia-${c.id}`}>
           <Etiqueta classe={COR_DA_SITUACAO[c.situacao]}>
-            {t(ROTULO_DA_SITUACAO[c.situacao] ?? c.situacao)}
+            {t(palavras.situacao(c.situacao))}
           </Etiqueta>
         </span>
       }
-      opcoes={(
-        [
-          ["confirmed", "Confirmado", false],
-          ["comprou", "Compareceu e Comprou", true],
-          ["nao_comprou", "Compareceu e Não comprou", true],
-          ["no_show", "Não compareceu", true],
-        ] as const
+      opcoes={(palavras.essencial
+        ? ([
+            ["pending", "Marcado", false],
+            ["confirmed", "Confirmado", false],
+            ["compareceu", "Compareceu", true],
+            ["no_show", "Faltou", true],
+          ] as const)
+        : ([
+            ["confirmed", "Confirmado", false],
+            ["comprou", "Compareceu e Comprou", true],
+            ["nao_comprou", "Compareceu e Não comprou", true],
+            ["no_show", "Não compareceu", true],
+          ] as const)
       ).map(([opcao, rotulo, soDepois]) => ({
         id: opcao,
         rotulo: t(rotulo),
         desabilitado: ocupado || (soDepois && !comecou),
-        dica: soDepois && !comecou ? t("Disponível quando a reunião começar") : undefined,
+        dica: soDepois && !comecou ? t(palavras.depoisDeComecar) : undefined,
         aoEscolher: () =>
-          opcao === "confirmed"
-            ? c.situacao === "pending"
-              ? acoes.confirmar.mutate(c.id)
-              : confirmar.mutate()
-            : acoes.resultado.mutate({ id: c.id, opcao }),
+          opcao === "pending"
+            ? mudar.mutate("pending")
+            : opcao === "confirmed"
+              ? c.situacao === "pending"
+                ? acoes.confirmar.mutate(c.id)
+                : mudar.mutate("confirmed")
+              : acoes.resultado.mutate({ id: c.id, opcao }),
       }))}
     />
   );
@@ -437,6 +446,7 @@ export function Propriedades({
   tag: string;
 }) {
   const temInbox = usePlanoAbre("/app/inbox");
+  const palavras = usePalavrasDaAgenda();
   const t = useT();
   const tem = (id: IdDePropriedade) => escolhidas.includes(id);
   const vazio = <span className="text-muted-foreground">—</span>;
@@ -469,9 +479,7 @@ export function Propriedades({
     "status",
     "Status",
     soTexto || c.situacao === "cancelled" || c.origem === "google_sync" ? (
-      <Etiqueta classe={COR_DA_SITUACAO[c.situacao]}>
-        {t(ROTULO_DA_SITUACAO[c.situacao] ?? c.situacao)}
-      </Etiqueta>
+      <Etiqueta classe={COR_DA_SITUACAO[c.situacao]}>{t(palavras.situacao(c.situacao))}</Etiqueta>
     ) : (
       <StatusEditavel c={c} />
     ),
@@ -479,7 +487,7 @@ export function Propriedades({
   const nomeDoResponsavel = pessoas.find((p) => p.id === c.responsavelId)?.nome ?? vazio;
   add(
     "responsavel",
-    "Responsável",
+    palavras.responsavel,
     soTexto || c.situacao === "cancelled" || c.origem === "google_sync" || pessoas.length < 2 ? (
       nomeDoResponsavel
     ) : (
@@ -499,7 +507,7 @@ export function Propriedades({
   } else if (d) {
     add(
       "tipo",
-      "Tipo",
+      palavras.essencial ? "Serviço" : "Tipo",
       d.tipo ? (
         <Etiqueta>
           {d.tipo.cor ? (

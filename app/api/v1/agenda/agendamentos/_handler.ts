@@ -28,6 +28,8 @@ import {
   type RecorteDoCompromisso,
   type TipoDoAtendimento,
 } from "@/lib/agenda/aviso-do-compromisso";
+import { cruzaBloqueio } from "@/lib/agenda/bloqueios";
+import { ehConflitoDeHorario, MENSAGEM_DE_HORARIO_OCUPADO } from "@/lib/agenda/conflito";
 import { coletaOQueOcupa, horariosLivresDaOrg } from "@/lib/agenda/consulta";
 import { aplicarFluxoAntiNoShow } from "@/lib/agenda/anti-no-show";
 import { encerrarRemarcacoesDoContato } from "@/lib/agenda/remarcacao";
@@ -58,6 +60,7 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moverLeadParaEtapaDeAgendamento } from "@/lib/leads/appointment-stage-move";
 import { logger } from "@/lib/logger";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type SB = SupabaseClient;
@@ -523,7 +526,12 @@ async function executarCriacaoDeAgendamento(
       // O fuso do compromisso é campo de primeira classe: é o da JORNADA, onde
       // o horário foi decidido, e ele viaja até o lembrete (ACHADO 09).
       time_zone: consulta.fusoDaRegra,
-      status: tipo.requires_confirmation ? "pending" : "confirmed",
+      // No Essencial todo horário nasce "Marcado" e só vira "Confirmado" quando alguém confirma.
+      status:
+        tipo.requires_confirmation ||
+        (await planoDaOrganizacao(supabase, ctx.organization_id)) === "essencial"
+          ? "pending"
+          : "confirmed",
       owner_user_id: donoId,
       contact_id: input.contact_id ?? null,
       conversation_id: booking?.boundary.conversation_id ?? input.conversation_id ?? null,
@@ -545,6 +553,15 @@ async function executarCriacaoDeAgendamento(
     })
     .select("id, starts_at, ends_at, status, time_zone, revision, meeting_state, meeting_url")
     .single();
+  if (ehConflitoDeHorario(erroInsert)) {
+    throw new ApiError(
+      422,
+      "agenda_horario_indisponivel",
+      undefined,
+      ctx.requestId,
+      MENSAGEM_DE_HORARIO_OCUPADO,
+    );
+  }
   if (erroInsert) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, erroInsert.message);
   }
@@ -720,7 +737,11 @@ export async function alterarAgendamentoHandler(
       // dos dashboards (quantos reagendam, quantos cancelam depois, quantos se realizam).
       mudanca.rescheduled_at = new Date().toISOString();
       if (["pending", "confirmed", "no_show"].includes(atual.status as string)) {
-        mudanca.status = "confirmed";
+        // No Essencial, horário novo volta a "Marcado": o cliente ainda não confirmou o novo.
+        mudanca.status =
+          (await planoDaOrganizacao(supabase, ctx.organization_id)) === "essencial"
+            ? "pending"
+            : "confirmed";
       }
       mudanca.starts_at = novoInicio.toISOString();
       mudanca.ends_at = novoFim.toISOString();
@@ -1101,6 +1122,7 @@ async function exigeHorarioLivre(
   const foraDaGrade = podeMarcarForaDaGrade(ctx.actor);
   if (foraDaGrade) {
     await exigeSemSobreposicao(supabase, ctx, args);
+    await exigeForaDeBloqueio(supabase, ctx, { ...args, fuso: consulta.fusoDaRegra });
   } else if (!consulta.slots.some((s) => s.inicio.getTime() === args.inicio.getTime())) {
     throw new ApiError(
       422,
@@ -1124,8 +1146,8 @@ async function exigeHorarioLivre(
  * encaixe existe para passar por cima delas. Ignorar a ocupação, ao contrário,
  * produz duas pessoas na mesma cadeira.
  *
- * Existe porque não há nada no schema que impeça a sobreposição: sem `exclude`
- * com `tstzrange` nem índice, a única guarda do produto é esta leitura.
+ * Esta leitura dá a recusa com o motivo certo e enxerga o Google. A corrida entre duas gravações
+ * quem fecha, no Essencial, é o gatilho `trg_agenda_sem_sobreposicao` (0746).
  *
  * O GOOGLE QUE ELA VÊ NÃO DEPENDE DE QUEM PERGUNTA (issue #879, PR #883). Até
  * aqui dependia: a coleta chegava aos eventos pelo embed
@@ -1168,6 +1190,39 @@ async function exigeSemSobreposicao(
       undefined,
       ctx.requestId,
       "Este horário já está ocupado na agenda de quem atende — por outro compromisso ou pelo Google Agenda.",
+    );
+  }
+}
+
+/**
+ * No Essencial o bloqueio vale também para a equipe: quem bloqueou o horário (almoço, folga) não quer
+ * ninguém ali. No Completo a pessoa pode encaixar por cima, como sempre pôde.
+ */
+async function exigeForaDeBloqueio(
+  supabase: SB,
+  ctx: HandlerCtx,
+  args: { donoId: string; inicio: Date; fim: Date; fuso: string },
+): Promise<void> {
+  if ((await planoDaOrganizacao(supabase, ctx.organization_id)) !== "essencial") return;
+  let bloqueado: boolean;
+  try {
+    bloqueado = await cruzaBloqueio(supabase, ctx.organization_id, args);
+  } catch {
+    throw new ApiError(
+      500,
+      "internal_error",
+      undefined,
+      ctx.requestId,
+      "Não foi possível conferir a agenda.",
+    );
+  }
+  if (bloqueado) {
+    throw new ApiError(
+      422,
+      "agenda_horario_indisponivel",
+      undefined,
+      ctx.requestId,
+      "Este horário está bloqueado na agenda de quem atende. Escolha outro ou remova o bloqueio.",
     );
   }
 }
@@ -1511,6 +1566,15 @@ async function alteraComRevisao(
     p_revision: revision,
     p_patch: patch,
   });
+  if (ehConflitoDeHorario(error)) {
+    throw new ApiError(
+      422,
+      "agenda_horario_indisponivel",
+      undefined,
+      ctx.requestId,
+      MENSAGEM_DE_HORARIO_OCUPADO,
+    );
+  }
   if (error)
     throw new ApiError(
       error.code === "40001"

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { compromissosDeTrabalho } from "@/lib/agenda/compromissos-de-trabalho";
@@ -157,6 +158,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
     }
   };
   // O plano Essencial fica com o dia (tarefas e agenda); o resto do Início é do Completo.
+  const { essencial } = usePalavrasDaAgenda();
   const temTarefas = usePlanoAbre("/app/tarefas");
   const temAlertas = usePlanoAbre("/app/ai/inbox");
   const temAnotacoes = usePlanoAbre("/app/anotacoes");
@@ -293,6 +295,7 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
         status: statusDoCompromisso(
           { status: a.situacao },
           Boolean(a.leadId && compraramPorLead.get(a.leadId)),
+          essencial,
         ),
       });
     }

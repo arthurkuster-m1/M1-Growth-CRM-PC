@@ -37,12 +37,14 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { intervaloDoBloqueio, type LinhaDeBloqueio } from "@/lib/agenda/bloqueios";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 export const dynamic = "force-dynamic";
 
@@ -107,11 +109,23 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
+  const dono = lido.data.user_id ?? authz.user.id;
+  if (dono !== authz.user.id) {
+    // A RLS confere quem escreve e em qual empresa, mas não se a PESSOA é desta empresa.
+    const { data: membro } = await supabase
+      .from("user_organizations")
+      .select("user_id")
+      .eq("organization_id", authz.org.orgId)
+      .eq("user_id", dono)
+      .is("revoked_at", null)
+      .maybeSingle();
+    if (!membro) return fail("not_found", t("Essa pessoa não é da equipe."), 404, { requestId });
+  }
   const { data, error } = await supabase
     .from("calendar_availability_exceptions")
     .insert({
       organization_id: authz.org.orgId,
-      user_id: lido.data.user_id ?? authz.user.id,
+      user_id: dono,
       exception_date: lido.data.exception_date,
       is_unavailable: lido.data.is_unavailable,
       start_minute: lido.data.start_minute,
@@ -145,12 +159,41 @@ export async function POST(req: NextRequest): Promise<Response> {
     requestId,
     metadata: {
       exception_date: lido.data.exception_date,
-      dono: lido.data.user_id ?? authz.user.id,
+      dono,
       dia_inteiro: lido.data.start_minute === 0 && lido.data.end_minute === 1440,
     },
   });
 
-  return ok(data, { requestId, status: 201 });
+  return ok(
+    { ...data, ja_marcados: await jaMarcados(supabase, authz.org.orgId, data) },
+    { requestId, status: 201 },
+  );
+}
+
+/** Quantos compromissos em aberto ficaram dentro do bloqueio: eles continuam marcados, e a tela avisa. */
+async function jaMarcados(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  bloqueio: LinhaDeBloqueio & { user_id: string; is_unavailable: boolean },
+): Promise<number> {
+  if (!bloqueio.is_unavailable) return 0;
+  const { data: jornada } = await supabase
+    .from("attendant_availability")
+    .select("schedule")
+    .eq("organization_id", organizationId)
+    .eq("user_id", bloqueio.user_id)
+    .maybeSingle();
+  const fuso = fusoUtilizavel((jornada?.schedule as { timezone?: string } | null)?.timezone);
+  const { inicio, fim } = intervaloDoBloqueio(bloqueio, fuso);
+  const { count } = await supabase
+    .from("calendar_appointments")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", organizationId)
+    .eq("owner_user_id", bloqueio.user_id)
+    .in("status", ["pending", "confirmed"])
+    .lt("starts_at", fim.toISOString())
+    .gt("ends_at", inicio.toISOString());
+  return count ?? 0;
 }
 
 const apagarSchema = z.object({ id: z.string().uuid() });

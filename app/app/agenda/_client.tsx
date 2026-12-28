@@ -2,6 +2,8 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { DiasBloqueados } from "@/components/agenda/DiasBloqueados";
+import { ConfiguracaoDoEssencial } from "@/components/agenda/essencial/ConfiguracaoDoEssencial";
 import { ConfiguracaoDaAgenda } from "./_components/ConfiguracaoDaAgenda";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { EntradaDaAgenda } from "@/components/agenda/EntradaDaAgenda";
@@ -94,6 +96,7 @@ export function AgendaClient({
   hojeNaOrganizacao,
   usuarioId,
   googleNoPlano = true,
+  essencial = false,
   googleConfigurado,
   contaConectada,
   enderecoDeRetorno,
@@ -129,6 +132,8 @@ export function AgendaClient({
   usuarioId: string;
   /** Sincronizar com o Google faz parte do plano da empresa? Sem isso, o cartão nem aparece. */
   googleNoPlano?: boolean;
+  /** Plano Essencial: a configuração é a simples (serviços, profissionais e bloqueios). */
+  essencial?: boolean;
   googleConfigurado: boolean;
   contaConectada?: string | null;
   enderecoDeRetorno?: string;
@@ -486,7 +491,11 @@ export function AgendaClient({
               // só lê não existe botão desabilitado a explicar, então o motivo
               // seria conversa sobre um gesto que não está na tela dele.
               <span data-testid="motivo-novo-agendamento" className="order-last text-sm opacity-90">
-                {t("Cadastre um tipo de agendamento para começar")}
+                {t(
+                  essencial
+                    ? "Cadastre um serviço para começar"
+                    : "Cadastre um tipo de agendamento para começar",
+                )}
               </span>
             )}
             {/* PRIMEIRA PORTA da escrita nesta tela. Quem só lê não vê o botão: o
@@ -517,7 +526,15 @@ export function AgendaClient({
                 // o caminho estável; trocar a spec para usá-lo é decisão de quem a
                 // escreveu, e vai anotada no PR.
                 data-testid="novo-agendamento"
-                title={tipo ? undefined : t("Cadastre um tipo de agendamento para começar")}
+                title={
+                  tipo
+                    ? undefined
+                    : t(
+                        essencial
+                          ? "Cadastre um serviço para começar"
+                          : "Cadastre um tipo de agendamento para começar",
+                      )
+                }
                 onClick={abrirMarcacao}
               >
                 <CalendarPlus size={18} weight="bold" aria-hidden />
@@ -713,6 +730,14 @@ export function AgendaClient({
           enderecoDeRetorno={enderecoDeRetorno}
           acaoDeSincronizar={botaoDeSincronizarNoCelular}
         />
+      ) : null}
+
+      {essencial && podeMarcar ? (
+        podeGerenciarEquipe ? (
+          <ConfiguracaoDoEssencial aberta={!tipo} />
+        ) : (
+          <DiasBloqueados podeEditar />
+        )
       ) : null}
 
       {configuracaoDosTipos ? (

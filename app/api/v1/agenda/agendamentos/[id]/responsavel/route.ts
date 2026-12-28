@@ -5,7 +5,10 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { cruzaBloqueio } from "@/lib/agenda/bloqueios";
+import { ehConflitoDeHorario, MENSAGEM_DE_HORARIO_OCUPADO } from "@/lib/agenda/conflito";
 import { moverEventoParaOutroResponsavel } from "@/lib/agenda/google/mover-responsavel";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +39,7 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   const { data: a } = await admin
     .from("calendar_appointments")
     .select(
-      "id,status,starts_at,ends_at,owner_user_id,google_event_id,google_connection_id,google_calendar_id",
+      "id,status,starts_at,ends_at,time_zone,owner_user_id,google_event_id,google_connection_id,google_calendar_id",
     )
     .eq("organization_id", org)
     .eq("id", id)
@@ -73,6 +76,21 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (choque?.length)
     return fail("conflict", "Essa pessoa já tem um compromisso nesse horário.", 409, { requestId });
 
+  if ((await planoDaOrganizacao(admin, org)) === "essencial") {
+    try {
+      const bloqueado = await cruzaBloqueio(admin, org, {
+        donoId: body.data.user_id,
+        inicio: new Date(a.starts_at as string),
+        fim: new Date(a.ends_at as string),
+        fuso: a.time_zone as string,
+      });
+      if (bloqueado)
+        return fail("conflict", "Essa pessoa está com este horário bloqueado.", 409, { requestId });
+    } catch {
+      return fail("internal_error", "Não foi possível conferir a agenda.", 500, { requestId });
+    }
+  }
+
   let google: string;
   try {
     google = await moverEventoParaOutroResponsavel(
@@ -86,7 +104,9 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
       },
       body.data.user_id,
     );
-  } catch {
+  } catch (erro) {
+    if (ehConflitoDeHorario(erro as { code?: string }))
+      return fail("conflict", MENSAGEM_DE_HORARIO_OCUPADO, 409, { requestId });
     return fail("internal_error", "Não foi possível trocar o responsável.", 500, { requestId });
   }
   void audit({

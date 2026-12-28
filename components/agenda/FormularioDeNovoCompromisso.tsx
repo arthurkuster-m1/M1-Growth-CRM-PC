@@ -9,18 +9,36 @@ import { Button } from "@/components/ui/button";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
 import type { PedidoDeNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { apiClient } from "@/lib/api/client";
 
 import { CampoDeDataEHora } from "./CampoDeDataEHora";
-import { QUALQUER_ATENDENTE, atendentesDoTipoNaMatriz, useAtendentesLivres, useMatrizDeAtendentes } from "./equipe-hooks";
+import {
+  QUALQUER_ATENDENTE,
+  atendentesDoTipoNaMatriz,
+  useAtendentesLivres,
+  useMatrizDeAtendentes,
+} from "./equipe-hooks";
 import { VinculoDaMarcacao } from "./VinculoDaMarcacao";
 
 export type ContextoDeMarcacao = {
   fuso: string;
-  tipos: Array<{ id: string; nome: string; slug: string; duracaoMin: number; donoId: string | null }>;
-  oportunidades: Array<{ id: string; titulo: string; funil: string | null; etapa: string | null; responsavel_id: string | null }>;
+  tipos: Array<{
+    id: string;
+    nome: string;
+    slug: string;
+    duracaoMin: number;
+    donoId: string | null;
+  }>;
+  oportunidades: Array<{
+    id: string;
+    titulo: string;
+    funil: string | null;
+    etapa: string | null;
+    responsavel_id: string | null;
+  }>;
   responsavel_padrao: { user_id: string; origem: "oportunidade" | "cliente" } | null;
 };
 
@@ -30,7 +48,8 @@ export function usePessoasDaEquipe() {
   return useQuery({
     queryKey: ["agenda", "pessoas-nomes"],
     staleTime: 60_000,
-    queryFn: async () => (await apiClient.get<{ data: PessoaDaEquipe[] }>("/api/v1/agenda/pessoas")).data,
+    queryFn: async () =>
+      (await apiClient.get<{ data: PessoaDaEquipe[] }>("/api/v1/agenda/pessoas")).data,
   });
 }
 
@@ -43,7 +62,11 @@ export function useContextoDeMarcacao(contactId: string, leadId: string) {
         ...(contactId ? { contact_id: contactId } : {}),
         ...(leadId ? { lead_id: leadId } : {}),
       });
-      return (await apiClient.get<{ data: ContextoDeMarcacao }>(`/api/v1/agenda/contexto-de-marcacao?${qs}`)).data;
+      return (
+        await apiClient.get<{ data: ContextoDeMarcacao }>(
+          `/api/v1/agenda/contexto-de-marcacao?${qs}`,
+        )
+      ).data;
     },
   });
 }
@@ -85,6 +108,7 @@ export function FormularioDeNovoCompromisso({
 
   // CRM simples: o compromisso é do cliente; não existe oportunidade para escolher.
   const simples = useModeloDeCrm().tipo === "simples";
+  const palavras = usePalavrasDaAgenda();
   const contexto = useContextoDeMarcacao(contactId, leadId);
   const pessoas = usePessoasDaEquipe();
   const matriz = useMatrizDeAtendentes();
@@ -102,8 +126,7 @@ export function FormularioDeNovoCompromisso({
 
   // O responsável: da oportunidade escolhida (prioridade), senão do cliente, senão do tipo, senão quem marca.
   const daOportunidade = ctx?.oportunidades.find((o) => o.id === leadId)?.responsavel_id ?? null;
-  const sugerido =
-    daOportunidade ?? ctx?.responsavel_padrao?.user_id ?? tipo?.donoId ?? usuarioId;
+  const sugerido = daOportunidade ?? ctx?.responsavel_padrao?.user_id ?? tipo?.donoId ?? usuarioId;
   const origemDoSugerido: keyof typeof ROTULO_DA_ORIGEM_DO_RESPONSAVEL | null = daOportunidade
     ? "oportunidade"
     : ctx?.responsavel_padrao
@@ -124,14 +147,20 @@ export function FormularioDeNovoCompromisso({
   const filtrando = Boolean(quando) && livres.isSuccess;
   const pessoasDoTipo = doTipo.length > 0 ? doTipo : (pessoas.data ?? []).map((p) => p.user_id);
   const opcoesDeResponsavel = [
-    { id: QUALQUER_ATENDENTE, rotulo: t("Qualquer atendente (o menos carregado no dia)") },
+    {
+      id: QUALQUER_ATENDENTE,
+      rotulo: palavras.essencial
+        ? t("Qualquer profissional livre")
+        : t("Qualquer atendente (o menos carregado no dia)"),
+    },
     ...pessoasDoTipo
       .filter((id) => !filtrando || livresIds.has(id))
       .map((id) => ({ id, rotulo: nomeDe(id) })),
   ];
   const escolhidoNaoFazOTipo =
     Boolean(responsavelId) && !qualquer && doTipo.length > 0 && !doTipo.includes(responsavelId);
-  const escolhidoOcupado = filtrando && Boolean(responsavelId) && !qualquer && !livresIds.has(responsavelId);
+  const escolhidoOcupado =
+    filtrando && Boolean(responsavelId) && !qualquer && !livresIds.has(responsavelId);
   const quemVaiAtender = qualquer && livres.data?.[0] ? livres.data[0] : null;
   const semGoogle = (id: string) => matriz.data && !matriz.data.com_google.includes(id);
 
@@ -166,7 +195,7 @@ export function FormularioDeNovoCompromisso({
         notes: notas.trim() || undefined,
       }),
     onSuccess: (r) => {
-      toast.success(t("Compromisso criado."));
+      toast.success(palavras.essencial ? t("Horário marcado.") : t("Compromisso criado."));
       void qc.invalidateQueries({ queryKey: ["agenda"] });
       aoCriar(r.data.id);
     },
@@ -174,16 +203,29 @@ export function FormularioDeNovoCompromisso({
   });
 
   const fuso = ctx?.fuso ?? "America/Sao_Paulo";
-  const pronto = Boolean(tipo && quando && responsavelId && !escolhidoOcupado && !(qualquer && livres.isSuccess && !quemVaiAtender));
+  const pronto = Boolean(
+    tipo &&
+    quando &&
+    responsavelId &&
+    !escolhidoOcupado &&
+    !(qualquer && livres.isSuccess && !quemVaiAtender),
+  );
 
   return (
-    <div data-testid="formulario-de-novo-compromisso" className="grid min-w-0 gap-5 p-4 pt-12 sm:p-6">
+    <div
+      data-testid="formulario-de-novo-compromisso"
+      className="grid min-w-0 gap-5 p-4 pt-12 sm:p-6"
+    >
       <div>
-        <h2 className="text-xl font-semibold">{t("Novo compromisso")}</h2>
+        <h2 className="text-xl font-semibold">
+          {palavras.essencial ? t("Novo agendamento") : t("Novo compromisso")}
+        </h2>
         <p className="text-sm text-text-muted">
           {simples
             ? t("Escolha o cliente, depois o dia e o horário.")
-            : t("Escolha o cliente e a oportunidade, depois o dia e o horário.")}
+            : palavras.essencial
+              ? t("Escolha o cliente, o serviço, o dia e o horário.")
+              : t("Escolha o cliente e a oportunidade, depois o dia e o horário.")}
         </p>
       </div>
 
@@ -204,33 +246,36 @@ export function FormularioDeNovoCompromisso({
         </div>
 
         {simples ? null : (
-        <div className="grid gap-1">
-          <p className="text-sm font-medium">{t("Oportunidade")}</p>
-          <SeletorEmPopup
-            rotulo={t("Oportunidade do compromisso")}
-            valor={leadId}
-            desabilitado={!contactId}
-            placeholder={contactId ? undefined : t("Escolha o cliente primeiro")}
-            rotuloVazio={t("Sem oportunidade (atendimento ao cliente)")}
-            opcoes={(ctx?.oportunidades ?? []).map((o) => ({
-              id: o.id,
-              rotulo: `${o.titulo}${o.funil ? ` · ${o.funil}` : ""}${o.etapa ? ` › ${o.etapa}` : ""}`,
-            }))}
-            aoEscolher={(id) => {
-              setLeadId(id);
-              setResponsavelTocado(false);
-              setCaiuParaQualquer(false);
-            }}
-          />
-        </div>
+          <div className="grid gap-1">
+            <p className="text-sm font-medium">{t("Oportunidade")}</p>
+            <SeletorEmPopup
+              rotulo={t("Oportunidade do compromisso")}
+              valor={leadId}
+              desabilitado={!contactId}
+              placeholder={contactId ? undefined : t("Escolha o cliente primeiro")}
+              rotuloVazio={t("Sem oportunidade (atendimento ao cliente)")}
+              opcoes={(ctx?.oportunidades ?? []).map((o) => ({
+                id: o.id,
+                rotulo: `${o.titulo}${o.funil ? ` · ${o.funil}` : ""}${o.etapa ? ` › ${o.etapa}` : ""}`,
+              }))}
+              aoEscolher={(id) => {
+                setLeadId(id);
+                setResponsavelTocado(false);
+                setCaiuParaQualquer(false);
+              }}
+            />
+          </div>
         )}
 
         <div className="grid gap-1">
-          <p className="text-sm font-medium">{t("Tipo de atendimento")}</p>
+          <p className="text-sm font-medium">{t(palavras.servico)}</p>
           <SeletorEmPopup
-            rotulo={t("Tipo de atendimento")}
+            rotulo={t(palavras.servico)}
             valor={tipo?.id ?? ""}
-            opcoes={(ctx?.tipos ?? []).map((x) => ({ id: x.id, rotulo: `${x.nome} · ${x.duracaoMin} min` }))}
+            opcoes={(ctx?.tipos ?? []).map((x) => ({
+              id: x.id,
+              rotulo: `${x.nome} · ${x.duracaoMin} min`,
+            }))}
             aoEscolher={(id) => {
               setTipoId(id);
               setResponsavelTocado(false);
@@ -248,15 +293,21 @@ export function FormularioDeNovoCompromisso({
             aoEscolher={setQuando}
             rotulo={t("Data e horário do compromisso")}
             desabilitado={!tipo}
-            horariosLivres={tipo ? { eventTypeId: tipo.id, ownerId: responsavelId || null } : undefined}
+            horariosLivres={
+              tipo ? { eventTypeId: tipo.id, ownerId: responsavelId || null } : undefined
+            }
           />
-          <p className="text-xs text-text-muted">{t("Aparecem só os horários livres do responsável escolhido.")}</p>
+          <p className="text-xs text-text-muted">
+            {palavras.essencial
+              ? t("Aparecem só os horários livres do profissional escolhido.")
+              : t("Aparecem só os horários livres do responsável escolhido.")}
+          </p>
         </div>
 
         <div className="grid gap-1">
-          <p className="text-sm font-medium">{t("Responsável pela reunião")}</p>
+          <p className="text-sm font-medium">{t(palavras.profissional)}</p>
           <SeletorEmPopup
-            rotulo={t("Responsável pela reunião")}
+            rotulo={t(palavras.profissional)}
             valor={responsavelId}
             opcoes={opcoesDeResponsavel}
             aoEscolher={(id) => {
@@ -268,32 +319,49 @@ export function FormularioDeNovoCompromisso({
             {responsavelTocado
               ? simples
                 ? t("Só este compromisso muda.")
-                : t("Só este compromisso muda: o CRM e a oportunidade continuam com o responsável deles.")
+                : t(
+                    "Só este compromisso muda: o CRM e a oportunidade continuam com o responsável deles.",
+                  )
               : origemDoSugerido
                 ? t(ROTULO_DA_ORIGEM_DO_RESPONSAVEL[origemDoSugerido])
-                : t("Responsável do tipo de atendimento")}
+                : palavras.essencial
+                  ? t("Quem costuma fazer este serviço")
+                  : t("Responsável do tipo de atendimento")}
           </p>
           {filtrando ? (
             <p className="text-xs text-text-muted">
               {caiuParaQualquer
-                ? t("O responsável sugerido não está livre neste horário: vai atender quem estiver livre.")
+                ? palavras.essencial
+                  ? t(
+                      "O profissional sugerido não está livre neste horário: vai atender quem estiver livre.",
+                    )
+                  : t(
+                      "O responsável sugerido não está livre neste horário: vai atender quem estiver livre.",
+                    )
                 : t("Mostrando só quem está livre no horário escolhido.")}
             </p>
           ) : null}
           {quemVaiAtender ? (
             <p className="text-xs text-text-muted" data-testid="quem-vai-atender">
-              {t("Vai atender")}: {nomeDe(quemVaiAtender.user_id)} ({quemVaiAtender.carga} {t("no dia")})
+              {t("Vai atender")}: {nomeDe(quemVaiAtender.user_id)} ({quemVaiAtender.carga}{" "}
+              {t("no dia")})
             </p>
           ) : null}
           {escolhidoNaoFazOTipo ? (
             <p className="text-xs text-warning-fg">
-              {t("Esta pessoa não está na lista de atendentes deste tipo. Dá para marcar, ou escolha \"Qualquer atendente\".")}
+              {palavras.essencial
+                ? t("Esta pessoa não costuma fazer este serviço, mas dá para marcar.")
+                : t(
+                    'Esta pessoa não está na lista de atendentes deste tipo. Dá para marcar, ou escolha "Qualquer atendente".',
+                  )}
             </p>
           ) : null}
           {escolhidoOcupado ? (
-            <p className="text-xs text-error-fg">{t("Esta pessoa não está livre neste horário.")}</p>
+            <p className="text-xs text-error-fg">
+              {t("Esta pessoa não está livre neste horário.")}
+            </p>
           ) : null}
-          {responsavelId && !qualquer && semGoogle(responsavelId) ? (
+          {!palavras.essencial && responsavelId && !qualquer && semGoogle(responsavelId) ? (
             <p className="text-xs text-text-muted">
               {t("Sem Google conectado: este compromisso fica só na agenda do app.")}
             </p>
@@ -323,7 +391,11 @@ export function FormularioDeNovoCompromisso({
           data-testid="criar-compromisso"
           onClick={() => criar.mutate()}
         >
-          {criar.isPending ? t("Criando…") : t("Criar compromisso")}
+          {criar.isPending
+            ? t("Criando…")
+            : palavras.essencial
+              ? t("Marcar horário")
+              : t("Criar compromisso")}
         </Button>
       </div>
     </div>

@@ -256,6 +256,7 @@ export default async function AgendaPage() {
   // `.env`. `faltaParaConectarOGoogle` já só devolve nomes de variável quando as
   // DUAS fontes estão vazias — mandar editar o `.env` de uma instalação que
   // gravou a credencial pela tela seria pior que não dizer nada.
+  const essencial = activeOrg.plano === "essencial";
   const googleNoPlano = planoPermite(activeOrg.plano ?? "completo", "/api/v1/agenda/google");
   const googleConfigurado = await googleEstaConfigurado();
   const faltaNoGoogle = googleConfigurado ? [] : await faltaParaConectarOGoogle();
@@ -279,6 +280,7 @@ export default async function AgendaPage() {
       // em `_client.tsx`.
       usuarioId={user.id}
       googleNoPlano={googleNoPlano}
+      essencial={essencial}
       googleConfigurado={googleConfigurado}
       contaConectada={
         googleNoPlano ? conexoes?.map((c) => c.account_email).join(", ") || null : null
@@ -297,12 +299,12 @@ export default async function AgendaPage() {
       podeMarcar={ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent}
       podeGerenciarEquipe={ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager}
       configuracaoDasRegras={
-        ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
+        !essencial && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
           <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={activeOrg} parte="regras" />
         ) : undefined
       }
       configuracaoDosTipos={
-        ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
+        !essencial && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
           <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={activeOrg} parte="tipos" />
         ) : undefined
       }

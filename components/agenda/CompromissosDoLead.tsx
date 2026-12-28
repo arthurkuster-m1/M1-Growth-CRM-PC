@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { ROTULO_DA_CONFIRMACAO } from "@/lib/agenda/confirmacao";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { apiClient } from "@/lib/api/client";
@@ -49,6 +50,7 @@ export function CompromissosDoLead({
   semBotao?: boolean;
 }) {
   const t = useT();
+  const { essencial, situacao } = usePalavrasDaAgenda();
   const consulta = useQuery({
     queryKey: ["agenda", "compromissos-do-lead", leadId ?? null, contactId],
     enabled: Boolean(leadId || contactId),
@@ -94,7 +96,7 @@ export function CompromissosDoLead({
             </span>
           ) : null}
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", COR[c.situacao])}>
-            {t(ROTULO[c.situacao] ?? c.situacao)}
+            {t(essencial ? situacao(c.situacao) : (ROTULO[c.situacao] ?? c.situacao))}
           </span>
         </span>
       </Link>
@@ -109,15 +111,17 @@ export function CompromissosDoLead({
             ? `${t("Próximo compromisso:")} ${quando(futuros[0]!.iniciaEm)}`
             : t("Nenhum compromisso agendado.")}
         </p>
-        {semBotao ? null : <button
-          type="button"
-          data-testid="novo-compromisso-do-lead"
-          onClick={() => abrirNovoCompromisso({ contactId, leadId })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium hover:bg-secondary"
-        >
-          <Plus size={14} aria-hidden />
-          {t("Novo compromisso")}
-        </button>}
+        {semBotao ? null : (
+          <button
+            type="button"
+            data-testid="novo-compromisso-do-lead"
+            onClick={() => abrirNovoCompromisso({ contactId, leadId })}
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium hover:bg-secondary"
+          >
+            <Plus size={14} aria-hidden />
+            {t("Novo compromisso")}
+          </button>
+        )}
       </div>
       {futuros.length + passados.length > 0 ? (
         <ul className="grid gap-0.5">

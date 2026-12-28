@@ -17,7 +17,9 @@ import { DialogoDaVenda, type DadosDaVenda } from "@/components/vendas/DialogoDa
 import { TituloDaOportunidade } from "@/components/vendas/TituloDaOportunidade";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
+import { ROTULO_DA_SITUACAO_NO_ESSENCIAL, type SituacaoDoAgendamento } from "@/lib/agenda/tipos";
 import { modeloDoAtendimento } from "@/lib/agenda/atendimentos";
 import { padraoDoModelo } from "@/lib/agenda/modelos-de-atendimento";
 import { apiClient } from "@/lib/api/client";
@@ -95,7 +97,26 @@ type Detalhe = {
 export function statusDoCompromisso(
   a: Pick<Detalhe, "status">,
   vendeu: boolean,
+  essencial = false,
 ): { rotulo: string; cor: CorDaTag } {
+  if (essencial) {
+    const cor: CorDaTag =
+      a.status === "pending"
+        ? "amarelo"
+        : a.status === "confirmed"
+          ? "azul"
+          : a.status === "completed"
+            ? "verde"
+            : a.status === "no_show"
+              ? "vermelho"
+              : "cinza";
+    return {
+      rotulo:
+        ROTULO_DA_SITUACAO_NO_ESSENCIAL[a.status as SituacaoDoAgendamento] ??
+        ROTULO_DA_SITUACAO_NO_ESSENCIAL.cancelled,
+      cor,
+    };
+  }
   switch (a.status) {
     case "pending":
       return { rotulo: "Não confirmado", cor: "amarelo" };
@@ -203,6 +224,7 @@ function PaginaExistente({
   const simples = useModeloDeCrm().tipo === "simples";
   const [trocandoCliente, setTrocandoCliente] = React.useState(false);
   const acoes = useAcoesDoCompromisso();
+  const palavras = usePalavrasDaAgenda();
   const t = useT();
   const tag = useTagDeIdioma();
   const qc = useQueryClient();
@@ -472,7 +494,9 @@ function PaginaExistente({
   const etapasDoFunil = oport.data?.etapas ?? [];
   const etapaAtual = etapasDoFunil.find((e) => e.id === oport.data?.lead?.stage_id) ?? null;
   const vendeu = !!venda && VENDIDAS.has(venda.status);
-  const statusUnico = a ? statusDoCompromisso(a, vendeu) : { rotulo: "", cor: "cinza" as CorDaTag };
+  const statusUnico = a
+    ? statusDoCompromisso(a, vendeu, palavras.essencial)
+    : { rotulo: "", cor: "cinza" as CorDaTag };
   const vezesReagendado = a?.reschedule_count ?? 0;
   const fimDoCompromisso = a
     ? new Intl.DateTimeFormat(tag, {
@@ -581,15 +605,22 @@ function PaginaExistente({
                         }
                         // As SEIS situações, o tempo todo (até o confirmado pode voltar a "Não
                         // confirmado"). Cancelado é TRAVADO: quem foi cancelado não tem menu.
-                        opcoes={(
-                          [
-                            ["pending", "Não confirmado", false],
-                            ["confirmed", "Confirmado", false],
-                            ["comprou", "Compareceu e Comprou", true],
-                            ["nao_comprou", "Compareceu e Não comprou", true],
-                            ["no_show", "Não compareceu", true],
-                            ["cancelled", "Cancelado", false],
-                          ] as const
+                        opcoes={(palavras.essencial
+                          ? ([
+                              ["pending", "Marcado", false],
+                              ["confirmed", "Confirmado", false],
+                              ["compareceu", "Compareceu", true],
+                              ["no_show", "Faltou", true],
+                              ["cancelled", "Cancelado", false],
+                            ] as const)
+                          : ([
+                              ["pending", "Não confirmado", false],
+                              ["confirmed", "Confirmado", false],
+                              ["comprou", "Compareceu e Comprou", true],
+                              ["nao_comprou", "Compareceu e Não comprou", true],
+                              ["no_show", "Não compareceu", true],
+                              ["cancelled", "Cancelado", false],
+                            ] as const)
                         ).map(([opcao, rotulo, soDepois]) => ({
                           id: opcao,
                           rotulo: t(rotulo),
@@ -602,7 +633,7 @@ function PaginaExistente({
                             statusUnico.rotulo === rotulo
                               ? t("Situação atual")
                               : soDepois && !comecou
-                                ? t("Disponível quando a reunião começar")
+                                ? t(palavras.depoisDeComecar)
                                 : undefined,
                           aoEscolher: () => {
                             if (opcao === "cancelled") return setCancelando(true);
@@ -634,10 +665,12 @@ function PaginaExistente({
                 </Campo>
 
                 <div className="min-w-0">
-                  <div className="mb-1 text-xs font-medium text-text-muted">{t("Responsável")}</div>
+                  <div className="mb-1 text-xs font-medium text-text-muted">
+                    {t(palavras.responsavel)}
+                  </div>
                   {podeEditar && !encerrado ? (
                     <SeletorEmPopup
-                      rotulo={t("Responsável pela reunião")}
+                      rotulo={t(palavras.profissional)}
                       valor={a.responsavel_id ?? ""}
                       opcoes={(() => {
                         const doTipo = a.tipo
@@ -729,7 +762,7 @@ function PaginaExistente({
               </Campo>
 
               <div className="min-w-0">
-                <Campo rotulo={t("Reunião")}>
+                <Campo rotulo={palavras.essencial ? t("Local") : t("Reunião")}>
                   <LocalEditavel
                     key={`${a.id}-${a.location_kind}-${a.location_details}`}
                     tipo={a.location_kind}
@@ -742,7 +775,7 @@ function PaginaExistente({
                     }
                   />
                 </Campo>
-                {a.google_sync || a.meeting ? (
+                {!palavras.essencial && (a.google_sync || a.meeting) ? (
                   <details className="mt-2 rounded-xl border border-border px-3 py-2 text-sm">
                     <summary className="cursor-pointer text-text-muted">
                       {t("Google Agenda e Meet")}
@@ -781,7 +814,7 @@ function PaginaExistente({
               </div>
             ) : null}
 
-            {cfg.blocos.oportunidade && !simples ? (
+            {cfg.blocos.oportunidade && !simples && !palavras.essencial ? (
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 sm:px-6">
                 <section
                   className="min-w-0 rounded-2xl border border-border bg-card/50 p-3 sm:p-4"

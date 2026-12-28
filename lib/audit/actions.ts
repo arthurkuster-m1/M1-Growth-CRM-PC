@@ -629,6 +629,10 @@ export const AUDIT_ACTIONS = [
   "agenda.dia_bloqueado",
   "agenda.dia_aberto",
   "agenda.bloqueio_removido",
+  // Profissional que só existe na agenda (sem login).
+  "agenda.profissional_criado",
+  "agenda.profissional_alterado",
+  "agenda.profissional_removido",
   // A cobrança de um caso parado. Audita a RODADA que avisou, não cada caso:
   // o que se quer responder depois é "o sistema cobrou?", e uma linha por caso
   // faria do audit log a própria fila.

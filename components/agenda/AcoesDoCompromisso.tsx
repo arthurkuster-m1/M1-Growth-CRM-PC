@@ -9,13 +9,14 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { pedirDestinoPosReuniao } from "@/lib/destino-pos-reuniao-cliente";
 import { pedirPagamentoDaOportunidade, pedirVendaDoCliente } from "@/lib/vendas-cliente";
 import { cn } from "@/lib/utils";
 
-export type ResultadoDaReuniao = "no_show" | "nao_comprou" | "comprou";
+export type ResultadoDaReuniao = "no_show" | "nao_comprou" | "comprou" | "compareceu";
 
 export const OPCOES_DE_RESULTADO: Array<{
   id: ResultadoDaReuniao;
@@ -35,9 +36,17 @@ export const OPCOES_DE_RESULTADO: Array<{
   },
 ];
 
+/** No Essencial só interessa se o cliente veio; a venda se registra na ficha dele. */
+const OPCOES_DO_ESSENCIAL: typeof OPCOES_DE_RESULTADO = [
+  { id: "compareceu", rotulo: "Compareceu", dica: "O cliente veio e foi atendido." },
+  { id: "no_show", rotulo: "Faltou", dica: "O cliente não apareceu." },
+];
+
 /** As opções com a dica certa: no CRM simples a venda entra direto no cliente. */
 export function useOpcoesDeResultado() {
   const simples = useModeloDeCrm().tipo === "simples";
+  const { essencial } = usePalavrasDaAgenda();
+  if (essencial) return OPCOES_DO_ESSENCIAL;
   if (!simples) return OPCOES_DE_RESULTADO;
   return OPCOES_DE_RESULTADO.map((o) =>
     o.id === "comprou"
@@ -53,6 +62,7 @@ export function useAcoesDoCompromisso() {
   const t = useT();
   const qc = useQueryClient();
   const simples = useModeloDeCrm().tipo === "simples";
+  const { essencial } = usePalavrasDaAgenda();
   const recarregar = () => {
     void qc.invalidateQueries({ queryKey: ["agenda"] });
     void qc.invalidateQueries({ queryKey: ["agenda", "detalhe"] });
@@ -62,7 +72,7 @@ export function useAcoesDoCompromisso() {
     mutationFn: async (id: string) =>
       apiClient.post(`/api/v1/agenda/agendamentos/${id}/confirmacao`, {}),
     onSuccess: () => {
-      toast.success(t("Compromisso confirmado."));
+      toast.success(essencial ? t("Horário confirmado.") : t("Compromisso confirmado."));
       recarregar();
     },
     onError: showApiError,
@@ -98,6 +108,10 @@ export function useAcoesDoCompromisso() {
     },
     onSuccess: ({ opcao, leadId, contactId, nome }) => {
       recarregar();
+      if (opcao === "compareceu") {
+        toast.success(t("Presença registrada."));
+        return;
+      }
       // CRM simples: não há funil para escolher destino; a venda vai direto para o cliente.
       if (simples) {
         toast.success(t("Resultado registrado."));

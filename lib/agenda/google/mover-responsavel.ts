@@ -45,7 +45,14 @@ export async function moverEventoParaOutroResponsavel(
       const token = await tokenForConnection(admin, org, a.google_connection_id);
       const g = googleTransport(token);
       const remoto = await g.get(a.google_calendar_id, a.google_event_id);
-      if (remoto) await g.write(a.google_calendar_id, a.google_event_id, "DELETE", undefined, remoto.etag ?? null);
+      if (remoto)
+        await g.write(
+          a.google_calendar_id,
+          a.google_event_id,
+          "DELETE",
+          undefined,
+          remoto.etag ?? null,
+        );
     } catch {
       removido = false;
     }
@@ -60,7 +67,7 @@ export async function moverEventoParaOutroResponsavel(
     })
     .eq("organization_id", org)
     .eq("id", a.id);
-  if (error) throw new Error(error.message);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
 
   const { data: conexao } = await admin
     .from("calendar_connections")
