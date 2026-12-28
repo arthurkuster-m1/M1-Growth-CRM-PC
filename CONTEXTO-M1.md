@@ -4,7 +4,7 @@
 > Doutrina técnica do upstream: `CLAUDE.upstream.md` (sob demanda).
 
 ## O que é
-**M1 Growth CRM**: fork independente (MIT) do DeskcommCRM, não recebe atualizações do original. Visual clean, arredondado, pouco texto; cor primária **#366D6F**; white-label (cor/nome/logo em `/admin/marca`) e tema claro/escuro. Estilo "Notion": editar no lugar, arrastar, edição em massa (Tarefas, depois CRM).
+**M1 Growth CRM**: o produto oficial da M1. Visual clean, arredondado, pouco texto; cor primária **#366D6F**; white-label (cor/nome/logo em `/admin/marca`) e tema claro/escuro. Estilo "Notion": editar no lugar, arrastar, edição em massa (Tarefas, depois CRM).
 
 ## Onde roda (VPS nova, desde 04/11/2026)
 - **VPS Oracle** São Paulo, Ubuntu 22.04 **ARM64**, 4 núcleos, 23 GB. O **n8n** (leads → Excel) mora na mesma máquina em `/home/ubuntu/automacoes` e é **intocável**.

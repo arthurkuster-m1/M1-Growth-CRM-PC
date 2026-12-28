@@ -83,7 +83,7 @@ uso do cadastro de oportunidade: abrir a empresa e editar tudo no lugar, estilo 
 - Regras: telas fora de `/admin/tenants` intactas; sem migration salvo se indispensável; i18n com `t("português")` e espanhol em
   `lib/i18n/dicionario.ts`; tela nova com porta em `lib/navigation/catalogo.ts`; Ctrl+Z na edição de dado; service role sempre com
   `organization_id` filtrado manualmente e nunca vindo do body; rota mutante = `requirePlatformAdminEscrita` + `requireSupportWrite` +
-  `audit()` + `ok()/fail()`; nada de "Deskcomm" novo em texto de tela (`tests/unit/branding.test.ts`).
+  `audit()` + `ok()/fail()`; nada de "M1 Growth CRM" novo em texto de tela (`tests/unit/branding.test.ts`).
 - Observação: a ficha atual ainda conta a integração Nuvemshop (`app/api/v1/admin/tenants/[id]/route.ts`, `health`); isso sai.
 - Prova: typecheck, lint e testes novos (PATCH: permissão, validação, auditoria; ficha). **A prova por tela com Playwright que o
   prompt original pede NÃO se aplica ao combinado com o Arthur** (ele testa sozinho); registrar a linha no roteiro de testes.

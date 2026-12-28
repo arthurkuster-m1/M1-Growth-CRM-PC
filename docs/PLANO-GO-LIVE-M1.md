@@ -57,7 +57,7 @@ Regra: não abrir para cliente antes das fases 1 a 3 estarem marcadas. A fase 4 
 
 1. **Primeiro:** terminar as edições e prioridades pendentes do app (frentes do `docs/PLANO-M1.md`).
 2. **Quando o Arthur disser que o app está ok:** limpeza geral de tudo o que não é usado (código, telas, dependências e
-   rotinas herdadas do DeskcommCRM), para deixar mais leve; otimizar a entrega (tamanho da imagem, build, carga das
+   rotinas herdadas do M1 Growth CRM), para deixar mais leve; otimizar a entrega (tamanho da imagem, build, carga das
    telas); e preparar o pacote de instalação para ARM.
 3. **Só então:** o Arthur dá acesso à VPS em uma sessão e a instalação é feita por lá, seguindo o roteiro abaixo.
 4. **Fixo:** o n8n é exposto pelo **nginx**; ele continua intacto (ver "Protegendo o n8n").

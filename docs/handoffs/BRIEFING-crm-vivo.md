@@ -17,14 +17,14 @@
 - **Dev server desta entrega:** porta **3020** (3000/3001/3010 são de outras sessões — **não encoste**)
 - **Worker alheio vivo na 8787:** de outra sessão. **Não mate, não reinicie.**
 
-Existem outros worktrees vivos (`.claude/worktrees/*`, `DeskcommCRM-qa`, `DeskcommCRM-main-preview`,
-`DeskcommCRM-vendaval*`). **Nenhum deles é seu.** Trabalhe só no worktree acima.
+Existem outros worktrees vivos (`.claude/worktrees/*`, `M1 Growth CRM-qa`, `M1 Growth CRM-main-preview`,
+`M1 Growth CRM-vendaval*`). **Nenhum deles é seu.** Trabalhe só no worktree acima.
 
 ---
 
 ## 1. A missão
 
-O DeskcommCRM existe para que **todo lead que entra vire uma venda feita ou um problema
+O M1 Growth CRM existe para que **todo lead que entra vire uma venda feita ou um problema
 resolvido** — nunca um card parado que ninguém viu.
 
 O sistema tem duas metades que funcionam e não se conhecem: uma **pensa** (harness:

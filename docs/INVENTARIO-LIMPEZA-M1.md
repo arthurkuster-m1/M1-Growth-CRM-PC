@@ -36,7 +36,7 @@ Não roda no app nem na instalação.
 | Pastas de experimento | `experiments/`, `extensoes/` (catálogo demonstrativo), `plan/`, `tasks/` | ~600 KB | **Apagar** (conferir antes que `extensoes/` não é lido pelo catálogo de extensões do app) |
 
 ## Lote 2 — Processo do projeto original (proponho APAGAR; reescrevo o que for útil)
-Era o fluxo de quem **contribui** com o DeskcommCRM. Num fork seu, com você e eu, não faz sentido.
+Era o fluxo de quem **contribui** com o M1 Growth CRM. Num fork seu, com você e eu, não faz sentido.
 
 | Item | O que é | Recomendação |
 | --- | --- | --- |
