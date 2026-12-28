@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({ user: { is_platform_admin: false }, activeOrg: { orgId: "org-1", role: "admin" } }),
+  useActiveOrgSeguro: () => null,
   usePermission: () => true,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
