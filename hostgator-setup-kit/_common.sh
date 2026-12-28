@@ -206,14 +206,14 @@ verificar_arquitetura_do_kit() {
       # recusa logo abaixo). O aviso vai para o STDERR, como a recusa: o
       # agent.sh manda a saída do update.sh para arquivo e o dono lê o fim dela.
       printf '%s\n' \
-        "⚠ $(t "Este servidor usa arquitetura '{1}', e as imagens publicadas do DeskcommCRM são linux/amd64 e linux/arm64." "$arch")" \
+        "⚠ $(t "Este servidor usa arquitetura '{1}', e as imagens publicadas do M1 Growth CRM são linux/amd64 e linux/arm64." "$arch")" \
         "  $(t "Como esta instalação JÁ EXISTE, sigo em frente: as imagens da versão alvo serão construídas nesta própria VPS.")" \
         "  $(t "Leva de 15 a 25 minutos. Uma instalação NOVA exige x86_64/amd64 ou ARM64/aarch64 com imagens publicadas.")" >&2
       return 0 ;;
   esac
 
   printf '%s\n' \
-    "✖ $(t "Este servidor usa arquitetura '{1}', mas o DeskcommCRM não publica imagens para ela (linux/amd64 e linux/arm64 estão disponíveis)." "$arch")" \
+    "✖ $(t "Este servidor usa arquitetura '{1}', mas o M1 Growth CRM não publica imagens para ela (linux/amd64 e linux/arm64 estão disponíveis)." "$arch")" \
     "  $(t '  Use uma VPS x86_64/amd64 ou ARM64/aarch64. Repetir o download não resolve.' | sed 's/^  //')" >&2
   return 1
 }
@@ -222,7 +222,7 @@ verificar_arquitetura_do_kit() {
 # deve bloquear os dois caminhos que realmente instalam/atualizam contêineres.
 # update.sh sourceia aqui antes de qualquer trabalho; install.sh sourceia depois
 # de localizar/clonar o repo, mas ainda antes de consultar ou baixar imagens do
-# DeskcommCRM.
+# M1 Growth CRM.
 _deskcomm_chamador="${BASH_SOURCE[1]:-}"
 _deskcomm_chamador="${_deskcomm_chamador##*/}"
 case "$_deskcomm_chamador" in
@@ -1139,7 +1139,7 @@ diagnostico_de_atualizacao() {
     status="concluído"
   fi
   {
-    printf '══ diagnóstico da atualização do DeskcommCRM ══\n'
+    printf '══ diagnóstico da atualização do M1 Growth CRM ══\n'
     printf 'quando:     %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || date)"
     printf 'diretório:  %s\n' "${PROJECT_DIR:-$PWD}"
     printf 'status:     %s\n' "$status"

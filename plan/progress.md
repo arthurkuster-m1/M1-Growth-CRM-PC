@@ -1,4 +1,4 @@
-# Progress — gov-loop (DeskcommCRM · Governança de Atendimento)
+# Progress — gov-loop (M1 Growth CRM · Governança de Atendimento)
 
 > Diário de bordo append-only. Cada sessão do loop fecha com 3-5 linhas aqui:
 > o que fez, evidência observada (output real, não intenção), o que ficou.

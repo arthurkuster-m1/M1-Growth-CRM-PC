@@ -60,6 +60,8 @@ const DO_GATILHO: Record<string, CategoriaDeAutomacao> = {
   "appointment.completed": "agenda",
   "appointment.no_show": "agenda",
   "contact.birthday": "interno",
+  "contact.inactive": "followup",
+  "contact.in_list": "followup",
   "lead.date_field_due": "vendas",
   "lead.silent_for": "followup",
   "lead.stage_stale": "followup",

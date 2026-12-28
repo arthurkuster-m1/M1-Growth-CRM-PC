@@ -6,7 +6,7 @@ WORKDIR /app
 
 LABEL org.opencontainers.image.source="https://github.com/melgarafael/DeskcommCRM" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.title="DeskcommCRM voice-agent"
+      org.opencontainers.image.title="M1 Growth CRM voice-agent"
 
 RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 

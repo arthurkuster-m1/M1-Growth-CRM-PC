@@ -196,6 +196,74 @@ const COM_WHATSAPP: readonly ModeloDeAutomacao[] = [
     ],
   },
   {
+    id: "cliente-sumido-agendar",
+    titulo: "Sumido há um mês: chamar para agendar",
+    descricao:
+      "Quem está há 30 dias sem aparecer e sem horário marcado recebe o convite. Repete a cada 30 dias. É só mudar o prazo.",
+    bomPara: "Barbearias, estética, clínicas",
+    gatilho: evento("contact.inactive", {
+      config: {
+        filtro: { sumido_ha_dias: 30, agendamento: "sem_marcado" },
+        repetir_dias: 30,
+      },
+    }),
+    passos: [
+      zap(
+        "Convidar para agendar",
+        "Oi {{primeiro_nome}}, tudo bem? Vamos agendar o seu próximo horário?",
+      ),
+    ],
+  },
+  {
+    id: "resgatar-cinco-meses",
+    titulo: "Resgatar quem sumiu há 5 meses",
+    descricao:
+      "Chama de volta quem está há 150 dias sem falar, visitar ou comprar e, três dias depois, pede uma ligação.",
+    bomPara: "Todos os negócios",
+    gatilho: evento("contact.inactive", {
+      config: {
+        filtro: { sumido_ha_dias: 150, agendamento: "sem_marcado" },
+        repetir_dias: 0,
+      },
+    }),
+    passos: [
+      zap(
+        "Chamar de volta",
+        "Oi {{primeiro_nome}}, faz um tempo que a gente não se fala! Posso te ajudar com alguma coisa?",
+      ),
+      esperar(3),
+      tarefa("Ligar", "Ligar para {{contact.name}} (cliente sumido)", "medium"),
+    ],
+  },
+  {
+    id: "ligar-para-quem-comprou",
+    titulo: "Lista para ligar: comprou e sumiu",
+    descricao:
+      "Cria a tarefa de ligar para quem já comprou e está há 90 dias sem aparecer. Nada é enviado ao cliente.",
+    bomPara: "Todos os negócios",
+    gatilho: evento("contact.inactive", {
+      config: { filtro: { sumido_ha_dias: 90, compra: "ja_comprou" }, repetir_dias: 0 },
+    }),
+    passos: [tarefa("Ligar", "Ligar para {{contact.name}}: comprou e sumiu")],
+  },
+  {
+    id: "parcela-atrasada",
+    titulo: "Parcela atrasada: lembrar o cliente",
+    descricao:
+      "Avisa quem tem parcela vencida há 3 dias e cria a tarefa de ligar. Repete a cada 7 dias enquanto dever.",
+    bomPara: "Quem vende parcelado",
+    gatilho: evento("contact.in_list", {
+      config: { lista_id: null, filtro: { parcela_atrasada_ha_dias: 3 }, repetir_dias: 7 },
+    }),
+    passos: [
+      zap(
+        "Lembrar a parcela",
+        "Oi {{primeiro_nome}}, tudo bem? Vimos que há uma parcela em aberto. Se já pagou, é só desconsiderar. Posso ajudar?",
+      ),
+      tarefa("Ligar", "Ligar para {{contact.name}} sobre a parcela em atraso", "medium"),
+    ],
+  },
+  {
     id: "vacina-ou-retorno",
     titulo: "Lembrar a data da vacina ou do retorno",
     descricao:

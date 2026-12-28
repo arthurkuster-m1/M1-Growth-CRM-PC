@@ -100,7 +100,7 @@ describe("a trava cobre o app inteiro", () => {
   // Todos passam por `requireRole`/`orgAtivaDaApi`, onde mora o portão do plano. A exceção é
   // `requireExtensionPlatform`: extensões são da instalação inteira, só o dono da plataforma entra.
   const PORTAO =
-    /requireRole\(|orgAtivaDaApi\(|resolveAuthDual\(|requireExtensionPlatform\(|recusaDeLeitura\(|autorizar(Campanhas|Revisao|Financas|Guia|Conteudo|Cronograma)\(/;
+    /requireRole\(|orgAtivaDaApi\(|resolveAuthDual\(|requireExtensionPlatform\(|portaDasListas\(|recusaDeLeitura\(|autorizar(Campanhas|Revisao|Financas|Guia|Conteudo|Cronograma)\(/;
 
   it("toda API fechada no Essencial passa pelo portão", () => {
     const raiz = join(process.cwd(), "app/api/v1");

@@ -5,7 +5,7 @@ do zero, guiada só pelo estado em disco. O que muda é quem aperta o botão.
 
 **Onde o loop RODA: no checkout principal — `/Users/rafaelmelgaco/DeskcommCRM`
 (`loop/loop.config.json → main_checkout`) — DEPOIS que a branch `gov/setup` for
-mergeada em `main`.** O worktree `DeskcommCRM-gov` existe só para montar a
+mergeada em `main`.** O worktree `M1 Growth CRM-gov` existe só para montar a
 maquinaria sem tocar o checkout principal; ele não é a casa do loop.
 
 ## Pré-requisitos (uma vez, no checkout principal pós-merge)

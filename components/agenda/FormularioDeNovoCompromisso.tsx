@@ -8,6 +8,7 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import type { PedidoDeNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { apiClient } from "@/lib/api/client";
@@ -82,6 +83,8 @@ export function FormularioDeNovoCompromisso({
   const [caiuParaQualquer, setCaiuParaQualquer] = React.useState(false);
   const [notas, setNotas] = React.useState("");
 
+  // CRM simples: o compromisso é do cliente; não existe oportunidade para escolher.
+  const simples = useModeloDeCrm().tipo === "simples";
   const contexto = useContextoDeMarcacao(contactId, leadId);
   const pessoas = usePessoasDaEquipe();
   const matriz = useMatrizDeAtendentes();
@@ -90,12 +93,12 @@ export function FormularioDeNovoCompromisso({
 
   // A oportunidade: a escolhida, senão a única/mais recente aberta do cliente.
   React.useEffect(() => {
-    if (!ctx || !contactId) return;
+    if (simples || !ctx || !contactId) return;
     if (leadId && ctx.oportunidades.some((o) => o.id === leadId)) return;
     const padrao = ctx.oportunidades[0]?.id ?? "";
     if (padrao !== leadId) setLeadId(padrao);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx?.oportunidades, contactId]);
+  }, [ctx?.oportunidades, contactId, simples]);
 
   // O responsável: da oportunidade escolhida (prioridade), senão do cliente, senão do tipo, senão quem marca.
   const daOportunidade = ctx?.oportunidades.find((o) => o.id === leadId)?.responsavel_id ?? null;
@@ -178,7 +181,9 @@ export function FormularioDeNovoCompromisso({
       <div>
         <h2 className="text-xl font-semibold">{t("Novo compromisso")}</h2>
         <p className="text-sm text-text-muted">
-          {t("Escolha o cliente e a oportunidade, depois o dia e o horário.")}
+          {simples
+            ? t("Escolha o cliente, depois o dia e o horário.")
+            : t("Escolha o cliente e a oportunidade, depois o dia e o horário.")}
         </p>
       </div>
 
@@ -198,6 +203,7 @@ export function FormularioDeNovoCompromisso({
           />
         </div>
 
+        {simples ? null : (
         <div className="grid gap-1">
           <p className="text-sm font-medium">{t("Oportunidade")}</p>
           <SeletorEmPopup
@@ -217,6 +223,7 @@ export function FormularioDeNovoCompromisso({
             }}
           />
         </div>
+        )}
 
         <div className="grid gap-1">
           <p className="text-sm font-medium">{t("Tipo de atendimento")}</p>
@@ -259,7 +266,9 @@ export function FormularioDeNovoCompromisso({
           />
           <p className="text-xs text-text-muted">
             {responsavelTocado
-              ? t("Só este compromisso muda: o CRM e a oportunidade continuam com o responsável deles.")
+              ? simples
+                ? t("Só este compromisso muda.")
+                : t("Só este compromisso muda: o CRM e a oportunidade continuam com o responsável deles.")
               : origemDoSugerido
                 ? t(ROTULO_DA_ORIGEM_DO_RESPONSAVEL[origemDoSugerido])
                 : t("Responsável do tipo de atendimento")}

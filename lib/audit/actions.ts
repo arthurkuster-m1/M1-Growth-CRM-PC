@@ -854,6 +854,11 @@ export const AUDIT_ACTIONS = [
   "landing_page.created",
   "landing_page.updated",
   "landing_page.deleted",
+  "lista.criada",
+  "lista.alterada",
+  "lista.excluida",
+  "lista.contatos_adicionados",
+  "lista.contatos_removidos",
   // Páginas de Marketing (migration 0587): só os eventos que importam (publicar, despublicar e os
   // links sem login); gravar rascunho não audita, para o log não encher a cada tecla.
   "marketing_page.published",
@@ -1264,6 +1269,12 @@ export const AUDIT_ACTIONS = [
   // Motor único (Fase 4c): as regras de automação migradas para fluxos do motor de grafo, e o desfazer.
   "automation.rules_migrated",
   "automation.rule_migration_reverted",
+  // Troca de senha e de e-mail pela própria pessoa, em Meu perfil.
+  "auth.password_changed",
+  "auth.password_change_failed",
+  "auth.email_change_requested",
+  "auth.email_change_failed",
+  "auth.email_changed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

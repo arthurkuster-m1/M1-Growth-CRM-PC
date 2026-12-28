@@ -651,6 +651,8 @@ export const EVENTOS_DO_CRM: Record<(typeof TRIGGER_EVENTS)[number], string> = {
   "appointment.completed": "Quando alguém comparecer ao compromisso",
   "appointment.no_show": "Quando alguém faltar ao compromisso",
   "contact.birthday": "No aniversário de um contato",
+  "contact.inactive": "Quando um cliente sumir por N dias",
+  "contact.in_list": "Para os clientes de uma lista",
   "lead.date_field_due": "Quando faltarem N dias para uma data do funil",
   "lead.silent_for": "Quando ficar N dias sem mensagem",
   "lead.stage_stale": "Quando um lead ficar N dias na mesma etapa",

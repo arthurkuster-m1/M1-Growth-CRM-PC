@@ -79,7 +79,7 @@ Meta, Inbox, Uso (IA), Auditoria, Incidentes, LGPD, Módulos, Extensões, Destin
 ---
 
 ## Fase 2 — Limpeza e preparação da entrega (manter o plano de evolução)
-Objetivo: **tirar o peso que veio do DeskcommCRM**, mantendo tudo que está no plano de evolução, e deixar o pacote pronto para a VPS
+Objetivo: **tirar o peso que veio do M1 Growth CRM**, mantendo tudo que está no plano de evolução, e deixar o pacote pronto para a VPS
 nova. **Regra de ouro: nada é apagado sem o Arthur aprovar a lista.**
 
 ### 2.1 Inventário do que sai (o Claude propõe, o Arthur aprova item a item)
@@ -88,7 +88,7 @@ nova. **Regra de ouro: nada é apagado sem o Arthur aprovar a lista.**
       marcadas para sair, como o painel antigo "Novo agendamento" e o `HistoricoDaAgenda`), módulos que o Arthur disser que não usa
       (1.2), integrações não usadas (Evolution, Nuvemshop se não usar), páginas e rotas órfãs, componentes sem uso.
 - [ ] **[C]** Listar o que é **do projeto original** e não faz sentido num fork independente: docs e testes e2e herdados, instalador
-      antigo, imagens Docker e workflows de CI que não usamos, páginas de marketing do DeskcommCRM.
+      antigo, imagens Docker e workflows de CI que não usamos, páginas de marketing do M1 Growth CRM.
 - [ ] **[A]** Aprovar: **apagar / manter / adiar**, por grupo.
 - **Cuidado:** o que alimenta uma frente do plano (IA, automações, financeiro, multi-tenant, mobile) **fica**, mesmo sem uso hoje.
 

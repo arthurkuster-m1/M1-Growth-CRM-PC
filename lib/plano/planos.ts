@@ -87,6 +87,8 @@ const APIS: readonly string[] = [
   "lgpd",
   "lixeira",
   "marca",
+  // Criar um serviço na hora de registrar a venda.
+  "marketing/ofertas/importar",
   "marketing/origem-opcoes",
   "notificacoes",
   "notifications",

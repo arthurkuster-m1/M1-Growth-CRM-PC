@@ -120,6 +120,8 @@ export const CAMPOS_POR_GATILHO: Record<(typeof TRIGGER_EVENTS)[number], CampoDo
   // decidir é sobre QUEM faz aniversário, e não sobre a data. Por isso os campos
   // são os do contato — "só quem tem a tag cliente", tipicamente.
   "contact.birthday": CONTACT_FIELDS,
+  "contact.inactive": CONTACT_FIELDS,
+  "contact.in_list": CONTACT_FIELDS,
   // A data do funil dispara sobre o NEGÓCIO, então as condições são as do lead:
   // "só os que estão com a etiqueta vip", "só o que veio do Instagram". O
   // campo de data em si NÃO entra como condição — quem o escolhe é a

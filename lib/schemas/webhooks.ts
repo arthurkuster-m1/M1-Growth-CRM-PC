@@ -70,6 +70,9 @@ export const ENTIDADE_ESPERADA_POR_GATILHO = {
   // O aniversário nasce do cron `contact-birthdays`, e não de uma ação de
   // alguém: a entidade que ele traz é o próprio contato que faz aniversário.
   "contact.birthday": "contact",
+  // Emitidos pelo relógio (`lib/listas/varredura.ts`): o contato sumido e o contato de uma lista.
+  "contact.inactive": "contact",
+  "contact.in_list": "contact",
   "appointment.created": "calendar_appointment",
   "appointment.confirmed": "calendar_appointment",
   "appointment.rescheduled": "calendar_appointment",

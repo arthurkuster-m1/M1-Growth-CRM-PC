@@ -9,7 +9,7 @@
 # O runner de repositório privado tem 2 núcleos e 8 GB, metade do que tinha quando ele era público.
 #
 # ⚠️ O release `m1-build-latest` NÃO é uma versão do produto e não começa com `v`: a tag
-# `v*` é o gatilho de atualização do DeskcommCRM original (ver tag-so-nasce-da-main.test.ts).
+# `v*` é o gatilho de atualização do M1 Growth CRM original (ver tag-so-nasce-da-main.test.ts).
 #
 # ⚠️ Constrói no MESMO caminho da VPS (`/opt/m1-growth-crm`). O build grava caminhos
 # absolutos em `.next/required-server-files.json`; construindo em outro lugar, o

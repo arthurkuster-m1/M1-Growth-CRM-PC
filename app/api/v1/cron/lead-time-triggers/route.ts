@@ -57,6 +57,7 @@ import {
 } from "@/lib/automation/gatilhos-de-tempo";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { carregaRegrasDeRelogio } from "@/lib/automation/regras-de-relogio";
+import { varrerClientes } from "@/lib/listas/varredura";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -88,6 +89,25 @@ async function handle(req: NextRequest): Promise<Response> {
   const admin = createAdminClient();
   const agora = new Date();
 
+  // «Cliente sumido» e «Clientes de uma lista»: falha aqui não derruba os outros dois gatilhos.
+  let clientes = { emitidos: 0, falhas: 0 };
+  try {
+    clientes = await varrerClientes(admin, agora);
+  } catch (e) {
+    logger.error("[lead-time-triggers] gatilhos de clientes falharam", {
+      error: e instanceof Error ? e.message : String(e),
+      requestId,
+    });
+  }
+  if (clientes.emitidos > 0) {
+    await audit({
+      action: "lead.gatilho_de_tempo_emitido",
+      resourceType: "automation_rule",
+      metadata: { emitidos: clientes.emitidos, falhas: clientes.falhas, origem: "clientes" },
+      requestId,
+    });
+  }
+
   // As regras E os fluxos de automação de CRM (motor único): `regras-de-relogio.ts`.
   const { data: regras, error: erroRegras } = await carregaRegrasDeRelogio(admin, [
     GATILHO_SILENCIO,
@@ -104,7 +124,10 @@ async function handle(req: NextRequest): Promise<Response> {
 
   const todasAsRegras = (regras ?? []) as Regra[];
   if (todasAsRegras.length === 0) {
-    return ok({ organizacoes: 0, regras: 0, examinados: 0, emitidos: 0, pulados: {} }, { requestId });
+    return ok(
+      { organizacoes: 0, regras: 0, examinados: 0, emitidos: 0, pulados: {}, clientes },
+      { requestId },
+    );
   }
 
   const orgsComRegra = [...new Set(todasAsRegras.map((r) => r.organization_id))];
@@ -391,6 +414,7 @@ async function handle(req: NextRequest): Promise<Response> {
       examinados,
       emitidos,
       pulados,
+      clientes,
     },
     { requestId },
   );

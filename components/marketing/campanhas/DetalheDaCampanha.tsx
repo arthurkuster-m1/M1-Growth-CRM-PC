@@ -70,6 +70,8 @@ import {
   opcionaisDaCampanha,
   type AbaDaCampanha,
 } from "@/lib/marketing/campanhas-abas";
+import { AutomacoesDaCampanha } from "@/components/marketing/campanhas/AutomacoesDaCampanha";
+import { ListaDeLeadsDaCampanha } from "@/components/marketing/campanhas/ListaDeLeadsDaCampanha";
 import { CadenciaDaCampanha } from "@/components/marketing/campanhas/CadenciaDaCampanha";
 import { MotorDaCampanha } from "@/components/marketing/campanhas/MotorDaCampanha";
 import { AbasDaCampanha } from "@/components/marketing/campanhas/AbasDaCampanha";
@@ -527,6 +529,17 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         </>
       ) : null}
 
+      {aba === "lista" ? (
+        <ListaDeLeadsDaCampanha
+          campanhaId={c.id}
+          nome={c.name}
+          podeEditar={podeEditar}
+          temFunil={Boolean(c.pipeline_id)}
+        />
+      ) : null}
+      {aba === "automacoes" ? (
+        <AutomacoesDaCampanha campanhaId={c.id} nome={c.name} podeEditar={podeEditar} />
+      ) : null}
       {aba === "cadencia" ? <CadenciaDaCampanha campanhaId={c.id} podeEditar={podeEditar} /> : null}
       {aba === "extracao" ? <MotorDaCampanha motor="extracao" campanhaId={c.id} /> : null}
       {aba === "disparos" ? <MotorDaCampanha motor="disparos" campanhaId={c.id} /> : null}

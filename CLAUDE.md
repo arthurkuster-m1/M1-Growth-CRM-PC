@@ -1,6 +1,6 @@
 # CLAUDE.md — M1 Growth CRM
 
-Fork independente (MIT) do DeskcommCRM. **Estado do projeto, VPS, próximos passos: [`CONTEXTO-M1.md`](CONTEXTO-M1.md)** (leia primeiro).
+Produto oficial da M1. **Estado do projeto, VPS, próximos passos: [`CONTEXTO-M1.md`](CONTEXTO-M1.md)** (leia primeiro).
 A doutrina completa do upstream está em [`CLAUDE.upstream.md`](CLAUDE.upstream.md) — **não é carregada sozinha**; abra só a seção que a tarefa pedir (schema, WAHA, audit, LGPD, testes, migrations).
 
 ## Como trabalhar com o Arthur
@@ -40,4 +40,4 @@ Testes: mova `.env.local` para fora antes (ele altera o limitador de taxa). Ante
 - Atualize a branch com a `main` antes de começar (`git fetch origin && git merge origin/main`); nunca `reset --hard`.
 
 ## Mapa de docs
-`docs/PLANO-M1.md` (plano-mãe) · `docs/PLANO-CRM-M1.md` · `docs/PLANO-CAMPANHAS-M1.md` · `docs/PLANO-MARKETING-M1.md` · `docs/PLANO-TRILHA-FASE-0-E-1-M1.md` (+ `-FASE-2-`, `-FASE-3-`; a trilha do Guia) · `docs/PLANO-LACUNAS-DO-APP-M1.md` · `docs/PLANO-MOTOR-DE-ANOTACOES-M1.md` (editor único, por fases) · `docs/PLANO-LANDING-PAGES-M1.md` (central de LPs) · `docs/HANDOFF-VPS-M1.md` · histórico completo: `docs/historico/CONTEXTO-M1-completo.md`.
+`docs/PLANO-M1.md` (plano-mãe) · `docs/PLANO-CRM-M1.md` · `docs/PLANO-CRM-SIMPLES-M1.md` (tipo de CRM por empresa e simplificação) · `docs/PLANO-CAMPANHAS-M1.md` · `docs/PLANO-MARKETING-M1.md` · `docs/PLANO-TRILHA-FASE-0-E-1-M1.md` (+ `-FASE-2-`, `-FASE-3-`; a trilha do Guia) · `docs/PLANO-LACUNAS-DO-APP-M1.md` · `docs/PLANO-MOTOR-DE-ANOTACOES-M1.md` (editor único, por fases) · `docs/PLANO-LANDING-PAGES-M1.md` (central de LPs) · `docs/HANDOFF-VPS-M1.md` · histórico completo: `docs/historico/CONTEXTO-M1-completo.md`.

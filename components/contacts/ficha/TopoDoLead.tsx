@@ -23,6 +23,7 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { COR_DO_CICLO, ehCicloDeVida, ROTULO_DO_CICLO } from "@/lib/ciclo-de-vida";
 import { AbrirConversaDoLead } from "@/components/kanban/AbrirConversaDoLead";
@@ -76,6 +77,8 @@ export function TopoDoLead({
   const temInbox = usePlanoAbre("/app/inbox");
   const t = useT();
   const queryClient = useQueryClient();
+  // CRM simples: ciclo de vida, gestor, MQL e oportunidades não existem para quem usa.
+  const simples = useModeloDeCrm().tipo === "simples";
   const membros = useAssignableMembers(true);
   const atualizar = useUpdateContact(contact.id);
   const qual = useQualificacaoDoContato(contact.id);
@@ -269,7 +272,7 @@ export function TopoDoLead({
       ) : null}
     </div>
   );
-  const tagsEl = (
+  const tagsEl = simples ? null : (
     <>
       {ciclo.data && ehCicloDeVida(ciclo.data.ciclo_de_vida) ? (
         <Popover>
@@ -372,8 +375,8 @@ export function TopoDoLead({
           {podeEditar && !contact.is_anonymized ? (
             <button
               type="button"
-              aria-label={t("Excluir lead")}
-              title={t("Excluir lead")}
+              aria-label={simples ? "Excluir cliente" : t("Excluir lead")}
+              title={simples ? "Excluir cliente" : t("Excluir lead")}
               data-testid="excluir-lead"
               onClick={() => setExcluirAberto(true)}
               className="grid size-8 shrink-0 place-items-center rounded-full text-error-fg transition-colors hover:bg-error-bg"
@@ -404,7 +407,9 @@ export function TopoDoLead({
         </div>
       )}
 
-      {comNome ? <div className="flex min-w-0 flex-wrap items-center gap-1.5">{tagsEl}</div> : null}
+      {comNome && tagsEl ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">{tagsEl}</div>
+      ) : null}
 
       <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
         <EnvelopeSimple size={15} aria-hidden className="shrink-0" />
@@ -563,14 +568,14 @@ export function TopoDoLead({
                 onClick={() => setExcluirAberto(true)}
               >
                 <Trash size={15} aria-hidden />
-                {t("Excluir lead")}
+                {simples ? "Excluir cliente" : t("Excluir lead")}
               </button>
             </>
           ) : null}
         </div>
       ) : null}
 
-      {abertas.length > 0 ? (
+      {!simples && abertas.length > 0 ? (
         <ul className="grid min-w-0 gap-2" aria-label={t("Oportunidades abertas")}>
           {abertas.map((v) => (
             <li key={v.id} className="min-w-0">

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
 
+import { VendasDoClienteSimples } from "@/components/crm-simples/VendasDoClienteSimples";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +16,7 @@ import { toast } from "sonner";
 import { DialogoDaVenda, type DadosDaVenda } from "@/components/vendas/DialogoDaVenda";
 import { TituloDaOportunidade } from "@/components/vendas/TituloDaOportunidade";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { modeloDoAtendimento } from "@/lib/agenda/atendimentos";
 import { padraoDoModelo } from "@/lib/agenda/modelos-de-atendimento";
@@ -198,6 +200,7 @@ function PaginaExistente({
   const [idLocal, setIdLocal] = React.useState<string | null>(null);
   const id = idLocal ?? idDaPagina;
   const router = useRouter();
+  const simples = useModeloDeCrm().tipo === "simples";
   const [trocandoCliente, setTrocandoCliente] = React.useState(false);
   const acoes = useAcoesDoCompromisso();
   const t = useT();
@@ -345,7 +348,11 @@ function PaginaExistente({
     mutationFn: async (contactId: string) =>
       apiClient.patch(`/api/v1/agenda/agendamentos/${id}/cliente`, { contact_id: contactId }),
     onSuccess: () => {
-      toast.success(t("Cliente trocado: a oportunidade e a venda acompanham o novo cliente."));
+      toast.success(
+        simples
+          ? t("Cliente trocado.")
+          : t("Cliente trocado: a oportunidade e a venda acompanham o novo cliente."),
+      );
       setTrocandoCliente(false);
       recarregar();
       void qc.invalidateQueries({ queryKey: ["agenda", "contexto-de-marcacao"] });
@@ -763,7 +770,18 @@ function PaginaExistente({
               </div>
             </div>
 
-            {cfg.blocos.oportunidade ? (
+            {/* CRM simples: no lugar da oportunidade, as vendas e a última visita do cliente. */}
+            {simples && a.contact_id ? (
+              <div className="min-w-0 px-4 pb-4 sm:px-6">
+                <VendasDoClienteSimples
+                  contactId={a.contact_id}
+                  nome={a.cliente?.nome ?? ""}
+                  podeEditar={podeEditar}
+                />
+              </div>
+            ) : null}
+
+            {cfg.blocos.oportunidade && !simples ? (
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 sm:px-6">
                 <section
                   className="min-w-0 rounded-2xl border border-border bg-card/50 p-3 sm:p-4"
@@ -1030,7 +1048,9 @@ function PaginaExistente({
             <DialogContent className="max-w-md rounded-3xl">
               <DialogTitle>{t("Trocar o cliente")}</DialogTitle>
               <DialogDescription>
-                {t("A oportunidade e a venda do compromisso passam a ser as do novo cliente.")}
+                {simples
+                  ? t("O compromisso passa a ser do novo cliente.")
+                  : t("A oportunidade e a venda do compromisso passam a ser as do novo cliente.")}
               </DialogDescription>
               <SeletorDeContato
                 escolhido={null}

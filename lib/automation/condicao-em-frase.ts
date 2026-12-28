@@ -2,6 +2,12 @@
 import { DIRECOES_EM_FRASE } from "@/lib/automation/gatilhos-de-tempo-em-frase";
 import { CAMPOS_DAS_CONDICOES, OPERADORES_DAS_CONDICOES } from "@/lib/automation/passos-da-regra";
 import { rotinaEmFrase, type Rotina } from "@/lib/automation/rotina";
+import {
+  GATILHO_DA_LISTA,
+  GATILHO_SUMIDO,
+  filtroEmFrase,
+  lerGatilhoDeClientes,
+} from "@/lib/listas/filtro";
 
 type Condicao = { field: string; op: "eq" | "neq" | "contains"; value: string; values?: string[] };
 
@@ -23,6 +29,13 @@ function tempo(config: unknown): string | null {
   if (typeof c?.params?.threshold_minutes === "number")
     return `depois de ${duracao(c.params.threshold_minutes)}`;
   const p = c?.params?.config;
+  const evento = c?.params?.event_type;
+  if (evento === GATILHO_SUMIDO || evento === GATILHO_DA_LISTA) {
+    const g = lerGatilhoDeClientes(evento, p);
+    if (!g) return null;
+    const quem = g.lista_id ? "de uma lista" : filtroEmFrase(g.filtro);
+    return g.repetir_dias ? `${quem}, repete a cada ${plural(g.repetir_dias, "dia", "dias")}` : quem;
+  }
   if (!p || typeof p.dias !== "number") return null;
   if (c?.params?.event_type === "lead.date_field_due") {
     if (p.dias === 0) return "no dia";

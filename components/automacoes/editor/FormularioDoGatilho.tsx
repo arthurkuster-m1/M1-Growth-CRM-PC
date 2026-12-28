@@ -4,6 +4,7 @@ import { format } from "date-fns";
 
 import { CampoDeTags } from "@/components/automacoes/CampoDeTags";
 import { CampoDeTempo } from "@/components/automacoes/CampoDeTempo";
+import { CamposDoFiltro, Dias as CampoDeDias } from "@/components/listas/CamposDoFiltro";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useEtapasDoFluxo } from "@/app/app/ai/followups/[id]/_components/EtapasDoFluxo";
 import { etapasPorFunil } from "@/hooks/followup/useEtapasDeGatilho";
+import { useListas, usePreviaDoFiltro } from "@/hooks/automacoes/useListas";
 import { usePipelines } from "@/hooks/webhooks/useWebhookSources";
 import {
   CAMPOS_DA_ROTINA,
@@ -43,6 +45,14 @@ import { FREQUENCIAS, type Rotina } from "@/lib/automation/rotina";
 import { MAX_ATRASO_MINUTOS } from "@/lib/followup/api-schemas";
 import { FREQUENCIAS_DA_ROTINA } from "@/lib/followup/vocabulario";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
+import {
+  GATILHO_DA_LISTA,
+  GATILHO_SUMIDO,
+  filtroEstaVazio,
+  gatilhoDeClientesSchema,
+  type Filtro,
+  type GatilhoDeClientes,
+} from "@/lib/listas/filtro";
 import { Plus, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -222,6 +232,14 @@ function DoEvento({ g, onChange }: { g: GatilhoDeEvento; onChange: (g: GatilhoDe
         </>
       )}
 
+      {(g.evento === GATILHO_SUMIDO || g.evento === GATILHO_DA_LISTA) && (
+        <DeClientes
+          evento={g.evento}
+          config={g.config}
+          onChange={(config) => onChange({ ...g, config })}
+        />
+      )}
+
       <Condicoes
         campos={CAMPOS_POR_GATILHO[g.evento]}
         condicoes={g.condicoes}
@@ -235,6 +253,114 @@ function DoEvento({ g, onChange }: { g: GatilhoDeEvento; onChange: (g: GatilhoDe
           onChange(m > 0 ? { ...resto, atrasoMinutos: m } : resto);
         }}
       />
+    </div>
+  );
+}
+
+/** «Cliente sumido» e «Clientes de uma lista»: quem entra e de quanto em quanto tempo repete. */
+function DeClientes({
+  evento,
+  config,
+  onChange,
+}: {
+  evento: string;
+  config: Config;
+  onChange: (c: Config) => void;
+}) {
+  const sumido = evento === GATILHO_SUMIDO;
+  const listas = useListas(!sumido);
+  const lido = gatilhoDeClientesSchema.safeParse(config);
+  const g: GatilhoDeClientes = lido.success ? lido.data : gatilhoDeClientesSchema.parse({});
+  const gravar = (patch: Partial<GatilhoDeClientes>) => onChange({ ...g, ...patch });
+  const mudarFiltro = (filtro: Filtro) => gravar({ filtro });
+  const usaLista = !sumido && g.lista_id !== null;
+  const previa = usePreviaDoFiltro(!usaLista && !filtroEstaVazio(g.filtro) ? g.filtro : null);
+  const escolhida = listas.data?.find((l) => l.id === g.lista_id);
+
+  return (
+    <div className="space-y-4">
+      {sumido && (
+        <CampoDeDias
+          id="gatilho-sumido"
+          rotulo="Sumido há quantos dias"
+          ajuda="Sem mensagem dele, visita nem compra. 30 = um mês, 150 = cinco meses."
+          valor={g.filtro.sumido_ha_dias}
+          onChange={(v) => mudarFiltro({ ...g.filtro, sumido_ha_dias: v })}
+        />
+      )}
+      {!sumido && (
+        <div className="space-y-2">
+          <Label htmlFor="gatilho-lista">Qual lista</Label>
+          <Select
+            value={g.lista_id ?? "filtro"}
+            onValueChange={(v) => gravar({ lista_id: v === "filtro" ? null : v })}
+          >
+            <SelectTrigger id="gatilho-lista">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="filtro">Filtrar aqui mesmo</SelectItem>
+              {(listas.data ?? []).map((l) => (
+                <SelectItem key={l.id} value={l.id}>
+                  {l.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {escolhida && (
+            <p className="text-sm text-muted-foreground">{escolhida.total} na lista agora.</p>
+          )}
+        </div>
+      )}
+      {!usaLista && (
+        <>
+          <CamposDoFiltro
+            id="gatilho-filtro"
+            filtro={g.filtro}
+            onChange={mudarFiltro}
+            semSumido={sumido}
+          />
+          {previa.data && (
+            <Explicacao>
+              {previa.data.total === 1
+                ? "1 cliente se encaixa agora."
+                : `${previa.data.total} clientes se encaixam agora.`}
+            </Explicacao>
+          )}
+        </>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="gatilho-por-dia">Quantas pessoas por dia (opcional)</Label>
+        <Input
+          id="gatilho-por-dia"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1000}
+          placeholder="Sem limite"
+          value={g.por_dia ?? ""}
+          onChange={(e) => {
+            const n = Math.floor(Number(e.target.value));
+            gravar({ por_dia: n > 0 ? Math.min(n, 1000) : null });
+          }}
+        />
+        <p className="text-sm text-muted-foreground">Espalhadas das 9h às 18h.</p>
+      </div>
+      <CampoDeDias
+        id="gatilho-repetir"
+        rotulo="Repetir para a mesma pessoa a cada (dias)"
+        ajuda={
+          sumido
+            ? "Vazio: uma vez, e de novo só se ela voltar e sumir outra vez."
+            : "Vazio: uma vez só por pessoa."
+        }
+        valor={g.repetir_dias || null}
+        onChange={(v) => gravar({ repetir_dias: v ?? 0 })}
+      />
+      <Explicacao>
+        Confere de hora em hora, até 200 pessoas por vez. Ao ligar, já começa com quem se encaixa
+        hoje: confira o limite por dia em «Ajustes».
+      </Explicacao>
     </div>
   );
 }

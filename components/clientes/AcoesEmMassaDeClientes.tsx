@@ -1,6 +1,7 @@
 "use client";
 
 import { usePlanoAbre } from "@/hooks/auth/usePlano";
+import { AdicionarNaListaDialog } from "@/components/listas/AdicionarNaListaDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -55,6 +56,7 @@ export function AcoesEmMassaDeClientes({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [naLista, setNaLista] = useState(false);
   const [trabalhando, setTrabalhando] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [campanhaId, setCampanhaId] = useState("");
@@ -179,6 +181,16 @@ export function AcoesEmMassaDeClientes({
   const lista = campanhas.data ?? [];
   return (
     <>
+      {naLista ? (
+        <AdicionarNaListaDialog
+          contatoIds={contatoIds}
+          onFechar={() => setNaLista(false)}
+          onPronto={() => {
+            setNaLista(false);
+            aoLimpar();
+          }}
+        />
+      ) : null}
       <div
         data-lote-selecionados={n}
         className="fixed bottom-20 left-1/2 z-40 flex w-fit max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-lg md:bottom-6"
@@ -189,6 +201,11 @@ export function AcoesEmMassaDeClientes({
         <Button size="sm" variant="outline" onClick={() => setDialogo("tag")}>
           {t("Adicionar tag")}
         </Button>
+        {podeGerir && noPlano ? (
+          <Button size="sm" variant="outline" onClick={() => setNaLista(true)}>
+            {t("Adicionar à lista")}
+          </Button>
+        ) : null}
         <Button size="sm" variant="outline" onClick={() => setDialogo("acao")}>
           {t("Registrar ação")}
         </Button>

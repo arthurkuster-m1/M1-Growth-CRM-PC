@@ -1,4 +1,4 @@
-# Mapa da interface do DeskcommCRM
+# Mapa da interface do M1 Growth CRM
 
 > Confirme nomes e disponibilidade no estado atual do produto antes de afirmar que uma tela existe.
 > A lista abaixo é um índice de navegação, não uma cópia congelada de todos os campos.

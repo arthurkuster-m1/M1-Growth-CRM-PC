@@ -50,6 +50,8 @@ export const TRIGGER_LABELS: Record<TriggerEvent, string> = {
   "appointment.completed": "Quando alguém comparecer ao compromisso",
   "appointment.no_show": "Quando alguém faltar ao compromisso",
   "contact.birthday": "No aniversário de um contato",
+  "contact.inactive": "Quando um cliente sumir por N dias",
+  "contact.in_list": "Para os clientes de uma lista",
   // A frase diz o que a regra vê ("uma data do funil"), e não o que o operador
   // escreveu — o campo é escolhido embaixo, e o mesmo rótulo serve para "data
   // do casamento", "vencimento" e "data da prova".

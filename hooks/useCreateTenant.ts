@@ -2,6 +2,7 @@
 import type { InterfaceSettings } from "@/lib/navigation/interface";
 import { useRef } from "react";
 import { createTenantSchema } from "@/lib/schemas/tenant-creation";
+import type { TipoDeCrm } from "@/lib/crm/modelo";
 import { randomId } from "@/lib/random-id";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
@@ -17,6 +18,7 @@ export interface CreateTenantPayload {
   cnpj?: string;
   owner_email: string;
   agencia_lead_id?: string;
+  crm_tipo?: TipoDeCrm;
   owner_interface_settings?: InterfaceSettings;
 }
 

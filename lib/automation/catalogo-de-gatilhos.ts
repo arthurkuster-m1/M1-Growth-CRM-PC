@@ -19,6 +19,11 @@ export const CATEGORIAS_DE_GATILHO = [
     titulo: "CRM e funil",
     descricao: "O lead entrou, andou no funil, foi ganho ou perdido",
   },
+  {
+    id: "clientes",
+    titulo: "Clientes e listas",
+    descricao: "Quem sumiu, quem está devendo, quem está numa lista",
+  },
   { id: "tags", titulo: "Tags", descricao: "Alguém ganhou uma tag" },
   { id: "conversa", titulo: "WhatsApp e conversa", descricao: "Mensagens, respostas e silêncio" },
   { id: "agenda", titulo: "Agenda", descricao: "Horário marcado, confirmado, remarcado ou falta" },
@@ -95,6 +100,20 @@ export const GATILHOS: readonly GatilhoDoCatalogo[] = [
     "Estava ganho ou perdido e voltou",
   ),
   ev("lead.assigned", "crm", "UserCircle", "Responsável mudou", "O lead passou para outra pessoa"),
+  ev(
+    "contact.inactive",
+    "clientes",
+    "Hourglass",
+    "Cliente sumido",
+    "Há tantos dias sem falar, visitar ou comprar, inclusive quem já comprou",
+  ),
+  ev(
+    "contact.in_list",
+    "clientes",
+    "ListChecks",
+    "Clientes de uma lista",
+    "Uma lista sua ou um filtro: compraram, não compraram, parcela atrasada…",
+  ),
   ev(
     "lead.tag_added",
     "tags",
@@ -270,7 +289,11 @@ export function configInicialDoGatilho(g: GatilhoDoCatalogo): Record<string, unk
         ? { dias: 24, unidade: "horas", direcao: "sem_atendimento" }
         : g.ref.evento === "lead.stage_stale"
           ? { dias: 5 }
-          : undefined;
+          : g.ref.evento === "contact.inactive"
+            ? { filtro: { sumido_ha_dias: 30, agendamento: "sem_marcado" }, repetir_dias: 0 }
+            : g.ref.evento === "contact.in_list"
+              ? { lista_id: null, filtro: {}, repetir_dias: 0 }
+              : undefined;
     return {
       kind: "event",
       params: { event_type: g.ref.evento, conditions: [], ...(config ? { config } : {}) },

@@ -22,10 +22,10 @@ const ORG = { orgId: "org-1", name: "Loja", role: "admin", cliente_pela_agenda: 
 const USER = { id: "u-1", is_platform_admin: false, support: null };
 
 vi.mock("@/hooks/auth/AuthProvider", () => ({
-  useActiveOrgSeguro: () => null,
   useUser: () => USER,
   useActiveOrg: () => ORG,
   useAuth: () => ({ user: USER, activeOrg: ORG }),
+  useActiveOrgSeguro: () => ORG,
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("next/navigation", () => ({

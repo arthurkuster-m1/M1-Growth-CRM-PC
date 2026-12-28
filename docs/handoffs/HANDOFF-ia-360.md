@@ -92,7 +92,7 @@ envelhecer — se a wave entregar as tools e ninguém tirar o pacote da dívida,
 `git log HEAD..origin/main` vazio, medido antes de começar).
 ### Wave 1 — o painel do humano · CONCLUÍDA
 
-**Entregue por:** Arquiteto (worktree `DeskcommCRM-ia360-w1-painel`, branch `feat/ia-360-w1-painel`)
+**Entregue por:** Arquiteto (worktree `M1 Growth CRM-ia360-w1-painel`, branch `feat/ia-360-w1-painel`)
 **Commits:** `ddb53bd` (rota) · `259567e` (tela) · `032f038` (observabilidade) · `41e61b2` (prova em tela + mapa vivo)
 
 #### O que mudou
@@ -236,7 +236,7 @@ eu esbarrei deixaria as irmãs quebradas com um álibi de "já foi tratado".
 em 390px o app é inutilizável — o sidebar é fixo em **240px** e não colapsa, sobrando
 ~150px de conteúdo, com campos de formulário de uma letra por linha. Vale para toda
 tela do produto, não só esta. Ponto de quebra medido: **768px é o menor tamanho usável**
-(estouro 0). Isto é decisão de produto (o DeskcommCRM é ferramenta de operação em
+(estouro 0). Isto é decisão de produto (o M1 Growth CRM é ferramenta de operação em
 desktop?) e mexe no shell de todos — **item para o Maestro**, não conserto de wave.
 
 Regressão dos dois fixes: `capacidades-do-agente` + `navegacao` = **14 passed** (o
