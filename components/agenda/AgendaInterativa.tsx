@@ -239,16 +239,20 @@ export function AgendaInterativa({
     : "";
 
   return (
-    <div className={cn("flex min-h-0 flex-col gap-2", className)}>
+    <div className={cn("flex min-h-0 flex-col gap-3", className)}>
       {horarios?.google_cobertura_parcial && (
-        <p role="status" className="text-xs text-warning">
+        <p
+          role="status"
+          className="mx-3 rounded-2xl border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-text sm:mx-4"
+        >
           {t("Ocupação do Google ainda não verificada neste período.")}
         </p>
       )}
       {tipos.length > 1 && (
         <div
           data-testid="tipo-da-grade"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-text-muted"
+          data-sem-gesto
+          className="flex [scrollbar-width:none] items-center gap-2 overflow-x-auto px-3 text-sm whitespace-nowrap text-text-muted sm:flex-wrap sm:px-4 [&::-webkit-scrollbar]:hidden"
         >
           <span className="shrink-0">{t("Horários livres de")}</span>
           {tipos.map((t) => (
@@ -259,10 +263,10 @@ export function AgendaInterativa({
               aria-pressed={t.id === tipo?.id}
               onClick={() => onEscolherTipo(t.id)}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 transition-colors duration-fast",
+                "inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 font-medium transition-colors duration-fast lg:min-h-8 lg:px-3",
                 t.id === tipo?.id
-                  ? "border-transparent bg-accent text-accent-foreground"
-                  : "border-border hover:border-border-strong hover:text-text",
+                  ? "border-transparent bg-accent-soft text-primary"
+                  : "border-border bg-card hover:bg-secondary hover:text-text",
               )}
             >
               {t.nome}
@@ -284,7 +288,7 @@ export function AgendaInterativa({
           data-testid="motivo-da-grade"
           data-motivo={motivo}
           role="status"
-          className="bg-surface-sunken rounded-sm border border-border px-3 py-2 text-xs leading-4 text-text-muted"
+          className="mx-3 rounded-2xl bg-secondary/60 px-4 py-3 text-sm text-text-muted sm:mx-4"
         >
           {motivo === "sem-jornada" ? (
             <>
@@ -330,9 +334,9 @@ export function AgendaInterativa({
         <div
           data-testid="confirmar-remarcacao"
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-accent/50 bg-accent-soft px-3 py-2"
+          className="mx-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent-soft px-4 py-3 sm:mx-4"
         >
-          <p className="text-xs leading-4 text-text">
+          <p className="text-sm text-text">
             {t("Remarcar")} <span className="font-semibold">{nomeDoPendente}</span> {t("para")}{" "}
             <span className="font-semibold">
               {format(
@@ -360,13 +364,13 @@ export function AgendaInterativa({
         <div
           data-testid="remarcacao-recusada"
           role="status"
-          className="flex items-center justify-between gap-2 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2"
+          className="mx-3 flex items-center justify-between gap-3 rounded-2xl border border-warning/40 bg-warning-bg px-4 py-3 sm:mx-4"
         >
-          <p className="text-xs leading-4 text-text">{recusa}</p>
+          <p className="text-sm text-text">{recusa}</p>
           <button
             type="button"
             onClick={() => setRecusa(null)}
-            className="inline-flex h-8 shrink-0 items-center rounded-full border bg-card px-3 text-xs font-medium hover:bg-secondary"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary lg:min-h-8"
           >
             {t("Entendi")}
           </button>
@@ -381,7 +385,7 @@ export function AgendaInterativa({
         pessoas={pessoas}
         agendamentos={desenhados}
         onAbrirAgendamento={onAbrirAgendamento}
-        className="min-h-[68dvh] flex-1 sm:min-h-0"
+        className="rounded-t-none border-x-0 border-b-0"
         interacao={
           tipo && onMarcarEm
             ? {

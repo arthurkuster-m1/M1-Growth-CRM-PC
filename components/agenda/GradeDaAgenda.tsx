@@ -32,7 +32,11 @@ import {
 } from "@/lib/agenda/propriedades-do-compromisso";
 
 import { PainelDoDia, Propriedades, SeletorDePropriedades, usePropriedades } from "./PainelDoDia";
-import { janelaComCompromissos, useJanelaDaGrade, type JanelaDaGrade } from "@/lib/agenda/janela-da-grade";
+import {
+  janelaComCompromissos,
+  useJanelaDaGrade,
+  type JanelaDaGrade,
+} from "@/lib/agenda/janela-da-grade";
 import { corDaTrilha, fundoDaTrilha } from "./paleta";
 import { DIAS_DA_VISAO, type Agendamento, type Pessoa, type VisaoDaAgenda } from "./tipos";
 
@@ -55,7 +59,10 @@ const ULTIMA_HORA = 21;
  * A janela de horas EM VIGOR: a que a pessoa escolheu em Configurações (mais o que for preciso para
  * caber os compromissos do período). Sem escolha, vale a de fábrica (07h–21h).
  */
-const JanelaCtx = React.createContext<JanelaDaGrade>({ primeira: PRIMEIRA_HORA, ultima: ULTIMA_HORA });
+const JanelaCtx = React.createContext<JanelaDaGrade>({
+  primeira: PRIMEIRA_HORA,
+  ultima: ULTIMA_HORA,
+});
 const useJanela = () => React.useContext(JanelaCtx);
 const horasDa = (j: JanelaDaGrade) =>
   Array.from({ length: j.ultima - j.primeira + 1 }, (_, i) => j.primeira + i);
@@ -365,7 +372,7 @@ function CamadaDeMarcacao({
                 ? "cursor-pointer hover:bg-accent-soft"
                 : // Horário indisponível (fora da jornada, ocupado, no passado ou travado): cinza,
                   // para o que está LIVRE — branco, clicável — se destacar, como no Google Agenda.
-                  cn("cursor-default", !interacao.carregando && "bg-secondary/60"),
+                  cn("cursor-default", !interacao.carregando && "bg-secondary/35"),
             )}
             style={{
               top: pixelsDe(minuto - janela.primeira * 60),
@@ -478,9 +485,9 @@ function BlocoDeAgendamento({
         doGoogle ? `, ${t("ocupado na agenda do Google")}` : ""
       }`}
       className={cn(
-        "absolute flex flex-col items-start overflow-hidden rounded-sm px-1.5 py-0.5 text-left",
-        "border border-border/60 transition-colors duration-fast ease-out",
-        doGoogle ? "cursor-default" : "cursor-pointer hover:border-border-strong",
+        "absolute flex flex-col items-start overflow-hidden rounded-md py-0.5 pr-1.5 pl-2 text-left",
+        "transition-[filter,box-shadow] duration-fast ease-out",
+        doGoogle ? "cursor-default" : "cursor-pointer hover:shadow-md hover:brightness-95",
         // `grab` só quando remarcar é possível: o cursor é a única pista de que
         // o card se move, e prometê-la num card que não se move (ocupação do
         // Google, compromisso cancelado) é o controle decorativo de novo.
@@ -518,21 +525,21 @@ function BlocoDeAgendamento({
             // é neutra de propósito — a agenda de fora não pertence a ninguém da
             // equipe, então não recebe trilha.
             "repeating-linear-gradient(135deg, var(--color-surface-elevated) 0 6px, var(--color-surface) 6px 12px)"
-          : fundoDaTrilha(trilha),
+          : fundoDaTrilha(trilha, 16),
         opacity: doGoogle ? 0.75 : undefined,
       }}
     >
       <span
         aria-hidden
         data-testid={`faixa-${agendamento.id}`}
-        className="absolute inset-y-0 left-0 w-[3px] rounded-l-sm"
+        className="absolute inset-y-1 left-1 w-[3px] rounded-full"
         style={{ backgroundColor: doGoogle ? "var(--color-border-strong)" : corDaTrilha(trilha) }}
       />
-      <span className="ml-1 truncate text-[11px] leading-4 font-semibold text-text">
+      <span className="ml-1 max-w-full truncate text-xs leading-4 font-semibold text-text">
         {agendamento.titulo}
       </span>
       {duracao >= 45 && (
-        <span className="ml-1 truncate text-[10px] leading-3 text-text-muted tabular-nums">
+        <span className="ml-1 max-w-full truncate text-[11px] leading-[14px] text-text-muted tabular-nums">
           {rotuloHora(comeca, fuso)}
           {agendamento.quemSeraAtendido ? ` · ${agendamento.quemSeraAtendido}` : ""}
         </span>
@@ -585,15 +592,11 @@ function ColunaDeHoras() {
   const alturaDaHora = useAlturaDaHora();
   const janela = useJanela();
   return (
-    <div className="w-10 shrink-0 border-r border-border select-none md:w-12" aria-hidden>
-      <div className="h-12 border-b border-border md:h-8" />
+    <div className="w-11 shrink-0 select-none md:w-14" aria-hidden>
+      <div className="sticky top-0 z-20 h-16 border-b border-border/70 bg-card" />
       {horasDa(janela).map((h) => (
-        <div
-          key={h}
-          className="relative border-b border-border/50 text-right"
-          style={{ height: alturaDaHora }}
-        >
-          <span className="absolute -top-1.5 right-1 text-[10px] text-text-subtle tabular-nums">
+        <div key={h} className="relative text-right" style={{ height: alturaDaHora }}>
+          <span className="absolute top-1 right-2 text-[11px] text-text-subtle tabular-nums">
             {String(h).padStart(2, "0")}h
           </span>
         </div>
@@ -635,7 +638,7 @@ function FantasmaDoArraste({
       data-valido={valido}
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-x-0.5 z-20 rounded-sm border-2 border-dashed px-1.5 py-0.5",
+        "pointer-events-none absolute inset-x-0.5 z-20 rounded-md border-2 border-dashed px-1.5 py-0.5",
         valido ? "border-accent bg-accent-soft" : "border-error bg-error-bg",
       )}
       style={{
@@ -643,7 +646,7 @@ function FantasmaDoArraste({
         height: Math.max(pixelsDe(duracaoMin) - 2, 18),
       }}
     >
-      <span className="truncate text-[10px] leading-4 font-semibold text-text">
+      <span className="truncate text-[11px] leading-4 font-semibold text-text">
         {valido ? rotuloHora(new Date(proposta.instante!), fuso) : t(proposta.razao)}
       </span>
     </div>
@@ -696,8 +699,8 @@ function ColunaDeDia({
     <div
       data-testid={`coluna-dia-${format(dia, "yyyy-MM-dd")}`}
       className={cn(
-        "relative min-w-0 flex-1 border-r border-border last:border-r-0",
-        destacado && "bg-surface-elevated/40",
+        "relative min-w-0 flex-1 border-l border-border/50",
+        destacado && "bg-accent-soft/40",
       )}
     >
       <div
@@ -717,21 +720,29 @@ function ColunaDeDia({
             : undefined
         }
         className={cn(
-          // No celular o cabeçalho empilha a sigla e o número, como no Google Agenda; no desktop
-          // continua numa linha só.
-          "sticky top-0 z-20 flex h-12 flex-col items-center justify-center gap-0.5 border-b border-border bg-surface px-1 md:h-8 md:flex-row md:gap-1.5 md:px-2",
-          aoEscolherDia && "cursor-pointer hover:bg-secondary/60",
-          escolhido && "after:pointer-events-none after:absolute after:inset-0 after:bg-accent/10",
+          // A sigla em cima e o número grande embaixo. A altura é a mesma da `ColunaDeHoras`.
+          "group sticky top-0 z-20 flex h-16 flex-col items-center justify-center gap-0.5 border-b border-border/70 bg-card px-1",
+          aoEscolherDia && "cursor-pointer",
         )}
       >
-        <span className="truncate text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+        <span
+          className={cn(
+            "truncate text-xs font-medium first-letter:uppercase",
+            ehHoje ? "text-primary" : "text-text-muted",
+          )}
+        >
           {/* Três letras sempre ("dom", "seg"…): o nome inteiro estoura a coluna estreita do celular. */}
           {format(dia, "EEEE", { locale: localeDaData }).replace(".", "").slice(0, 3)}
         </span>
         <span
           className={cn(
-            "flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs tabular-nums md:h-5 md:min-w-5 md:text-[11px]",
-            ehHoje ? "bg-deep font-bold text-deep-foreground" : "text-text",
+            "grid h-8 w-8 place-items-center rounded-full text-base font-semibold tabular-nums transition-colors",
+            ehHoje
+              ? "bg-primary text-primary-foreground"
+              : escolhido
+                ? "bg-accent-soft text-primary"
+                : cn("text-text", aoEscolherDia && "group-hover:bg-secondary"),
+            ehHoje && escolhido && "ring-2 ring-primary/30",
           )}
         >
           {format(dia, "d")}
@@ -753,7 +764,7 @@ function ColunaDeDia({
         style={{ height: horasDa(janela).length * alturaDaHora }}
       >
         {horasDa(janela).map((h) => (
-          <div key={h} className="border-b border-border/50" style={{ height: alturaDaHora }} />
+          <div key={h} className="border-b border-border/40" style={{ height: alturaDaHora }} />
         ))}
         {interacao && (
           <CamadaDeMarcacao
@@ -852,12 +863,12 @@ function VisaoDeMes({
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <div className="grid grid-cols-7 border-b border-border">
+    <div className="flex flex-col">
+      <div className="grid grid-cols-7 border-b border-border/70">
         {semanas[0]?.map((d) => (
           <div
             key={`cab-${d.toISOString()}`}
-            className="px-2 py-1.5 text-center text-[11px] font-semibold tracking-wide text-text-muted uppercase"
+            className="px-1 py-2.5 text-center text-xs font-medium text-text-muted first-letter:uppercase"
           >
             {format(d, "EEEEEE", { locale: localeDaData }).replace(".", "")}
           </div>
@@ -899,17 +910,17 @@ function VisaoDeMes({
               }
               className={cn(
                 "cursor-pointer",
-                "min-h-14 min-w-0 border-r border-b border-border p-0.5 md:min-h-24 md:p-1",
-                !doMes && "bg-surface-elevated/30",
-                chaveDoDia(d) === escolhido && "bg-accent/10 ring-1 ring-accent/50 ring-inset",
+                "min-h-14 min-w-0 border-b border-l border-border/50 p-1 transition-colors first:border-l-0 hover:bg-secondary/40 md:min-h-28 md:p-1.5 [&:nth-child(7n+1)]:border-l-0",
+                !doMes && "bg-secondary/30",
+                chaveDoDia(d) === escolhido && "bg-accent-soft/60 hover:bg-accent-soft/60",
               )}
             >
-              <div className="mb-1 flex items-center justify-between px-0.5">
+              <div className="mb-1 flex items-center justify-center gap-1 md:justify-between">
                 <span
                   className={cn(
-                    "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] tabular-nums",
+                    "grid h-7 w-7 place-items-center rounded-full text-sm tabular-nums",
                     chaveDoDia(d) === chaveDoDiaDoInstante(agora, fuso)
-                      ? "bg-accent font-semibold text-accent-foreground"
+                      ? "bg-primary font-semibold text-primary-foreground"
                       : doMes
                         ? "text-text"
                         : "text-text-subtle",
@@ -918,7 +929,7 @@ function VisaoDeMes({
                   {format(d, "d")}
                 </span>
                 {doDia.length > 3 && (
-                  <span className="text-[10px] text-text-subtle tabular-nums">
+                  <span className="hidden text-[11px] text-text-subtle tabular-nums md:inline">
                     +{doDia.length - 3}
                   </span>
                 )}
@@ -936,7 +947,7 @@ function VisaoDeMes({
                   />
                 ))}
               </div>
-              <div className="hidden space-y-0.5 md:block">
+              <div className="hidden space-y-1 md:block">
                 {doDia.slice(0, 3).map((c) => {
                   const trilha = pessoas.find((p) => p.id === c.responsavelId)?.trilha ?? 1;
                   const abre = onAbrir !== undefined && c.origem !== "google_sync";
@@ -980,17 +991,17 @@ function VisaoDeMes({
                       // nada.
                       data-origem={c.origem}
                       className={cn(
-                        "flex items-center gap-1 rounded-sm px-1 py-0.5",
+                        "flex items-center gap-1.5 rounded-md px-1.5 py-0.5",
                         abre && "cursor-pointer hover:brightness-95",
                       )}
-                      style={{ background: fundoDaTrilha(trilha, 22) }}
+                      style={{ background: fundoDaTrilha(trilha, 16) }}
                     >
                       <span
                         aria-hidden
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: corDaTrilha(trilha) }}
                       />
-                      <span className="truncate text-[10px] leading-4 text-text">
+                      <span className="truncate text-[11px] leading-4 text-text">
                         {rotuloHora(new Date(c.comeca), fuso)} {c.titulo}
                       </span>
                     </div>
@@ -1335,42 +1346,42 @@ export function GradeDaAgenda({
   const corpoDasColunas = (noBloco: PropriedadesNoBloco | null) => (
     <AlturaDaHoraCtx.Provider value={alturaDaHora}>
       <JanelaCtx.Provider value={janela}>
-      <PropriedadesNoBlocoCtx.Provider value={noBloco}>
-        {/* A rolagem mora AQUI dentro, e não na página: `html, body` têm `overflow-x: hidden` no
+        <PropriedadesNoBlocoCtx.Provider value={noBloco}>
+          {/* A rolagem mora AQUI dentro, e não na página: `html, body` têm `overflow-x: hidden` no
             globals.css, então uma grade que estourasse a largura simplesmente sumiria pela direita,
-            sem barra para trazê-la de volta. Na semana e nos 3 dias a grade tem altura própria e o
-            painel do dia fica embaixo dela, na rolagem da grade inteira. */}
-        <div
-          ref={gradeRef}
-          className={cn(
-            "flex overflow-auto",
-            visao === "dia" ? "min-h-0 flex-1" : "h-[min(60dvh,36rem)] shrink-0",
-          )}
-        >
-          <ColunaDeHoras />
-          <div className="flex min-w-0 flex-1">
-            {dias.map((d) => (
-              <ColunaDeDia
-                key={d.toISOString()}
-                dia={d}
-                agora={agora}
-                fuso={fuso}
-                agendamentos={agendamentos}
-                pessoas={pessoas}
-                onAbrir={onAbrirAgendamento}
-                destacado={
-                  visao === "semana" && chaveDoDia(d) === chaveDoDiaDoInstante(agora, fuso)
-                }
-                interacao={interacao}
-                proposta={proposta}
-                arrasteDoCard={arrasteDoCard}
-                escolhido={visao !== "dia" ? chaveDoDia(d) === diaAberto : undefined}
-                aoEscolherDia={visao !== "dia" ? () => setDiaDoPainel(chaveDoDia(d)) : undefined}
-              />
-            ))}
+            sem barra para trazê-la de volta. A grade tem altura própria nas três visões de
+            horas; o painel do dia fica embaixo dela, na rolagem da página. */}
+          <div
+            ref={gradeRef}
+            className={cn(
+              "flex overflow-auto",
+              visao === "dia" ? "h-[min(70dvh,44rem)] shrink-0" : "h-[min(64dvh,40rem)] shrink-0",
+            )}
+          >
+            <ColunaDeHoras />
+            <div className="flex min-w-0 flex-1">
+              {dias.map((d) => (
+                <ColunaDeDia
+                  key={d.toISOString()}
+                  dia={d}
+                  agora={agora}
+                  fuso={fuso}
+                  agendamentos={agendamentos}
+                  pessoas={pessoas}
+                  onAbrir={onAbrirAgendamento}
+                  destacado={
+                    visao === "semana" && chaveDoDia(d) === chaveDoDiaDoInstante(agora, fuso)
+                  }
+                  interacao={interacao}
+                  proposta={proposta}
+                  arrasteDoCard={arrasteDoCard}
+                  escolhido={visao !== "dia" ? chaveDoDia(d) === diaAberto : undefined}
+                  aoEscolherDia={visao !== "dia" ? () => setDiaDoPainel(chaveDoDia(d)) : undefined}
+                />
+              ))}
+            </div>
           </div>
-        </div>
-      </PropriedadesNoBlocoCtx.Provider>
+        </PropriedadesNoBlocoCtx.Provider>
       </JanelaCtx.Provider>
     </AlturaDaHoraCtx.Provider>
   );
@@ -1380,8 +1391,7 @@ export function GradeDaAgenda({
       data-testid="grade-da-agenda"
       data-visao={visao}
       className={cn(
-        "flex min-h-0 flex-col rounded-3xl border border-border bg-surface",
-        visao === "dia" || visao === "mes" ? "overflow-hidden" : "overflow-y-auto",
+        "flex flex-col overflow-hidden rounded-3xl border border-border bg-card",
         className,
       )}
     >
@@ -1398,7 +1408,7 @@ export function GradeDaAgenda({
       ) : (
         <>
           {visao === "dia" ? (
-            <div className="flex shrink-0 justify-end border-b border-border px-2 py-1">
+            <div className="flex shrink-0 justify-end border-b border-border/70 px-3 py-1.5">
               <SeletorDePropriedades escolhidas={propriedades} gravar={gravarPropriedades} />
             </div>
           ) : null}

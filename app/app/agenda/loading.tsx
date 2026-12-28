@@ -8,8 +8,9 @@ import { AgendaCarregando } from "@/components/agenda/estados";
  */
 export default function AgendaLoading() {
   return (
-    <div className="flex h-full flex-col gap-6 p-0 sm:p-6">
-      <div className="h-14" />
+    <div className="flex h-full flex-col gap-4 p-0 sm:gap-5 sm:px-5 sm:py-5">
+      {/* o lugar da capa colorida */}
+      <div className="h-52 shrink-0 rounded-3xl border border-border bg-card" />
       <AgendaCarregando />
     </div>
   );

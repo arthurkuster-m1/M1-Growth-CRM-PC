@@ -24,6 +24,7 @@ import type { Agendamento, VisaoDaAgenda } from "@/components/agenda/tipos";
 import { ancoraLocalDoDia } from "@/lib/agenda/semana-semente";
 import { direcaoDoGesto, gestoPodeComecarEm } from "@/lib/agenda/gesto-de-troca";
 import { recorteDaGrade as recorteDaGradeDe } from "@/lib/agenda/recorte-da-grade";
+import { Capa } from "@/components/marketing/Capa";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,7 +34,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAgendamentos } from "@/hooks/agenda/useAgendamentos";
 import { usePessoasDaAgenda } from "@/hooks/agenda/usePessoasDaAgenda";
-import { ArrowsClockwise, CalendarPlus, CaretDown, CaretLeft, CaretRight } from "@/lib/ui/icons";
+import {
+  ArrowsClockwise,
+  CalendarBlank,
+  CalendarPlus,
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+} from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 /** As visões do menu, na ordem do Google Agenda. */
@@ -424,7 +432,7 @@ export function AgendaClient({
       data-testid="tela-agenda"
       data-fonte={agendamentosIniciais.length > 0 ? "api" : "api-sem-dado"}
       data-fuso={fusoDeApresentacao ?? "organizacao"}
-      className="flex h-full w-full max-w-full min-w-0 flex-col gap-3 overflow-x-clip p-2 sm:gap-6 sm:p-6"
+      className="flex w-full max-w-full min-w-0 flex-col gap-4 overflow-x-clip p-0 sm:gap-5 sm:px-5 sm:py-5"
     >
       {/*
         Em Suspense porque `useSearchParams` obriga: sem a fronteira, o Next
@@ -436,15 +444,25 @@ export function AgendaClient({
         <EntradaDaAgenda />
       </React.Suspense>
 
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight">{t("Agenda")}</h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">
-            {t("O que está marcado, com quem, e quem atende — seu e da equipe.")}
-          </p>
-        </div>
-        <div className="flex w-full min-w-0 flex-col items-center gap-3 sm:w-auto sm:flex-row sm:justify-end sm:gap-2">
-          {/*
+      {/* O título e a ação principal na capa colorida, como nas outras páginas do app. */}
+      <Capa
+        tom="green"
+        icone={<CalendarBlank weight="duotone" aria-hidden />}
+        comTexto
+        className="rounded-3xl"
+      >
+        <header className="relative z-10 flex flex-col gap-5 p-6 sm:p-8">
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="text-xs font-semibold tracking-wider uppercase opacity-80">
+              {t("Atendimento")}
+            </span>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-4xl">{t("Agenda")}</h1>
+            <p className="max-w-2xl text-sm opacity-90 sm:text-base">
+              {t("O que está marcado, com quem, e quem atende — seu e da equipe.")}
+            </p>
+          </div>
+          <div className="flex w-full min-w-0 flex-col gap-2 empty:hidden sm:flex-row sm:flex-wrap sm:items-center">
+            {/*
             DESABILITADO COM O MOTIVO À VISTA, e não ligado a um `onClick` vazio.
             Enquanto a frente 1 não expõe `/api/v1/agenda` não há o que marcar, e
             um botão primário, com cor de ação e sem `disabled`, que não faz nada
@@ -456,214 +474,215 @@ export function AgendaClient({
             hover não existe para quem usa toque, que é o dono de clínica no
             celular.
           */}
-          {podeMarcar && !tipo && (
-            // Sem NENHUM tipo de agendamento cadastrado não há o que marcar — e
-            // isto é diferente de "a API não existe": a ação faz sentido, falta
-            // configuração. Por isso o motivo à vista, e não um botão mudo.
-            //
-            // `podeMarcar` vem ANTES de `!tipo`, e a ordem é o ponto: para quem
-            // só lê não existe botão desabilitado a explicar, então o motivo
-            // seria conversa sobre um gesto que não está na tela dele.
-            <span
-              data-testid="motivo-novo-agendamento"
-              className="hidden text-xs text-text-subtle sm:inline"
-            >
-              {t("Cadastre um tipo de agendamento para começar")}
-            </span>
-          )}
-          {/* PRIMEIRA PORTA da escrita nesta tela. Quem só lê não vê o botão: o
+            {podeMarcar && !tipo && (
+              // Sem NENHUM tipo de agendamento cadastrado não há o que marcar — e
+              // isto é diferente de "a API não existe": a ação faz sentido, falta
+              // configuração. Por isso o motivo à vista, e não um botão mudo.
+              //
+              // `podeMarcar` vem ANTES de `!tipo`, e a ordem é o ponto: para quem
+              // só lê não existe botão desabilitado a explicar, então o motivo
+              // seria conversa sobre um gesto que não está na tela dele.
+              <span data-testid="motivo-novo-agendamento" className="order-last text-sm opacity-90">
+                {t("Cadastre um tipo de agendamento para começar")}
+              </span>
+            )}
+            {/* PRIMEIRA PORTA da escrita nesta tela. Quem só lê não vê o botão: o
               403 da rota nunca chega a ser oferecido, e o rótulo segue igual (a
               spec e2e o acha por papel/rótulo, e não muda). */}
-          {contaConectada && podeMarcar && (
+            {contaConectada && podeMarcar && (
+              <Button
+                variant="ghost"
+                className="order-1 hidden h-11 gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold text-white hover:bg-white/25 hover:text-white sm:inline-flex lg:h-10"
+                data-testid="sincronizar-google"
+                disabled={sincronizando}
+                onClick={sincronizarComGoogle}
+              >
+                <ArrowsClockwise size={14} weight="bold" aria-hidden />
+                <span>{sincronizando ? t("Sincronizando…") : t("Sincronizar com Google")}</span>
+              </Button>
+            )}
+            {podeMarcar && (
+              <Button
+                className="h-11 w-full gap-2 rounded-full bg-white px-5 text-sm font-semibold text-neutral-900 hover:bg-white/90 sm:w-auto lg:h-10"
+                disabled={!tipo}
+                // `data-testid` porque o RÓTULO deixou de ser estável: até este PR
+                // ele era literal, e `agenda-escopo-da-organizacao.spec.ts` o acha
+                // por `getByRole("button", { name: /Novo agendamento/i })`. Com o
+                // texto passando por `t()`, casar por rótulo passa a depender do
+                // idioma da conta de teste — hoje passa porque a conta nasce em
+                // português, mas é acoplamento que não precisa existir. O testid é
+                // o caminho estável; trocar a spec para usá-lo é decisão de quem a
+                // escreveu, e vai anotada no PR.
+                data-testid="novo-agendamento"
+                title={tipo ? undefined : t("Cadastre um tipo de agendamento para começar")}
+                onClick={abrirMarcacao}
+              >
+                <CalendarPlus size={18} weight="bold" aria-hidden />
+                <span>{t("Novo agendamento")}</span>
+              </Button>
+            )}
+          </div>
+        </header>
+      </Capa>
+
+      {/* UM cartão só: a barra do período em cima, o calendário e o dia escolhido embaixo. */}
+      <section
+        aria-label={t("Calendário")}
+        className="flex min-w-0 flex-col gap-3 overflow-hidden rounded-3xl border border-border bg-card shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3 sm:gap-3 sm:px-4 sm:pt-4">
+          <div className="contents sm:flex sm:min-w-0 sm:items-center sm:gap-1">
+            {/* "Hoje" é o hoje DA ORGANIZAÇÃO. Com `new Date()` o botão desfazia a âncora do servidor
+              e devolvia a semana do navegador. Fica ao lado da seleção de data. */}
             <Button
               variant="outline"
-              size="sm"
-              className="hidden h-9 gap-2 rounded-full px-3 text-xs sm:inline-flex lg:h-8"
-              data-testid="sincronizar-google"
-              disabled={sincronizando}
-              onClick={sincronizarComGoogle}
+              className="order-1 h-11 shrink-0 rounded-full px-4 text-sm font-semibold sm:order-none lg:h-9"
+              onClick={() => setAncora(ancoraLocalDoDia(hojeNaOrganizacao))}
             >
-              <ArrowsClockwise size={14} weight="bold" aria-hidden />
-              <span>{sincronizando ? t("Sincronizando…") : t("Sincronizar com Google")}</span>
+              {t("Hoje")}
             </Button>
-          )}
-          {podeMarcar && (
+            {/* seta, nome do dia ou da semana no centro, seta */}
             <Button
-              size="sm"
-              className="h-10 w-full max-w-xs gap-2 rounded-full px-4 text-sm sm:h-9 sm:w-auto sm:max-w-none sm:px-3 sm:text-xs lg:h-8"
-              disabled={!tipo}
-              // `data-testid` porque o RÓTULO deixou de ser estável: até este PR
-              // ele era literal, e `agenda-escopo-da-organizacao.spec.ts` o acha
-              // por `getByRole("button", { name: /Novo agendamento/i })`. Com o
-              // texto passando por `t()`, casar por rótulo passa a depender do
-              // idioma da conta de teste — hoje passa porque a conta nasce em
-              // português, mas é acoplamento que não precisa existir. O testid é
-              // o caminho estável; trocar a spec para usá-lo é decisão de quem a
-              // escreveu, e vai anotada no PR.
-              data-testid="novo-agendamento"
-              title={tipo ? undefined : t("Cadastre um tipo de agendamento para começar")}
-              onClick={abrirMarcacao}
+              variant="ghost"
+              size="icon"
+              className="shrink-0 rounded-full"
+              aria-label={t("Período anterior")}
+              data-testid="periodo-anterior"
+              onClick={() => setAncora((d) => addDays(d, -passo))}
             >
-              <CalendarPlus size={14} weight="bold" aria-hidden />
-              <span>{t("Novo agendamento")}</span>
+              <CaretLeft size={16} weight="bold" aria-hidden />
             </Button>
-          )}
-        </div>
-      </header>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center justify-start gap-0 sm:flex-none sm:gap-1.5">
-          {/* "Hoje" é o hoje DA ORGANIZAÇÃO. Com `new Date()` o botão desfazia a âncora do servidor
-              e devolvia a semana do navegador. Fica ao lado da seleção de data. */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 shrink-0 rounded-full px-3 text-xs font-bold sm:px-4 lg:h-8"
-            onClick={() => setAncora(ancoraLocalDoDia(hojeNaOrganizacao))}
-          >
-            {t("Hoje")}
-          </Button>
-          {/* seta, nome do dia ou da semana no centro, seta */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("Período anterior")}
-            data-testid="periodo-anterior"
-            onClick={() => setAncora((d) => addDays(d, -passo))}
-          >
-            <CaretLeft size={16} weight="bold" aria-hidden />
-          </Button>
-          {/* `first-letter:uppercase` e NÃO `capitalize`: o `capitalize` do CSS maiúscula toda
+            {/* `first-letter:uppercase` e NÃO `capitalize`: o `capitalize` do CSS maiúscula toda
               palavra, e o date-fns em pt-br devolve "23 de ago" — virava "23 De Ago". */}
-          <span
-            data-testid="periodo"
-            className="hidden min-w-[11rem] text-center text-sm font-semibold text-balance first-letter:uppercase sm:inline"
-          >
-            {periodo}
-          </span>
-          <span
-            data-testid="periodo-curto"
-            className="min-w-0 flex-1 truncate text-center text-xs font-semibold first-letter:uppercase sm:hidden"
-          >
-            {periodoCurto}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("Próximo período")}
-            data-testid="periodo-seguinte"
-            onClick={() => setAncora((d) => addDays(d, passo))}
-          >
-            <CaretRight size={16} weight="bold" aria-hidden />
-          </Button>
-        </div>
+            <span
+              data-testid="periodo"
+              className="hidden min-w-[11rem] text-center text-base font-bold tracking-tight text-balance first-letter:uppercase sm:inline"
+            >
+              {periodo}
+            </span>
+            <span
+              data-testid="periodo-curto"
+              className="min-w-0 flex-1 basis-[calc(100%-7rem)] truncate text-center text-base font-bold tracking-tight first-letter:uppercase sm:hidden"
+            >
+              {periodoCurto}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0 rounded-full"
+              aria-label={t("Próximo período")}
+              data-testid="periodo-seguinte"
+              onClick={() => setAncora((d) => addDays(d, passo))}
+            >
+              <CaretRight size={16} weight="bold" aria-hidden />
+            </Button>
+          </div>
 
-        {/* `flex-wrap` pelo mesmo motivo da vitrine, e aqui é conserto de CLASSE e
+          {/* `flex-wrap` pelo mesmo motivo da vitrine, e aqui é conserto de CLASSE e
             não de instância: esta linha passou no gate por sorte de largura (a
             organização de teste tem cinco pessoas), não por estar certa. Com mais
             gente no filtro, ela estoura igual — e o `overflow-x: hidden` corta o
             alternador de visão em silêncio. */}
-        {/* No celular o grupo "se desmancha" (`contents`): o menu de visões fica na linha do Hoje, e o
+          {/* No celular o grupo "se desmancha" (`contents`): o menu de visões fica na linha do Hoje, e o
             filtro de atendentes desce para uma linha própria, antes do calendário. */}
-        <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-          <div className="order-last w-full sm:order-none sm:w-auto">
-            {podeGerenciarEquipe ? (
-              <FiltroDaAgenda
-                pessoas={pessoas}
-                tipos={tiposIniciais.map((x) => x.nome)}
-                pessoasEscolhidas={pessoasEscolhidas}
-                tiposEscolhidos={tiposEscolhidos}
-                aoMudarPessoas={setPessoasEscolhidas}
-                aoMudarTipos={setTiposEscolhidos}
-              />
-            ) : (
-              <FiltroDePessoas pessoas={pessoas} isolada={isolada} onIsolar={setIsolada} />
-            )}
-          </div>
-          {/* O MENU DE VISÕES, como no Google Agenda: um botão com a visão atual que abre a lista
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+            <div className="order-2 min-w-0 flex-1 sm:order-none sm:flex-none">
+              {podeGerenciarEquipe ? (
+                <FiltroDaAgenda
+                  pessoas={pessoas}
+                  tipos={tiposIniciais.map((x) => x.nome)}
+                  pessoasEscolhidas={pessoasEscolhidas}
+                  tiposEscolhidos={tiposEscolhidos}
+                  aoMudarPessoas={setPessoasEscolhidas}
+                  aoMudarTipos={setTiposEscolhidos}
+                />
+              ) : (
+                <FiltroDePessoas pessoas={pessoas} isolada={isolada} onIsolar={setIsolada} />
+              )}
+            </div>
+            {/* O MENU DE VISÕES, como no Google Agenda: um botão com a visão atual que abre a lista
               (Dia, 3 dias, Semana, Mês). Vale no celular e no computador. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                data-testid="alternador-de-visao"
-                aria-label={t("Escolher a visualização")}
-                className="h-9 shrink-0 gap-1.5 rounded-full px-4 text-xs font-bold sm:h-9 sm:gap-2 sm:text-xs lg:h-8"
-              >
-                <span data-testid="visao-atual">
-                  {t(VISOES.find((v) => v.id === visao)?.rotulo ?? "Semana")}
-                </span>
-                <CaretDown size={12} weight="bold" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-40">
-              {VISOES.map((v) => (
-                <DropdownMenuItem
-                  key={v.id}
-                  data-testid={`visao-${v.id}`}
-                  aria-checked={visao === v.id}
-                  onSelect={() => escolherVisao(v.id)}
-                  className={cn(visao === v.id && "font-semibold")}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  data-testid="alternador-de-visao"
+                  aria-label={t("Escolher a visualização")}
+                  className="order-3 h-11 shrink-0 gap-2 rounded-full px-4 text-sm font-semibold sm:order-none lg:h-9"
                 >
-                  {t(v.rotulo)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  <span data-testid="visao-atual">
+                    {t(VISOES.find((v) => v.id === visao)?.rotulo ?? "Semana")}
+                  </span>
+                  <CaretDown size={12} weight="bold" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                {VISOES.map((v) => (
+                  <DropdownMenuItem
+                    key={v.id}
+                    data-testid={`visao-${v.id}`}
+                    aria-checked={visao === v.id}
+                    onSelect={() => escolherVisao(v.id)}
+                    className={cn(visao === v.id && "font-semibold")}
+                  >
+                    {t(v.rotulo)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
-      </div>
 
-      {/* A GRADE INTERATIVA — clicar num bloco livre marca ali, arrastar um card
+        {/* A GRADE INTERATIVA — clicar num bloco livre marca ali, arrastar um card
           remarca. Toda a fiação (a consulta de horários da janela desenhada, a
           proposta de remarcação, o otimismo com volta atrás) mora em
           `AgendaInterativa`; aqui fica só o que esta tela já sabia. */}
-      {/* No celular, arrastar para o lado troca o período (direita→esquerda avança, esquerda→direita
+        {/* No celular, arrastar para o lado troca o período (direita→esquerda avança, esquerda→direita
           volta), como as setas — vale para Dia, 3 dias, Semana e Mês. */}
-      <div
-        className="flex min-h-0 flex-1 flex-col"
-        data-testid="area-do-gesto-da-agenda"
-        onTouchStart={(e) => {
-          gestoDoToque.current =
-            e.touches.length === 1 && gestoPodeComecarEm(e.target)
-              ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY }
-              : null;
-        }}
-        onTouchEnd={(e) => {
-          const inicio = gestoDoToque.current;
-          gestoDoToque.current = null;
-          const fim = e.changedTouches[0];
-          if (!inicio || !fim) return;
-          const direcao = direcaoDoGesto(fim.clientX - inicio.x, fim.clientY - inicio.y);
-          if (direcao !== 0) setAncora((d) => addDays(d, direcao * passo));
-        }}
-        onTouchCancel={() => {
-          gestoDoToque.current = null;
-        }}
-      >
-        <AgendaInterativa
-          fuso={fusoDaAgenda}
-          visao={visao}
-          ancora={ancora}
-          agora={new Date()}
-          pessoas={pessoas}
-          agendamentos={agendamentosDaGrade}
-          recorte={recorteDaGrade}
-          tipos={tiposIniciais.map((t) => ({ id: t.id, nome: t.nome, duracaoMin: t.duracaoMin }))}
-          tipo={tipo ? { id: tipo.id, duracaoMin: tipo.duracaoMin } : null}
-          onEscolherTipo={escolherTipo}
-          // SEGUNDA PORTA: o clique num bloco livre da grade. Sem `onMarcarEm`, a
-          // `AgendaInterativa` não monta a interação, e a grade volta a ser o que
-          // ela é para quem só lê — uma leitura, sem bloco clicável.
-          onMarcarEm={
-            podeMarcar
-              ? (instante) => {
-                  // Clicar num bloco livre abre o NOVO compromisso já nesse horário.
-                  abrirNovoCompromisso({ startsAt: instante, eventTypeId: tipo?.id ?? null });
-                }
-              : undefined
-          }
-          /* Tocar num card abre o detalhe. A prop já atravessava `AgendaInterativa`
+        <div
+          className="flex min-w-0 flex-col"
+          data-testid="area-do-gesto-da-agenda"
+          onTouchStart={(e) => {
+            gestoDoToque.current =
+              e.touches.length === 1 && gestoPodeComecarEm(e.target)
+                ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY }
+                : null;
+          }}
+          onTouchEnd={(e) => {
+            const inicio = gestoDoToque.current;
+            gestoDoToque.current = null;
+            const fim = e.changedTouches[0];
+            if (!inicio || !fim) return;
+            const direcao = direcaoDoGesto(fim.clientX - inicio.x, fim.clientY - inicio.y);
+            if (direcao !== 0) setAncora((d) => addDays(d, direcao * passo));
+          }}
+          onTouchCancel={() => {
+            gestoDoToque.current = null;
+          }}
+        >
+          <AgendaInterativa
+            fuso={fusoDaAgenda}
+            visao={visao}
+            ancora={ancora}
+            agora={new Date()}
+            pessoas={pessoas}
+            agendamentos={agendamentosDaGrade}
+            recorte={recorteDaGrade}
+            tipos={tiposIniciais.map((t) => ({ id: t.id, nome: t.nome, duracaoMin: t.duracaoMin }))}
+            tipo={tipo ? { id: tipo.id, duracaoMin: tipo.duracaoMin } : null}
+            onEscolherTipo={escolherTipo}
+            // SEGUNDA PORTA: o clique num bloco livre da grade. Sem `onMarcarEm`, a
+            // `AgendaInterativa` não monta a interação, e a grade volta a ser o que
+            // ela é para quem só lê — uma leitura, sem bloco clicável.
+            onMarcarEm={
+              podeMarcar
+                ? (instante) => {
+                    // Clicar num bloco livre abre o NOVO compromisso já nesse horário.
+                    abrirNovoCompromisso({ startsAt: instante, eventTypeId: tipo?.id ?? null });
+                  }
+                : undefined
+            }
+            /* Tocar num card abre o detalhe. A prop já atravessava `AgendaInterativa`
            e `GradeDaAgenda` e chegava `undefined` aqui: o toque não fazia nada, e
            o detalhe só abria por `?compromisso=`, que apenas o Histórico e o Radar
            linkavam. Reusa o MESMO parâmetro que `EntradaDaAgenda` já lê — e `push`,
@@ -672,15 +691,15 @@ export function AgendaClient({
            sem ele, abrir um card trocava a URL por só `?compromisso=`, o fecho
            não achava tipo nenhum para manter e o F5 seguinte voltava ao
            primeiro (#1657). */
-          onAbrirAgendamento={(id) => {
-            const parametros = new URLSearchParams();
-            if (tipo) parametros.set("tipo", tipo.id);
-            parametros.set("compromisso", id);
-            router.push(`/app/agenda?${parametros.toString()}`);
-          }}
-          className="min-h-0 flex-1"
-        />
-      </div>
+            onAbrirAgendamento={(id) => {
+              const parametros = new URLSearchParams();
+              if (tipo) parametros.set("tipo", tipo.id);
+              parametros.set("compromisso", id);
+              router.push(`/app/agenda?${parametros.toString()}`);
+            }}
+          />
+        </div>
+      </section>
 
       <CartaoDaConexaoGoogle
         configurado={googleConfigurado}

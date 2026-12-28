@@ -160,9 +160,9 @@ export function SeletorDePropriedades({
         <button
           type="button"
           data-testid="escolher-propriedades"
-          className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:bg-secondary hover:text-foreground"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-secondary hover:text-foreground lg:min-h-8"
         >
-          <Gear size={13} aria-hidden />
+          <Gear size={15} aria-hidden />
           {t("Propriedades")}
         </button>
       </PopoverTrigger>
@@ -213,20 +213,20 @@ function PainelVisual({
       data-testid="painel-do-dia"
       data-dia={chaveDoDia}
       aria-label={rotuloDoDia}
-      className="m-2 rounded-[22px] border border-border bg-surface p-4"
+      className="border-t border-border/70 p-4 sm:p-5"
     >
-      <div className="mb-2 flex flex-col gap-1">
-        <h3 className="truncate text-sm font-semibold whitespace-nowrap first-letter:uppercase">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="truncate text-base font-bold tracking-tight whitespace-nowrap first-letter:uppercase">
           {rotuloDoDia}
         </h3>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
           <SeletorDePropriedades escolhidas={escolhidas} gravar={gravar} />
           {onNovo ? (
             <button
               type="button"
               onClick={onNovo}
               data-testid="novo-no-dia"
-              className="h-7 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-primary hover:bg-secondary"
+              className="min-h-11 rounded-full px-3 text-sm font-semibold whitespace-nowrap text-primary hover:bg-secondary lg:min-h-8"
             >
               {t("Novo agendamento")}
             </button>
@@ -235,32 +235,42 @@ function PainelVisual({
       </div>
 
       {compromissos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("Nenhum compromisso neste dia.")}</p>
+        <p className="rounded-2xl bg-secondary/60 px-4 py-6 text-center text-sm text-muted-foreground">
+          {t("Nenhum compromisso neste dia.")}
+        </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="grid gap-2 lg:grid-cols-2">
           {compromissos.map((c) => {
             const trilha = pessoas.find((p) => p.id === c.responsavelId)?.trilha ?? 1;
             const abre = onAbrir !== undefined && c.origem !== "google_sync";
             const d = detalhes?.get(c.id);
             return (
-              <li key={c.id} data-testid={`item-do-dia-${c.id}`}>
+              <li
+                key={c.id}
+                data-testid={`item-do-dia-${c.id}`}
+                className="relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card py-1 pl-2"
+              >
+                <span
+                  aria-hidden
+                  className="absolute inset-y-3 left-0 w-1 rounded-r-full"
+                  style={{ backgroundColor: corDaTrilha(trilha) }}
+                />
                 <button
                   type="button"
                   disabled={!abre}
                   onClick={() => onAbrir?.(c.id)}
-                  style={{ background: fundoDaTrilha(trilha, 22) }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium [overflow-wrap:anywhere]"
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-base font-semibold [overflow-wrap:anywhere] enabled:hover:bg-secondary/60"
                 >
                   <span
-                    aria-hidden
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: corDaTrilha(trilha) }}
-                  />
-                  <span className="shrink-0 tabular-nums">{hora(c.comeca, fuso, tag)}</span>
+                    className="shrink-0 rounded-md px-2 py-0.5 text-sm tabular-nums"
+                    style={{ background: fundoDaTrilha(trilha, 16) }}
+                  >
+                    {hora(c.comeca, fuso, tag)}
+                  </span>
                   <span className="min-w-0">{c.titulo}</span>
                 </button>
                 {c.origem === "google_sync" ? null : (
-                  <div className="mt-1 flex flex-col gap-1 px-1 text-xs">
+                  <div className="flex flex-col gap-1.5 px-3 pb-3 text-sm">
                     <Propriedades
                       c={c}
                       d={d}

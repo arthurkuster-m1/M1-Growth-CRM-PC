@@ -71,7 +71,6 @@ export function FiltroDaAgenda({
   const linha =
     "flex min-h-9 w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm hover:bg-secondary";
 
-
   return (
     <div className={cn("flex items-center", className)} data-testid="filtro-da-agenda">
       <Popover>
@@ -80,7 +79,7 @@ export function FiltroDaAgenda({
             type="button"
             data-testid="filtro-da-agenda-botao"
             data-ativos={ativos}
-            className="inline-flex h-9 max-w-full items-center gap-2 rounded-xl border bg-card px-3 text-xs font-medium hover:bg-secondary/60 lg:h-8"
+            className="inline-flex h-11 w-full max-w-full items-center gap-2 rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary/60 sm:w-auto lg:h-9"
           >
             <span className="text-muted-foreground">{t("Filtrar")}:</span>
             <span className="truncate">{resumo}</span>
