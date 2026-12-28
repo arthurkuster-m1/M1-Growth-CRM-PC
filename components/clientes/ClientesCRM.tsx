@@ -75,7 +75,10 @@ import { useRotuloDaForma } from "@/hooks/financeiro/useTaxasDePagamento";
 import { ComentariosEmMassaDialog } from "@/components/clientes/ComentariosEmMassaDialog";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
+import { usePaineisDoCrm } from "@/hooks/crm/usePaineisDoCrm";
 import { useT } from "@/hooks/i18n/useT";
+import { OlhoDosPaineis } from "@/components/clientes/OlhoDosPaineis";
 import { reordenarAbas } from "@/lib/motor/ordem-das-abas";
 import { useConsultaEmRascunho } from "@/hooks/motor/useConsultaEmRascunho";
 import { useVisoesSalvas } from "@/hooks/motor/useVisoesSalvas";
@@ -364,6 +367,9 @@ export function ClientesCRM({
   const cadenciaAtiva = useCadenciaAtiva(modo === "oportunidades");
   /** `?cadencia=ativa` (todos em cadência) ou `?cadencia=2` (os que estão no passo 2). */
   const cadenciaFiltro = parametros.get("cadencia");
+  // O olho: esconde os números e os funis para sobrar tela para a lista.
+  const paineis = usePaineisDoCrm(ehOportunidades ? "oportunidades" : "clientes");
+  const { recursos } = useModeloDeCrm();
   const [destaque, setDestaque] = useState<
     | null
     | "ligarhoje"
@@ -3192,6 +3198,25 @@ export function ClientesCRM({
     barra.atualizar((p) => ({ ...p, funis: mudar(p.funis ?? {}) }));
   }
 
+  // Com o olho fechado, o filtro que mora num painel escondido continua à vista numa linha só.
+  const filtroEscondido = paineis.visiveis
+    ? null
+    : ehOportunidades
+      ? [
+          idsEscolhidos.length > 0
+            ? funisNaOrdem
+                .filter((f) => idsEscolhidos.includes(f.id))
+                .map((f) => f.nome)
+                .join(", ")
+            : null,
+          etapasFiltro ? "etapas escolhidas" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null
+      : cicloFiltro
+        ? ROTULO_PLURAL_DO_CICLO[cicloFiltro]
+        : null;
+
   return (
     <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-6">
       {/* No celular, Oportunidades e Clientes não repetem o título (a aba já diz onde você está); os botões vão para a linha de ações. */}
@@ -3200,15 +3225,18 @@ export function ClientesCRM({
           <h1 className="text-2xl font-semibold tracking-tight">
             {ehOportunidades ? t("Oportunidades") : t("Clientes")}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {ehOportunidades
-              ? t("Os negócios de cada funil, em quadro ou lista.")
-              : t("Todos os seus leads, em cada funil, num só lugar.")}
-          </p>
+          {paineis.visiveis ? (
+            <p className="text-sm text-muted-foreground">
+              {ehOportunidades
+                ? t("Os negócios de cada funil, em quadro ou lista.")
+                : t("Todos os seus leads, em cada funil, num só lugar.")}
+            </p>
+          ) : null}
         </div>
-        {dados?.pode_editar ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {ehOportunidades ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <OlhoDosPaineis visiveis={paineis.visiveis} aoAlternar={paineis.alternar} />
+          {dados?.pode_editar ? (
+            ehOportunidades ? (
               <button
                 type="button"
                 onClick={() => setNovaOportunidade(true)}
@@ -3227,18 +3255,20 @@ export function ClientesCRM({
                   <Plus size={14} weight="bold" aria-hidden />
                   {t("Novo lead")}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => router.push("/app/clientes/importar")}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary"
-                >
-                  <UploadSimple size={14} weight="bold" aria-hidden />
-                  {t("Importar leads")}
-                </button>
+                {recursos.importar ? (
+                  <button
+                    type="button"
+                    onClick={() => router.push("/app/clientes/importar")}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary"
+                  >
+                    <UploadSimple size={14} weight="bold" aria-hidden />
+                    {t("Importar leads")}
+                  </button>
+                ) : null}
               </>
-            )}
-          </div>
-        ) : null}
+            )
+          ) : null}
+        </div>
       </header>
 
       {novoLeadAberto ? (
@@ -3251,51 +3281,58 @@ export function ClientesCRM({
         />
       ) : null}
 
-      <section
-        aria-label={t("Resumo")}
-        className={`grid grid-cols-2 gap-px overflow-hidden rounded-[22px] border bg-border sm:grid-cols-3 ${
-          ehOportunidades ? "xl:grid-cols-4" : "xl:grid-cols-5"
-        } max-sm:flex max-sm:[scrollbar-width:none] max-sm:gap-2 max-sm:overflow-x-auto max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:[&::-webkit-scrollbar]:hidden`}
-      >
-        {(ehOportunidades ? numerosDeOportunidades : numerosDaBase).map((n) => {
-          const clicavel = n.id !== "todos" && n.id !== "ponderada";
-          const ativo = clicavel && destaque === n.id;
-          return (
-            <button
-              key={n.id}
-              type="button"
-              disabled={!clicavel && destaque === null}
-              aria-pressed={ativo}
-              title={
-                clicavel
-                  ? t("Clique para ver quem compõe este número")
-                  : t("Mostrar todos os leads")
-              }
-              onClick={() =>
-                setDestaque(
-                  n.id === "todos" || n.id === "ponderada" || destaque === n.id ? null : n.id,
-                )
-              }
-              className={`bg-card px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${
-                ativo ? "ring-2 ring-primary ring-inset" : ""
-              } max-sm:min-w-36 max-sm:shrink-0 max-sm:rounded-xl max-sm:border max-sm:px-3 max-sm:py-2`}
-            >
-              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                {n.rotulo}
-              </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">
-                <NumeroQueCabe>{n.valor}</NumeroQueCabe>
-              </p>
-              {n.detalhe ? (
-                <p className="text-[11px] text-muted-foreground max-sm:hidden">{n.detalhe}</p>
-              ) : null}
-            </button>
-          );
-        })}
-      </section>
+      {paineis.visiveis ? (
+        <section
+          aria-label={t("Resumo")}
+          className={`grid grid-cols-2 gap-px overflow-hidden rounded-[22px] border bg-border sm:grid-cols-3 ${
+            ehOportunidades ? "xl:grid-cols-4" : "xl:grid-cols-5"
+          } max-sm:flex max-sm:[scrollbar-width:none] max-sm:gap-2 max-sm:overflow-x-auto max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:[&::-webkit-scrollbar]:hidden`}
+        >
+          {(ehOportunidades ? numerosDeOportunidades : numerosDaBase).map((n) => {
+            const clicavel = n.id !== "todos" && n.id !== "ponderada";
+            const ativo = clicavel && destaque === n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                disabled={!clicavel && destaque === null}
+                aria-pressed={ativo}
+                title={
+                  clicavel
+                    ? t("Clique para ver quem compõe este número")
+                    : t("Mostrar todos os leads")
+                }
+                onClick={() =>
+                  setDestaque(
+                    n.id === "todos" || n.id === "ponderada" || destaque === n.id ? null : n.id,
+                  )
+                }
+                className={`bg-card px-4 py-3 text-left transition-colors hover:bg-secondary/60 ${
+                  ativo ? "ring-2 ring-primary ring-inset" : ""
+                } max-sm:min-w-36 max-sm:shrink-0 max-sm:rounded-xl max-sm:border max-sm:px-3 max-sm:py-2`}
+              >
+                <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  {n.rotulo}
+                </p>
+                <p className="mt-1 text-2xl font-bold tabular-nums">
+                  <NumeroQueCabe>{n.valor}</NumeroQueCabe>
+                </p>
+                {n.detalhe ? (
+                  <p className="text-[11px] text-muted-foreground max-sm:hidden">{n.detalhe}</p>
+                ) : null}
+              </button>
+            );
+          })}
+        </section>
+      ) : null}
 
       {ehOportunidades ? (
         <div className="flex items-center gap-2 max-sm:[scrollbar-width:none] max-sm:overflow-x-auto sm:flex-wrap max-sm:[&::-webkit-scrollbar]:hidden">
+          <OlhoDosPaineis
+            visiveis={paineis.visiveis}
+            aoAlternar={paineis.alternar}
+            className="sm:hidden"
+          />
           {dados?.pode_editar ? (
             <button
               type="button"
@@ -3354,50 +3391,78 @@ export function ClientesCRM({
               </span>
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={() => setProspectando(true)}
-            title={t("Trabalha a lista que está filtrada, um lead de cada vez")}
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border bg-card px-3 text-sm font-medium whitespace-nowrap transition-colors hover:bg-secondary"
-          >
-            <Phone size={14} aria-hidden />
-            <span className="max-sm:hidden">{t("Modo prospecção")}</span>
-            <span className="sm:hidden">{t("Prospecção")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfigProspeccao(true)}
-            aria-label={t("Configurar a prospecção")}
-            title={t("Configurar a prospecção")}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-card transition-colors hover:bg-secondary"
-          >
-            <Gear size={16} aria-hidden />
-          </button>
-        </div>
-      ) : null}
-
-      {!ehOportunidades && dados?.pode_editar ? (
-        <div className="flex items-center gap-2 sm:hidden">
-          <button
-            type="button"
-            onClick={() => setNovoLeadAberto(true)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 text-sm font-medium hover:bg-secondary"
-          >
-            <Plus size={14} weight="bold" aria-hidden />
-            {t("Novo lead")}
-          </button>
-          <button
-            type="button"
-            onClick={() => router.push("/app/clientes/importar")}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 text-sm font-medium hover:bg-secondary"
-          >
-            <UploadSimple size={14} weight="bold" aria-hidden />
-            {t("Importar")}
-          </button>
+          {recursos.prospeccao ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setProspectando(true)}
+                title={t("Trabalha a lista que está filtrada, um lead de cada vez")}
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border bg-card px-3 text-sm font-medium whitespace-nowrap transition-colors hover:bg-secondary"
+              >
+                <Phone size={14} aria-hidden />
+                <span className="max-sm:hidden">{t("Modo prospecção")}</span>
+                <span className="sm:hidden">{t("Prospecção")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfigProspeccao(true)}
+                aria-label={t("Configurar a prospecção")}
+                title={t("Configurar a prospecção")}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-card transition-colors hover:bg-secondary"
+              >
+                <Gear size={16} aria-hidden />
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
 
       {ehOportunidades ? null : (
+        <div className="flex items-center gap-2 sm:hidden">
+          <OlhoDosPaineis visiveis={paineis.visiveis} aoAlternar={paineis.alternar} />
+          {dados?.pode_editar ? (
+            <button
+              type="button"
+              onClick={() => setNovoLeadAberto(true)}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 text-sm font-medium hover:bg-secondary"
+            >
+              <Plus size={14} weight="bold" aria-hidden />
+              {t("Novo lead")}
+            </button>
+          ) : null}
+          {dados?.pode_editar && recursos.importar ? (
+            <button
+              type="button"
+              onClick={() => router.push("/app/clientes/importar")}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-3 text-sm font-medium hover:bg-secondary"
+            >
+              <UploadSimple size={14} weight="bold" aria-hidden />
+              {t("Importar")}
+            </button>
+          ) : null}
+        </div>
+      )}
+
+      {filtroEscondido ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <span>
+            Mostrando só <strong>{filtroEscondido}</strong>
+          </span>
+          <button
+            type="button"
+            className="font-medium text-primary hover:underline"
+            onClick={() => {
+              if (!ehOportunidades) return setCicloFiltro(null);
+              setEtapasFiltro(null);
+              ir({ funil: TODOS });
+            }}
+          >
+            {t("Mostrar todos")}
+          </button>
+        </p>
+      ) : null}
+
+      {ehOportunidades || !paineis.visiveis ? null : (
         <section
           aria-label={t("Ciclo de vida")}
           className="rounded-[22px] border bg-card px-4 py-3 max-sm:px-3 max-sm:py-2"
@@ -3617,7 +3682,7 @@ export function ClientesCRM({
         </p>
       ) : null}
 
-      {ehOportunidades ? (
+      {ehOportunidades && paineis.visiveis ? (
         <SeletorDeFunis
           funis={funisNaOrdem}
           arquivados={arquivados}
@@ -3649,7 +3714,7 @@ export function ClientesCRM({
       ) : null}
 
       {/* Os desenhos das etapas só aparecem com UM funil escolhido, e abrem em toggle. */}
-      {ehOportunidades && funilAtual ? (
+      {ehOportunidades && paineis.visiveis && funilAtual ? (
         <QuadroDeEtapas
           grupos={gruposDeEtapas}
           escolhidas={etapasFiltro ? new Set(etapasFiltro) : null}

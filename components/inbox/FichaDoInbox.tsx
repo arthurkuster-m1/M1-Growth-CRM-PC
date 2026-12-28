@@ -20,6 +20,7 @@ import { RegistrarAcaoDoLead } from "@/components/contacts/ficha/LinhaDoTempoDoL
 import { TagsDoLead } from "@/components/contacts/ficha/TagsDoLead";
 import { TopoDoLead } from "@/components/contacts/ficha/TopoDoLead";
 import { TimelineView } from "@/components/contacts/TimelineView";
+import { VendasDoClienteSimples } from "@/components/crm-simples/VendasDoClienteSimples";
 import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TarefasDaOportunidade } from "@/components/vendas/BlocosDaOportunidade";
@@ -31,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useT } from "@/hooks/i18n/useT";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
@@ -54,6 +56,7 @@ export function FichaDoInbox({
 }) {
   const t = useT();
   const { user, activeOrg } = useAuth();
+  const simples = useModeloDeCrm().tipo === "simples";
   const contatoQ = useContact(contactId);
   const pipeline = useDefaultPipeline(Boolean(activeOrg));
   const [pedidoDeTarefa, setPedidoDeTarefa] = useState(0);
@@ -122,10 +125,19 @@ export function FichaDoInbox({
         comNome
       />
 
-      <div className="grid grid-cols-2 gap-2">
-        <Numero rotulo={t("LTV (gasto)")} valor={reais(gasto)} />
-        <Numero rotulo={t("Potencial LTV")} valor={reais(potencial)} />
-      </div>
+      {simples ? (
+        <VendasDoClienteSimples
+          contactId={contactId}
+          nome={contact.name ?? contact.display_name ?? "Cliente"}
+          podeEditar={podeEditar}
+          estreito
+        />
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Numero rotulo={t("LTV (gasto)")} valor={reais(gasto)} />
+          <Numero rotulo={t("Potencial LTV")} valor={reais(potencial)} />
+        </div>
+      )}
 
       {importantes.length > 0 ? (
         <section
@@ -214,42 +226,44 @@ export function FichaDoInbox({
         </div>
       </BlocoRecolhivel>
 
-      <BlocoRecolhivel
-        titulo={t("Vendas")}
-        resumo={vendas.length > 0 ? String(vendas.length) : null}
-      >
-        {vendasQ.isLoading ? (
-          <Skeleton className="h-12 w-full" />
-        ) : vendas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("Sem vendas.")}</p>
-        ) : (
-          <ul className="grid gap-1.5">
-            {vendas.map((v) => (
-              <li key={v.id} className="min-w-0">
-                <button
-                  type="button"
-                  disabled={!v.lead_id}
-                  title={t("Abrir a oportunidade")}
-                  onClick={() => v.lead_id && setOportunidadeAbertaId(v.lead_id)}
-                  className="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs hover:bg-secondary/60"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">
-                      {nomeDaVenda(v) || t("Venda")}
+      {simples ? null : (
+        <BlocoRecolhivel
+          titulo={t("Vendas")}
+          resumo={vendas.length > 0 ? String(vendas.length) : null}
+        >
+          {vendasQ.isLoading ? (
+            <Skeleton className="h-12 w-full" />
+          ) : vendas.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("Sem vendas.")}</p>
+          ) : (
+            <ul className="grid gap-1.5">
+              {vendas.map((v) => (
+                <li key={v.id} className="min-w-0">
+                  <button
+                    type="button"
+                    disabled={!v.lead_id}
+                    title={t("Abrir a oportunidade")}
+                    onClick={() => v.lead_id && setOportunidadeAbertaId(v.lead_id)}
+                    className="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs hover:bg-secondary/60"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {nomeDaVenda(v) || t("Venda")}
+                      </span>
+                      <span className="block text-muted-foreground">
+                        {t(ROTULO_DO_STATUS_DA_VENDA[v.status] ?? v.status)}
+                      </span>
                     </span>
-                    <span className="block text-muted-foreground">
-                      {t(ROTULO_DO_STATUS_DA_VENDA[v.status] ?? v.status)}
+                    <span className="shrink-0 font-semibold tabular-nums">
+                      {reais(v.amount_cents)}
                     </span>
-                  </span>
-                  <span className="shrink-0 font-semibold tabular-nums">
-                    {reais(v.amount_cents)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </BlocoRecolhivel>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </BlocoRecolhivel>
+      )}
       {oportunidadeAbertaId ? (
         <CardDaOportunidade
           leadId={oportunidadeAbertaId}

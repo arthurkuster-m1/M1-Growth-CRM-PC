@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { pedirDestinoPosReuniao } from "@/lib/destino-pos-reuniao-cliente";
-import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
+import { pedirPagamentoDaOportunidade, pedirVendaDoCliente } from "@/lib/vendas-cliente";
 import { cn } from "@/lib/utils";
 
 export type ResultadoDaReuniao = "no_show" | "nao_comprou" | "comprou";
@@ -34,10 +35,24 @@ export const OPCOES_DE_RESULTADO: Array<{
   },
 ];
 
+/** As opções com a dica certa: no CRM simples a venda entra direto no cliente. */
+export function useOpcoesDeResultado() {
+  const simples = useModeloDeCrm().tipo === "simples";
+  if (!simples) return OPCOES_DE_RESULTADO;
+  return OPCOES_DE_RESULTADO.map((o) =>
+    o.id === "comprou"
+      ? { ...o, dica: "Abre a venda do cliente para registrar o pagamento." }
+      : o.id === "nao_comprou"
+        ? { ...o, dica: "O cliente veio, sem venda." }
+        : o,
+  );
+}
+
 /** As três ações rápidas do compromisso, as mesmas na lista, na grade e na página do compromisso. */
 export function useAcoesDoCompromisso() {
   const t = useT();
   const qc = useQueryClient();
+  const simples = useModeloDeCrm().tipo === "simples";
   const recarregar = () => {
     void qc.invalidateQueries({ queryKey: ["agenda"] });
     void qc.invalidateQueries({ queryKey: ["agenda", "detalhe"] });
@@ -62,18 +77,33 @@ export function useAcoesDoCompromisso() {
         );
         leadId = d.data.lead_id;
       }
-      const atual = await apiClient.get<{ data: { revision: number } }>(
-        `/api/v1/agenda/agendamentos/${a.id}`,
-      );
+      const atual = await apiClient.get<{
+        data: {
+          revision: number;
+          contact_id?: string | null;
+          cliente?: { nome: string | null } | null;
+        };
+      }>(`/api/v1/agenda/agendamentos/${a.id}`);
       await apiClient.patch("/api/v1/agenda/agendamentos", {
         id: a.id,
         revision: atual.data.revision,
         status: a.opcao === "no_show" ? "no_show" : "completed",
       });
-      return { opcao: a.opcao, leadId: leadId ?? null };
+      return {
+        opcao: a.opcao,
+        leadId: leadId ?? null,
+        contactId: atual.data.contact_id ?? null,
+        nome: atual.data.cliente?.nome ?? "",
+      };
     },
-    onSuccess: ({ opcao, leadId }) => {
+    onSuccess: ({ opcao, leadId, contactId, nome }) => {
       recarregar();
+      // CRM simples: não há funil para escolher destino; a venda vai direto para o cliente.
+      if (simples) {
+        toast.success(t("Resultado registrado."));
+        if (opcao === "comprou" && contactId) pedirVendaDoCliente({ contactId, nome });
+        return;
+      }
       if (opcao !== "comprou") {
         toast.success(t("Resultado registrado."));
         // Compareceu e não comprou: pergunta para onde vai a oportunidade (o funil diz o que oferece).
@@ -151,6 +181,7 @@ export function BotaoResultado({
   const t = useT();
   const [aberto, setAberto] = React.useState(false);
   const { resultado } = useAcoesDoCompromisso();
+  const opcoes = useOpcoesDeResultado();
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>
@@ -169,7 +200,7 @@ export function BotaoResultado({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 rounded-2xl p-2">
         <ul className="flex flex-col gap-1">
-          {OPCOES_DE_RESULTADO.map((o) => (
+          {opcoes.map((o) => (
             <li key={o.id}>
               <button
                 type="button"

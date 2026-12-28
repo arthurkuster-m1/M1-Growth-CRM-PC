@@ -22,6 +22,7 @@ import {
   gravarItensEParcelas,
   gravarOportunidade,
   lerOportunidades,
+  oportunidadeAbertaVazia,
 } from "@/lib/vendas-servidor";
 import { atualizarCobrancaDoCliente } from "@/lib/vendas-cobrancas-servidor";
 import { novaVendaSchema, vendaDaOportunidade } from "@/lib/vendas";
@@ -91,9 +92,15 @@ export async function POST(req: NextRequest): Promise<Response> {
     itens: itensBrutos,
     pagamentos: pagamentosBrutos,
     responsavel_id: responsavel,
-    lead_id: leadPedido,
+    lead_id: leadInformado,
+    aproveitar_aberta: aproveitarAberta,
     ...campos
   } = corpo.data;
+  const leadPedido =
+    leadInformado ??
+    (aproveitarAberta
+      ? await oportunidadeAbertaVazia(supabase, orgId, corpo.data.contact_id)
+      : null);
   const completos = await completarItensComProduto(supabase, orgId, itensBrutos ?? []);
   if (!completos.ok) {
     return fail(

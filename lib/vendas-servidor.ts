@@ -253,6 +253,29 @@ export async function destinoDeUmaOportunidadeNova(
 }
 
 /**
+ * A oportunidade aberta mais recente do contato que ainda não tem produto nem parcela: a que o
+ * Inbox cria sozinho quando alguém novo chama. `null` = não há nenhuma livre.
+ */
+export async function oportunidadeAbertaVazia(
+  supabase: SupabaseClient,
+  organizationId: string,
+  contactId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("crm_leads")
+    .select("id, items:crm_sale_items(id), payments:crm_sale_payments(id)")
+    .eq("organization_id", organizationId)
+    .eq("contact_id", contactId)
+    .eq("status", "open")
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const livre = ((data ?? []) as Array<{ id: string; items: unknown[]; payments: unknown[] }>).find(
+    (l) => (l.items ?? []).length === 0 && (l.payments ?? []).length === 0,
+  );
+  return livre?.id ?? null;
+}
+
+/**
  * Os campos da venda que moram na oportunidade (`crm_leads`). O que é derivado (status, datas de
  * pagamento) não se grava: vem das parcelas e da etapa.
  */

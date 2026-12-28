@@ -13,6 +13,7 @@ import {
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { normalizarHex } from "@/lib/branding/rampa";
 import { updateTenantSchema } from "@/lib/schemas/tenant-update";
+import { comModeloDeCrm, lerModeloDeCrm } from "@/lib/crm/modelo";
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/admin/tenants/[id]
@@ -236,7 +237,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const admin = createAdminClient();
-  const { marca, onboarding, ...colunasDoCorpo } = parsed.data;
+  const { marca, onboarding, crm_modelo: crmModelo, ...colunasDoCorpo } = parsed.data;
   const colunas: Record<string, unknown> & { agencia_lead_id?: string | null } = {
     ...colunasDoCorpo,
   };
@@ -271,6 +272,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         ...(onboarding.o_que_faz ? { o_que_faz: onboarding.o_que_faz } : {}),
       },
     };
+  }
+
+  // O modelo de CRM mora em `settings.crm_modelo`: lê o atual e grava mesclado, sem tocar no resto.
+  if (crmModelo !== undefined) {
+    const { data: atual } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", id)
+      .maybeSingle();
+    if (!atual) return fail("not_found", "Tenant not found", 404, { requestId });
+    colunas.settings = comModeloDeCrm(atual.settings, lerModeloDeCrm({ crm_modelo: crmModelo }));
   }
 
   // Existência (e slug para a trilha) primeiro: a marca e as colunas são
@@ -330,7 +342,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     resourceId: id,
     requestId,
     // Só os NOMES dos campos: valores (CNPJ, e-mail do DPO) não entram na trilha.
-    metadata: { tenant_slug: updated.slug, fields_changed: Object.keys(parsed.data) },
+    metadata: {
+      tenant_slug: updated.slug,
+      fields_changed: Object.keys(parsed.data),
+      ...(crmModelo ? { crm_tipo: crmModelo.tipo } : {}),
+    },
   });
 
   return ok(
