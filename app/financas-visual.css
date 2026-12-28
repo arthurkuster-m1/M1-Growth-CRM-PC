@@ -28,7 +28,8 @@
   color: var(--color-text);
 }
 .fi-raiz *, .fi-raiz *::before, .fi-raiz *::after { box-sizing: border-box; }
-:where(.fi-raiz) button, :where(.fi-raiz) input, :where(.fi-raiz) select, :where(.fi-raiz) textarea { font: inherit; color: inherit; }
+/* `.fi-fora`: as peças do resto do app (a tabela estilo Notion) mantêm a letra e a cor delas */
+:where(.fi-raiz) :where(button, input, select, textarea):where(:not(.fi-fora *)) { font: inherit; color: inherit; }
 :where(.fi-raiz) button { cursor: pointer; }
 .fi-raiz h1, .fi-raiz h2, .fi-raiz h3, .fi-raiz h4, .fi-raiz p { margin: 0; }
 /* o Tailwind põe `svg { display: block }`; no app da família o ícone fica na linha, junto do texto */
