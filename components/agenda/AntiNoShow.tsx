@@ -346,7 +346,14 @@ function CartaoDoFluxo({
  * A aba ANTI NO-SHOW da Agenda: fluxos que dizem, por tipo de compromisso, o que a equipe faz para
  * o cliente não faltar e o que fica marcado na oportunidade quando ele confirma ou falta.
  */
-export function AntiNoShow({ podeEditar }: { podeEditar: boolean }) {
+export function AntiNoShow({
+  podeEditar,
+  somenteAntigos = false,
+}: {
+  podeEditar: boolean;
+  /** Dentro da aba nova: só os fluxos que já existem, sem criar outros. */
+  somenteAntigos?: boolean;
+}) {
   const t = useT();
   const { confirmar, dialogo } = useConfirmar();
   const { dados, carregando, criar, salvar, apagar, salvarMensagens } = useAntiNoShow();
@@ -366,6 +373,7 @@ export function AntiNoShow({ podeEditar }: { podeEditar: boolean }) {
 
   return (
     <section className="grid gap-4">
+      {somenteAntigos ? null : (
       <div className="grid gap-1">
         <h2 className="text-base font-semibold">{t("Fluxos anti no-show")}</h2>
         <p className="text-sm text-muted-foreground">
@@ -374,6 +382,7 @@ export function AntiNoShow({ podeEditar }: { podeEditar: boolean }) {
           )}
         </p>
       </div>
+      )}
 
       {dados.fluxos.map((fl) => (
         <CartaoDoFluxo
@@ -419,13 +428,13 @@ export function AntiNoShow({ podeEditar }: { podeEditar: boolean }) {
             return certo;
           }}
         />
-      ) : dados.fluxos.length === 0 ? (
+      ) : dados.fluxos.length === 0 && !somenteAntigos ? (
         <p className="rounded-2xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
           {t("Ainda não há fluxos. Crie o primeiro a partir do modelo.")}
         </p>
       ) : null}
 
-      {podeEditar && !novo ? (
+      {podeEditar && !novo && !somenteAntigos ? (
         <div>
           <button
             type="button"

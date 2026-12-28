@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { AntiNoShow } from "@/components/agenda/AntiNoShow";
+import { AntiNoShowNasAutomacoes } from "@/components/agenda/AntiNoShowNasAutomacoes";
 import { BlocoRecolhivel } from "@/components/agenda/BlocoRecolhivel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/hooks/i18n/useT";
@@ -69,7 +69,7 @@ export function ConfiguracaoDaAgenda({
             )}
           </TabsContent>
           <TabsContent value="antinoshow" className="mt-5">
-            <AntiNoShow podeEditar={podeGerenciarEquipe} />
+            <AntiNoShowNasAutomacoes podeEditar={podeGerenciarEquipe} />
           </TabsContent>
         </Tabs>
       </BlocoRecolhivel>

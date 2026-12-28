@@ -534,6 +534,14 @@ async function consultaDo(
         condicoes,
         aproximado: evento === "message.failed" || condicoes.length > 0,
       };
+    case "appointment.upcoming":
+      return {
+        pagina: daAgenda((q) =>
+          q.in("status", ["pending", "confirmed"]).gt("starts_at", agora.toISOString()),
+        ),
+        condicoes,
+        aproximado: true,
+      };
     case "appointment.created":
       return { pagina: daAgenda((q) => q), condicoes };
     case "appointment.rescheduled":

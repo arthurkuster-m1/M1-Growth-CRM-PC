@@ -7,6 +7,7 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 
+import { varrerHorarios } from "@/lib/agenda/horario-chegando";
 import { HORAS_PARA_AVISAR_SEM_CONFIRMACAO } from "@/lib/agenda/resposta-de-confirmacao";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
@@ -25,6 +26,15 @@ async function executar(req: NextRequest) {
   }
   const admin = createAdminClient();
   const agora = new Date();
+  // Empresa suspensa não recebe tarefa nova.
+  const paradas = new Set(await idsDeOrgsParadas(admin));
+  // O anti no-show feito nas Automações («Horário chegando»).
+  const chegando = await varrerHorarios(admin, agora, paradas).catch((e: unknown) => {
+    logger.error("[agenda-sem-confirmacao] horários chegando falharam", {
+      erro: e instanceof Error ? e.message : String(e),
+    });
+    return { emitidos: 0, comAutomacao: new Set<string>() };
+  });
   // Tipo com fluxo anti no-show: as horas são as do fluxo (nulo = não cria tarefa). Sem fluxo,
   // vale a regra de sempre. A janela da consulta é a maior das duas; o corte fino é por compromisso.
   const horasPorTipo = new Map<string, number | null>();
@@ -69,10 +79,10 @@ async function executar(req: NextRequest) {
     .limit(500);
   if (error) {
     // Antes da migração a coluna não existe: sem trabalho, sem erro.
-    return NextResponse.json({ data: { avisados: 0, motivo: "indisponivel" } });
+    return NextResponse.json({
+      data: { avisados: 0, motivo: "indisponivel", chegando: chegando.emitidos },
+    });
   }
-  // Empresa suspensa não recebe tarefa nova.
-  const paradas = new Set(await idsDeOrgsParadas(admin));
   let avisados = 0;
   for (const a of (
     (data ?? []) as Array<{
@@ -87,10 +97,12 @@ async function executar(req: NextRequest) {
     }>
   ).filter((x) => {
     if (paradas.has(x.organization_id)) return false;
-    const horas =
-      x.event_type_id && horasPorTipo.has(x.event_type_id)
-        ? horasPorTipo.get(x.event_type_id)!
-        : HORAS_PARA_AVISAR_SEM_CONFIRMACAO;
+    const temFluxo = x.event_type_id && horasPorTipo.has(x.event_type_id);
+    // Sem fluxo antigo e com automação de «Horário chegando», quem decide é a automação.
+    if (!temFluxo && chegando.comAutomacao.has(x.organization_id)) return false;
+    const horas = temFluxo
+      ? horasPorTipo.get(x.event_type_id!)!
+      : HORAS_PARA_AVISAR_SEM_CONFIRMACAO;
     if (horas === null) return false;
     return new Date(x.starts_at).getTime() - agora.getTime() <= horas * 3_600_000;
   })) {
@@ -127,7 +139,7 @@ async function executar(req: NextRequest) {
     });
     if (r?.ok) avisados += 1;
   }
-  return NextResponse.json({ data: { avisados } });
+  return NextResponse.json({ data: { avisados, chegando: chegando.emitidos } });
 }
 
 export const GET = executar;

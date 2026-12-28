@@ -72,6 +72,7 @@ export const ENTIDADE_ESPERADA_POR_GATILHO = {
   "contact.birthday": "contact",
   // Emitidos pelo relógio (`lib/listas/varredura.ts`): o contato sumido e o contato de uma lista.
   "contact.inactive": "contact",
+  "appointment.upcoming": "calendar_appointment",
   "contact.in_list": "contact",
   "appointment.created": "calendar_appointment",
   "appointment.confirmed": "calendar_appointment",

@@ -168,6 +168,17 @@ const COM_WHATSAPP: readonly ModeloDeAutomacao[] = [
     ],
   },
   {
+    id: "anti-no-show-ligar",
+    titulo: "Anti no-show: ligar para quem não confirmou",
+    descricao:
+      "Três horas antes, quem ainda não confirmou vira tarefa de ligar para quem vai atender.",
+    bomPara: "Clínicas, barbearias, reuniões",
+    gatilho: evento("appointment.upcoming", {
+      config: { horas: 3, so_sem_confirmacao: true },
+    }),
+    passos: [tarefa("Ligar", "Sem confirmação: ligar para {{contact.name}}")],
+  },
+  {
     id: "avaliacao-google",
     titulo: "Pedir avaliação depois do atendimento",
     descricao: "No dia seguinte ao atendimento, agradece e pede a avaliação no Google.",
