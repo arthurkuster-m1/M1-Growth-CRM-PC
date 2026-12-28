@@ -755,7 +755,7 @@ export const NAV_CATALOG = [
   {
     href: "/app/settings/profile",
     label: "Meu perfil",
-    description: "Sua foto, nome, telefone, e-mail, aniversário, idioma e fuso horário.",
+    description: "Sua foto, nome, telefone, aniversário e fuso horário. Aqui você troca seu e-mail e sua senha.",
     icon: "UserCircle",
     group: "organizacao",
     section: "Sua conta",

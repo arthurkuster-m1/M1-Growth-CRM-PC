@@ -73,14 +73,17 @@ export const forgotPasswordSchema = z.object({
 
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
+/** A régua da senha NOVA: a mesma na redefinição por e-mail e na troca pelo perfil. */
+const senhaNovaSchema = z
+  .string()
+  .min(8, "Senha deve ter pelo menos 8 caracteres")
+  .regex(/[A-Za-zÀ-ÿ]/, "Senha deve ter pelo menos uma letra")
+  .regex(/[0-9]/, "Senha deve ter pelo menos um número")
+  .regex(/[^A-Za-zÀ-ÿ0-9\s]/, "Senha deve ter pelo menos um símbolo");
+
 export const resetPasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, "Senha deve ter pelo menos 8 caracteres")
-      .regex(/[A-Za-zÀ-ÿ]/, "Senha deve ter pelo menos uma letra")
-      .regex(/[0-9]/, "Senha deve ter pelo menos um número")
-      .regex(/[^A-Za-zÀ-ÿ0-9\s]/, "Senha deve ter pelo menos um símbolo"),
+    password: senhaNovaSchema,
     password_confirm: z.string(),
     // Código TOTP: só exigido quando a conta tem MFA (a sessão de recovery é
     // AAL1 e o GoTrue pede AAL2 para trocar a senha). Opcional no schema; a
@@ -93,3 +96,29 @@ export const resetPasswordSchema = z
   });
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** Trocar a senha estando logado (Meu perfil): a senha atual prova que é a própria pessoa. */
+export const trocarSenhaSchema = z
+  .object({
+    senha_atual: z.string().min(1, "Digite sua senha atual"),
+    senha_nova: senhaNovaSchema,
+    senha_confirma: z.string(),
+  })
+  .refine((v) => v.senha_nova === v.senha_confirma, {
+    path: ["senha_confirma"],
+    message: "As senhas não coincidem",
+  })
+  .refine((v) => v.senha_nova !== v.senha_atual, {
+    path: ["senha_nova"],
+    message: "A nova senha precisa ser diferente da atual.",
+  });
+
+export type TrocarSenhaInput = z.infer<typeof trocarSenhaSchema>;
+
+/** Trocar o e-mail de entrada (Meu perfil). */
+export const trocarEmailSchema = z.object({
+  email_novo: z.string().trim().toLowerCase().max(254).email("Email inválido"),
+  senha_atual: z.string().min(1, "Digite sua senha atual"),
+});
+
+export type TrocarEmailInput = z.infer<typeof trocarEmailSchema>;
