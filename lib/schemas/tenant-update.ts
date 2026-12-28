@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IDIOMAS } from "@/lib/i18n/idiomas";
 import { ehHexValido } from "@/lib/branding/rampa";
+import { modeloDeCrmSchema } from "@/lib/crm/modelo";
 import { interfaceSettingsSchema, interfaceTemDestino } from "@/lib/navigation/interface";
 
 function fusoValido(valor: string): boolean {
@@ -61,6 +62,8 @@ export const updateTenantSchema = z
     onboarding: z.object({ o_que_faz: textoOuNulo(280) }).strict(),
     /** O lead da empresa no CRM da agência; `null` desliga o vínculo. */
     agencia_lead_id: z.string().uuid().nullable(),
+    /** O modelo de CRM da empresa (completo ou simples) e o que fica ligado nele. */
+    crm_modelo: modeloDeCrmSchema,
     /** `null` volta ao que vem da instalação; cada campo `null` idem. */
     marca: z
       .object({

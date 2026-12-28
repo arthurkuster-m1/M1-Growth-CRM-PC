@@ -30,8 +30,11 @@ export function useUpdateTenant(id: string) {
       await qc.cancelQueries({ queryKey: chave });
       const antes = qc.getQueryData<TenantDetailResponse>(chave);
       if (antes) {
-        const { marca: _marca, onboarding, ...colunas } = patch;
+        const { marca: _marca, onboarding, crm_modelo: crmModelo, ...colunas } = patch;
         const organization = { ...antes.data.organization, ...colunas };
+        if (crmModelo !== undefined) {
+          organization.settings = { ...organization.settings, crm_modelo: crmModelo };
+        }
         if (onboarding !== undefined) {
           // `o_que_faz` mora em `onboarding_state.welcome` (o servidor mescla do mesmo jeito).
           const estado = organization.onboarding_state ?? {};

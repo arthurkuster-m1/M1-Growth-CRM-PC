@@ -14,6 +14,8 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { TenantCounts, TenantOrganization } from "@/hooks/useTenantDetail";
 import { useUpdateTenant, type EdicaoDaEmpresa } from "@/hooks/useUpdateTenant";
+import { lerModeloDeCrm } from "@/lib/crm/modelo";
+import { TipoDeCrm } from "@/components/admin/tenants/TipoDeCrm";
 import { AreasDeTrabalho } from "@/components/admin/tenants/AreasDeTrabalho";
 import { INTERFACE_COMPLETA } from "@/lib/navigation/interface";
 import { IDIOMAS } from "@/lib/i18n/idiomas";
@@ -40,7 +42,7 @@ const FUSOS_BASE = [
 ];
 
 export type ParteDaFicha =
-  "identificacao" | "volumes" | "regiao" | "lgpd" | "ia" | "marca" | "areas";
+  "identificacao" | "volumes" | "regiao" | "lgpd" | "ia" | "marca" | "areas" | "crm";
 export const PARTES_DA_FICHA: readonly ParteDaFicha[] = [
   "identificacao",
   "volumes",
@@ -252,6 +254,7 @@ export function FichaDaEmpresa({
   const marca = ((org.settings as { branding?: { app_name?: string; accent_hex?: string } } | null)
     ?.branding ?? {}) as { app_name?: string; accent_hex?: string };
 
+  const crmModelo = lerModeloDeCrm(org.settings);
   const orcamentoReais = org.ai_budget_cents === null ? null : org.ai_budget_cents / 100;
 
   return (
@@ -462,6 +465,18 @@ export function FichaDaEmpresa({
                 { marca: { app_name: marca.app_name ?? null, accent_hex: ant } },
                 t("Cor principal"),
               )
+            }
+          />
+        </SecaoDaFicha>
+      ) : null}
+
+      {partes.includes("crm") ? (
+        <SecaoDaFicha id="empresa-crm" titulo="Tipo de CRM">
+          <TipoDeCrm
+            key={JSON.stringify(crmModelo)}
+            valor={crmModelo}
+            onSalvar={(novo, anterior) =>
+              salvar({ crm_modelo: novo }, { crm_modelo: anterior }, "Tipo de CRM")
             }
           />
         </SecaoDaFicha>

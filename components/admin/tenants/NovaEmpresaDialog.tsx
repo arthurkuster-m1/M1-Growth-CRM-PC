@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { EscolherTipoDeCrm } from "@/components/admin/tenants/TipoDeCrm";
 import { InterfaceEditor } from "@/components/team/InterfaceEditor";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,7 @@ import { type CreateTenantResponse, useCreateTenant } from "@/hooks/useCreateTen
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import type { TipoDeCrm } from "@/lib/crm/modelo";
 import { ApiError } from "@/lib/api/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
@@ -68,6 +70,7 @@ export function NovaEmpresaDialog({ aberto, aoFechar }: { aberto: boolean; aoFec
   const [lead, setLead] = useState<LeadDaAgencia | null>(null);
   const [busca, setBusca] = useState("");
   const [interfaceDoDono, setInterfaceDoDono] = useState(INTERFACE_COMPLETA);
+  const [tipoDeCrm, setTipoDeCrm] = useState<TipoDeCrm>("completo");
   const [erroDoSlug, setErroDoSlug] = useState<string | null>(null);
   const [criada, setCriada] = useState<CreateTenantResponse["data"] | null>(null);
   const nomeRef = useRef<HTMLInputElement>(null);
@@ -82,6 +85,7 @@ export function NovaEmpresaDialog({ aberto, aoFechar }: { aberto: boolean; aoFec
     setLead(null);
     setBusca("");
     setInterfaceDoDono(INTERFACE_COMPLETA);
+    setTipoDeCrm("completo");
     setErroDoSlug(null);
     setCriada(null);
   }, [aberto]);
@@ -122,6 +126,7 @@ export function NovaEmpresaDialog({ aberto, aoFechar }: { aberto: boolean; aoFec
         owner_email: email.trim(),
         owner_interface_settings: interfaceDoDono,
         ...(lead ? { agencia_lead_id: lead.id } : {}),
+        ...(tipoDeCrm === "simples" ? { crm_tipo: tipoDeCrm } : {}),
       },
       {
         onSuccess: (r) => {
@@ -328,6 +333,17 @@ export function NovaEmpresaDialog({ aberto, aoFechar }: { aberto: boolean; aoFec
                   {t(
                     "Opcional. Ligado, o nome e o e-mail do lead preenchem o que estiver vazio, e dele saem a entrada e a mensalidade da empresa.",
                   )}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Tipo de CRM</Label>
+                <EscolherTipoDeCrm
+                  valor={tipoDeCrm}
+                  aoEscolher={setTipoDeCrm}
+                  desabilitado={criar.isPending}
+                />
+                <p className="text-xs text-text-muted">
+                  Dá para trocar depois, nas Configurações da empresa.
                 </p>
               </div>
               <InterfaceEditor
