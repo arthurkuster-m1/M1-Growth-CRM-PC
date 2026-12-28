@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
+import { DESTINOS_DO_ESSENCIAL } from "@/lib/plano/planos";
 import { NAV_CATALOG, type NavMetadata, type NavDestinationId } from "./catalogo";
 
 const ids = NAV_CATALOG.map((d) => d.href);
@@ -20,6 +21,11 @@ export const interfaceSettingsSchema = z
   .strict();
 export type InterfaceSettings = z.infer<typeof interfaceSettingsSchema>;
 export const INTERFACE_COMPLETA: InterfaceSettings = { preset: "completa" };
+/** As portas do plano Essencial, no mesmo formato da escolha de áreas da empresa. */
+export const INTERFACE_DO_ESSENCIAL: InterfaceSettings = {
+  preset: "completa",
+  destinos: ids.filter((id) => DESTINOS_DO_ESSENCIAL.includes(id)),
+};
 const SIMPLIFICADA: readonly NavDestinationId[] = [
   "/app/inbox",
   "/app/agenda",

@@ -93,6 +93,7 @@ export function AgendaClient({
   fusoDeApresentacao,
   hojeNaOrganizacao,
   usuarioId,
+  googleNoPlano = true,
   googleConfigurado,
   contaConectada,
   enderecoDeRetorno,
@@ -126,6 +127,8 @@ export function AgendaClient({
   hojeNaOrganizacao: string;
   /** Id de quem está logado — a única fonte para o rótulo "Você". */
   usuarioId: string;
+  /** Sincronizar com o Google faz parte do plano da empresa? Sem isso, o cartão nem aparece. */
+  googleNoPlano?: boolean;
   googleConfigurado: boolean;
   contaConectada?: string | null;
   enderecoDeRetorno?: string;
@@ -701,14 +704,16 @@ export function AgendaClient({
         </div>
       </section>
 
-      <CartaoDaConexaoGoogle
-        configurado={googleConfigurado}
-        falta={faltaNoGoogle}
-        linkDeConfiguracao={linkDeConfiguracaoDoGoogle}
-        contaConectada={contaConectada}
-        enderecoDeRetorno={enderecoDeRetorno}
-        acaoDeSincronizar={botaoDeSincronizarNoCelular}
-      />
+      {googleNoPlano ? (
+        <CartaoDaConexaoGoogle
+          configurado={googleConfigurado}
+          falta={faltaNoGoogle}
+          linkDeConfiguracao={linkDeConfiguracaoDoGoogle}
+          contaConectada={contaConectada}
+          enderecoDeRetorno={enderecoDeRetorno}
+          acaoDeSincronizar={botaoDeSincronizarNoCelular}
+        />
+      ) : null}
 
       {configuracaoDosTipos ? (
         <ConfiguracaoDaAgenda

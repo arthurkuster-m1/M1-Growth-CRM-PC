@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { useActiveOrgSeguro } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useTrilhaDoGuia } from "@/hooks/guia/useTrilhaDoGuia";
 import { roleAtLeast } from "@/lib/auth/types";
 import { CAMINHO_DA_FASE0, rotaLiberadaNaTrava, travaAtiva } from "@/lib/guia/trava";
@@ -18,7 +19,9 @@ export function TravaDaFase0() {
   const org = useActiveOrgSeguro();
   const pathname = usePathname();
   const router = useRouter();
-  const podeResponder = !!org && roleAtLeast(org.role, "manager");
+  // O Guia é do plano Completo: no Essencial não há Fase 0 para responder.
+  const noPlano = usePlanoAbre("/app/guia");
+  const podeResponder = noPlano && !!org && roleAtLeast(org.role, "manager");
   const q = useTrilhaDoGuia({ ativo: podeResponder });
   const trava = podeResponder && travaAtiva(q.data);
   const fechada = trava && !rotaLiberadaNaTrava(pathname ?? "");

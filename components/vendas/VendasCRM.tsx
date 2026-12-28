@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { registrarDesfazer } from "@/lib/motor/desfazer";
 import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 
@@ -1330,7 +1331,9 @@ function CobrancaParaConfirmar({
  * Finanças (ou o banco ainda sem a 0721) recebe o mapa vazio, e a coluna fica em branco.
  */
 function useCategoriasDosProdutos(): Map<string, string> {
+  const noPlano = usePlanoAbre("/api/v1/financas/produtos");
   const consulta = useQuery({
+    enabled: noPlano,
     queryKey: ["vendas-categorias-dos-produtos"],
     staleTime: 60_000,
     retry: false,

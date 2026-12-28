@@ -270,6 +270,16 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
+    // O site de uma página da empresa. Vale nos dois planos.
+    href: "/app/site",
+    label: "Meu site",
+    description: "A página da empresa na internet, com serviços, WhatsApp e botão de agendar.",
+    icon: "Globe",
+    group: "marketing",
+    section: "Estratégia e oferta",
+    sidebar: true,
+  },
+  {
     // Subpágina de Posicionamento: a porta fica lá e na busca, sem mais um item no menu.
     href: "/app/marketing/estrategia/posicionamento-zmot/landing-pages",
     label: "Landing pages",
@@ -365,6 +375,15 @@ export const NAV_CATALOG = [
     group: "crm",
     section: "O dia a dia da venda",
     sidebar: true,
+  },
+  {
+    // Porta própria no menu do plano Essencial; no Completo, a página CRM abre o quadro de cada funil.
+    href: "/app/kanban",
+    label: "Quadros dos funis",
+    description: "Os quadros com os clientes em cada etapa do atendimento ou da venda.",
+    icon: "Kanban",
+    group: "crm",
+    section: "O dia a dia da venda",
   },
   {
     // Importar leads em massa: a grade estilo Excel. É uma subtela do CRM (o botão "Importar leads"

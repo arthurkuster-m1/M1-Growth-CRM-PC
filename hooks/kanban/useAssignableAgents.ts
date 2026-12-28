@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { apiClient } from "@/lib/api/client";
 import type { AssignableAgent } from "@/app/api/v1/ai/agents/assignable/route";
 
@@ -7,11 +8,12 @@ export type { AssignableAgent };
 
 /** 0070: agentes que podem ser donos de um negócio (par de useAssignableMembers). */
 export function useAssignableAgents(enabled: boolean) {
+  const noPlano = usePlanoAbre("/api/v1/ai/agents");
   return useQuery({
     queryKey: ["ai", "agents", "assignable"],
     queryFn: async () =>
       apiClient.get<{ data: AssignableAgent[] }>("/api/v1/ai/agents/assignable"),
-    enabled,
+    enabled: enabled && noPlano,
     staleTime: 60_000,
     select: (res) => res.data,
   });

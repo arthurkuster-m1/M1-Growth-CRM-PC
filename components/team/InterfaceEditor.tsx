@@ -1,5 +1,7 @@
 "use client";
+import { useActiveOrgSeguro } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { planoPermite } from "@/lib/plano/planos";
 import { useId } from "react";
 import type { Role } from "@/lib/auth/types";
 import { NAV_GROUPS, type NavDestinationId } from "@/lib/navigation/catalogo";
@@ -29,7 +31,10 @@ export function InterfaceEditor({
   const selected = new Set<string>(
     value.destinos ?? destinosDaInterface(value, false, role).map((d) => d.href),
   );
-  const options = permitidos(false, role).filter((d) => !essencial(d, role));
+  const plano = useActiveOrgSeguro()?.plano ?? "completo";
+  const options = permitidos(false, role).filter(
+    (d) => !essencial(d, role) && planoPermite(plano, d.href),
+  );
   return (
     <fieldset disabled={disabled} className="space-y-3 rounded-md border p-4">
       <legend className="px-1 text-sm font-medium">{t("Interface")}</legend>

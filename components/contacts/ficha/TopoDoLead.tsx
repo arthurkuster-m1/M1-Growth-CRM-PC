@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -72,6 +73,7 @@ export function TopoDoLead({
    */
   comNome?: boolean;
 }) {
+  const temInbox = usePlanoAbre("/app/inbox");
   const t = useT();
   const queryClient = useQueryClient();
   const membros = useAssignableMembers(true);
@@ -531,7 +533,7 @@ export function TopoDoLead({
               {t("Ligar")}
             </a>
           ) : null}
-          {semInbox ? null : contact.conversa ? (
+          {semInbox ? null : contact.conversa && temInbox ? (
             <Link href={`/app/inbox?id=${contact.conversa.id}`} className={botao}>
               <ChatCircle size={15} aria-hidden />
               {t("Inbox")}

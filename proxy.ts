@@ -12,6 +12,8 @@ import {
   PARAMETRO_CLIENTE_DA_AGENCIA,
   PARAMETRO_EMBUTIDO,
 } from "@/lib/agencia/cliente-da-aba";
+import { planoDaSessao } from "@/lib/plano/sessao";
+import { planoPermite } from "@/lib/plano/planos";
 import { CABECALHO_SEM_CSS, PARAMETRO_SEM_CSS } from "@/lib/branding/sem-css-personalizado";
 import {
   verifyImpersonateCookieEdge,
@@ -40,6 +42,9 @@ export async function proxy(request: NextRequest) {
   } else if (!request.headers.get(HEADER_CLIENTE_DA_AGENCIA)) {
     request.headers.delete(HEADER_EMBUTIDO); // um header forjado não liga o modo embutido
   }
+  // Antes do `NextResponse.next`: é ele que leva os cabeçalhos às páginas e rotas. O portão do plano
+  // (lib/plano/portao.ts) decide por este caminho, então ele é sempre regravado aqui.
+  request.headers.set("x-pathname", request.nextUrl.pathname);
   const response = NextResponse.next({ request: { headers: request.headers } });
 
   // Inject X-Request-Id for downstream correlation (audit log, error wrappers).
@@ -63,7 +68,6 @@ export async function proxy(request: NextRequest) {
   }
   // Expose pathname to Server Components via header (used by onboarding layout).
   response.headers.set("x-pathname", pathname);
-  request.headers.set("x-pathname", pathname);
 
   // EPIC-11: the admin surface is reached by PATH (`/admin/*`) — the self-host kit
   // points `NEXT_PUBLIC_ADMIN_URL` at the same host as the app and maps no `admin.`
@@ -156,6 +160,26 @@ export async function proxy(request: NextRequest) {
         );
         response.cookies.delete(IMPERSONATE_COOKIE_NAME_EDGE);
       }
+    }
+  }
+
+  // O PLANO DA EMPRESA nas páginas. Aqui, e não no layout: o layout não roda de novo quando se navega
+  // por dentro do app. As áreas abertas aos dois planos nem consultam o banco. As APIs respondem 403
+  // em JSON pelo próprio portão (lib/plano/portao.ts).
+  if (
+    (pathname === "/app" || pathname.startsWith("/app/")) &&
+    !planoPermite("essencial", pathname)
+  ) {
+    const plano = await planoDaSessao(supabase, {
+      userId: user.id,
+      empresaPedida:
+        request.headers.get(HEADER_CLIENTE_DA_AGENCIA) ?? request.cookies.get("active_org")?.value,
+      acompanhamento: request.cookies.get(IMPERSONATE_COOKIE_NAME_EDGE)?.value,
+    });
+    if (!planoPermite(plano, pathname)) {
+      const aviso = NextResponse.redirect(new URL("/app/plano", request.url));
+      response.cookies.getAll().forEach((c) => aviso.cookies.set(c));
+      return aviso;
     }
   }
 

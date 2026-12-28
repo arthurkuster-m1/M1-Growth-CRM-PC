@@ -1,3 +1,4 @@
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { googleTransport } from "@/lib/agenda/google/transport";
@@ -70,6 +71,8 @@ export async function moverEventoParaOutroResponsavel(
     .eq("provider", "google_calendar")
     .limit(1);
   if (!conexao?.length) return "so_no_app";
+  // No plano Essencial a conexão fica guardada, mas nada novo vai ao Google.
+  if ((await planoDaOrganizacao(admin, org)) === "essencial") return "so_no_app";
   // Marca como "ainda não foi ao Google": se a criação agora falhar, a rotina de ida tenta de novo.
   if (tinhaEvento)
     await admin

@@ -37,6 +37,7 @@ import { VersionFooter } from "@/components/shell/VersionFooter";
 import { LogotipoDoProduto, SimboloDoProduto } from "@/components/branding/MarcaDoProduto";
 import { marcaEhADoProduto } from "@/lib/branding";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
+import { MENU_DO_ESSENCIAL, portaDoEssencialAtiva } from "@/lib/navigation/menu-do-essencial";
 import { MENU_DAS_FINANCAS, RAIZ_DAS_FINANCAS } from "@/lib/navigation/menu-das-financas";
 import { GRUPO_NO_RODAPE, searchable, sidebarGroups } from "@/lib/navigation/registry";
 
@@ -262,6 +263,8 @@ export function SidebarContent({
   // Produção de conteúdo.
   // Os demais destinos — Agentes de IA, Conexões e Anotações — levam direto à página, sem
   // submenu (a mesma linha dos grupos, sem a seta).
+  // O plano Essencial tem menu próprio: cinco portas soltas, sem grupo nem submenu.
+  const essencial = activeOrg?.plano === "essencial";
   const itemDe = (href: string) => todos.flatMap(({ items }) => items).find((i) => i.href === href);
   const marketing = todos.find((g) => g.group.id === "marketing");
   const itensDeAtendimento = ["/app/inbox", "/app/agenda", "/app/clientes", "/app/automacoes"]
@@ -307,7 +310,7 @@ export function SidebarContent({
         items: MENU_DAS_FINANCAS as (typeof todos)[number]["items"],
       }
     : null;
-  const todosOsGrupos = financeiro ? [...grupos, financeiro] : grupos;
+  const todosOsGrupos = essencial ? [] : financeiro ? [...grupos, financeiro] : grupos;
   // Conexões é a última porta solta do menu (abaixo dos grupos); Webhooks vive dentro dela.
   const temConexoes = todos.some(({ items }) => items.some((i) => i.href === "/app/connections"));
   const temIA = todos.some((g) => g.group.id === "ia");
@@ -490,6 +493,8 @@ export function SidebarContent({
         >
           {noModoAgencia ? (
             <ItensDoModoAgencia pathname={pathname} onNavigate={onNavigate} />
+          ) : essencial ? (
+            <ItensDoEssencial pathname={pathname} onNavigate={onNavigate} />
           ) : (
             <>
               {/* As portas também estão no catálogo (⌘K e teste de completude); aqui só são desenhadas. */}
@@ -608,6 +613,38 @@ export function SidebarContent({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** O menu do plano Essencial (`lib/navigation/menu-do-essencial.ts`), dentro do que a pessoa vê. */
+function ItensDoEssencial({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const t = useT();
+  const { user, activeOrg } = useAuth();
+  const visiveis = new Map(
+    searchable(
+      user.is_platform_admin && !user.support,
+      activeOrg?.role ?? null,
+      activeOrg?.interface_settings,
+    ).map((d) => [d.href as string, d]),
+  );
+  return (
+    <ul className="space-y-0.5" data-testid="menu-do-essencial">
+      {MENU_DO_ESSENCIAL.map((porta) => {
+        const destino = visiveis.get(porta.href);
+        if (!destino) return null;
+        return (
+          <li key={porta.href}>
+            <ItemDoMenu
+              href={porta.href}
+              rotulo={t(porta.rotulo)}
+              Icone={destino.icon}
+              ativo={portaDoEssencialAtiva(porta, pathname)}
+              aoClicar={onNavigate}
+            />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

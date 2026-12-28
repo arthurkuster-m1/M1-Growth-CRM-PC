@@ -1,4 +1,5 @@
 import type { InterfaceSettings } from "@/lib/navigation/interface";
+import type { Plano } from "@/lib/plano/planos";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
@@ -128,6 +129,8 @@ export interface UserOrgMembership {
   org_status?: string | null;
   /** `organizations.suspended_kind` — só significa algo com status 'suspended'. */
   suspended_kind?: string | null;
+  /** As portas escolhidas só para esta PESSOA. No Essencial elas valem dentro das do plano. */
+  interface_do_vinculo?: InterfaceSettings;
 }
 
 export interface AuthUser {
@@ -198,6 +201,8 @@ export interface AuthUser {
 }
 
 export interface ActiveOrg {
+  /** O plano da empresa (`lib/plano/planos.ts`). Ausente vale como completo. */
+  plano?: Plano;
   interface_settings?: InterfaceSettings;
   /** Moeda da organização — o rótulo do valor do negócio sai dela. */
   currency?: string | null;

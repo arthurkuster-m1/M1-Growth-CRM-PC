@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import Link from "next/link";
 import * as React from "react";
 
@@ -435,6 +436,7 @@ export function Propriedades({
   fuso: string;
   tag: string;
 }) {
+  const temInbox = usePlanoAbre("/app/inbox");
   const t = useT();
   const tem = (id: IdDePropriedade) => escolhidas.includes(id);
   const vazio = <span className="text-muted-foreground">—</span>;
@@ -568,7 +570,7 @@ export function Propriedades({
     add(
       "conversa",
       "Conversa",
-      d.conversa_id ? (
+      d.conversa_id && temInbox ? (
         soTexto ? (
           <span>{t("Conversa no Inbox")}</span>
         ) : (

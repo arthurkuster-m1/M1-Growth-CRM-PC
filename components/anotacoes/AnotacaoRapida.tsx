@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { useArvoreDeNotas } from "@/hooks/anotacoes/useArvoreDeNotas";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { anotarNoAparelho } from "@/lib/anotacoes/local/rapida";
 import { anotacoesAtuais } from "@/lib/anotacoes/local/sessao";
@@ -36,8 +37,9 @@ export function AnotacaoRapida({ className }: { className?: string }) {
   const t = useT();
   const org = useActiveOrg();
   const [aberto, setAberto] = useState(false);
+  const noPlano = usePlanoAbre("/app/anotacoes");
   // Só a agência (gerente ou mais) escreve nas Anotações; os outros nem veem o lápis.
-  if (!org || ROLE_RANK[org.role] < ROLE_RANK.manager) return null;
+  if (!noPlano || !org || ROLE_RANK[org.role] < ROLE_RANK.manager) return null;
   return (
     <>
       <Button

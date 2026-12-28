@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -62,9 +63,10 @@ export function AcoesEmMassaDeClientes({
   );
   const [modelo, setModelo] = useState("");
 
+  const noPlano = usePlanoAbre("/api/v1/demand-campaigns");
   const campanhas = useQuery({
     queryKey: ["demand-campaigns"],
-    enabled: dialogo !== null,
+    enabled: dialogo !== null && noPlano,
     queryFn: async () =>
       (
         await apiClient.get<{
@@ -190,7 +192,7 @@ export function AcoesEmMassaDeClientes({
         <Button size="sm" variant="outline" onClick={() => setDialogo("acao")}>
           {t("Registrar ação")}
         </Button>
-        {podeGerir ? (
+        {podeGerir && noPlano ? (
           <Button size="sm" onClick={() => setDialogo("campanha")}>
             {t("Adicionar em uma nova campanha")}
           </Button>

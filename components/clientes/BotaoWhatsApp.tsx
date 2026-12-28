@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import {
@@ -49,7 +50,9 @@ export function BotaoWhatsApp({
   const [escolhido, setEscolhido] = useState<string>("");
   // O modelo usado por último vem do navegador: lê depois da hidratação, não no useState.
   useEffect(() => setEscolhido(lerUltimo()), []);
+  const comModelos = usePlanoAbre("/api/v1/message-templates");
   const modelos = useQuery({
+    enabled: comModelos,
     queryKey: ["message-templates", "prospeccao"],
     staleTime: 60_000,
     queryFn: async () =>
@@ -132,7 +135,7 @@ export function BotaoWhatsApp({
                 </span>
               </button>
             ))}
-            {lista.length === 0 && !modelos.isLoading ? (
+            {comModelos && lista.length === 0 && !modelos.isLoading ? (
               <p className="px-2 py-1.5 text-xs text-muted-foreground">
                 {t("Nenhum modelo ainda. Crie em Inbox › Modelos de mensagem.")}
               </p>

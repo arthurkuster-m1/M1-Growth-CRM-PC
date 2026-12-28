@@ -1,3 +1,4 @@
+import { planoPermite } from "@/lib/plano/planos";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 
@@ -255,6 +256,7 @@ export default async function AgendaPage() {
   // `.env`. `faltaParaConectarOGoogle` já só devolve nomes de variável quando as
   // DUAS fontes estão vazias — mandar editar o `.env` de uma instalação que
   // gravou a credencial pela tela seria pior que não dizer nada.
+  const googleNoPlano = planoPermite(activeOrg.plano ?? "completo", "/api/v1/agenda/google");
   const googleConfigurado = await googleEstaConfigurado();
   const faltaNoGoogle = googleConfigurado ? [] : await faltaParaConectarOGoogle();
 
@@ -276,8 +278,11 @@ export default async function AgendaPage() {
       // uma pessoa chamada "Você" para a jornada de OUTRA pessoa — ver o painel
       // em `_client.tsx`.
       usuarioId={user.id}
+      googleNoPlano={googleNoPlano}
       googleConfigurado={googleConfigurado}
-      contaConectada={conexoes?.map((c) => c.account_email).join(", ") || null}
+      contaConectada={
+        googleNoPlano ? conexoes?.map((c) => c.account_email).join(", ") || null : null
+      }
       enderecoDeRetorno={enderecoDeRetorno(origemLocal ?? undefined)}
       faltaNoGoogle={faltaNoGoogle}
       // SÓ para quem administra a INSTALAÇÃO. A tela do app OAuth vive em

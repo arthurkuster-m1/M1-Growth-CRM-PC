@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { IDIOMAS } from "@/lib/i18n/idiomas";
 import { ehHexValido } from "@/lib/branding/rampa";
+import { PLANOS } from "@/lib/plano/planos";
 import { interfaceSettingsSchema, interfaceTemDestino } from "@/lib/navigation/interface";
 
 function fusoValido(valor: string): boolean {
@@ -56,6 +57,8 @@ export const updateTenantSchema = z
     ai_budget_cents: z.number().int().min(0).max(1_000_000_000_000).nullable(),
     media_retention_days: z.number().int().min(1).max(3650),
     interface_settings: interfaceSettingsSchema,
+    /** Essencial ou Completo (`lib/plano/planos.ts`). Só muda o que abre: nenhum dado é apagado. */
+    plano: z.enum(PLANOS),
     onboarded_at: z.string().datetime({ offset: true }).nullable(),
     /** Campo do onboarding editável pela agência (`onboarding_state.welcome.o_que_faz`). */
     onboarding: z.object({ o_que_faz: textoOuNulo(280) }).strict(),

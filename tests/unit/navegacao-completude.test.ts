@@ -35,8 +35,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "a extração de leads virou subpágina da campanha de Prospecção (aba Extração de leads, MotorDaCampanha); a rota segue existindo por enquanto",
   "/app/campaigns":
     "os disparos viraram subpágina da campanha de Prospecção (aba Disparos, MotorDaCampanha); a rota segue existindo por enquanto",
-  "/app/kanban":
-    "funis são gerenciados dentro das campanhas; tela a revisar — a página CRM abre o quadro de cada funil",
+  "/app/plano":
+    "aviso de página fora do plano da empresa: só o proxy.ts leva para cá, não é destino de menu",
   "/app/agencia":
     "porta própria: o item Início do menu lateral do modo agência (lib/agencia/menu.ts), para onde o Modo agência do seletor de organizações leva",
   "/app/agencia/campanhas":

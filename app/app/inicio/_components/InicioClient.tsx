@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { compromissosDeTrabalho } from "@/lib/agenda/compromissos-de-trabalho";
 
@@ -155,6 +156,10 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
       // sem armazenamento: só não lembra
     }
   };
+  // O plano Essencial fica com o dia (tarefas e agenda); o resto do Início é do Completo.
+  const temTarefas = usePlanoAbre("/app/tarefas");
+  const temAlertas = usePlanoAbre("/app/ai/inbox");
+  const temAnotacoes = usePlanoAbre("/app/anotacoes");
   const [escopo, setEscopo] = useState<"minhas" | "equipe">("minhas");
   // O que está aberto no lugar (sem sair do Início): a tarefa ou o compromisso.
   const [tarefaAbertaId, setTarefaAbertaId] = useState<string | null>(null);
@@ -448,12 +453,14 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
             </ul>
           )}
 
-          <Link
-            href="/app/tarefas"
-            className="mt-auto pt-4 text-xs font-medium text-primary hover:underline max-lg:py-3 max-lg:text-sm"
-          >
-            {t("Ver todas as tarefas")} →
-          </Link>
+          {temTarefas ? (
+            <Link
+              href="/app/tarefas"
+              className="mt-auto pt-4 text-xs font-medium text-primary hover:underline max-lg:py-3 max-lg:text-sm"
+            >
+              {t("Ver todas as tarefas")} →
+            </Link>
+          ) : null}
         </section>
 
         {/* ── calendário ─────────────────────────────────────────────────── */}
@@ -631,53 +638,57 @@ export function InicioClient({ nome, fuso, usuarioId, podeEditar, agoraIso }: Pr
         </section>
 
         {/* ── alertas ────────────────────────────────────────────────────── */}
-        <section aria-labelledby="inicio-alertas" className={CARTAO}>
-          <CabecalhoDoCartao
-            id="inicio-alertas"
-            icone={<Bell size={20} weight="fill" aria-hidden />}
-            titulo={t("Alertas")}
-          >
-            <ContagemDeAlertas grupos={listaDeAlertas.visiveis} />
-          </CabecalhoDoCartao>
-          {alertas.isLoading ? (
-            <div className="space-y-2" aria-busy="true">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-11 animate-pulse rounded-[10px] bg-secondary" />
-              ))}
-            </div>
-          ) : (
-            <>
-              <ListaDeAlertas
-                lista={listaDeAlertas}
-                maximo={MAXIMO_DE_ALERTAS}
-                vazio={
-                  listaDeAlertas.totalEscondidos > 0 ? (
-                    <Vazio titulo="Nada pendente com você agora." />
-                  ) : (
-                    <Vazio titulo={t("Nenhum alerta!")} texto={t("Tudo funcionando bem.")} />
-                  )
-                }
-                acoes={podeEditar ? (alerta) => <MarcarComoResolvido id={alerta.id} /> : undefined}
-              />
-              <Link
-                href="/app/ai/inbox"
-                className="mt-auto pt-4 text-sm font-medium text-primary hover:underline max-lg:py-3"
-              >
-                {listaDeAlertas.visiveis.length > MAXIMO_DE_ALERTAS
-                  ? `Ver todos os ${listaDeAlertas.visiveis.length} alertas`
-                  : t("Ver todos os alertas")}{" "}
-                →
-              </Link>
-            </>
-          )}
-        </section>
+        {temAlertas ? (
+          <section aria-labelledby="inicio-alertas" className={CARTAO}>
+            <CabecalhoDoCartao
+              id="inicio-alertas"
+              icone={<Bell size={20} weight="fill" aria-hidden />}
+              titulo={t("Alertas")}
+            >
+              <ContagemDeAlertas grupos={listaDeAlertas.visiveis} />
+            </CabecalhoDoCartao>
+            {alertas.isLoading ? (
+              <div className="space-y-2" aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-11 animate-pulse rounded-[10px] bg-secondary" />
+                ))}
+              </div>
+            ) : (
+              <>
+                <ListaDeAlertas
+                  lista={listaDeAlertas}
+                  maximo={MAXIMO_DE_ALERTAS}
+                  vazio={
+                    listaDeAlertas.totalEscondidos > 0 ? (
+                      <Vazio titulo="Nada pendente com você agora." />
+                    ) : (
+                      <Vazio titulo={t("Nenhum alerta!")} texto={t("Tudo funcionando bem.")} />
+                    )
+                  }
+                  acoes={
+                    podeEditar ? (alerta) => <MarcarComoResolvido id={alerta.id} /> : undefined
+                  }
+                />
+                <Link
+                  href="/app/ai/inbox"
+                  className="mt-auto pt-4 text-sm font-medium text-primary hover:underline max-lg:py-3"
+                >
+                  {listaDeAlertas.visiveis.length > MAXIMO_DE_ALERTAS
+                    ? `Ver todos os ${listaDeAlertas.visiveis.length} alertas`
+                    : t("Ver todos os alertas")}{" "}
+                  →
+                </Link>
+              </>
+            )}
+          </section>
+        ) : null}
       </div>
 
       {/* ── Guia de marketing: os próximos passos da empresa (só gerente ou acima) ── */}
       <ProximosPassosDoGuia />
 
       {/* ── notas: a página de Anotações fixada, para despejar ideias sem sair do Início ── */}
-      <NotasDoInicio />
+      {temAnotacoes ? <NotasDoInicio /> : null}
 
       {tarefaAbertaId ? (
         <TarefasMotorClient

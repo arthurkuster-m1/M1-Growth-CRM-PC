@@ -1,5 +1,7 @@
 "use client";
 
+import { ConversarNoWhatsApp } from "@/components/plano/ConversarNoWhatsApp";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
@@ -359,6 +361,7 @@ function PaginaExistente({
     },
     onError: showApiError,
   });
+  const temInbox = usePlanoAbre("/app/inbox");
   async function abrirNoInbox() {
     const telefone = a?.cliente?.telefone?.trim();
     if (!telefone) return;
@@ -677,15 +680,22 @@ function PaginaExistente({
                   <span className="ml-auto flex shrink-0 items-center gap-0.5">
                     {a.cliente?.telefone ? (
                       <>
-                        <button
-                          type="button"
-                          aria-label={t("Abrir conversa no Inbox")}
-                          title={t("Abrir conversa no Inbox")}
-                          onClick={() => void abrirNoInbox()}
-                          className="grid h-7 w-7 place-items-center rounded-lg hover:bg-secondary"
-                        >
-                          <ChatCircle size={16} aria-hidden />
-                        </button>
+                        {temInbox ? (
+                          <button
+                            type="button"
+                            aria-label={t("Abrir conversa no Inbox")}
+                            title={t("Abrir conversa no Inbox")}
+                            onClick={() => void abrirNoInbox()}
+                            className="grid h-7 w-7 place-items-center rounded-lg hover:bg-secondary"
+                          >
+                            <ChatCircle size={16} aria-hidden />
+                          </button>
+                        ) : (
+                          <ConversarNoWhatsApp
+                            telefone={a.cliente.telefone}
+                            className="grid h-7 w-7 place-items-center rounded-lg hover:bg-secondary"
+                          />
+                        )}
                         <a
                           href={`tel:${a.cliente.telefone}`}
                           aria-label={t("Ligar para o cliente")}

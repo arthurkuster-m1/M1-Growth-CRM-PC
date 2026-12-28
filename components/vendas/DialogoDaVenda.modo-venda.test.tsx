@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useActiveOrgSeguro: () => null,
   useAuth: () => ({ user: { is_platform_admin: false }, activeOrg: { orgId: "org-1", role: "admin" } }),
   usePermission: () => true,
 }));

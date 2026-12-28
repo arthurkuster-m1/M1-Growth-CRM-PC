@@ -1,5 +1,7 @@
 "use client";
 
+import { ConversarNoWhatsApp } from "@/components/plano/ConversarNoWhatsApp";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,6 +42,7 @@ export function ClienteDaOportunidade({ contactId, nome }: { contactId: string; 
   const t = useT();
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
+  const temInbox = usePlanoAbre("/app/inbox");
   const { data } = useContact(contactId);
   const contato = data?.data;
   const telefone = contato?.phone_number?.trim() || null;
@@ -89,15 +92,19 @@ export function ClienteDaOportunidade({ contactId, nome }: { contactId: string; 
           <span className="flex shrink-0 items-center gap-0.5">
             {telefone ? (
               <>
-                <button
-                  type="button"
-                  aria-label={t("Abrir conversa no Inbox")}
-                  title={t("Abrir conversa no Inbox")}
-                  onClick={() => void abrirNoInbox()}
-                  className={botaoDeIcone}
-                >
-                  <ChatCircle size={16} aria-hidden />
-                </button>
+                {temInbox ? (
+                  <button
+                    type="button"
+                    aria-label={t("Abrir conversa no Inbox")}
+                    title={t("Abrir conversa no Inbox")}
+                    onClick={() => void abrirNoInbox()}
+                    className={botaoDeIcone}
+                  >
+                    <ChatCircle size={16} aria-hidden />
+                  </button>
+                ) : (
+                  <ConversarNoWhatsApp telefone={telefone} className={botaoDeIcone} />
+                )}
                 <a
                   href={`tel:${telefone}`}
                   aria-label={t("Ligar para o cliente")}
