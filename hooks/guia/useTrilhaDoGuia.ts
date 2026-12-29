@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { apiClient } from "@/lib/api/client";
 import { aplicarCatalogo, restaurarCatalogoBase, type AcaoDaTrilha } from "@/lib/guia/trilha";
 import { faltandoParaLiberar, type NaoTem, type RespostasDaFase0 } from "@/lib/guia/onboarding";
-import { alvoDoPeriodo, type AlvoDoPeriodo } from "@/lib/guia/meta";
+import { alvoDoMes } from "@/lib/guia/calculadora-do-caminho";
+import type { AlvoDoPeriodo } from "@/lib/guia/meta";
 import type { AjusteDaTarefa, AjustesPorAcao } from "@/lib/guia/ajustes-da-tarefa";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 
@@ -141,7 +142,7 @@ function aplicarRespostas(qc: QueryClient, entradas: Record<string, EntradaDeRes
       ...atual,
       respostas,
       faltando: faltandoParaLiberar(respostas).map((p) => p.id),
-      alvo: alvoDoPeriodo(respostas),
+      alvo: alvoDoMes(respostas),
     };
   });
 }

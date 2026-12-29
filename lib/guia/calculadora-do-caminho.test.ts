@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NADA_MEDIDO, calcularCaminho, type MedidoNoCrm } from "./caminho";
 import {
+  alvoDoMes,
   comRascunho,
   contaDaMeta,
   definirOrigem,
@@ -13,7 +14,6 @@ import {
   tituloDoPrazo,
   type Rascunho,
 } from "./calculadora-do-caminho";
-import { alvoDoPeriodo } from "./meta";
 import { perguntaPorId, valorValido, type RespostasDaFase0 } from "./onboarding";
 
 const v = (valor: unknown) => ({ valor });
@@ -29,6 +29,8 @@ const ASSESSORIA: RespostasDaFase0 = {
   G6: v(150_000),
   K15: v(0),
 };
+/** A mesma % de MQL em toda fonte e nos que já chegam. */
+const mql = (n: number): Rascunho => ({ K19: n, K31: n, K32: n, K33: n, K34: n });
 const conta = (r: RespostasDaFase0, mudou: Rascunho = {}, crm: MedidoNoCrm = CRM_ZERADO) => {
   const c = calcularCaminho(comRascunho(r, mudou), crm);
   return { c, r: contaDaMeta(c) };
@@ -36,7 +38,7 @@ const conta = (r: RespostasDaFase0, mudou: Rascunho = {}, crm: MedidoNoCrm = CRM
 
 describe("contaDaMeta", () => {
   it("o exemplo do Arthur: 10 ativos em 5 meses, e quem sai no mês 7 é reposto", () => {
-    const { c, r } = conta(ASSESSORIA, { K19: 10, K20: 20 });
+    const { c, r } = conta(ASSESSORIA, { ...mql(10), K20: 20 });
     expect(c.plano).toMatchObject({ ativos: 10, porMes: 2, meses: 5 });
     expect(r).toMatchObject({ mqls: 10, contatos: 100 });
     expect(r.meses[6]).toMatchObject({ entram: 2, saem: 2, ativos: 10 });
@@ -45,15 +47,15 @@ describe("contaDaMeta", () => {
   });
 
   it("1.000 contatos com 10% de MQL viram 100 bons", () => {
-    const { r } = conta(ASSESSORIA, { K12: null, K19: 10, K20: 10 });
+    const { r } = conta(ASSESSORIA, { K12: null, ...mql(10), K20: 10 });
     expect(r).toMatchObject({ mqls: 100, contatos: 1_000 });
   });
 
   it("a verba para cobrir só com anúncio, aplicada, chega no prazo do plano", () => {
-    const taxas = { K19: 40, K20: 25, K21: 1_570, K22: 0, K24: 0 };
+    const taxas = { ...mql(40), K20: 25, K21: 1_570, K22: 0, K24: 0 };
     const antes = conta(ASSESSORIA, { ...taxas, K9: 0 });
     expect(antes.r.cenarios!.comTudo.meses).toBeNull();
-    expect(antes.r.faltam).toBe(20);
+    expect(antes.r.faltam).toBe(8); // MQL: 20 contatos com 40%
     const depois = conta(ASSESSORIA, { ...taxas, K9: antes.r.verbaSoAnuncio! });
     expect(depois.r.faltam).toBe(0);
     expect(depois.r.cenarios!.comVerba.meses).toBe(5);
@@ -61,19 +63,41 @@ describe("contaDaMeta", () => {
 
   it("verba curta: diz em quanto o faturamento para, em vez de prometer um prazo longo", () => {
     // 40 contatos × 1% = 0,4 cliente por mês × 6 meses = 2,4 ativos
-    const { r } = conta(ASSESSORIA, { K19: 10, K20: 10, K21: 2_500, K9: 100_000 });
+    const { r } = conta(ASSESSORIA, { ...mql(10), K20: 10, K21: 2_500, K9: 100_000 });
     expect(r.cenarios!.comVerba).toMatchObject({ contatos: 40, meses: null, teto: 360_000 });
   });
 
   it("completar com qualquer fonte cobre exatamente o que falta", () => {
-    const base = { K19: 50, K20: 20, K21: 2_500, K9: 20_000, K22: 0, K23: 0, K24: 0 };
+    const base = {
+      ...mql(50),
+      K31: 80,
+      K34: 10,
+      K20: 20,
+      K21: 2_500,
+      K9: 20_000,
+      K22: 0,
+      K23: 0,
+      K24: 0,
+    };
     const { c, r } = conta(ASSESSORIA, base);
-    expect(r.faltam).toBe(12);
+    expect(r.faltam).toBe(4); // 10 MQL menos 8 contatos de anúncio × 80%
     for (const id of ["anuncios", "conhecidos", "conteudo", "fria"] as const) {
       const { mudanca, texto } = esforcoPara(c, id, r.faltam);
       expect(texto).toMatch(/^\+ /);
       expect(conta(ASSESSORIA, { ...base, ...mudanca }).r.faltam, id).toBe(0);
     }
+  });
+
+  it("o exemplo do Arthur: 20 de anúncio já qualificados valem mais que 18 abordados a frio", () => {
+    const { c, r } = conta(ASSESSORIA, {
+      ...{ K31: 100, K34: 10, K20: 10, K21: 5_000, K9: 100_000 },
+      ...{ K22: 0, K23: 0, K24: 18 },
+    });
+    expect(c.origens.map((o) => o.contatos)).toEqual([20, 0, 0, 18]);
+    expect(c.origens.map((o) => Math.round(10 * o.mqls) / 10)).toEqual([20, 0, 0, 1.8]);
+    expect(r).toMatchObject({ mqls: 20, total: 38, faltam: 0, custo: 100_000 });
+    // só com a prospecção, os mesmos 18 contatos não chegam perto
+    expect(conta(ASSESSORIA, { K34: 10, K20: 10, K9: 0, K22: 0, K24: 18 }).r.faltam).toBe(19);
   });
 
   it("escrever os contatos do anúncio muda a verba, e a que já roda fica", () => {
@@ -85,7 +109,23 @@ describe("contaDaMeta", () => {
   });
 
   it("nenhum zero ou exagero quebra a conta", () => {
-    const ids = ["K11", "K12", "K16", "K18", "K19", "K20", "K21", "K9", "K10", "K15", "K22", "K24"];
+    const ids = [
+      "K11",
+      "K12",
+      "K16",
+      "K18",
+      "K19",
+      "K20",
+      "K21",
+      "K9",
+      "K10",
+      "K15",
+      "K22",
+      "K24",
+      "K31",
+      "K34",
+      "K37",
+    ];
     for (const base of [{ C6: v("ideia") }, ZERADA, ASSESSORIA])
       for (const id of ids)
         for (const n of [0, 1, 100_000_000]) {
@@ -111,7 +151,7 @@ describe("a meta oficial", () => {
   it("grava o que mudou e fixa o que ninguém tinha combinado, tudo em perguntas que existem", () => {
     const { c } = conta(ZERADA, mudou);
     const valores = metaOficial(ZERADA, mudou, c);
-    expect(valores).toEqual({ ...mudou, K21: 2_500 });
+    expect(valores).toEqual({ ...mudou, K21: 2_500, K31: 50, K32: 30, K33: 70, K34: 10 });
     for (const [id, valor] of Object.entries(valores))
       expect(valorValido(perguntaPorId(id)!, valor), id).toBe(true);
   });
@@ -123,7 +163,7 @@ describe("a meta oficial", () => {
     expect(temMetaOficial(gravadas)).toBe(true);
     const depois = conta(gravadas);
     expect(depois.r).toEqual(antes.r);
-    expect(alvoDoPeriodo(gravadas)).toMatchObject({
+    expect(alvoDoMes(gravadas)).toMatchObject({
       vendasNecessarias: 5,
       leadsNecessarios: depois.r.contatos,
     });

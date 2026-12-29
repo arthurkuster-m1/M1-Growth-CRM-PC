@@ -64,8 +64,10 @@ describe("o que falta", () => {
     };
     const texto = oQueFalta(diagnostico(), [], { ...trilha, respostas }, true);
     expect(texto).toContain("**Meta:** R$ 15.000 por mês (prazo de 5 meses");
-    expect(texto).toContain("20 contatos, 8 MQL, 2 clientes novos e R$ 200 em anúncio");
-    expect(texto).toContain("Anúncios: 8 · Prospecção ativa: 5 · ainda sem fonte: 7");
+    expect(texto).toContain("24 contatos, 8 MQL, 2 clientes novos e R$ 200 em anúncio");
+    expect(texto).toContain(
+      "Anúncios: 8, 50% MQL, R$ 200 por mês · Prospecção ativa: 5, 10% MQL · ainda sem fonte: 4 MQL",
+    );
   });
 
   it("sem perfil, vale a página publicada: a persona pronta sai da lista do que falta", () => {

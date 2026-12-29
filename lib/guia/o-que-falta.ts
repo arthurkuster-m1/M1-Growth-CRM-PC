@@ -189,12 +189,13 @@ function aMeta(c: Caminho): string[] {
   const fontes = c.origens
     .filter((o) => o.contatos > 0)
     .map(
-      (o) => `${o.nome}: ${o.contatos}${o.definida || o.id === "anuncios" ? "" : " (sugestão)"}`,
+      (o) =>
+        `${o.nome}: ${o.contatos}, ${numeroBR(o.qualidade, 1)}% MQL${o.custoCents > 0 ? `, ${reaisBR(o.custoCents)} por mês` : ""}${o.definida || o.id === "anuncios" ? "" : " (sugestão)"}`,
     );
   return [
     `- **Meta:** ${reaisBR(c.entrada.meta!)} por mês (${prazoEmTexto(c.plano)}). ${porqueDoPrazo(c.plano, c.ticketUsado)}`,
     `- **O que ela pede por mês:** ${conta.contatos} contatos, ${conta.mqls} MQL, ${c.plano.porMes} clientes novos e ${reaisBR(conta.verba)} em anúncio.`,
-    `- **De onde vêm os contatos:** já chegam ${c.contatosHoje ?? 0}${fontes.length > 0 ? ` · ${fontes.join(" · ")}` : ""}${conta.faltam > 0 ? ` · ainda sem fonte: ${conta.faltam}` : ""}`,
+    `- **De onde vêm os contatos:** já chegam ${c.contatosHoje ?? 0}${c.contatosHoje ? `, ${numeroBR(c.mqlUsada, 1)}% MQL` : ""}${fontes.length > 0 ? ` · ${fontes.join(" · ")}` : ""}${conta.faltam > 0 ? ` · ainda sem fonte: ${conta.faltam} MQL` : ""}`,
   ];
 }
 

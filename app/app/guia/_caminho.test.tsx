@@ -280,6 +280,31 @@ describe("CaminhoDoGuia", () => {
     expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("60");
   });
 
+  it("cada fonte tem a sua % de MQL e o seu custo, e a meta oficial grava os dois", async () => {
+    const user = userEvent.setup();
+    api.put.mockResolvedValue({ data: {} });
+    montar(trilha(EMPRESA));
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    const escrever = async (nome: string, valor: string) => {
+      await user.clear(within(conta).getByLabelText(nome));
+      await user.type(within(conta).getByLabelText(nome), valor);
+    };
+    const fria = "De 100 contatos de prospecção ativa, quantos são MQL";
+    expect(within(conta).getByLabelText(fria)).toHaveValue("10");
+    await escrever("Contatos por mês de prospecção ativa", "18");
+    const linha = within(conta).getByLabelText(fria).closest("li")!;
+    expect(linha).toHaveTextContent("1,8");
+    await escrever(fria, "50");
+    expect(linha).toHaveTextContent(/MQL por mês9/);
+    await escrever("Custo por mês de prospecção ativa", "900,00");
+    expect(linha).toHaveTextContent("Cada MQL sai por R$ 100.");
+    await user.click(within(conta).getByRole("button", { name: "Salvar como meta oficial" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    const enviado = JSON.stringify(api.put.mock.calls[0]![1]);
+    for (const x of ['"K34":{"valor":50}', '"K37":{"valor":90000}', '"K31":{"valor":50}'])
+      expect(enviado).toContain(x);
+  });
+
   it("o tempo de venda diz quando captar; o lucro e as melhorias entram na mesma simulação", async () => {
     const user = userEvent.setup();
     montar(

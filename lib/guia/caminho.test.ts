@@ -11,8 +11,16 @@ import {
 import { perguntaPorId, valorValido, type RespostasDaFase0 } from "./onboarding";
 
 const v = (valor: unknown) => ({ valor });
+/** Todas as fontes trazem contato igual: a conta é a mesma de quando não se separava a qualidade. */
+const fontesIguais = (n: number): RespostasDaFase0 => ({
+  K31: v(n),
+  K32: v(n),
+  K33: v(n),
+  K34: v(n),
+});
 /** Clínica que vende 12 por mês, quer 30, tem R$ 1.000 e converte 20%. */
 const clinica: RespostasDaFase0 = {
+  ...fontesIguais(50),
   C6: v("vende"),
   G0a: v(12),
   G0b: v(12),
@@ -439,6 +447,37 @@ describe("de onde saem os números de hoje", () => {
   });
 });
 
+describe("cada fonte tem a sua qualidade", () => {
+  const dos = (c: ReturnType<typeof com>, id: string) => c.origens.find((o) => o.id === id)!;
+  const padrao = Object.fromEntries(
+    Object.entries(clinica).filter(([id]) => !["K31", "K32", "K33", "K34"].includes(id)),
+  );
+
+  it("sem ninguém dizer, vale a estimativa de cada fonte; escrever vence", () => {
+    const de = (r: RespostasDaFase0) => calcularCaminho(r).origens.map((o) => o.qualidade);
+    expect(de(padrao)).toEqual([50, 30, 70, 10]);
+    expect(de({ ...padrao, K31: v(100), K34: v(0) })).toEqual([100, 30, 70, 10]);
+  });
+
+  it("os mesmos contatos valem mais num anúncio que qualifica do que na prospecção fria", () => {
+    const c = com({ K31: v(100), K34: v(10), K24: v(40) });
+    expect(dos(c, "anuncios")).toMatchObject({ contatos: 40, mqls: 40, custoCents: 100_000 });
+    expect(dos(c, "fria")).toMatchObject({ contatos: 40, mqls: 4, custoCents: 0 });
+  });
+
+  it("anúncio mais qualificado pede menos contatos e sai mais barato por cliente", () => {
+    const [ruim, bom] = [25, 100].map((n) => com({ K31: v(n), K22: v(0) }));
+    expect(bom!.mqlsNecessarios).toBe(ruim!.mqlsNecessarios);
+    expect(bom!.contatosNecessarios!).toBeLessThan(ruim!.contatosNecessarios!);
+    expect(bom!.naoFecha?.verbaCents ?? 0).toBeLessThan(ruim!.naoFecha!.verbaCents);
+  });
+
+  it("o custo das outras fontes entra no que cada cliente custa", () => {
+    const semCusto = com({}).lucro!.custo!;
+    expect(com({ K35: v(50_000) }).lucro!.custo!).toBeGreaterThan(semCusto);
+  });
+});
+
 describe("as fontes definidas na conta da meta", () => {
   it("o número da pessoa vence a sugestão, muda a ponte e as tarefas; zero tira a fonte do plano", () => {
     const c = com({ K22: v(0), K24: v(50) });
@@ -455,7 +494,7 @@ describe("as fontes definidas na conta da meta", () => {
     expect(de(com({ K23: v(30) }), "conteudo")).toMatchObject({ contatos: 30, definida: true });
   });
   it("combinar uma conversão melhor entra na ponte", () => {
-    const c = com({ K19: v(100), K20: v(25) });
+    const c = com({ ...fontesIguais(100), K19: v(100), K20: v(25) });
     expect(c.contatosNecessarios).toBe(120);
     expect(c.ponte.find((d) => d.id === "conversao")!.vendas).toBe(3);
     expect(c.ponte.reduce((a, d) => a + d.vendas, 0)).toBe(30);
