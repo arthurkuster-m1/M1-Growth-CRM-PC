@@ -872,6 +872,7 @@ export const AUDIT_ACTIONS = [
   "lista.excluida",
   "lista.contatos_adicionados",
   "lista.contatos_removidos",
+  "organizacao.alterada",
   // Páginas de Marketing (migration 0587): só os eventos que importam (publicar, despublicar e os
   // links sem login); gravar rascunho não audita, para o log não encher a cada tecla.
   "marketing_page.published",

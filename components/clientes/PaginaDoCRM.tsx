@@ -7,14 +7,16 @@ import { Suspense } from "react";
 import { ClientesCRM } from "@/components/clientes/ClientesCRM";
 import { LixeiraDoCRM } from "@/components/clientes/LixeiraDoCRM";
 import { CrmSimples } from "@/components/crm-simples/CrmSimples";
+import { ListasDeClientes } from "@/components/listas/ListasDeClientes";
 import { VendasCRM } from "@/components/vendas/VendasCRM";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
-const VISOES = ["oportunidades", "vendas", "clientes", "lixeira"] as const;
+const VISOES = ["oportunidades", "vendas", "clientes", "listas", "lixeira"] as const;
 type Visao = (typeof VISOES)[number];
 
 /**
@@ -42,16 +44,21 @@ function CrmCompleto() {
   const { recursos } = useModeloDeCrm();
   const podeVerVendas = daEquipe && recursos.vendas;
 
+  const planoTemAutomacoes = usePlanoAbre("/app/automacoes");
+  const podeVerListas = ROLE_RANK[role] >= ROLE_RANK.manager && planoTemAutomacoes;
+
   const pedida = parametros.get("visao");
   const visao: Visao =
     VISOES.find(
-      (v) => v === pedida && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe),
+      (v) => v === pedida && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe) &&
+        (v !== "listas" || podeVerListas),
     ) ?? "oportunidades";
 
   const abas: Array<{ id: Visao; rotulo: string }> = [
     { id: "oportunidades", rotulo: t("Oportunidades") },
     ...(podeVerVendas ? [{ id: "vendas" as const, rotulo: t("Vendas") }] : []),
     { id: "clientes", rotulo: t("Clientes") },
+    ...(podeVerListas ? [{ id: "listas" as const, rotulo: t("Listas") }] : []),
     ...(daEquipe ? [{ id: "lixeira" as const, rotulo: t("Lixeira") }] : []),
   ];
 
@@ -92,6 +99,11 @@ function CrmCompleto() {
         ) : null}
         {visao === "vendas" ? <VendasCRM key="vendas" /> : null}
         {visao === "clientes" ? <ClientesCRM key="clientes" modo="clientes" /> : null}
+        {visao === "listas" ? (
+          <section className="overflow-hidden rounded-2xl border bg-card">
+            <ListasDeClientes />
+          </section>
+        ) : null}
         {visao === "lixeira" ? <LixeiraDoCRM key="lixeira" /> : null}
       </Suspense>
     </div>

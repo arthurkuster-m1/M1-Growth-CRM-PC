@@ -99,7 +99,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         <Link
           href={
             c.demand_campaign_id
-              ? `/app/marketing/geracao-de-demanda/campanhas/${c.demand_campaign_id}?aba=disparos`
+              ? `/app/marketing/geracao-de-demanda/campanhas/${c.demand_campaign_id}?aba=automacoes`
               : "/app/campaigns"
           }
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-text"

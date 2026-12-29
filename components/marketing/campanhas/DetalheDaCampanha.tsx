@@ -541,8 +541,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         <AutomacoesDaCampanha campanhaId={c.id} nome={c.name} podeEditar={podeEditar} />
       ) : null}
       {aba === "cadencia" ? <CadenciaDaCampanha campanhaId={c.id} podeEditar={podeEditar} /> : null}
-      {aba === "extracao" ? <MotorDaCampanha motor="extracao" campanhaId={c.id} /> : null}
-      {aba === "disparos" ? <MotorDaCampanha motor="disparos" campanhaId={c.id} /> : null}
+      {aba === "extracao" ? <MotorDaCampanha campanhaId={c.id} /> : null}
 
       {aba === "abordagem" ? (
         <AbordagensDaCampanha

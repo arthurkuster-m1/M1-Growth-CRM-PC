@@ -4,7 +4,7 @@ import { erroDoGatilho } from "@/lib/automation/gatilho-do-fluxo";
 import { MODELOS_DE_AUTOMACAO, montarModelo } from "@/lib/automation/modelos-de-automacao";
 import { flowGraphSchema } from "@/lib/followup/graph-schema";
 
-import { montarDisparo } from "./disparo";
+import { montarDisparo, montarLigarSemResposta } from "./disparo";
 import { cotaDaHora } from "./filtro";
 import { painelDaLista } from "./painel";
 
@@ -22,6 +22,12 @@ describe("disparo da campanha", () => {
     });
     expect(erroDoGatilho(d.trigger_config)).toBeNull();
     expect(flowGraphSchema.safeParse(d.graph).success).toBe(true);
+  });
+
+  it("ligar sem resposta também é válido", () => {
+    const m = montarLigarSemResposta(ID);
+    expect(erroDoGatilho(m.trigger_config)).toBeNull();
+    expect(flowGraphSchema.safeParse(m.graph).success).toBe(true);
   });
 
   it("os modelos de cliente têm gatilho pronto", () => {

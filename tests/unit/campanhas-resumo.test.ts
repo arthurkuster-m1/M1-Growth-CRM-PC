@@ -434,7 +434,7 @@ describe("pré-visualização da LP (embed)", () => {
 describe("páginas opcionais da campanha", () => {
   it("nulo = padrão do tipo; escolha da agência vale", () => {
     // Na Prospecção as abordagens moram dentro da Cadência: não há página "Abordagem".
-    expect(opcionaisDaCampanha("prospeccao", null)).toEqual(["cadencia", "extracao", "disparos"]);
+    expect(opcionaisDaCampanha("prospeccao", null)).toEqual(["cadencia", "extracao"]);
     expect(opcionaisDaCampanha("prospeccao", ["abordagem", "cadencia"])).toEqual(["cadencia"]);
     // A Cadência é onde a Prospecção abre; as demais abrem no cadastro.
     expect(abaValida(null, "prospeccao", null)).toBe("cadencia");

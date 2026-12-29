@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { ListaDeCampanhas } from "@/app/app/campaigns/_client";
+import { Recolhivel } from "@/components/listas/Recolhivel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,13 +18,37 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useCriarAutomacao } from "@/hooks/automacoes/useAutomacoes";
+import { useArrumacao, useArrumar } from "@/hooks/automacoes/useArrumacao";
+import { useCampanhas } from "@/hooks/campanhas/useCampanhas";
+import {
+  nomeLivre,
+  useAutomacoes,
+  useCriarAutomacao,
+  useLigarAutomacao,
+} from "@/hooks/automacoes/useAutomacoes";
 import { useListaDaCampanha } from "@/hooks/automacoes/useListaDaCampanha";
 import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { apiClient } from "@/lib/api/client";
-import { TAMANHO_DA_MENSAGEM, montarDisparo } from "@/lib/listas/disparo";
+import type { FlowGraph } from "@/lib/followup/graph-schema";
+import { FILTRO_VAZIO, GATILHO_DA_LISTA } from "@/lib/listas/filtro";
+import { TAMANHO_DA_MENSAGEM, montarDisparo, montarLigarSemResposta } from "@/lib/listas/disparo";
 import type { Abordagem } from "@/lib/marketing/abordagens";
+
+const GATILHO_EM_BRANCO = (campanhaId: string) => ({
+  kind: "event",
+  params: {
+    event_type: GATILHO_DA_LISTA,
+    conditions: [],
+    config: {
+      lista_id: null,
+      filtro: { ...FILTRO_VAZIO, campanha_id: campanhaId },
+      repetir_dias: 0,
+      por_dia: null,
+    },
+  },
+});
 
 /** As automações de disparo da campanha, e o atalho que monta uma a partir de uma abordagem. */
 export function AutomacoesDaCampanha({
@@ -53,7 +79,45 @@ export function AutomacoesDaCampanha({
   const [dias, setDias] = useState(3);
   const [porDia, setPorDia] = useState(30);
   const canal = (canais.data ?? []).find((c) => c.status === "WORKING") ?? null;
-  const automacoes = lista.data?.automacoes ?? [];
+  const todas = useAutomacoes();
+  const arrumacao = useArrumacao("automacao");
+  const arrumar = useArrumar();
+  const ligar = useLigarAutomacao();
+  const disparosAntigos = useCampanhas({ limit: 1, demandCampaignId: campanhaId });
+  const [antigosAbertos, setAntigosAbertos] = useState(false);
+  // Ligadas à campanha à mão, ou porque o gatilho fala dos leads dela.
+  const daCampanha = new Set([
+    ...(lista.data?.automacoes ?? []).map((a) => a.id),
+    ...(arrumacao.data?.itens ?? [])
+      .filter((i) => i.campanha_id === campanhaId)
+      .map((i) => i.item_id),
+  ]);
+  const automacoes = (todas.data ?? []).filter((a) => daCampanha.has(a.id));
+  const soltas = (todas.data ?? []).filter((a) => !daCampanha.has(a.id));
+
+  function criarNaCampanha(
+    titulo: string,
+    trigger_config: Record<string, unknown>,
+    draft_graph?: FlowGraph,
+  ) {
+    const usados = (todas.data ?? []).map((a) => a.nome);
+    criar.mutate(
+      {
+        name: nomeLivre(`${titulo} · ${nome}`, usados),
+        trigger_config,
+        ...(draft_graph ? { draft_graph } : {}),
+      },
+      {
+        onSuccess: ({ id }) => {
+          arrumar.mutate(
+            { acao: "organizar", tipo: "automacao", item_id: id, campanha_id: campanhaId },
+            { onSettled: () => router.push(`/app/automacoes/${id}`) },
+          );
+          toast.success("Criada, desligada. Confira e ligue.");
+        },
+      },
+    );
+  }
 
   function montar() {
     const d = montarDisparo({
@@ -64,19 +128,7 @@ export function AutomacoesDaCampanha({
       porDia,
       canalId: canal!.id,
     });
-    criar.mutate(
-      {
-        name: `Disparo · ${nome} · ${new Date().toLocaleString("pt-BR")}`.slice(0, 120),
-        trigger_config: d.trigger_config,
-        draft_graph: d.graph,
-      },
-      {
-        onSuccess: ({ id }) => {
-          toast.success("Disparo criado, desligado. Confira e ligue.");
-          router.push(`/app/automacoes/${id}`);
-        },
-      },
-    );
+    criarNaCampanha("Disparo", d.trigger_config, d.graph);
   }
 
   return (
@@ -85,19 +137,27 @@ export function AutomacoesDaCampanha({
         <h3 className="border-b p-4 font-semibold">Automações desta campanha</h3>
         {automacoes.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">
-            {lista.isLoading ? "Carregando…" : "Nenhuma ainda."}
+            {todas.isLoading ? "Carregando…" : "Nenhuma ainda."}
           </p>
         ) : (
           <ul className="divide-y">
             {automacoes.map((a) => (
-              <li key={a.id}>
-                <Link
-                  href={`/app/automacoes/${a.id}`}
-                  className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-secondary/60"
-                >
-                  <span className="min-w-0 flex-1 truncate font-medium">{a.nome}</span>
-                  <span className="shrink-0 text-sm">{a.ligada ? "Ligada" : "Desligada"}</span>
+              <li key={a.id} className="flex items-center gap-3 px-4 py-2">
+                <Link href={`/app/automacoes/${a.id}`} className="min-h-11 min-w-0 flex-1">
+                  <span className="block truncate font-medium">{a.nome}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {a.gatilho?.titulo ?? "Sem gatilho"}
+                  </span>
                 </Link>
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <Switch
+                    checked={a.estado === "ligada"}
+                    disabled={!podeEditar || ligar.isPending}
+                    onCheckedChange={(v) => ligar.mutate({ linha: a, ligar: v })}
+                    aria-label={`${a.estado === "ligada" ? "Desligar" : "Ligar"} ${a.nome}`}
+                  />
+                  {a.estado === "ligada" ? "Ligada" : "Desligada"}
+                </label>
               </li>
             ))}
           </ul>
@@ -105,9 +165,60 @@ export function AutomacoesDaCampanha({
       </section>
 
       {podeEditar ? (
+        <section className="space-y-3 rounded-2xl border bg-card p-4">
+          <h3 className="font-semibold">Adicionar automação</h3>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={criar.isPending}
+              onClick={() => {
+                const m = montarLigarSemResposta(campanhaId);
+                criarNaCampanha("Ligar para quem não respondeu", m.trigger_config, m.graph);
+              }}
+            >
+              Modelo: ligar para quem não respondeu
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={criar.isPending}
+              onClick={() => criarNaCampanha("Automação", GATILHO_EM_BRANCO(campanhaId))}
+            >
+              Começar do zero
+            </Button>
+          </div>
+          {soltas.length > 0 && (
+            <Select
+              value=""
+              onValueChange={(id) =>
+                arrumar.mutate({
+                  acao: "organizar",
+                  tipo: "automacao",
+                  item_id: id,
+                  campanha_id: campanhaId,
+                })
+              }
+            >
+              <SelectTrigger className="h-11 w-full text-base" aria-label="Ligar uma que já existe">
+                <SelectValue placeholder="Ligar uma automação que já existe" />
+              </SelectTrigger>
+              <SelectContent>
+                {soltas.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </section>
+      ) : null}
+
+      {podeEditar ? (
         <section className="space-y-4 rounded-2xl border bg-card p-4">
           <div>
-            <h3 className="font-semibold">Montar um disparo</h3>
+            <h3 className="font-semibold">Modelo: disparo de prospecção</h3>
             <p className="text-sm text-muted-foreground">
               Vai para quem está na lista de leads e ainda não foi abordado. Quem responde para de
               receber.
@@ -203,6 +314,19 @@ export function AutomacoesDaCampanha({
           </Button>
         </section>
       ) : null}
+      {!!disparosAntigos.data?.pages[0]?.data.length && (
+        <Recolhivel
+          id="disparos-antigos"
+          titulo="Disparos antigos"
+          texto="Os feitos no formato anterior, com o histórico."
+          aberto={antigosAbertos}
+          onAlternar={() => setAntigosAbertos((v) => !v)}
+        >
+          <div className="p-4">
+            <ListaDeCampanhas campanhaId={campanhaId} />
+          </div>
+        </Recolhivel>
+      )}
     </div>
   );
 }

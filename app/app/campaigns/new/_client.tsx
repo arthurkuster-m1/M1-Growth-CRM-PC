@@ -528,7 +528,7 @@ export function NovaCampanha({ campanhaId }: { campanhaId?: string } = {}) {
           onClick={() =>
             router.push(
               campanhaId
-                ? `/app/marketing/geracao-de-demanda/campanhas/${campanhaId}?aba=disparos`
+                ? `/app/marketing/geracao-de-demanda/campanhas/${campanhaId}?aba=automacoes`
                 : "/app/campaigns",
             )
           }

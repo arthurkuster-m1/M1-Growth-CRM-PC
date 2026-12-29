@@ -56,3 +56,42 @@ export function montarDisparo(o: {
     { canalId: o.canalId },
   );
 }
+
+/** Modelo da campanha: criar a tarefa de ligar para quem foi abordado e não respondeu. */
+export function montarLigarSemResposta(campanhaId: string) {
+  return montarModelo({
+    id: "ligar-sem-resposta",
+    titulo: "Ligar para quem não respondeu",
+    descricao: "",
+    gatilho: {
+      kind: "event",
+      params: {
+        event_type: GATILHO_DA_LISTA,
+        conditions: [],
+        config: {
+          lista_id: null,
+          filtro: { ...FILTRO_VAZIO, campanha_id: campanhaId, abordagem: "sem_resposta" },
+          repetir_dias: 0,
+          por_dia: null,
+        },
+      },
+    },
+    passos: [
+      {
+        passo: "wait",
+        nome: "Esperar 2 dias",
+        config: { mode: "fixed", duration_ms: 2 * DIA },
+      },
+      {
+        passo: "create_task",
+        nome: "Ligar",
+        config: {
+          titulo: "Ligar para {{contact.name}}, que não respondeu",
+          vence_em_dias: 0,
+          atribuir_a: "dono_do_lead",
+          prioridade: "medium",
+        },
+      },
+    ],
+  });
+}

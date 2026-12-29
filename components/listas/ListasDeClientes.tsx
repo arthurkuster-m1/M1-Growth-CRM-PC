@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ListaArrumada } from "@/components/arrumacao/ListaArrumada";
+import { OrganizarDialog } from "@/components/arrumacao/OrganizarDialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +28,7 @@ import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { useT } from "@/hooks/i18n/useT";
 import { FILTRO_VAZIO, filtroEmFrase, filtroEstaVazio, type Filtro } from "@/lib/listas/filtro";
-import { Plus, Trash } from "@/lib/ui/icons";
+import { FolderSimple, Plus, Trash } from "@/lib/ui/icons";
 
 import { CamposDoFiltro } from "./CamposDoFiltro";
 
@@ -47,6 +49,7 @@ const pessoas = (n: number) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 export function ListasDeClientes() {
   const { data, isLoading, isError, refetch } = useListas();
   const [editando, setEditando] = useState<ListaNaTela | "manual" | "filtro" | null>(null);
+  const [organizando, setOrganizando] = useState<ListaNaTela | null>(null);
 
   return (
     <div>
@@ -84,13 +87,14 @@ export function ListasDeClientes() {
           escolhe as pessoas.
         </p>
       ) : (
-        <ul className="divide-y divide-border">
-          {data.map((l) => (
-            <li key={l.id}>
+        <ListaArrumada tipo="lista" itens={data} nomeDoItem={(l) => l.nome}>
+          {(l, alca) => (
+            <div className="flex items-center gap-1 px-2">
+              {alca}
               <button
                 type="button"
                 onClick={() => setEditando(l)}
-                className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60"
+                className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-2 py-3 text-left hover:bg-secondary/60"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{l.nome}</span>
@@ -100,14 +104,27 @@ export function ListasDeClientes() {
                 </span>
                 <span className="shrink-0 text-sm font-medium">{pessoas(l.total)}</span>
               </button>
-            </li>
-          ))}
-        </ul>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-11 w-11 shrink-0"
+                aria-label={`Mover ${l.nome} para uma pasta`}
+                onClick={() => setOrganizando(l)}
+              >
+                <FolderSimple size={18} aria-hidden />
+              </Button>
+            </div>
+          )}
+        </ListaArrumada>
       )}
       <p className="border-t border-border p-4 text-sm text-muted-foreground">
         Para disparar para uma lista: «Nova automação» e escolha «Clientes de uma lista».
       </p>
 
+      {organizando && (
+        <OrganizarDialog tipo="lista" item={organizando} onFechar={() => setOrganizando(null)} />
+      )}
       {editando !== null && (
         <EditorDeLista
           key={typeof editando === "string" ? editando : editando.id}

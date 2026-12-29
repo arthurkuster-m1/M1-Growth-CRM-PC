@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { ListaArrumada } from "@/components/arrumacao/ListaArrumada";
+import { OrganizarDialog } from "@/components/arrumacao/OrganizarDialog";
 import { ConfirmarExclusao } from "@/components/automacoes/ConfirmarExclusao";
 import { ExecutarAutomacao } from "@/components/automacoes/ExecutarAutomacao";
 import { Selo } from "@/components/automacoes/icones";
@@ -32,6 +34,7 @@ import {
   useExcluirAutomacao,
   useLigarAutomacao,
 } from "@/hooks/automacoes/useAutomacoes";
+import { useArrumacao, useNomesDasCampanhas } from "@/hooks/automacoes/useArrumacao";
 import { CATEGORIAS_DE_GATILHO } from "@/lib/automation/catalogo-de-gatilhos";
 import type { LinhaDeAutomacao } from "@/lib/automation/leitura-das-automacoes";
 import { DotsThree, MagnifyingGlass, Play, Plus } from "@/lib/ui/icons";
@@ -60,6 +63,20 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
   const [filtro, setFiltro] = useState("todas");
   const [aExecutar, setAExecutar] = useState<{ id: string; nome: string } | null>(null);
   const [aExcluir, setAExcluir] = useState<LinhaDeAutomacao | null>(null);
+  const [aOrganizar, setAOrganizar] = useState<LinhaDeAutomacao | null>(null);
+  const arrumacao = useArrumacao("automacao").data;
+  const campanhas = useNomesDasCampanhas().data;
+  const arrumados = useMemo(
+    () => new Map((arrumacao?.itens ?? []).map((i) => [i.item_id, i])),
+    [arrumacao],
+  );
+  const etiquetas = (id: string) => {
+    const i = arrumados.get(id);
+    return [
+      arrumacao?.categorias.find((c) => c.id === i?.categoria_id)?.nome,
+      campanhas?.find((c) => c.id === i?.campanha_id)?.name,
+    ].filter(Boolean) as string[];
+  };
 
   const linhas = useMemo(() => {
     const termo = semAcento(busca.trim());
@@ -68,9 +85,12 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
       if (filtro === "desligadas" && l.estado === "ligada") return false;
       if (CATEGORIAS_DE_GATILHO.some((c) => c.id === filtro) && l.gatilho?.categoria !== filtro)
         return false;
+      const [de, id] = filtro.split(":");
+      if (de === "cat" && arrumados.get(l.id)?.categoria_id !== id) return false;
+      if (de === "camp" && arrumados.get(l.id)?.campanha_id !== id) return false;
       return !termo || semAcento(`${l.nome} ${l.gatilho?.titulo ?? ""}`).includes(termo);
     });
-  }, [data, busca, filtro]);
+  }, [data, busca, filtro, arrumados]);
 
   const abrir = (l: LinhaDeAutomacao) => {
     if (l.origem === "fluxo") router.push(`/app/automacoes/${l.id}`);
@@ -120,6 +140,18 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
                   {c.titulo}
                 </SelectItem>
               ))}
+              {(arrumacao?.categorias ?? []).map((c) => (
+                <SelectItem key={c.id} value={`cat:${c.id}`}>
+                  Categoria: {c.nome}
+                </SelectItem>
+              ))}
+              {(campanhas ?? [])
+                .filter((c) => arrumacao?.itens.some((i) => i.campanha_id === c.id))
+                .map((c) => (
+                  <SelectItem key={c.id} value={`camp:${c.id}`}>
+                    Campanha: {c.name}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </div>
@@ -176,29 +208,45 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
             <span />
             <span />
           </div>
-          <ul className="divide-y divide-border">
-            {linhas.map((l) => (
-              <li
-                key={l.id}
+          <ListaArrumada
+            tipo="automacao"
+            itens={linhas}
+            nomeDoItem={(l) => l.nome}
+            achatada={busca.trim() !== "" || filtro !== "todas"}
+          >
+            {(l, alca) => (
+              <div
                 data-testid={`automacao-${l.id}`}
                 className={cn(
                   "relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-secondary/40 md:gap-4",
                   COLUNAS,
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => abrir(l)}
-                  disabled={converter.isPending}
-                  className="min-h-11 min-w-0 text-left after:absolute after:inset-0 after:content-['']"
-                >
-                  <span className="block truncate font-semibold">{l.nome}</span>
-                  <span className="block text-sm text-muted-foreground">
-                    {converter.isPending && converter.variables === l.id
-                      ? "Abrindo…"
-                      : `Alterada ${quando(l.alteradaEm)}`}
-                  </span>
-                </button>
+                <div className="flex min-w-0 items-center gap-1">
+                  {alca}
+                  <button
+                    type="button"
+                    onClick={() => abrir(l)}
+                    disabled={converter.isPending}
+                    className="min-h-11 min-w-0 flex-1 text-left after:absolute after:inset-0 after:content-['']"
+                  >
+                    <span className="block truncate font-semibold">{l.nome}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {converter.isPending && converter.variables === l.id
+                        ? "Abrindo…"
+                        : `Alterada ${quando(l.alteradaEm)}`}
+                    </span>
+                    {etiquetas(l.id).length > 0 && (
+                      <span className="flex flex-wrap gap-1">
+                        {etiquetas(l.id).map((e) => (
+                          <span key={e} className="rounded-full bg-secondary px-2 text-sm">
+                            {e}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </button>
+                </div>
 
                 <div className="order-3 col-span-2 flex min-w-0 items-center gap-2.5 md:order-none md:col-span-1">
                   {l.gatilho ? (
@@ -305,6 +353,9 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => abrir(l)}>Abrir</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setAOrganizar(l)}>
+                        Organizar (pasta, categoria, campanha)
+                      </DropdownMenuItem>
                       {l.origem === "fluxo" && (
                         <DropdownMenuItem onSelect={() => duplicar.mutate(l.id)}>
                           Duplicar
@@ -320,12 +371,15 @@ export function TabelaDeAutomacoes({ onNova, criando }: { onNova: () => void; cr
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          </ListaArrumada>
         </>
       )}
 
+      {aOrganizar && (
+        <OrganizarDialog tipo="automacao" item={aOrganizar} onFechar={() => setAOrganizar(null)} />
+      )}
       {aExecutar && (
         <ExecutarAutomacao
           automacaoId={aExecutar.id}

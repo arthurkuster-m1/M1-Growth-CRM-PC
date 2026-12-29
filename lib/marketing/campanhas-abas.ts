@@ -14,7 +14,6 @@ export const ABAS_DA_CAMPANHA = [
   "abordagem",
   "cadencia",
   "extracao",
-  "disparos",
   "lista",
   "automacoes",
   "funil",
@@ -27,7 +26,6 @@ export const ABAS_OPCIONAIS = [
   "abordagem",
   "cadencia",
   "extracao",
-  "disparos",
 ] as const;
 export type AbaOpcional = (typeof ABAS_OPCIONAIS)[number];
 
@@ -36,7 +34,7 @@ export function ehAbaOpcional(a: string): a is AbaOpcional {
 }
 
 /** Os motores da prospecção ativa: só a campanha do tipo Prospecção pode tê-los. */
-const SO_DA_PROSPECCAO: readonly AbaOpcional[] = ["cadencia", "extracao", "disparos"];
+const SO_DA_PROSPECCAO: readonly AbaOpcional[] = ["cadencia", "extracao"];
 
 /**
  * Na Prospecção as abordagens moram DENTRO da Cadência (são criadas no passo): a página
@@ -51,10 +49,10 @@ export function opcionaisPermitidas(canal: CanalDaCampanha): AbaOpcional[] {
   );
 }
 
-/** O padrão de cada tipo: anúncio tem LPs e criativos; prospecção tem cadência (com as abordagens dentro), extração e disparos. */
+/** O padrão de cada tipo: anúncio tem LPs e criativos; prospecção tem cadência (com as abordagens dentro) e extração; os disparos são automações. */
 export function opcionaisPadraoDoCanal(canal: CanalDaCampanha): AbaOpcional[] {
   if (canal === "trafego_pago" || canal === "social_media") return ["landing", "criativos"];
-  return canal === "prospeccao" ? ["cadencia", "extracao", "disparos"] : ["abordagem"];
+  return canal === "prospeccao" ? ["cadencia", "extracao"] : ["abordagem"];
 }
 
 /** As opcionais que a campanha mostra: a escolha dela, ou o padrão do tipo. */
