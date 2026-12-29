@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ESTILOS, IDS_DOS_ESTILOS } from "./estilos-de-lp";
 import {
   conversaoDaPagina,
   custoPorLead,
@@ -11,7 +12,8 @@ import {
   SEM_RESULTADO,
 } from "./landing-pages-central";
 import {
-  estruturaDeCaptacao,
+  ehAEstruturaPronta,
+  estruturaDoEstilo,
   estruturaEmTexto,
   MODELOS_DE_PROMPT,
   novaSecao,
@@ -38,6 +40,8 @@ describe("a ficha da landing page", () => {
     expect(p.estrutura).toEqual([]);
     expect(p.prompts).toEqual([]);
     expect(p.tecnico).toEqual({
+      estilo: "",
+      detalhes_do_estilo: "",
       repositorio: "",
       projeto: "",
       destino_dos_leads: "",
@@ -83,7 +87,7 @@ describe("os resultados", () => {
 describe("os modelos", () => {
   it("a estrutura pronta começa no topo e passa na validação", () => {
     let n = 0;
-    const estrutura = estruturaDeCaptacao(() => `s${n++}`);
+    const estrutura = estruturaDoEstilo("", () => `s${n++}`);
     expect(estrutura[0]!.tipo).toBe("topo");
     expect(new Set(estrutura.map((s) => s.id)).size).toBe(estrutura.length);
     expect(edicaoDaPaginaSchema.safeParse({ estrutura }).success).toBe(true);
@@ -102,5 +106,62 @@ describe("os modelos", () => {
       expect(texto).not.toMatch(/undefined|null/);
     }
     expect(estruturaEmTexto(pagina.estrutura)).toContain("1. Topo (primeira tela): Agenda cheia");
+  });
+});
+
+describe("os estilos de site", () => {
+  const com = (tecnico: Record<string, unknown>) => paginaDaLinha({ ...LINHA, tecnico });
+  const prompt = (id: string, p: ReturnType<typeof com>) =>
+    MODELOS_DE_PROMPT.find((m) => m.id === id)!.montar(p);
+
+  it("todo estilo está descrito uma vez, e a estrutura dele passa na validação", () => {
+    expect(ESTILOS.map((e) => e.id)).toEqual([...IDS_DOS_ESTILOS]);
+    let n = 0;
+    for (const { id } of ESTILOS) {
+      const estrutura = estruturaDoEstilo(id, () => `s${n++}`);
+      expect(estrutura.length).toBeGreaterThan(0);
+      expect(edicaoDaPaginaSchema.safeParse({ estrutura }).success).toBe(true);
+    }
+  });
+
+  it("reconhece a estrutura pronta em que ninguém mexeu", () => {
+    const pronta = estruturaDoEstilo("typeform", () => "x");
+    expect(ehAEstruturaPronta(pronta, "typeform")).toBe(true);
+    expect(ehAEstruturaPronta(pronta, "agendamento")).toBe(false);
+    pronta[1]!.titulo = "Qual é o seu negócio?";
+    expect(ehAEstruturaPronta(pronta, "typeform")).toBe(false);
+  });
+
+  it("sem estilo, os prompts não falam de estilo", () => {
+    for (const m of MODELOS_DE_PROMPT) expect(m.montar(com({}))).not.toMatch(/estilo da página/i);
+  });
+
+  it("o estilo escolhido chega a todos os prompts e muda o de construir", () => {
+    const p = com({ estilo: "typeform", detalhes_do_estilo: "Fundo bege" });
+    for (const m of MODELOS_DE_PROMPT) {
+      expect(m.montar(p)).toContain("Estilo da página: Typeform");
+      expect(m.montar(p)).toContain("Detalhes do estilo: Fundo bege");
+    }
+    expect(prompt("front", p)).toContain("Barra de progresso");
+    expect(prompt("front", com({ estilo: "conversa_whatsapp" }))).toContain("digitando");
+    expect(prompt("front", com({ estilo: "typeform_agendamento" }))).toContain(
+      "a última etapa é a agenda",
+    );
+    expect(prompt("back", com({ estilo: "agendamento" }))).toContain("horario_escolhido");
+    expect(prompt("front", p)).toContain("Viu Forms");
+    expect(prompt("back", com({ estilo: "conversa_whatsapp" }))).toContain(
+      "Peça SEMPRE o WhatsApp",
+    );
+  });
+
+  it("no estilo livre vale o que a pessoa descreveu", () => {
+    const p = com({ estilo: "outro", detalhes_do_estilo: "Um quiz com nota no fim" });
+    expect(prompt("front", p)).toContain("Estilo da página: Um quiz com nota no fim");
+  });
+
+  it("um estilo que esta versão não conhece não apaga o resto da ficha", () => {
+    const p = com({ estilo: "do_futuro", repositorio: "git/x" });
+    expect(p.tecnico.estilo).toBe("");
+    expect(p.tecnico.repositorio).toBe("git/x");
   });
 });

@@ -13,7 +13,7 @@ export function AtalhoDasLps() {
     <AtalhoEmDestaque
       href={ENDERECO_DAS_LPS}
       titulo="Landing pages"
-      descricao="Todas as páginas num lugar só: resultados, planejamento, anotações e prompts. Só a agência vê."
+      descricao="Abre em Meu site: criar, acompanhar os resultados e ver cada página. Só a agência vê."
       icone={<Globe weight="duotone" />}
       tom="orange"
     />

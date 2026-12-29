@@ -6,7 +6,7 @@ import { SeletorDePeriodo } from "@/components/motor/CalendarioDePeriodo";
 import { useAtalhosDePeriodo } from "@/components/motor/atalhos-de-periodo";
 import type { PeriodoDasPaginas } from "@/hooks/marketing/useLandingPages";
 
-export const ENDERECO_DAS_LPS = "/app/marketing/estrategia/posicionamento-zmot/landing-pages";
+export const ENDERECO_DAS_LPS = "/app/site";
 export const enderecoDaLp = (id: string) => `${ENDERECO_DAS_LPS}/${id}`;
 
 const COMECO = "2020-01-01";

@@ -5,15 +5,18 @@ import { useState } from "react";
 import { BOTAO, BOTAO_PRINCIPAL, CAMPO, copiarTexto } from "@/components/conteudo/Pecas";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { estiloDe } from "@/lib/marketing/estilos-de-lp";
 import {
   DISPOSICOES,
   TIPOS_DE_SECAO,
   type Disposicao,
+  type EstiloDaPagina,
   type SecaoDaPagina,
   type TipoDeSecao,
 } from "@/lib/marketing/landing-pages-central";
 import {
-  estruturaDeCaptacao,
+  ehAEstruturaPronta,
+  estruturaDoEstilo,
   estruturaEmTexto,
   novaSecao,
   ROTULO_DA_DISPOSICAO,
@@ -30,10 +33,13 @@ const ICONE =
 /** DESENHAR A PÁGINA: as seções na ordem, com texto e visual, e o rascunho da tela ao lado. */
 export function EstruturaDaLp({
   secoes,
+  estilo,
   podeEditar,
   aoMudar,
 }: {
   secoes: SecaoDaPagina[];
+  /** O estilo escolhido decide a estrutura pronta. */
+  estilo: EstiloDaPagina;
   podeEditar: boolean;
   aoMudar: (secoes: SecaoDaPagina[]) => void;
 }) {
@@ -60,20 +66,29 @@ export function EstruturaDaLp({
     aoMudar(secoes.filter((x) => x.id !== s.id));
   }
 
+  const comEstrutura = estiloDe(estilo);
+  const nomeDaEstrutura = comEstrutura?.secoes.length ? comEstrutura.rotulo : null;
+  const usarEstrutura = () => aoMudar(estruturaDoEstilo(estilo, randomId));
+  async function trocarEstrutura() {
+    const certeza = await confirmar(
+      `Trocar as ${secoes.length} seções pela estrutura pronta de "${nomeDaEstrutura}"? O que está escrito nelas será apagado.`,
+      "Trocar",
+    );
+    if (certeza) usarEstrutura();
+  }
+
   if (secoes.length === 0) {
     return (
       <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed p-6 text-center">
         <p className="text-base font-semibold">Monte a página seção por seção</p>
         <p className="max-w-md text-sm text-muted-foreground">
-          Comece pela estrutura pronta de captação de leads e mude o que quiser, ou crie do zero.
+          {nomeDaEstrutura
+            ? `Comece pela estrutura pronta de "${nomeDaEstrutura}" e mude o que quiser, ou crie do zero.`
+            : "Comece pela estrutura pronta de captação de leads e mude o que quiser, ou crie do zero."}
         </p>
         {podeEditar ? (
           <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:justify-center">
-            <button
-              type="button"
-              onClick={() => aoMudar(estruturaDeCaptacao(randomId))}
-              className={BOTAO_PRINCIPAL}
-            >
+            <button type="button" onClick={usarEstrutura} className={BOTAO_PRINCIPAL}>
               Usar a estrutura pronta
             </button>
             <button type="button" onClick={adicionar} className={BOTAO}>
@@ -237,6 +252,11 @@ export function EstruturaDaLp({
             <Copy size={16} aria-hidden />
             Copiar tudo em texto
           </button>
+          {podeEditar && nomeDaEstrutura && !ehAEstruturaPronta(secoes, estilo) ? (
+            <button type="button" onClick={() => void trocarEstrutura()} className={BOTAO}>
+              Usar a estrutura de {nomeDaEstrutura}
+            </button>
+          ) : null}
         </div>
       </div>
       <Desenho secoes={secoes} aberta={aberta} aoAbrir={setAberta} />
@@ -249,7 +269,8 @@ const Barra = ({ className }: { className: string }) => (
   <span className={cn("block h-1.5 rounded-full bg-foreground/15", className)} />
 );
 const Imagem = () => <span className="block aspect-[4/3] rounded-md bg-foreground/10" />;
-const COM_BOTAO: TipoDeSecao[] = ["topo", "oferta", "formulario"];
+const COM_BOTAO: TipoDeSecao[] = ["topo", "oferta", "formulario", "capa", "contato", "agenda"];
+const COM_CAMPOS: TipoDeSecao[] = ["formulario", "contato"];
 
 /** O rascunho da tela: a ordem, a disposição e os títulos, como quem rabisca no papel. */
 function Desenho({
@@ -286,7 +307,9 @@ function Desenho({
 }
 
 function Miolo({ secao: s }: { secao: SecaoDaPagina }) {
-  const noCentro = s.disposicao === "centro" || s.disposicao === "cartoes";
+  // Na conversa, a fala da empresa fica à esquerda.
+  const noCentro =
+    s.tipo !== "mensagem" && (s.disposicao === "centro" || s.disposicao === "cartoes");
   const textos = (
     <span className={cn("grid min-w-0 gap-2", noCentro && "justify-items-center text-center")}>
       <span
@@ -307,7 +330,27 @@ function Miolo({ secao: s }: { secao: SecaoDaPagina }) {
           <Barra className="w-28 max-w-full" />
         </>
       )}
-      {s.tipo === "formulario" ? (
+      {s.tipo === "pergunta" || s.tipo === "mensagem" ? (
+        <span className={cn("grid w-full gap-1.5", s.tipo === "mensagem" && "justify-items-end")}>
+          {[0, 1, 2].slice(s.tipo === "mensagem" ? 2 : 0).map((n) => (
+            <span
+              key={n}
+              className={cn(
+                "block h-6 rounded-md border bg-card",
+                s.tipo === "mensagem" && "w-1/2 border-transparent bg-primary",
+              )}
+            />
+          ))}
+        </span>
+      ) : null}
+      {s.tipo === "agenda" ? (
+        <span className="grid w-full grid-cols-3 gap-1.5">
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <span key={n} className="block h-6 rounded-md border bg-card" />
+          ))}
+        </span>
+      ) : null}
+      {COM_CAMPOS.includes(s.tipo) ? (
         <span className="grid w-full gap-1.5">
           <span className="block h-6 rounded-md border bg-card" />
           <span className="block h-6 rounded-md border bg-card" />

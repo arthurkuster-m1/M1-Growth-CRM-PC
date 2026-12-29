@@ -34,11 +34,13 @@ import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import type { ColunaDoMotor } from "@/components/motor/TabelaDoMotor";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import {
   useAcoesDasLandingPages,
   useLandingPages,
   type PaginaDaLista,
 } from "@/hooks/marketing/useLandingPages";
+import { ESTILOS, estiloDe } from "@/lib/marketing/estilos-de-lp";
 import {
   conversaoDaPagina,
   custoPorLead,
@@ -47,12 +49,14 @@ import {
   SEM_RESULTADO,
   STATUS_DA_PAGINA,
   type EdicaoDaPagina,
+  type EstiloDaPagina,
   type StatusDaPagina,
 } from "@/lib/marketing/landing-pages-central";
 import { agruparDesfazer } from "@/lib/motor/desfazer";
 import { ArrowRight, Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+const OPCOES_DE_ESTILO = ESTILOS.map((e) => ({ id: e.id, rotulo: e.rotulo, cor: "blue" as const }));
 const resultadoDe = (p: PaginaDaLista) => p.resultado ?? SEM_RESULTADO;
 
 /** TODAS as landing pages da empresa, com ou sem campanha: cartões ou tabela, com os resultados. */
@@ -82,6 +86,13 @@ export function ListaDeLps() {
       valorDe: (p) => p.status,
       opcoes: OPCOES_DE_STATUS_DA_PAGINA,
       ordemDoValor: (v) => STATUS_DA_PAGINA.indexOf(v as StatusDaPagina),
+    },
+    {
+      id: "estilo",
+      titulo: "Estilo",
+      tipo: "opcao",
+      valorDe: (p) => p.estilo || null,
+      opcoes: OPCOES_DE_ESTILO,
     },
     { id: "url", titulo: "Link", tipo: "texto", valorDe: (p) => p.url },
     {
@@ -172,6 +183,14 @@ export function ListaDeLps() {
       ),
     },
     { id: "status", titulo: "Status", largura: 160, celula: status },
+    {
+      id: "estilo",
+      titulo: "Estilo",
+      largura: 190,
+      celula: (p) => (
+        <span className="block truncate px-2 text-sm">{estiloDe(p.estilo)?.rotulo ?? "—"}</span>
+      ),
+    },
     {
       id: "url",
       titulo: "Link",
@@ -340,7 +359,12 @@ function CartaoDaLp({
           <div className="flex flex-wrap items-center gap-2">
             {status}
             <span className="truncate text-sm text-muted-foreground">
-              {pagina.url ? linkCurto(pagina.url) : "Ainda sem link"}
+              {[
+                estiloDe(pagina.estilo)?.rotulo,
+                pagina.url ? linkCurto(pagina.url) : "Ainda sem link",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </div>
           <dl className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
@@ -372,6 +396,7 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
   const { criar } = useAcoesDasLandingPages();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
+  const [estilo, setEstilo] = useState<EstiloDaPagina>("");
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -383,10 +408,12 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
       code: String(dados.get("code") ?? "").trim(),
       url,
       status: url ? "no_ar" : "ideia",
+      estilo,
     });
     setOcupado(false);
     if (!nova) return;
     toast.success("Landing page criada.");
+    setEstilo("");
     aoFechar();
     router.push(enderecoDaLp(nova.id));
   }
@@ -404,6 +431,22 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
             Nome
             <input name="name" required maxLength={160} autoFocus className={CAMPO} />
           </label>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Estilo do site</span>
+            <SelectDoApp
+              aria-label="Estilo do site"
+              value={estilo}
+              onChange={(e) => setEstilo(e.target.value as EstiloDaPagina)}
+              className={CAMPO}
+            >
+              <option value="">Escolher depois</option>
+              {ESTILOS.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.rotulo}
+                </option>
+              ))}
+            </SelectDoApp>
+          </div>
           <label className="grid gap-1.5 text-sm font-medium">
             Link
             <input

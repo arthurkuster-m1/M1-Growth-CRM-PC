@@ -270,25 +270,16 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
-    // O site de uma página da empresa. Vale nos dois planos.
+    // Completo: a central de landing pages (o atalho em Posicionamento traz para cá). Essencial, e
+    // quem não é da agência: o site de uma página da empresa.
     href: "/app/site",
     label: "Meu site",
-    description: "A página da empresa na internet, com serviços, WhatsApp e botão de agendar.",
+    description:
+      "As páginas da empresa na internet: landing pages, resultados, prompts e visualização.",
     icon: "Globe",
     group: "marketing",
     section: "Estratégia e oferta",
     sidebar: true,
-  },
-  {
-    // Subpágina de Posicionamento: a porta fica lá e na busca, sem mais um item no menu.
-    href: "/app/marketing/estrategia/posicionamento-zmot/landing-pages",
-    label: "Landing pages",
-    description:
-      "Todas as páginas da empresa: resultados, planejamento, anotações, prompts e códigos.",
-    icon: "Globe",
-    group: "marketing",
-    section: "Estratégia e oferta",
-    minRole: "manager",
   },
   {
     href: "/app/marketing/cronograma",
@@ -774,7 +765,8 @@ export const NAV_CATALOG = [
   {
     href: "/app/settings/profile",
     label: "Meu perfil",
-    description: "Sua foto, nome, telefone, aniversário e fuso horário. Aqui você troca seu e-mail e sua senha.",
+    description:
+      "Sua foto, nome, telefone, aniversário e fuso horário. Aqui você troca seu e-mail e sua senha.",
     icon: "UserCircle",
     group: "organizacao",
     section: "Sua conta",

@@ -1,5 +1,12 @@
+import {
+  estiloDe,
+  estiloEmTexto,
+  regrasDoEstilo,
+  type SecaoDoEstilo,
+} from "@/lib/marketing/estilos-de-lp";
 import type {
   Disposicao,
+  EstiloDaPagina,
   EtapaDoPrompt,
   PaginaCompleta,
   SecaoDaPagina,
@@ -18,6 +25,12 @@ export const ROTULO_DA_SECAO: Record<TipoDeSecao, string> = {
   perguntas: "Perguntas frequentes",
   formulario: "Formulário",
   rodape: "Rodapé",
+  capa: "Capa",
+  pergunta: "Pergunta",
+  contato: "Nome e contato",
+  agenda: "Escolha do horário",
+  mensagem: "Mensagem da conversa",
+  final: "Tela final",
   livre: "Seção livre",
 };
 
@@ -45,20 +58,36 @@ export function novaSecao(
   return { id, tipo, titulo: "", texto: "", visual: "", disposicao };
 }
 
-const DA_CAPTACAO: [TipoDeSecao, Disposicao][] = [
-  ["topo", "imagem_direita"],
-  ["dor", "centro"],
-  ["beneficios", "cartoes"],
-  ["como_funciona", "cartoes"],
-  ["prova", "cartoes"],
-  ["oferta", "centro"],
-  ["perguntas", "centro"],
-  ["formulario", "centro"],
-  ["rodape", "centro"],
+/** Sem estilo escolhido (ou "Outro"), a estrutura completa de captação. */
+const SECOES_DE_CAPTACAO: SecaoDoEstilo[] = [
+  { tipo: "topo", disposicao: "imagem_direita" },
+  { tipo: "dor" },
+  { tipo: "beneficios", disposicao: "cartoes" },
+  { tipo: "como_funciona", disposicao: "cartoes" },
+  { tipo: "prova", disposicao: "cartoes" },
+  { tipo: "oferta" },
+  { tipo: "perguntas" },
+  { tipo: "formulario" },
+  { tipo: "rodape" },
 ];
-/** A ordem mais usada numa página de captação de leads. */
-export const estruturaDeCaptacao = (novoId: () => string): SecaoDaPagina[] =>
-  DA_CAPTACAO.map(([tipo, disposicao]) => novaSecao(tipo, novoId(), disposicao));
+
+/** A estrutura pronta do estilo. */
+export function estruturaDoEstilo(estilo: EstiloDaPagina, novoId: () => string): SecaoDaPagina[] {
+  const escolhido = estiloDe(estilo);
+  const secoes = escolhido?.secoes.length ? escolhido.secoes : SECOES_DE_CAPTACAO;
+  return secoes.map((s) => ({
+    ...novaSecao(s.tipo, novoId(), s.disposicao),
+    titulo: s.titulo ?? "",
+    texto: s.texto ?? "",
+  }));
+}
+
+/** As seções ainda são as da estrutura pronta do estilo, sem nada escrito pela pessoa? */
+export function ehAEstruturaPronta(secoes: readonly SecaoDaPagina[], estilo: EstiloDaPagina) {
+  const semId = (lista: readonly SecaoDaPagina[]) =>
+    lista.map((s) => [s.tipo, s.disposicao, s.titulo, s.texto, s.visual].join("\u0000")).join("\n");
+  return semId(secoes) === semId(estruturaDoEstilo(estilo, () => ""));
+}
 
 export function estruturaEmTexto(secoes: readonly SecaoDaPagina[]): string {
   return secoes
@@ -81,12 +110,16 @@ const contexto = (p: Base) =>
   [
     `Página: ${p.name}${p.code ? ` (${p.code})` : ""}`,
     p.url ? `Link: ${p.url}` : null,
+    estiloEmTexto(p.tecnico.estilo, p.tecnico.detalhes_do_estilo) || null,
     `Objetivo e público: ${p.objetivo.trim() || "[escreva para quem é a página e o que ela deve conseguir]"}`,
   ]
     .filter(Boolean)
     .join("\n");
 const secoes = (p: Base) =>
   p.estrutura.length > 0 ? estruturaEmTexto(p.estrutura) : "[monte as seções em Planejar a página]";
+
+const regras = (p: Base, ...partes: Parameters<typeof regrasDoEstilo>[1][]) =>
+  partes.map((parte) => regrasDoEstilo(p.tecnico.estilo, parte)).join("");
 
 export interface ModeloDePrompt {
   id: string;
@@ -106,7 +139,7 @@ export const MODELOS_DE_PROMPT: ModeloDePrompt[] = [
 ${contexto(p)}
 
 Estrutura que já pensei:
-${secoes(p)}
+${secoes(p)}${regras(p, "construir")}
 
 Antes de escrever a página:
 1. Diga em uma frase a promessa principal e por que a pessoa acreditaria nela.
@@ -124,7 +157,7 @@ Não invente números, depoimentos nem resultados: marque com [confirmar] o que 
 ${contexto(p)}
 
 Marca: [cole as cores, fontes, logo e tom de voz da página Branding]
-Referências de que gosto: [cole links ou descreva]
+Referências de que gosto: [cole links ou descreva]${regras(p, "construir")}
 
 Entregue:
 1. Cores com código e o papel de cada uma, com contraste bom para leitura.
@@ -144,7 +177,7 @@ Pense primeiro no celular. Entregue como variáveis CSS prontas para usar.`,
 ${contexto(p)}
 
 Estrutura:
-${secoes(p)}
+${secoes(p)}${regras(p, "textos")}
 
 Para cada seção, entregue título, texto e botão. No topo, dê 5 opções de título.
 Frases curtas, linguagem de quem compra, sem exagero e sem termo técnico.
@@ -164,7 +197,7 @@ Repositório: ${p.tecnico.repositorio || "[link do GitHub]"}
 Estrutura e textos:
 ${secoes(p)}
 
-Design system: [cole as variáveis CSS]
+Design system: [cole as variáveis CSS]${regras(p, "construir", "dados", "eventos")}
 
 Regras:
 - Celular primeiro. Nota de velocidade acima de 90 no PageSpeed para celular.
@@ -191,7 +224,7 @@ O envio é um POST em JSON, neste formato:
   "respostas": { "pergunta": "resposta" },
   "utm": { "source": "", "medium": "", "campaign": "", "content": "", "term": "" },
   "page_url": "${p.url || "https://…"}"
-}
+}${regras(p, "dados")}
 
 Regras:
 - O endereço do CRM é secreto: guarde como variável de ambiente numa função do servidor (Cloudflare Pages Functions), nunca no código da página.
@@ -215,6 +248,6 @@ Confira e me diga o que corrigir, do mais grave ao mais leve:
 3. Velocidade: o que mais pesa e como resolver.
 4. Formulário: envio certo, envio com erro, envio repetido e sem internet.
 5. Rastreamento: visita e cadastro contados uma única vez.
-6. Promessas sem prova, erros de português e links quebrados.`,
+6. Promessas sem prova, erros de português e links quebrados.${regras(p, "conferir")}`,
   },
 ];

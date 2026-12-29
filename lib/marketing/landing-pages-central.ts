@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { documentoSchema, lerDocumento, type Documento } from "@/lib/anotacoes/documento";
+import { IDS_DOS_ESTILOS, type IdDoEstilo } from "@/lib/marketing/estilos-de-lp";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 /**
@@ -33,6 +34,12 @@ export const TIPOS_DE_SECAO = [
   "perguntas",
   "formulario",
   "rodape",
+  "capa",
+  "pergunta",
+  "contato",
+  "agenda",
+  "mensagem",
+  "final",
   "livre",
 ] as const;
 export type TipoDeSecao = (typeof TIPOS_DE_SECAO)[number];
@@ -84,7 +91,14 @@ export const CONFERENCIA_DA_PAGINA = [
   { id: "dominio", rotulo: "Está no domínio do cliente, com cadeado" },
 ] as const;
 
+/** O estilo da página (`estilos-de-lp.ts`); vazio = ninguém escolheu ainda. */
+const estiloSchema = z.enum(["", ...IDS_DOS_ESTILOS]);
+export type EstiloDaPagina = IdDoEstilo | "";
+
 const tecnicoSchema = z.object({
+  // Um id que esta versão não conhece vira "sem estilo", sem derrubar o resto da ficha.
+  estilo: estiloSchema.default("").catch(""),
+  detalhes_do_estilo: z.string().max(4000).default(""),
   repositorio: z.string().trim().max(1000).default(""),
   projeto: z.string().trim().max(300).default(""),
   destino_dos_leads: z.string().trim().max(1000).default(""),
@@ -98,6 +112,7 @@ export interface PaginaResumida {
   code: string;
   url: string;
   status: StatusDaPagina;
+  estilo: EstiloDaPagina;
   position: number;
   created_at: string;
 }
@@ -110,7 +125,7 @@ export interface PaginaCompleta extends PaginaResumida {
 }
 
 export const COLUNAS_RESUMIDAS_DA_PAGINA =
-  "id, name, code, url, status, position, created_at" as const;
+  "id, name, code, url, status, position, created_at, estilo:tecnico->>estilo" as const;
 export const COLUNAS_DA_PAGINA =
   `${COLUNAS_RESUMIDAS_DA_PAGINA}, objetivo, estrutura, anotacoes, prompts, tecnico` as const;
 
@@ -135,6 +150,7 @@ const camposSchema = z.object({
 
 export const novaPaginaSchema = camposSchema
   .pick({ name: true, code: true, url: true, status: true })
+  .extend({ estilo: estiloSchema })
   .partial()
   .required({ name: true });
 export const edicaoDaPaginaSchema = camposSchema
@@ -162,6 +178,7 @@ export function resumoDaPagina(l: Record<string, unknown>): PaginaResumida {
     code: String(l.code ?? ""),
     url: String(l.url ?? ""),
     status: l.status as StatusDaPagina,
+    estilo: estiloSchema.catch("").parse(l.estilo ?? ""),
     position: Number(l.position) || 0,
     created_at: String(l.created_at ?? ""),
   };

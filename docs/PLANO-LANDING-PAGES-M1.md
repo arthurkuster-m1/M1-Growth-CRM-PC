@@ -1,10 +1,17 @@
 # Central de Landing pages
 
-Pedido do Arthur em 24/12/2026: um lugar dentro de **Estratégia › Posicionamento** para gerenciar e planejar todas as landing pages, ligado às campanhas pelo link.
+Pedido do Arthur em 24/12/2026: um lugar para gerenciar e planejar todas as landing pages, ligado às campanhas pelo link. Desde 29/12/2026 ela é a página **Meu site** (`/app/site`); o atalho em Estratégia › Posicionamento continua e leva para lá.
+
+## Meu site e os estilos (29/12/2026, sem migration)
+- **Quem vê o quê em `/app/site`:** plano Completo e agência (gerente ou acima) = esta central. Plano Essencial, ou quem não é da agência = o site de uma página (`_site-simples.tsx`), como antes. No Completo, se o site de uma página já está no ar, um aviso no fim leva a `/app/site/pagina-simples` para editar ou desligar. Os endereços antigos redirecionam.
+- **Estilo do site** (`lib/marketing/estilos-de-lp.ts`, guardado em `tecnico.estilo`): normal, Typeform, agendamento direto, Typeform com agendamento, conversa de WhatsApp e outro (texto livre). O estilo dá a estrutura pronta e entra em todos os prompts: como construir, como escrever, o que mandar ao CRM e o que conferir. Trocar o estilo troca a estrutura só se ninguém mexeu nela; prompt já guardado não muda.
+- **Estilo novo ou ajuste:** só nesse arquivo (e o rabisco em `EstiloDaLp.tsx`). As regras saíram dos três modelos do Arthur (quiz com agenda, conversa e página normal), inclusive os nomes dos eventos do GTM. Onde o modelo falhava, a regra pede o certo: conversa que só pedia o nome, contato perdido de quem desistia ou não se encaixava, horário de exemplo com a agenda fora do ar.
+- **Ver o site:** aba da ficha com a página dentro do app, na largura do celular ou do computador.
+- A agenda dos estilos com agendamento é externa (Google Agenda, Cal.com…): o CRM recebe o horário como resposta do lead e não cria o compromisso.
 
 ## O que está pronto (migration 0740)
-- **Lista:** `/app/marketing/estrategia/posicionamento-zmot/landing-pages`. Todas as páginas da empresa, com ou sem campanha, em cartões ou tabela, com leads, conversão, custo por lead, vendas e faturamento do período.
-- **Ficha:** `…/landing-pages/<id>`. Nome, código (LP-001 automático), status, link, resultados, campanhas que usam a página e quatro abas: Planejar (seções com desenho da tela), Anotações (o mesmo editor), Prompts e códigos (seis prontos, preenchidos com os dados da ficha) e Publicação (repositório, projeto, destino dos leads e conferência).
+- **Lista:** `/app/site`. Todas as páginas da empresa, com ou sem campanha, em cartões ou tabela, com leads, conversão, custo por lead, vendas e faturamento do período.
+- **Ficha:** `/app/site/<id>`. Nome, código (LP-001 automático), status, link, resultados, campanhas que usam a página e quatro abas: Planejar (seções com desenho da tela), Anotações (o mesmo editor), Prompts e códigos (seis prontos, preenchidos com os dados da ficha) e Publicação (repositório, projeto, destino dos leads e conferência).
 - **Campanha:** botão "Escolher uma que já existe" e "Abrir a ficha" na aba Landing pages.
 - **Quem vê:** só a agência (gerente ou acima), na tela, na API e no banco.
 

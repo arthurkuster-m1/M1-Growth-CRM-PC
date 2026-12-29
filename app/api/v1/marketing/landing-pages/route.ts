@@ -89,9 +89,15 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!a.ok) return a.response;
   const corpo = novaPaginaSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return dadosInvalidosDaPagina(a);
+  const { estilo, ...campos } = corpo.data;
   const { data, error } = await a.supabase
     .from("landing_pages")
-    .insert({ ...corpo.data, organization_id: a.orgId, created_by: a.userId })
+    .insert({
+      ...campos,
+      ...(estilo ? { tecnico: { estilo } } : {}),
+      organization_id: a.orgId,
+      created_by: a.userId,
+    })
     .select(COLUNAS_RESUMIDAS_DA_PAGINA)
     .single();
   if (error || !data) return erroDaPagina(a, error, "Erro ao salvar a landing page.");

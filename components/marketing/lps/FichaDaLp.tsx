@@ -23,8 +23,10 @@ import {
   reais,
   usePeriodoDasLps,
 } from "@/components/marketing/lps/comum";
+import { EstiloDaLp } from "@/components/marketing/lps/EstiloDaLp";
 import { EstruturaDaLp } from "@/components/marketing/lps/EstruturaDaLp";
 import { PromptsDaLp } from "@/components/marketing/lps/PromptsDaLp";
+import { VerALp } from "@/components/marketing/lps/VerALp";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import {
   useAcoesDasLandingPages,
@@ -43,6 +45,8 @@ import {
   type StatusDaPagina,
   type TecnicoDaPagina,
 } from "@/lib/marketing/landing-pages-central";
+import { ehAEstruturaPronta, estruturaDoEstilo } from "@/lib/marketing/landing-pages-modelos";
+import { randomId } from "@/lib/random-id";
 import {
   ArrowSquareOut,
   CaretLeft,
@@ -64,6 +68,7 @@ const ABAS = [
   { id: "anotacoes", rotulo: "Anotações" },
   { id: "prompts", rotulo: "Prompts e códigos" },
   { id: "publicar", rotulo: "Publicação" },
+  { id: "ver", rotulo: "Ver o site" },
 ] as const;
 type Aba = (typeof ABAS)[number]["id"];
 
@@ -75,7 +80,7 @@ export function FichaDaLp({ id }: { id: string }) {
     <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4">
       <Link href={ENDERECO_DAS_LPS} className={cn(BOTAO, "justify-self-start")}>
         <CaretLeft size={16} aria-hidden />
-        Landing pages
+        Meu site
       </Link>
       {carregando ? (
         <CartaoCarregando />
@@ -117,6 +122,15 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
   }
   const mudarTecnico = (parte: Partial<TecnicoDaPagina>) =>
     escrever({ tecnico: { ...textos.tecnico, ...parte } });
+  /** Trocar o estilo leva a estrutura pronta junto, se a pessoa ainda não mexeu nela. */
+  function mudarEstilo(parte: Partial<TecnicoDaPagina>) {
+    const tecnico = { ...textos.tecnico, ...parte };
+    const intocada =
+      textos.estrutura.length > 0 && ehAEstruturaPronta(textos.estrutura, textos.tecnico.estilo);
+    if (parte.estilo && parte.estilo !== "outro" && intocada) {
+      escrever({ tecnico, estrutura: estruturaDoEstilo(parte.estilo, randomId) });
+    } else escrever({ tecnico });
+  }
   const mudarCampo = (patch: EdicaoDaPagina) => void editar(guardada.id, patch);
 
   async function aoApagar() {
@@ -245,6 +259,12 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
         </div>
 
         <Painel id={idDasAbas} aba="planejar" atual={aba}>
+          <EstiloDaLp
+            estilo={textos.tecnico.estilo}
+            detalhes={textos.tecnico.detalhes_do_estilo}
+            podeEditar={podeEditar}
+            aoMudar={mudarEstilo}
+          />
           <label className="grid gap-1.5 text-sm font-medium">
             Objetivo e público
             <textarea
@@ -259,6 +279,7 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
           </label>
           <EstruturaDaLp
             secoes={textos.estrutura}
+            estilo={textos.tecnico.estilo}
             podeEditar={podeEditar}
             aoMudar={(estrutura) => escrever({ estrutura })}
           />
@@ -280,10 +301,15 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
             pagina={pagina}
             podeEditar={podeEditar}
             aoMudar={(prompts) => escrever({ prompts })}
+            aoEscolherEstilo={() => setAba("planejar")}
           />
         </Painel>
         <Painel id={idDasAbas} aba="publicar" atual={aba}>
           <Publicacao tecnico={textos.tecnico} podeEditar={podeEditar} aoMudar={mudarTecnico} />
+        </Painel>
+        <Painel id={idDasAbas} aba="ver" atual={aba}>
+          {/* Só carrega com a aba aberta: a prévia é uma visita de verdade ao site. */}
+          {aba === "ver" ? <VerALp nome={guardada.name} url={guardada.url} /> : null}
         </Painel>
       </section>
       {dialogo}

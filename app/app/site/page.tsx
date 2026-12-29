@@ -1,67 +1,64 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { ListaDeLps } from "@/components/marketing/lps/ListaDeLps";
 import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
-import { agendamentoDaEmpresa, visualDaPagina } from "@/lib/agenda/pagina-publica-servidor";
-import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { roleAtLeast } from "@/lib/auth/types";
+import { ehDaAgencia } from "@/lib/marketing/so-agencia";
 import { planoDaOrganizacao } from "@/lib/plano/servidor";
-import { servicosDoSite } from "@/lib/site/servidor";
 import { lerSite } from "@/lib/site/site";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { Globe } from "@/lib/ui/icons";
 
-import { MeuSiteClient } from "./_client";
+import { SiteSimples } from "./_site-simples";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu site" };
 
-/** MEU SITE — a página da empresa na internet: os textos, se está no ar e a prévia. */
+/**
+ * MEU SITE. No plano Completo, para a agência (gerente ou acima), é a central de landing pages:
+ * construir, acompanhar os números e ver cada página. No Essencial, e para quem não é da agência, é o
+ * site de uma página da empresa.
+ */
 export default async function MeuSitePage() {
-  const user = await requireAuth();
-  const org = await resolveActiveOrg(user);
+  const org = await resolveActiveOrg(await requireAuth());
   if (!org) redirect("/app");
-
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("organizations")
-    .select("slug, display_name, settings, privacy_policy_url")
-    .eq("id", org.orgId)
-    .single();
-  if (error) throw new Error(`meu site: ${error.message}`);
-  const settings = data.settings as Record<string, unknown> | null;
-  const slug = String(data.slug);
-  const [visual, servicos, agendar, plano] = await Promise.all([
-    visualDaPagina({ settings }),
-    servicosDoSite(supabase, org.orgId),
-    // Chave de serviço porque os nomes dos profissionais moram no login; a empresa é a da sessão.
-    agendamentoDaEmpresa(createAdminClient(), { id: org.orgId, slug, settings }),
+  const [plano, daAgencia] = await Promise.all([
     planoDaOrganizacao(supabase, org.orgId),
+    ehDaAgencia(),
   ]);
+  if (plano === "essencial" || !daAgencia) return <SiteSimples />;
 
+  const { data } = await supabase
+    .from("organizations")
+    .select("settings")
+    .eq("id", org.orgId)
+    .maybeSingle();
   return (
     <PaginaDeMarketing
       tom="blue"
       icone={<Globe weight="duotone" aria-hidden />}
       superior="Na internet"
       titulo="Meu site"
-      descricao={`A página de ${data.display_name} para mostrar os serviços e receber agendamentos.`}
+      descricao="Todas as páginas da empresa: criar, acompanhar os resultados e ver como cada uma está."
+      larga
     >
-      <MeuSiteClient
-        slug={slug}
-        nome={data.display_name}
-        logoUrl={visual.logoUrl}
-        temCor={visual.css !== null}
-        site={lerSite(settings)}
-        servicos={servicos}
-        agendar={agendar}
-        politicaDePrivacidade={data.privacy_policy_url}
-        podeEditar={(user.is_platform_admin && !user.support) || roleAtLeast(org.role, "manager")}
-        podeTrocarMarca={podeAdministrarEmpresa(user, org)}
-        temAgendamento={plano === "essencial"}
-      />
+      <ListaDeLps />
+      {lerSite(data?.settings).ativo ? (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4 sm:p-5">
+          <p className="min-w-0 flex-1 basis-60 text-sm">
+            O site de uma página desta empresa (o modelo simples) está no ar.
+          </p>
+          <Link
+            href="/app/site/pagina-simples"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border bg-card px-4 text-sm font-medium hover:bg-secondary"
+          >
+            Abrir
+          </Link>
+        </section>
+      ) : null}
     </PaginaDeMarketing>
   );
 }

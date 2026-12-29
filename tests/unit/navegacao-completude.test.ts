@@ -82,6 +82,10 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "redirect para /app/conteudo: Conteúdo saiu do Marketing e virou o grupo Produção de conteúdo; mantido por links salvos",
   "/app/marketing/conteudo/playbook":
     "redirect para /app/conteudo/playbook; mantido por links salvos",
+  "/app/marketing/estrategia/posicionamento-zmot/landing-pages":
+    "redirect para /app/site: a central de landing pages virou Meu site; mantido por links salvos",
+  "/app/site/pagina-simples":
+    "o site de uma página no plano Completo: alcançado pelo aviso em Meu site, só quando ele está no ar",
   "/app/marketing":
     "redirect para /app/marketing/estrategia: Marketing é só o grupo (interruptor) do menu lateral, sem página própria; mantido por links e favoritos antigos",
   "/app/agenda/analises":

@@ -6,6 +6,7 @@ import { BOTAO, CAMPO, copiarTexto } from "@/components/conteudo/Pecas";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { estiloDe } from "@/lib/marketing/estilos-de-lp";
 import {
   ETAPAS_DO_PROMPT,
   type EtapaDoPrompt,
@@ -24,13 +25,17 @@ export function PromptsDaLp({
   pagina,
   podeEditar,
   aoMudar,
+  aoEscolherEstilo,
 }: {
   /** A ficha como está na tela agora: os prompts prontos usam o que já foi escrito. */
   pagina: PaginaCompleta;
   podeEditar: boolean;
   aoMudar: (prompts: PromptDaPagina[]) => void;
+  /** Leva à escolha do estilo, na aba Planejar. */
+  aoEscolherEstilo: () => void;
 }) {
   const { prompts } = pagina;
+  const estilo = estiloDe(pagina.tecnico.estilo);
   const [aberto, setAberto] = useState<string | null>(null);
   const { confirmar, dialogo } = useConfirmar();
   const cheio = prompts.length >= LIMITE;
@@ -57,6 +62,23 @@ export function PromptsDaLp({
             Já vêm com o nome, o objetivo e as seções desta página. Copie para usar no Claude, ou
             guarde abaixo para adaptar.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary/60 p-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm">
+            {estilo ? (
+              <>
+                Estes prompts pedem uma página no estilo <strong>{estilo.rotulo}</strong>. Os que
+                você já guardou abaixo não mudam.
+              </>
+            ) : (
+              "Escolha o estilo do site para os prompts já dizerem como construir."
+            )}
+          </p>
+          {podeEditar ? (
+            <button type="button" onClick={aoEscolherEstilo} className={BOTAO}>
+              {estilo ? "Trocar o estilo" : "Escolher o estilo"}
+            </button>
+          ) : null}
         </div>
         <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
           {MODELOS_DE_PROMPT.map((m) => (
