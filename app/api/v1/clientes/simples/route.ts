@@ -56,6 +56,8 @@ interface Contato {
   ltv_cents: number | string | null;
   ltv_forecast_cents: number | string | null;
   proximo_vencimento: string | null;
+  is_blocked: boolean | null;
+  consent: { marketing?: { declined_at?: string | null } | null } | null;
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -72,16 +74,17 @@ export async function GET(req: NextRequest): Promise<Response> {
   const veDinheiro = roleAtLeast(authz.org.role, "agent");
   const orgId = authz.org.orgId;
   const fuso = fusoUtilizavel(authz.org.timezone);
-  const hoje = chaveDoDia(new Date(), fuso);
+  const agora = new Date();
+  const hoje = chaveDoDia(agora, fuso);
   const supabase = await createClient();
 
-  const [contatos, vendas, compromissos, conversas, recebidas] = await Promise.all([
+  const [contatos, vendas, compromissos, futuros, conversas, recebidas] = await Promise.all([
     lerTudo<Contato>(
       (de, ate) =>
         supabase
           .from("contacts")
           .select(
-            "id, name, display_name, phone_number, email, tags, created_at, ltv_cents, ltv_forecast_cents, proximo_vencimento",
+            "id, name, display_name, phone_number, email, tags, created_at, ltv_cents, ltv_forecast_cents, proximo_vencimento, is_blocked, consent",
           )
           .eq("organization_id", orgId)
           .match(contato ? { id: contato } : {})
@@ -128,6 +131,22 @@ export async function GET(req: NextRequest): Promise<Response> {
           .not("contact_id", "is", null)
           .match(doContato)
           .order("starts_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(de, ate),
+      MAXIMO_DE_VISITAS,
+    ),
+    // O próximo horário de cada um: quem já marcou não precisa ser chamado de volta.
+    lerTudo<{ contact_id: string; starts_at: string }>(
+      (de, ate) =>
+        supabase
+          .from("calendar_appointments")
+          .select("contact_id, starts_at")
+          .eq("organization_id", orgId)
+          .in("status", ["pending", "confirmed"])
+          .gt("starts_at", agora.toISOString())
+          .not("contact_id", "is", null)
+          .match(doContato)
+          .order("starts_at", { ascending: true })
           .order("id", { ascending: true })
           .range(de, ate),
       MAXIMO_DE_VISITAS,
@@ -200,6 +219,12 @@ export async function GET(req: NextRequest): Promise<Response> {
     if (dia <= hoje) somarDia(c.contact_id, dia);
   }
 
+  // Vêm em ordem de data: o primeiro de cada cliente é o próximo.
+  const proximoHorario = new Map<string, string>();
+  for (const f of futuros ?? []) {
+    if (!proximoHorario.has(f.contact_id)) proximoHorario.set(f.contact_id, f.starts_at);
+  }
+
   const conversaPorContato = new Map<
     string,
     { id: string; entrada: string | null; saida: boolean }
@@ -240,6 +265,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       ultimo_contato: conversa?.entrada ?? null,
       ja_chamamos: conversa?.saida ?? false,
       conversa_id: conversa?.id ?? null,
+      proximo_horario: proximoHorario.get(c.id) ?? null,
+      nao_chamar: c.is_blocked === true || Boolean(c.consent?.marketing?.declined_at),
     };
   });
 

@@ -9,6 +9,7 @@ import { GavetaDeNavegacao } from "@/components/shell/MobileSidebar";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { destinosDaInterface } from "@/lib/navigation/interface";
+import { MENU_DO_ESSENCIAL, portaDoEssencialAtiva } from "@/lib/navigation/menu-do-essencial";
 import { NAV_DESTINATIONS, sidebarGroups, type NavDestination } from "@/lib/navigation/registry";
 import { usePecaDoRodape, type PecaDoRodape } from "@/lib/ui/rodape-ocupado";
 import { cn } from "@/lib/utils";
@@ -128,9 +129,22 @@ export function BarraInferior() {
     for (const item of items) visiveis.set(item.href, item);
   }
 
-  const abas = PREFERIDAS.map((href) => visiveis.get(href))
-    .filter((d): d is NavDestination => d !== undefined)
-    .slice(0, VAGAS);
+  // No plano Essencial a barra é o menu dele, com os nomes dele (o que não cabe fica em "Mais").
+  const abas =
+    activeOrg?.plano === "essencial"
+      ? MENU_DO_ESSENCIAL.flatMap((porta) => {
+          const d = porta.foraDaBarra ? undefined : visiveis.get(porta.href);
+          return d
+            ? [{ ...d, label: porta.rotulo, aqui: portaDoEssencialAtiva(porta, pathname ?? "") }]
+            : [];
+        })
+      : PREFERIDAS.map((href) => visiveis.get(href))
+          .filter((d): d is NavDestination => d !== undefined)
+          .slice(0, VAGAS)
+          .map((d) => ({
+            ...d,
+            aqui: pathname === d.href || pathname.startsWith(`${d.href}/`),
+          }));
 
   // Sem nenhuma aba não há barra: um rodapé com só o "Mais" ocuparia altura da
   // tela para repetir o hambúrguer que já está na barra de cima. Acontece com
@@ -169,7 +183,7 @@ export function BarraInferior() {
           // continua sendo onde a pessoa está. A igualdade deixaria a barra
           // inteira apagada justamente na tela de conversa, que é onde se passa
           // mais tempo no celular.
-          const aqui = pathname === aba.href || pathname.startsWith(`${aba.href}/`);
+          const aqui = aba.aqui;
           return (
             <li key={aba.href} className="flex min-w-0 flex-1">
               <Link

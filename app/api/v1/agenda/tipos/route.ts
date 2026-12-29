@@ -44,6 +44,8 @@ import { z } from "zod";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { camposDoLembrete, lerMensagens } from "@/lib/agenda/mensagens";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listaTiposDeAtendimento } from "@/lib/agenda/consulta";
 import { TETO_DE_LEMBRETES_EXTRAS } from "@/lib/agenda/lembretes";
@@ -280,6 +282,18 @@ export async function GET(req: NextRequest): Promise<Response> {
   );
 }
 
+/** No Essencial o lembrete é um só para a empresa: serviço novo nasce com ele. */
+async function lembreteDaEmpresa(admin: ReturnType<typeof createAdminClient>, orgId: string) {
+  if ((await planoDaOrganizacao(admin, orgId)) !== "essencial") return {};
+  const { data } = await admin
+    .from("organizations")
+    .select("settings")
+    .eq("id", orgId)
+    .maybeSingle();
+  const mensagens = lerMensagens(data?.settings);
+  return mensagens ? camposDoLembrete(mensagens) : {};
+}
+
 export async function POST(req: NextRequest): Promise<Response> {
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
@@ -307,9 +321,10 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
+  const lembrete = await lembreteDaEmpresa(admin, authz.organizationId);
   const { data, error } = await admin
     .from("calendar_event_types")
-    .insert({ ...lido.data, organization_id: authz.organizationId, slug: slugDe(lido.data.name) })
+    .insert({ ...lembrete, ...lido.data, organization_id: authz.organizationId, slug: slugDe(lido.data.name) })
     .select("id, slug")
     .single();
 

@@ -27,6 +27,8 @@ const cliente = (p: Partial<ClienteSimples>): ClienteSimples => ({
   ultimo_contato: null,
   ja_chamamos: false,
   conversa_id: null,
+  proximo_horario: null,
+  nao_chamar: false,
   ...p,
 });
 

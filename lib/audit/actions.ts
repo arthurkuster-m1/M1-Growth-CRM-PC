@@ -182,6 +182,8 @@ export const AUDIT_ACTIONS = [
   "platform_admin.tenants_listed",
   "platform_admin.tenant_viewed",
   "tenant.created_by_platform_admin",
+  /** POST /api/v1/admin/tenants/demonstracao — a empresa de exemplo criada ou refeita. */
+  "tenant.demonstracao_montada",
   "platform_admin.tenant_health_viewed",
   "platform_admin.impersonate_started",
   "platform_admin.impersonate_ended",
@@ -629,6 +631,17 @@ export const AUDIT_ACTIONS = [
   "agenda.dia_bloqueado",
   "agenda.dia_aberto",
   "agenda.bloqueio_removido",
+  // Profissional que só existe na agenda (sem login).
+  "agenda.profissional_criado",
+  "agenda.profissional_alterado",
+  "agenda.profissional_removido",
+  // Abrir ou fechar a página pública (`/agendar/<empresa>`) muda quem consegue marcar.
+  "agenda.pagina_publica_alterada",
+  // Mensagens automáticas ao cliente (aviso de horário marcado e lembrete): ligar, desligar, texto.
+  "agenda.mensagens_alteradas",
+  "agenda.aviso_da_marcacao_enviado",
+  // O site de uma página da empresa: textos trocados, colocado ou tirado do ar.
+  "org.site_alterado",
   // A cobrança de um caso parado. Audita a RODADA que avisou, não cada caso:
   // o que se quer responder depois é "o sistema cobrou?", e uma linha por caso
   // faria do audit log a própria fila.

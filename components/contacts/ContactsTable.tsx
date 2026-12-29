@@ -1,5 +1,7 @@
 "use client";
 
+import { ConversarNoWhatsApp } from "@/components/plano/ConversarNoWhatsApp";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -110,6 +112,7 @@ function SortableHead({
 
 export function ContactsTable({ contacts, orderBy, orderDir, onSort }: Props) {
   const localeDaData = useLocaleDeData();
+  const temInbox = usePlanoAbre("/app/inbox");
   const t = useT();
   const clientesLigado = useActiveOrg()?.cliente_pela_agenda === true;
   const del = useDeleteContact();
@@ -273,7 +276,12 @@ export function ContactsTable({ contacts, orderBy, orderDir, onSort }: Props) {
             </TableCell>
             <TableCell>
               <div className="flex items-center justify-end gap-0.5">
-                {c.conversa ? (
+                {!temInbox ? (
+                  <ConversarNoWhatsApp
+                    telefone={c.phone_number}
+                    className="grid h-8 w-8 place-items-center rounded-md hover:bg-secondary"
+                  />
+                ) : c.conversa ? (
                   <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
                     <Link
                       href={`/app/inbox?id=${c.conversa.id}`}

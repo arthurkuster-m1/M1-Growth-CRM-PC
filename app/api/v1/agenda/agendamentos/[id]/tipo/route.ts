@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { ehConflitoDeHorario } from "@/lib/agenda/conflito";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -54,32 +55,34 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
   if (!tipo || !tipo.is_active)
     return fail("not_found", "Tipo de agendamento não encontrado.", 404, { requestId });
 
+  // O fim primeiro: serviço mais longo pode não caber antes do próximo cliente, e aí nada muda.
+  const novoFim = new Date(Date.parse(a.starts_at as string) + tipo.duration_minutes * 60_000);
+  if (novoFim.getTime() !== Date.parse(a.ends_at as string)) {
+    const { error: erroFim } = await admin.rpc("fn_appointment_change", {
+      p_org: org,
+      p_id: id,
+      p_revision: Number(a.revision),
+      p_patch: { ends_at: novoFim.toISOString() },
+    });
+    if (ehConflitoDeHorario(erroFim))
+      return fail(
+        "conflict",
+        "Este atendimento é mais longo e não cabe antes do próximo compromisso.",
+        409,
+        { requestId },
+      );
+    if (erroFim)
+      return fail("internal_error", "Não foi possível trocar o tipo.", 500, {
+        requestId,
+      });
+  }
+
   const { error } = await admin
     .from("calendar_appointments")
     .update({ event_type_id: tipo.id })
     .eq("organization_id", org)
     .eq("id", id);
   if (error) return fail("internal_error", "Não foi possível trocar o tipo.", 500, { requestId });
-
-  const novoFim = new Date(Date.parse(a.starts_at as string) + tipo.duration_minutes * 60_000);
-  if (novoFim.getTime() !== Date.parse(a.ends_at as string)) {
-    const { data: fresco } = await admin
-      .from("calendar_appointments")
-      .select("revision")
-      .eq("organization_id", org)
-      .eq("id", id)
-      .maybeSingle();
-    const { error: erroFim } = await admin.rpc("fn_appointment_change", {
-      p_org: org,
-      p_id: id,
-      p_revision: Number(fresco?.revision ?? a.revision),
-      p_patch: { ends_at: novoFim.toISOString() },
-    });
-    if (erroFim)
-      return fail("internal_error", "O tipo mudou, mas não foi possível ajustar o fim.", 500, {
-        requestId,
-      });
-  }
 
   void audit({
     action: "agenda.appointment_type_changed",

@@ -1,5 +1,7 @@
 "use client";
 
+import { ConversarNoWhatsApp } from "@/components/plano/ConversarNoWhatsApp";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BlocoRecolhivel } from "@/components/agenda/BlocoRecolhivel";
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { PaginaDoCompromisso, statusDoCompromisso } from "@/components/agenda/PaginaDoCompromisso";
 import { useAcoesDoCompromisso } from "@/components/agenda/AcoesDoCompromisso";
 import { MenuDeOpcoes, Tag } from "@/components/agenda/CamposDoCompromisso";
@@ -40,6 +43,7 @@ export function ClienteDaOportunidade({ contactId, nome }: { contactId: string; 
   const t = useT();
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
+  const temInbox = usePlanoAbre("/app/inbox");
   const { data } = useContact(contactId);
   const contato = data?.data;
   const telefone = contato?.phone_number?.trim() || null;
@@ -89,15 +93,19 @@ export function ClienteDaOportunidade({ contactId, nome }: { contactId: string; 
           <span className="flex shrink-0 items-center gap-0.5">
             {telefone ? (
               <>
-                <button
-                  type="button"
-                  aria-label={t("Abrir conversa no Inbox")}
-                  title={t("Abrir conversa no Inbox")}
-                  onClick={() => void abrirNoInbox()}
-                  className={botaoDeIcone}
-                >
-                  <ChatCircle size={16} aria-hidden />
-                </button>
+                {temInbox ? (
+                  <button
+                    type="button"
+                    aria-label={t("Abrir conversa no Inbox")}
+                    title={t("Abrir conversa no Inbox")}
+                    onClick={() => void abrirNoInbox()}
+                    className={botaoDeIcone}
+                  >
+                    <ChatCircle size={16} aria-hidden />
+                  </button>
+                ) : (
+                  <ConversarNoWhatsApp telefone={telefone} className={botaoDeIcone} />
+                )}
                 <a
                   href={`tel:${telefone}`}
                   aria-label={t("Ligar para o cliente")}
@@ -217,6 +225,7 @@ export function CompromissosDaOportunidade({
   const t = useT();
   const qc = useQueryClient();
   const acoes = useAcoesDoCompromisso();
+  const { essencial, depoisDeComecar } = usePalavrasDaAgenda();
   const [aberto, setAberto] = useState<string | null>(null);
   // O "agora" é lido uma vez por abertura do painel: render puro.
   const [agora] = useState(() => Date.now());
@@ -260,10 +269,7 @@ export function CompromissosDaOportunidade({
       ) : (
         <ul className="flex flex-col gap-2">
           {lista.map((c) => {
-            const status = statusDoCompromisso(
-              { status: c.situacao },
-              vendeu,
-            );
+            const status = statusDoCompromisso({ status: c.situacao }, vendeu, essencial);
             const { dia, hora } = quando(c.iniciaEm);
             const comecou = Date.parse(c.iniciaEm) <= agora;
             return (
@@ -295,21 +301,23 @@ export function CompromissosDaOportunidade({
                           {t(status.rotulo)}
                         </Tag>
                       }
-                      opcoes={(
-                        [
-                          ["confirmed", "Confirmado", false],
-                          ["comprou", "Compareceu e Comprou", true],
-                          ["nao_comprou", "Compareceu e Não comprou", true],
-                          ["no_show", "Não compareceu", true],
-                        ] as const
+                      opcoes={(essencial
+                        ? ([
+                            ["confirmed", "Confirmado", false],
+                            ["compareceu", "Compareceu", true],
+                            ["no_show", "Faltou", true],
+                          ] as const)
+                        : ([
+                            ["confirmed", "Confirmado", false],
+                            ["comprou", "Compareceu e Comprou", true],
+                            ["nao_comprou", "Compareceu e Não comprou", true],
+                            ["no_show", "Não compareceu", true],
+                          ] as const)
                       ).map(([opcao, rotulo, soDepois]) => ({
                         id: opcao,
                         rotulo: t(rotulo),
                         desabilitado: soDepois && !comecou,
-                        dica:
-                          soDepois && !comecou
-                            ? t("Disponível quando a reunião começar")
-                            : undefined,
+                        dica: soDepois && !comecou ? t(depoisDeComecar) : undefined,
                         aoEscolher: () =>
                           opcao === "confirmed"
                             ? c.situacao === "pending"

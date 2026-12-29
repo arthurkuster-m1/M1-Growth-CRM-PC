@@ -31,13 +31,24 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const EU = "22222222-2222-4222-8222-222222222222";
 const COLEGA = "33333333-3333-4333-8333-333333333333";
 
+function consultaDaEquipe(ehDaEquipe: boolean) {
+  const q: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "is"]) q[m] = () => q;
+  q.maybeSingle = async () => ({ data: ehDaEquipe ? { user_id: COLEGA } : null });
+  return q;
+}
+
 /** Devolve o client e o que o insert recebeu. */
-function clientQueInsere(resultado: { data?: unknown; error?: { code: string; message: string } }) {
+function clientQueInsere(
+  resultado: { data?: unknown; error?: { code: string; message: string } },
+  ehDaEquipe = true,
+) {
   const capturado: { payload?: Record<string, unknown> } = {};
   return {
     capturado,
     client: {
-      from: () => ({
+      from: (tabela: string) => ({
+        ...(tabela === "user_organizations" ? consultaDaEquipe(ehDaEquipe) : {}),
         insert: (payload: Record<string, unknown>) => {
           capturado.payload = payload;
           return {
@@ -112,6 +123,17 @@ describe("POST /api/v1/agenda/excecoes", () => {
     await POST(req({ exception_date: "2026-12-25", user_id: COLEGA }));
 
     expect((capturado.payload as Record<string, unknown>).user_id).toBe(COLEGA);
+  });
+
+  it("pessoa de outra empresa não recebe bloqueio", async () => {
+    const { client, capturado } = clientQueInsere({ data: { id: "e1" } }, false);
+    deps.criarClientDeSessao.mockResolvedValue(client);
+
+    const { POST } = await import("./route");
+    const res = await POST(req({ exception_date: "2026-12-25", user_id: COLEGA }));
+
+    expect(res.status).toBe(404);
+    expect(capturado.payload).toBeUndefined();
   });
 
   it("a RLS recusando vira 403 com frase de gente, não 500", async () => {

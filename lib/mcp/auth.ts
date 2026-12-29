@@ -13,6 +13,8 @@
  *   `mcp:read`         -> habilita read tools desta wave
  *   `mcp:write`        -> habilita write tools (S-13.04)
  */
+import { CODIGO_PLANO, MENSAGEM_DO_PLANO } from "@/lib/plano/planos";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createHash } from "node:crypto";
 
 import type { Actor } from "@/lib/api/handlers/types";
@@ -113,7 +115,7 @@ export function extractBearer(authHeader: string | null): string | null {
 /** Por que um `dsk_...` não validou — neutro, sem código MCP nem HTTP status. */
 export class ApiTokenError extends Error {
   constructor(
-    public readonly reason: "malformed" | "not_found" | "revoked" | "expired" | "lookup_failed" | "org_suspended",
+    public readonly reason: "malformed" | "not_found" | "revoked" | "expired" | "lookup_failed" | "org_suspended" | "plano",
     message: string,
   ) {
     super(message);
@@ -186,6 +188,10 @@ export async function resolveApiToken(
   if (orgSuspensa && !opcoes.permiteOrgSuspensa) {
     throw new ApiTokenError("org_suspended", "Organization suspended.");
   }
+  // Chave de acesso e MCP são do plano Completo. A chave não é apagada: volta a valer com o plano.
+  if ((await planoDaOrganizacao(supabase, data.organization_id)) === "essencial") {
+    throw new ApiTokenError("plano", MENSAGEM_DO_PLANO);
+  }
 
   supabase
     .from("api_tokens")
@@ -240,6 +246,10 @@ export async function validateBearerToken(
         // Token VÁLIDO: nem chute nem token morto. Debitar o balde trancaria a
         // integração do cliente por minutos depois da reativação.
         throw new McpAuthError(-32002, 403, err.message, "org_suspended");
+      }
+      if (err.reason === "plano") {
+        // Token válido, como acima: não conta como tentativa falha.
+        throw new McpAuthError(-32002, 403, err.message, CODIGO_PLANO);
       }
       if (err.reason !== "lookup_failed") {
         // Chute (malformado/desconhecido) debita o balde por ORIGEM; token real

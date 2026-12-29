@@ -54,12 +54,33 @@ beforeEach(() => {
 });
 
 describe("FichaDaEmpresa", () => {
-  it("não oferece Plano nem Nuvemshop, e o slug é só leitura", () => {
+  it("não oferece Nuvemshop, e o slug é só leitura", () => {
     render(<FichaDaEmpresa organization={ORG} counts={COUNTS} />);
-    expect(screen.queryByText("Plano")).toBeNull();
     expect(screen.queryByText(/nuvemshop/i)).toBeNull();
     expect(screen.getByText("acme").tagName).toBe("CODE");
     expect(screen.queryByLabelText("Identificador (slug)")).toBeNull();
+  });
+
+  it("descer para o Essencial pede confirmação; subir para o Completo salva direto", () => {
+    const { unmount } = render(
+      <FichaDaEmpresa organization={{ ...ORG, plano: "completo" }} counts={COUNTS} />,
+    );
+    fireEvent.click(screen.getByTestId("plano-essencial"));
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mudar para o Essencial" }));
+    expect(mutate.mock.calls[0]?.[0]).toMatchObject({ patch: { plano: "essencial" } });
+    unmount();
+    mutate.mockClear();
+
+    render(<FichaDaEmpresa organization={{ ...ORG, plano: "essencial" }} counts={COUNTS} />);
+    fireEvent.click(screen.getByTestId("plano-completo"));
+    expect(mutate.mock.calls[0]?.[0]).toMatchObject({ patch: { plano: "completo" } });
+  });
+
+  it("sem a atualização no banco, avisa em vez de oferecer a troca", () => {
+    render(<FichaDaEmpresa organization={{ ...ORG, plano: null }} counts={COUNTS} />);
+    expect(screen.queryByTestId("plano-essencial")).toBeNull();
+    expect(screen.getByText(/Falta aplicar no banco/)).toBeTruthy();
   });
 
   it("sair do campo com valor novo salva só o campo, guardando o anterior para o Ctrl+Z", () => {

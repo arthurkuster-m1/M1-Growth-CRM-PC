@@ -1,3 +1,4 @@
+import { soDoPlanoCompleto } from "@/lib/plano/servidor";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -42,5 +43,9 @@ export async function apenasDeMembrosAtivos<T extends { organization_id: string;
       .filter((v) => v.revoked_at === null)
       .map((v) => `${v.organization_id}:${v.user_id}`),
   );
-  return linhas.filter((l) => ativos.has(`${l.organization_id}:${l.user_id}`));
+  // Sincronizar com o Google é do plano Completo. A conexão fica guardada e volta a rodar com ele.
+  return soDoPlanoCompleto(
+    admin,
+    linhas.filter((l) => ativos.has(`${l.organization_id}:${l.user_id}`)),
+  );
 }

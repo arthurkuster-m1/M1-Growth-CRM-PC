@@ -30,6 +30,8 @@ interface AgendamentoListado {
   tipo?: { slug: string; nome: string } | null;
   /** As oportunidades ligadas à reunião. */
   leadIds?: string[];
+  /** O que o cliente respondeu ao lembrete. */
+  confirmacaoDoCliente?: Agendamento["respostaDoCliente"];
 }
 
 export interface RecorteDaGrade {
@@ -105,6 +107,7 @@ export function useAgendamentos(recorte: RecorteDaGrade | null) {
           quemSeraAtendido: a.contatoNome ?? undefined,
           tipo: a.tipo?.nome || undefined,
           leadId: a.leadIds?.[0],
+          respostaDoCliente: a.confirmacaoDoCliente ?? undefined,
         }));
       } catch (err) {
         showApiError(err);

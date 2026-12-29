@@ -2,14 +2,16 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { apiClient } from "@/lib/api/client";
 import type { PassoDeHoje } from "@/lib/cadencia/hoje";
 
 /** Os passos de cadência que vencem hoje ou já venceram, por lead. */
 export function useCadenciaDeHoje(ativo = true) {
+  const noPlano = usePlanoAbre("/api/v1/cadence");
   const consulta = useQuery({
     queryKey: ["cadence-hoje"],
-    enabled: ativo,
+    enabled: ativo && noPlano,
     queryFn: async () =>
       (await apiClient.get<{ data: { passos: PassoDeHoje[] } }>("/api/v1/cadence/hoje")).data
         .passos,

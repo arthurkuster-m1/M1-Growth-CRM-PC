@@ -35,6 +35,7 @@ import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { TarefasDaOportunidade } from "@/components/vendas/BlocosDaOportunidade";
 import { DialogoDaVenda, type PartesDaOportunidade } from "@/components/vendas/DialogoDaVenda";
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useHierarquiaDoAnuncio } from "@/hooks/contacts/useHierarquiaDoAnuncio";
 import { useUpdateContact } from "@/hooks/contacts/useUpdateContact";
@@ -314,6 +315,7 @@ function Corpo({
   const queryClient = useQueryClient();
   const { user, activeOrg } = useAuth();
   const contactId = contact.id;
+  const temInbox = usePlanoAbre("/app/inbox");
   const posto = activeOrg ? ROLE_RANK[activeOrg.role] : 0;
   const plataforma = user.is_platform_admin && !user.support;
   const soLeitura = contact.is_anonymized || user.support?.access_mode === "support_readonly";
@@ -645,7 +647,7 @@ function Corpo({
               className="mx-0 h-14 sm:h-10 [&>a]:h-full [&>a]:flex-1 [&>a]:justify-center [&>a]:rounded-l-xl [&>a]:bg-card [&>a]:text-sm [&>a]:max-sm:flex-col [&>a]:max-sm:gap-0.5 [&>a]:max-sm:px-1 [&>button]:h-full [&>button]:rounded-r-xl [&>button]:bg-card"
             />
           ) : null}
-          {contact.conversa ? (
+          {!temInbox ? null : contact.conversa ? (
             <Link href={`/app/inbox?id=${contact.conversa.id}`} className={BOTAO}>
               <ChatCircle size={18} aria-hidden />
               <span>Inbox{contact.conversa.unread > 0 ? ` (${contact.conversa.unread})` : ""}</span>
@@ -716,7 +718,9 @@ function Corpo({
               instagram={
                 typeof instagram === "string" && /^https?:\/\//i.test(instagram) ? instagram : null
               }
-              conversaParaVideo={servidorDeVideo() ? (contact.conversa?.id ?? null) : null}
+              conversaParaVideo={
+                temInbox && servidorDeVideo() ? (contact.conversa?.id ?? null) : null
+              }
               aoCriarNegocio={() => void aoCriarNegocio()}
               aoPerder={partes && aberto ? partes.marcarPerdida : undefined}
               aoExcluirNegocio={partes?.apagar}

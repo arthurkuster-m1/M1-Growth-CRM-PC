@@ -100,6 +100,15 @@ export const ROTULO_DA_SITUACAO: Record<SituacaoDoAgendamento, string> = {
   no_show: "Não compareceu",
 };
 
+/** Os cinco status do plano Essencial, nas palavras de quem atende no balcão. */
+export const ROTULO_DA_SITUACAO_NO_ESSENCIAL: Record<SituacaoDoAgendamento, string> = {
+  pending: "Marcado",
+  confirmed: "Confirmado",
+  completed: "Compareceu",
+  no_show: "Faltou",
+  cancelled: "Cancelado",
+};
+
 /**
  * As duas situações em que o compromisso ainda está DE PÉ.
  *
@@ -134,8 +143,9 @@ export const SITUACAO_SEGURA_O_LEAD: Record<SituacaoDoAgendamento, boolean> = {
  * os dois casos — dar consumidor a um símbolo não o torna vivo; o que importa é
  * o que QUEBRA se ele estiver errado.
  */
-export const SITUACOES_VIVAS: readonly SituacaoDoAgendamento[] =
-  SITUACOES_DO_AGENDAMENTO.filter((s) => SITUACAO_SEGURA_O_LEAD[s]);
+export const SITUACOES_VIVAS: readonly SituacaoDoAgendamento[] = SITUACOES_DO_AGENDAMENTO.filter(
+  (s) => SITUACAO_SEGURA_O_LEAD[s],
+);
 
 /**
  * Quem marcou.
@@ -230,8 +240,9 @@ export const CONEXAO_CONTA_COMO_OCUPACAO: Record<SituacaoDaConexao, boolean> = {
  * Fonte que não responde é pior que fonte nenhuma — contá-la faria a agenda
  * marcar em cima de compromisso real que ela não enxerga mais.
  */
-export const CONEXOES_QUE_NAO_CONTAM: readonly SituacaoDaConexao[] =
-  SITUACOES_DA_CONEXAO.filter((s) => !CONEXAO_CONTA_COMO_OCUPACAO[s]);
+export const CONEXOES_QUE_NAO_CONTAM: readonly SituacaoDaConexao[] = SITUACOES_DA_CONEXAO.filter(
+  (s) => !CONEXAO_CONTA_COMO_OCUPACAO[s],
+);
 
 /** Quem fornece a agenda conectada. */
 export const PROVEDORES_DE_AGENDA = ["google_calendar"] as const;

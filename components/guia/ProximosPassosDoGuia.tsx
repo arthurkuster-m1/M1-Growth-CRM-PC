@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
 import { useT } from "@/hooks/i18n/useT";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -19,8 +20,10 @@ const MOSTRAR = 3;
 export function ProximosPassosDoGuia() {
   const t = useT();
   const { user, activeOrg } = useAuth();
+  const noPlano = usePlanoAbre("/app/guia");
   const podeVer =
-    (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "manager");
+    noPlano &&
+    ((user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "manager"));
   const q = useDiagnosticoDoGuia({ ativo: podeVer });
 
   if (!podeVer || q.isLoading || q.isError || !q.data) return null;

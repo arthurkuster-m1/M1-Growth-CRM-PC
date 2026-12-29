@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -96,6 +97,7 @@ export function ModoProspeccao({
   fichaUnica?: boolean;
 }) {
   const t = useT();
+  const temInbox = usePlanoAbre("/app/inbox");
   const qc = useQueryClient();
   const [idx, setIdx] = useState(0);
   const [salvos, setSalvos] = useState<Record<string, Partial<LeadDaProspeccao>>>({});
@@ -375,7 +377,7 @@ export function ModoProspeccao({
                   Instagram
                 </a>
               ) : null}
-              {p.inbox && item.conversaId ? (
+              {p.inbox && temInbox && item.conversaId ? (
                 <Link
                   href={`/app/inbox?id=${item.conversaId}`}
                   className={botao + " inline-flex items-center"}

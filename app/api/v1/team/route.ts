@@ -10,6 +10,7 @@ import type { InterfaceSettings } from "@/lib/navigation/interface";
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
+import { ehProfissionalSemAcesso } from "@/lib/agenda/profissionais";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
@@ -77,7 +78,8 @@ export async function GET(_req: NextRequest): Promise<Response> {
       const u = userRes?.user;
       return {
         ...m,
-        email: u?.email ?? null,
+        // O e-mail de quem só existe na agenda é inventado: não aparece para ninguém.
+        email: ehProfissionalSemAcesso(u) ? null : (u?.email ?? null),
         full_name: (u?.user_metadata?.full_name as string | undefined) ?? null,
         last_sign_in_at: u?.last_sign_in_at ?? null,
       };

@@ -25,7 +25,9 @@ const nota = (id: string, title: string, kind: "inbox" | null = null): ResumoDaN
 const org = { role: "manager" as string };
 const post = vi.fn(async () => ({ data: { page_id: "b" } }));
 
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => org }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useActiveOrgSeguro: () => null,
+  useActiveOrg: () => org }));
 vi.mock("@/hooks/anotacoes/useArvoreDeNotas", () => ({
   useArvoreDeNotas: () => ({
     notas: [nota("a", "Caixa de entrada", "inbox"), nota("b", "Reuniões")],

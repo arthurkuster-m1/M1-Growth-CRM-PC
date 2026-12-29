@@ -35,11 +35,7 @@
  * elegível (webhook do Respondi, match de campanha, ação de automação, retomada
  * manual pela tela) e dentro da janela de validade.
  */
-import {
-  AI_GATE_PRE_GO_LIVE,
-  lerNumerosDeTeste,
-  numeroPodeTestar,
-} from "./pre-go-live";
+import { AI_GATE_PRE_GO_LIVE, lerNumerosDeTeste, numeroPodeTestar } from "./pre-go-live";
 import { ehOperante } from "@/lib/organizacao/operante";
 
 /** Valores aceitos em `channel_sessions.metadata.ai_gate`. */
@@ -63,6 +59,8 @@ export interface EstadoDeElegibilidade {
    * montador novo que esquecer a organização não compila.
    */
   orgStatus: string | null;
+  /** O plano da empresa não inclui o agente de IA (Essencial): lá ninguém teria onde pausá-lo. */
+  planoSemIa: boolean;
   /**
    * `channel_sessions.metadata.disabled` — canal desligado pelo operador.
    * Veto que vale SEMPRE (mesmo com o gate aberto): desativado nunca atende.
@@ -90,6 +88,7 @@ export interface EstadoDeElegibilidade {
 
 export type MotivoDeElegibilidade =
   | "org_nao_operante"
+  | "plano_sem_ia"
   | "canal_desativado"
   | "gate_aberto"
   | "force_human"
@@ -106,7 +105,7 @@ export interface DecisaoDeElegibilidade {
   motivo: MotivoDeElegibilidade;
   /**
    * `true` quando o motivo do NÃO é específico do gate 'allowlist'
-   * (sem_autorizacao / autorizacao_expirada). O drain usa isto para não gastar
+   * (sem_autorizacao / autorizacao_expirada) ou do plano sem IA. O drain usa isto para não gastar
    * um job; o turno, para logar como "conversa não autorizada" e não como erro.
    */
   bloqueioPorAllowlist: boolean;
@@ -127,6 +126,9 @@ function silenciadoAgora(until: Date | number | null, agora: Date): boolean {
 export function decidirElegibilidade(e: EstadoDeElegibilidade): DecisaoDeElegibilidade {
   if (!ehOperante(e.orgStatus)) {
     return { permite: false, motivo: "org_nao_operante", bloqueioPorAllowlist: false };
+  }
+  if (e.planoSemIa) {
+    return { permite: false, motivo: "plano_sem_ia", bloqueioPorAllowlist: true };
   }
   if (e.canalDesativado) {
     return { permite: false, motivo: "canal_desativado", bloqueioPorAllowlist: false };
@@ -181,7 +183,9 @@ export function ttlDaAutorizacaoMs(env: Record<string, string | undefined>): num
  * entende: `Date`, `Infinity` (o `'infinity'` do Postgres, que o `pg` devolve
  * como string e o supabase-js também) ou `null`. String de data inválida → `null`.
  */
-export function normalizarInstante(v: Date | string | number | null | undefined): Date | number | null {
+export function normalizarInstante(
+  v: Date | string | number | null | undefined,
+): Date | number | null {
   if (v === null || v === undefined) return null;
   if (v instanceof Date) return v;
   if (typeof v === "number") return v;
@@ -202,6 +206,8 @@ export function montarEstadoDeElegibilidade(raw: {
   aiGate: unknown;
   /** `organizations.status`; obrigatório como CHAVE — quem monta tem de dizer de onde leu. */
   orgStatus: string | null | undefined;
+  /** `organizations.plano`; ausente (a coluna pode não existir ainda) vale o Completo. */
+  plano?: string | null;
   /** `channel_sessions.metadata.disabled` (cru); só `true` desliga. */
   canalDesativado?: unknown;
   aiGateMode?: unknown;
@@ -220,6 +226,7 @@ export function montarEstadoDeElegibilidade(raw: {
   const numerosDeTeste = lerNumerosDeTeste({ ai_test_phone_numbers: raw.aiTestPhoneNumbers });
   return {
     orgStatus: raw.orgStatus ?? null,
+    planoSemIa: raw.plano === "essencial",
     canalDesativado: raw.canalDesativado === true,
     modo,
     forceHuman: raw.forceHuman === true,
@@ -227,8 +234,7 @@ export function montarEstadoDeElegibilidade(raw: {
     assigneeKind: raw.assigneeKind,
     aiAuthorizedAt: autorizadoEm instanceof Date ? autorizadoEm : null,
     preGoLiveAtivo: preGoLive,
-    numeroDeTesteAutorizado:
-      preGoLive && numeroPodeTestar(raw.contactPhoneNumber, numerosDeTeste),
+    numeroDeTesteAutorizado: preGoLive && numeroPodeTestar(raw.contactPhoneNumber, numerosDeTeste),
     agora: raw.agora,
     ttlMs: raw.ttlMs,
   };

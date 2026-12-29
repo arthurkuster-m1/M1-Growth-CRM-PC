@@ -16,15 +16,24 @@ export default async function ConfiguracoesDoInboxPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
   const gerente = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
+  // No Essencial a tela segue a regra do app: nada solto no fundo cinza.
+  const bloco = activeOrg.plano === "essencial" ? "rounded-2xl border bg-card p-4" : undefined;
+
   return (
     <div className="flex h-full flex-col gap-6 p-0 sm:p-6">
-      <header>
+      <header className={bloco}>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Configurações do Inbox")}</h1>
         <p className="text-sm text-muted-foreground">
           {t("Tags do filtro, respostas rápidas e os números de atendimento.")}
         </p>
       </header>
-      <ConfiguracoesDoInboxClient podeEditar={gerente} canShare={gerente} currentUserId={user.id} />
+      <div className={bloco}>
+        <ConfiguracoesDoInboxClient
+          podeEditar={gerente}
+          canShare={gerente}
+          currentUserId={user.id}
+        />
+      </div>
     </div>
   );
 }

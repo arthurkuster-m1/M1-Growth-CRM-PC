@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
 import { useT } from "@/hooks/i18n/useT";
@@ -63,6 +64,7 @@ export function ConfiguracoesDoInboxClient({ podeEditar, canShare, currentUserId
 function EtiquetasDoFiltro({ podeEditar }: { podeEditar: boolean }) {
   const t = useT();
   const { activeOrg } = useAuth();
+  const temEditorDeTags = usePlanoAbre("/app/settings/tags");
   const orgId = activeOrg?.orgId ?? null;
   const config = useConfigDoInbox();
   const salvar = useSalvarConfigDoInbox();
@@ -111,11 +113,19 @@ function EtiquetasDoFiltro({ podeEditar }: { podeEditar: boolean }) {
     <section className="flex max-w-2xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {t("Escolha o que aparece no filtro de tags do Inbox. Para criar, renomear ou recolorir, use o editor de tags.")}
+          {temEditorDeTags
+            ? t(
+                "Escolha o que aparece no filtro de tags do Inbox. Para criar, renomear ou recolorir, use o editor de tags.",
+              )
+            : t(
+                "Escolha o que aparece no filtro de tags do Inbox. Para criar uma tag, abra um cliente.",
+              )}
         </p>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/app/settings/tags">{t("Editar tags")}</Link>
-        </Button>
+        {temEditorDeTags && (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/settings/tags">{t("Editar tags")}</Link>
+          </Button>
+        )}
       </div>
       {grupos.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("Ainda não há tags.")}</p>
@@ -163,6 +173,7 @@ function EtiquetasDoFiltro({ podeEditar }: { podeEditar: boolean }) {
 
 /** Nome e cor de cada número de atendimento (aparecem no seletor do rodapé da lista). */
 function NumerosDeAtendimento({ podeEditar }: { podeEditar: boolean }) {
+  const temConexoes = usePlanoAbre("/app/connections");
   const t = useT();
   const { data: canais } = useChannelSessions();
   const config = useConfigDoInbox();
@@ -178,7 +189,8 @@ function NumerosDeAtendimento({ podeEditar }: { podeEditar: boolean }) {
     for (const id of Object.keys(rascunho)) {
       const v = valor(id);
       const nome = v.nome?.trim() ?? "";
-      if (nome || v.cor) numeros[id] = { ...(nome ? { nome } : {}), ...(v.cor ? { cor: v.cor } : {}) };
+      if (nome || v.cor)
+        numeros[id] = { ...(nome ? { nome } : {}), ...(v.cor ? { cor: v.cor } : {}) };
       else delete numeros[id];
     }
     salvar.mutate(
@@ -196,7 +208,12 @@ function NumerosDeAtendimento({ podeEditar }: { podeEditar: boolean }) {
   return (
     <section className="flex max-w-2xl flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        {t("Dê um nome e uma cor a cada número. Eles aparecem como tags coloridas no rodapé da lista de conversas. Para conectar um número novo, vá em Conexões.")}
+        {t(
+          "Dê um nome e uma cor a cada número. Eles aparecem como tags coloridas no rodapé da lista de conversas.",
+        )}{" "}
+        {temConexoes
+          ? t("Para conectar um número novo, vá em Conexões.")
+          : t('Para conectar o número, vá em Agenda, "Configurar a agenda", aba WhatsApp.')}
       </p>
       {(canais ?? []).length === 0 && (
         <p className="text-sm text-muted-foreground">{t("Nenhum número conectado.")}</p>

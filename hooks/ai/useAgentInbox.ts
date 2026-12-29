@@ -1,5 +1,6 @@
 "use client";
 import { usePermission } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import type { AgentInboxSeverity } from "@/lib/ai/agent-inbox-copy";
@@ -32,7 +33,8 @@ export interface AgentInboxData {
 
 /** Central de avisos do runtime (F1). Polling 30s — avisos nascem no worker. */
 export function useAgentInbox(status: "open" | "resolved" = "open") {
-  const podeConsultar = usePermission("ai.inbox.view");
+  const noPlano = usePlanoAbre("/api/v1/ai/inbox");
+  const podeConsultar = usePermission("ai.inbox.view") && noPlano;
   return useQuery({
     enabled: podeConsultar,
     queryKey: ["agent-inbox", status],

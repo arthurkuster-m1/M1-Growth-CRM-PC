@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { registrarDesfazer, valoresAntes } from "@/lib/motor/desfazer";
 import { lerDiaDaColagem } from "@/lib/motor/planilha";
 import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
@@ -1039,7 +1040,8 @@ export function ClientesCRM({
       Math.round((new Date(p.fechado_em).getTime() - new Date(p.criado_em).getTime()) / 86_400_000),
     );
   };
-  const colunas: ColunaDoMotor<Linha>[] = [
+  const temInbox = usePlanoAbre("/app/inbox");
+  const todasAsColunas: ColunaDoMotor<Linha>[] = [
     {
       id: "nome",
       titulo: ehOportunidades ? t("Oportunidade") : t("Nome"),
@@ -2500,7 +2502,7 @@ export function ClientesCRM({
     },
   ];
   if (ehUnica) {
-    colunas.push(
+    todasAsColunas.push(
       {
         id: "op-valor",
         titulo: t("Valor do negócio"),
@@ -2525,6 +2527,8 @@ export function ClientesCRM({
       },
     );
   }
+  // Sem o Inbox no plano, a coluna dele sai; a do WhatsApp continua.
+  const colunas = temInbox ? todasAsColunas : todasAsColunas.filter((c) => c.id !== "inbox");
   const todosOsCampos: Array<
     CampoConsultavel<Linha> & {
       titulo: string;

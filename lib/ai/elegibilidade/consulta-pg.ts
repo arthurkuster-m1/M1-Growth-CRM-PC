@@ -22,6 +22,7 @@ interface LinhaDeElegibilidade {
   ai_authorized_at: Date | string | null;
   phone_number: string | null;
   org_status: string | null;
+  plano: string | null;
 }
 
 /**
@@ -40,7 +41,8 @@ export async function decidirElegibilidadeDaConversa(
        cv.bot_silenced_until        as bot_silenced_until,
        ct.ai_authorized_at          as ai_authorized_at,
        ct.phone_number              as phone_number,
-       o.status                     as org_status
+       o.status                     as org_status,
+       to_jsonb(o)->>'plano'        as plano
      from conversations cv
      join organizations o on o.id = cv.organization_id
      join contacts ct
@@ -56,6 +58,7 @@ export async function decidirElegibilidadeDaConversa(
   return decidirElegibilidade(
     montarEstadoDeElegibilidade({
       orgStatus: r.org_status,
+      plano: r.plano,
       canalDesativado: r.channel_metadata?.disabled,
       aiGate: r.channel_metadata?.ai_gate,
       aiGateMode: r.channel_metadata?.ai_gate_mode,

@@ -20,6 +20,7 @@ import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { textoDoPayloadInbound } from "@/lib/followup/aplicar-inbound";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { logger } from "@/lib/logger";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { criarTarefaInterna } from "@/lib/tarefas/criar-tarefa";
 
@@ -47,7 +48,7 @@ export async function aplicarRespostaDeConfirmacao(
   // O compromisso a que a resposta se refere: o mais próximo que já recebeu lembrete e não tem resposta.
   const { data: candidatos } = await admin
     .from("calendar_appointments")
-    .select("id, starts_at, time_zone, owner_user_id, title, status, event_type_id")
+    .select("id, starts_at, time_zone, owner_user_id, title, status, revision, event_type_id")
     .eq("organization_id", args.org)
     .eq("contact_id", args.contactId)
     .in("status", ["pending", "confirmed"])
@@ -64,6 +65,8 @@ export async function aplicarRespostaDeConfirmacao(
         time_zone: string;
         owner_user_id: string | null;
         title: string;
+        status: string;
+        revision: number;
         event_type_id: string | null;
       }
     | undefined;
@@ -109,6 +112,22 @@ export async function aplicarRespostaDeConfirmacao(
   }
 
   if (resposta === "confirmed") {
+    // No Essencial "Marcado" espera justamente este sim. No Completo, "aguardando confirmação" é uma
+    // decisão da equipe, e a resposta do cliente fica só registrada.
+    if (alvo.status === "pending" && (await planoDaOrganizacao(admin, args.org)) === "essencial") {
+      const { error: naoConfirmou } = await admin.rpc("fn_appointment_change", {
+        p_org: args.org,
+        p_id: alvo.id,
+        p_revision: Number(alvo.revision),
+        p_patch: { status: "confirmed" },
+      });
+      if (naoConfirmou)
+        logger.error("[agenda] cliente confirmou, mas o horário não mudou de status", {
+          organization_id: args.org,
+          appointment_id: alvo.id,
+          erro: naoConfirmou.message,
+        });
+    }
     await aplicarFluxoAntiNoShow(admin, {
       organizationId: args.org,
       appointmentId: alvo.id,

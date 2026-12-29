@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { ROLE_RANK, type AuthUser, type Role } from "@/lib/auth/types";
 import { urlDaLogoDaEmpresa } from "@/lib/branding/logo-da-empresa";
+import { empresasNoEssencial } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -70,6 +71,11 @@ export async function clientesDaAgencia(user: AuthUser): Promise<ClienteDaAgenci
           role: "plataforma",
         });
     }
+  }
+  // As telas do Modo agência (campanhas, conteúdo, cronograma…) são do plano Completo: a empresa no
+  // Essencial não entra na lista. Ela segue no seletor de empresas e na administração.
+  for (const id of await empresasNoEssencial(createAdminClient(), [...porId.keys()])) {
+    porId.delete(id);
   }
   const alfabetica = [...porId.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return aplicarOrdem(alfabetica, await ordemSalva());

@@ -47,7 +47,9 @@ function clipboard(opts: { files?: File[]; items?: unknown[]; texto?: string }) 
     files: opts.files ?? [],
     items:
       opts.items ??
-      (opts.texto !== undefined ? [{ kind: "string", type: "text/plain", getAsFile: () => null }] : []),
+      (opts.texto !== undefined
+        ? [{ kind: "string", type: "text/plain", getAsFile: () => null }]
+        : []),
     getData: () => opts.texto ?? "",
   } as unknown as DataTransfer;
 }
@@ -103,7 +105,10 @@ describe("imagemDoClipboard", () => {
   });
 
   it("entende mime com parâmetro (image/png;charset=binary)", () => {
-    const r = imagemDoClipboard(clipboard({ files: [png("image.png", [1], "image/png;charset=binary")] }), CARIMBO);
+    const r = imagemDoClipboard(
+      clipboard({ files: [png("image.png", [1], "image/png;charset=binary")] }),
+      CARIMBO,
+    );
     expect(r).not.toBeNull();
   });
 });
@@ -158,11 +163,16 @@ describe("Composer — colar imagem", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /^enviar$/i }));
 
     await waitFor(() =>
-      expect(uploadMock).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "conv-1", destino: "nota" })),
+      expect(uploadMock).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: "conv-1", destino: "nota" }),
+      ),
     );
     await waitFor(() =>
       expect(createNoteMock).toHaveBeenCalledWith(
-        expect.objectContaining({ conversation_id: "conv-1", anexo: expect.objectContaining({ media_mime: "image/png" }) }),
+        expect.objectContaining({
+          conversation_id: "conv-1",
+          anexo: expect.objectContaining({ media_mime: "image/png" }),
+        }),
         expect.anything(),
       ),
     );
@@ -173,7 +183,9 @@ describe("Composer — colar imagem", () => {
     renderComposer();
     fireEvent.click(screen.getByRole("button", { name: /anexar/i }));
     const inputDoc = document.querySelector('input[accept^=".pdf"]') as HTMLInputElement;
-    const doc = new File([new Uint8Array([1])], "contrato-assinado.pdf", { type: "application/pdf" });
+    const doc = new File([new Uint8Array([1])], "contrato-assinado.pdf", {
+      type: "application/pdf",
+    });
     fireEvent.change(inputDoc, { target: { files: [doc] } });
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -218,4 +230,7 @@ describe("Composer — texto digitado durante o envio", () => {
 });
 
 // A fixture exercita um atendente autorizado a consultar modelos de mensagem.
-vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  usePermission: () => true,
+  useActiveOrgSeguro: () => null,
+}));

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowRight, ChatCircle } from "@/lib/ui/icons";
 import type { Contact } from "@/lib/types/contacts";
@@ -49,8 +50,9 @@ export function ConversaNoDossie({
   phone?: string | null;
 }) {
   const t = useT();
+  const temInbox = usePlanoAbre("/app/inbox");
   if (conversa === undefined) return null;
-  if (conversa === null) {
+  if (conversa === null || !temInbox) {
     // Mesma guarda do card, antes de montar: sem contato e sem telefone o bloco
     // continua sumindo (regra de sempre), em vez de desenhar um botão mudo.
     return temAlvoParaAbrir(contactId, phone) ? (

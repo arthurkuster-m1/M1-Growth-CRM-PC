@@ -23,6 +23,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
+
 import {
   decidirElegibilidade,
   montarEstadoDeElegibilidade,
@@ -67,6 +69,8 @@ export async function decidirElegibilidadeDaConversaViaSupabase(
   return decidirElegibilidade(
     montarEstadoDeElegibilidade({
       orgStatus: row.organizations?.status ?? null,
+      // À parte, e não no `select` acima: a coluna pode ainda não existir no banco.
+      plano: await planoDaOrganizacao(admin, input.organizationId),
       canalDesativado: row.channel_sessions?.metadata?.["disabled"] ?? null,
       aiGate: row.channel_sessions?.metadata?.["ai_gate"] ?? null,
       aiGateMode: row.channel_sessions?.metadata?.["ai_gate_mode"] ?? null,

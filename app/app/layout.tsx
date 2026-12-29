@@ -28,7 +28,7 @@ import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { modulosLigados } from "@/lib/instalacao/modulos";
 import { capacidadesLigadas } from "@/lib/organizacao/capacidades";
-import { lerModeloDeCrm } from "@/lib/crm/modelo";
+import { DIAS_PARA_SUMIDO_NO_ESSENCIAL, lerModeloDeCrm } from "@/lib/crm/modelo";
 import { ehOperante } from "@/lib/organizacao/operante";
 import { ImpersonateBanner } from "@/components/app/ImpersonateBanner";
 import { ConexaoCaidaBanner } from "@/components/app/ConexaoCaidaBanner";
@@ -166,7 +166,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       // Mesma linha de `settings` já lida acima — nenhuma consulta a mais.
       capacidades_ligadas: capacidadesLigadas(orgRow?.settings, modulos),
       // Completo ou simples, e o que a agência ligou nele. A mesma linha de `settings`.
-      crm_modelo: lerModeloDeCrm(orgRow?.settings),
+      crm_modelo: lerModeloDeCrm(
+        orgRow?.settings,
+        activeOrg.plano === "essencial" ? DIAS_PARA_SUMIDO_NO_ESSENCIAL : undefined,
+      ),
     };
 
     // `marcaDaInstalacao()` é memoizada por TTL no PROCESSO (`lib/branding/

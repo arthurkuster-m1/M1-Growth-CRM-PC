@@ -15,6 +15,7 @@ import { lgpdExportHandler } from "@/workers/lgpd-export-worker.handler";
 import { lgpdRedactHandler } from "@/workers/lgpd-redact-worker.handler";
 import { automationRulesHandler } from "@/lib/automation/engine.handler";
 import { followupReactivityHandler } from "@/lib/followup/reactivity.handler";
+import { agendaAvisoDaMarcacaoHandler } from "@/lib/agenda/aviso-da-marcacao.handler";
 import { agendaRespostaDeConfirmacaoHandler } from "@/lib/agenda/confirmacao.handler";
 import { campanhaRespostaHandler } from "@/lib/campanhas/resposta.handler";
 import { followupGatilhoEtapaHandler } from "@/lib/followup/gatilho-etapa.handler";
@@ -87,6 +88,8 @@ export function ensureHandlersRegistered(): void {
   // Mesmo critério do de cima: sai por rede de terceiro, depois de quem só
   // escreve no banco. Consome o MESMO evento que a notificação do navegador.
   registerHandler(avisoDePropostaNoWhatsAppHandler);
+  // O WhatsApp para quem acabou de marcar um horário (Essencial): também sai por rede de terceiro.
+  registerHandler(agendaAvisoDaMarcacaoHandler);
   // Por último: reportar a venda ao anúncio é o consumidor mais externo do
   // fechamento — depende de rede de terceiro e não pode atrasar quem escreve
   // no banco. Falha dele nunca segura os handlers acima.

@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DialButton } from "@/components/voice/DialButton";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import {
   useMarkPersonalContact,
   useUnmarkPersonalContact,
@@ -82,6 +83,7 @@ export function MenuDaFichaUnica({
   const [aberto, setAberto] = useState(false);
   const [janela, setJanela] = useState<Janela | null>(null);
   const fechar = () => setJanela(null);
+  const temCampanhas = usePlanoAbre("/api/v1/demand-campaigns");
   const desbloquear = useUnblockContact(contact.id);
   const marcarPessoal = useMarkPersonalContact(contact.id);
   const desmarcarPessoal = useUnmarkPersonalContact(contact.id);
@@ -131,7 +133,9 @@ export function MenuDaFichaUnica({
           {podeEditar ? (
             <>
               {item(t("Adicionar à lista"), () => setJanela("lista"))}
-              {podeGerir ? item(t("Adicionar em campanha"), () => setJanela("campanha")) : null}
+              {podeGerir && temCampanhas
+                ? item(t("Adicionar em campanha"), () => setJanela("campanha"))
+                : null}
               {podeGerir ? item(t("Juntar contatos repetidos"), () => setJanela("juntar")) : null}
               <hr className="my-1.5 border-border" />
               {contact.is_blocked && ehAdmin

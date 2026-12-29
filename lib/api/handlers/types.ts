@@ -69,7 +69,9 @@ export type Actor =
    * Sem este campo, o carimbo se decide só pelo tipo do ator, e a mensagem que a
    * IA escreveu aparece no balão como "Automação" e some de `envios_por_ia`.
    */
-  | { type: "webhook_source"; id: string; textoEscritoPelaIA?: true };
+  | { type: "webhook_source"; id: string; textoEscritoPelaIA?: true }
+  /** O CLIENTE marcando sozinho pela página pública de agendamento (`/agendar/<empresa>`), sem login. */
+  | { type: "public_page"; id: string };
 
 export interface HandlerCtx {
   prospectingDelivery?: ProspectingDelivery;

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -118,6 +119,8 @@ export function ImportarLeadsPagina() {
   const [colando, setColando] = useState(false);
   const [quantasLinhas, setQuantasLinhas] = useState("5");
   const [texto, setTexto] = useState("");
+  // O custo alimenta o dashboard de prospecção, que é do plano Completo.
+  const temCustos = usePlanoAbre("/api/v1/dashboards/prospeccao");
   const [custo, setCusto] = useState("");
   const [fonteDoCusto, setFonteDoCusto] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -542,33 +545,35 @@ export function ImportarLeadsPagina() {
             </Select>
           </div>
         ) : null}
-        <div className="space-y-1.5">
-          <Label>{t("Custo desta lista (opcional)")}</Label>
-          <div className="flex gap-2">
-            <Input
-              value={fonteDoCusto}
-              maxLength={60}
-              list="fontes-do-custo-da-importacao"
-              placeholder={t("Fonte (igual à origem)")}
-              aria-label={t("Fonte do custo")}
-              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
-              onChange={(e) => setFonteDoCusto(e.target.value)}
-            />
-            <datalist id="fontes-do-custo-da-importacao">
-              {["Extração de leads", "Importação de planilha", "Base de clientes", "Evento"].map(
-                (f) => (
-                  <option key={f} value={f} />
-                ),
-              )}
-            </datalist>
-            <CampoDeMoeda
-              valor={custo}
-              aoMudar={setCusto}
-              aria-label={t("Custo")}
-              className={cn(CLASSE_DO_INPUT, "w-32 shrink-0")}
-            />
+        {temCustos ? (
+          <div className="space-y-1.5">
+            <Label>{t("Custo desta lista (opcional)")}</Label>
+            <div className="flex gap-2">
+              <Input
+                value={fonteDoCusto}
+                maxLength={60}
+                list="fontes-do-custo-da-importacao"
+                placeholder={t("Fonte (igual à origem)")}
+                aria-label={t("Fonte do custo")}
+                className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+                onChange={(e) => setFonteDoCusto(e.target.value)}
+              />
+              <datalist id="fontes-do-custo-da-importacao">
+                {["Extração de leads", "Importação de planilha", "Base de clientes", "Evento"].map(
+                  (f) => (
+                    <option key={f} value={f} />
+                  ),
+                )}
+              </datalist>
+              <CampoDeMoeda
+                valor={custo}
+                aoMudar={setCusto}
+                aria-label={t("Custo")}
+                className={cn(CLASSE_DO_INPUT, "w-32 shrink-0")}
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

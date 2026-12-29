@@ -131,6 +131,7 @@ describe("hubSections", () => {
     const secoes = hubSections("crm", true, null);
     expect(secoes.flatMap((s) => s.items.map((i) => i.href))).toEqual([
       "/app/clientes",
+      "/app/kanban",
       "/app/companies",
       "/app/people",
       "/app/tasks/planos",

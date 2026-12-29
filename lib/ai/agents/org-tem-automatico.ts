@@ -19,11 +19,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { agenteAtende } from "@/lib/ai/agents/no-ar";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 
 export async function orgTemAutomatico(
   supabase: SupabaseClient,
   organizationId: string,
 ): Promise<boolean | undefined> {
+  // No plano Essencial o agente não responde, mesmo que tenha ficado ligado de quando era Completo.
+  if ((await planoDaOrganizacao(supabase, organizationId)) === "essencial") return false;
   // As mesmas quatro colunas de `/api/v1/ai/automatico-ativo` — a régua olha
   // linha a linha, e uma contagem no banco não sabe respondê-la sem duplicar
   // `agenteAtende` em SQL, que é como ela se desencontrou da primeira vez.

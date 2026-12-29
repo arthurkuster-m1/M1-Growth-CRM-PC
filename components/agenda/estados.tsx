@@ -51,26 +51,29 @@ export function AgendaCarregando() {
       data-testid="agenda-carregando"
       aria-busy="true"
       aria-label={t("Carregando a agenda")}
-      className="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-surface"
+      className="flex min-h-0 flex-1 overflow-hidden rounded-3xl border border-border bg-card"
     >
-      <div className="w-12 shrink-0 border-r border-border">
-        <div className="h-8 border-b border-border" />
+      <div className="w-11 shrink-0 md:w-14">
+        <div className="h-16 border-b border-border/70" />
         {Array.from({ length: linhas }).map((_, i) => (
-          <div key={i} className="flex h-12 items-start justify-end border-b border-border/50 p-1">
+          <div key={i} className="flex h-12 items-start justify-end p-2">
             <Skeleton className="h-2.5 w-6 bg-neutral-400" />
           </div>
         ))}
       </div>
       <div className="flex min-w-0 flex-1">
         {Array.from({ length: 7 }).map((_, col) => (
-          <div key={col} className="min-w-0 flex-1 border-r border-border last:border-r-0">
-            <div className="flex h-8 items-center justify-center border-b border-border">
-              <Skeleton className="h-3 w-10 bg-neutral-400" />
+          <div key={col} className="min-w-0 flex-1 border-l border-border/50">
+            <div className="flex h-16 items-center justify-center border-b border-border/70">
+              <Skeleton className="h-8 w-8 rounded-full bg-neutral-400" />
             </div>
             <div className="space-y-2 p-1.5">
               {/* Alturas diferentes por coluna: um esqueleto perfeitamente
                   regular parece uma tabela, não uma agenda. */}
-              <Skeleton className="h-10 w-full bg-neutral-400" style={{ marginTop: (col % 3) * 28 }} />
+              <Skeleton
+                className="h-10 w-full bg-neutral-400"
+                style={{ marginTop: (col % 3) * 28 }}
+              />
               {col % 2 === 0 && <Skeleton className="h-16 w-full bg-neutral-400" />}
             </div>
           </div>
