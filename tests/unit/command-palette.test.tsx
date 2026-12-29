@@ -149,7 +149,7 @@ describe("CommandPalette", () => {
     expect(push).toHaveBeenCalledWith(opcoes[1]?.getAttribute("data-href"));
   });
 
-  it("agrupa como o menu lateral: Automações e CRM em Atendimento, Finanças à parte", () => {
+  it("agrupa como o menu lateral: CRM em Atendimento, Automações e Finanças à parte", () => {
     abrir();
     const grupo = (href: string) =>
       screen
@@ -157,7 +157,7 @@ describe("CommandPalette", () => {
         .find((o) => o.getAttribute("data-href") === href)
         ?.closest('[role="group"]')
         ?.getAttribute("aria-label");
-    expect(grupo("/app/automacoes")).toBe("Atendimento");
+    expect(grupo("/app/automacoes")).toBe("Automações");
     expect(grupo("/app/clientes")).toBe("Atendimento");
     expect(grupo("/app/financas")).toBe("Financeiro");
     expect(grupo("/app/inicio")).toBe("Início e Tarefas");
