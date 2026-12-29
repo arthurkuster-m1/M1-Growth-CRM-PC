@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { lerTodas } from "@/lib/financas/servidor";
 
+import { carregarDados } from "./dados";
+import { fontesDe } from "./regras";
 import { filtroSchema, passaNoFiltro, type FatosDoCliente, type Filtro } from "./filtro";
 
 type Linha = Record<string, unknown>;
@@ -205,6 +207,13 @@ export async function comCampanhas(
   clientes: ClienteDaLista[],
   filtros: readonly Filtro[],
 ): Promise<ClienteDaLista[]> {
+  // E o que as regras livres dos filtros precisam ler.
+  await carregarDados(
+    db,
+    org,
+    clientes,
+    filtros.flatMap((f) => fontesDe(f.regras)),
+  );
   const ids = [...new Set(filtros.flatMap((f) => f.campanha_id ?? []))];
   for (const id of ids) {
     const porContato = new Map(

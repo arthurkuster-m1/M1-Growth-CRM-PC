@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { CampoDeTags } from "@/components/automacoes/CampoDeTags";
+import { ConstrutorDeRegras, GRUPO_VAZIO } from "@/components/listas/ConstrutorDeRegras";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { apiClient } from "@/lib/api/client";
-import { MAX_DIAS, type Filtro } from "@/lib/listas/filtro";
+import { MAX_DIAS, paraRegras, type Filtro } from "@/lib/listas/filtro";
 
 /** Os critérios de cliente: usados na lista automática e nos gatilhos «sumido» e «de uma lista». */
 export function CamposDoFiltro({
@@ -28,9 +28,12 @@ export function CamposDoFiltro({
   /** O gatilho «Cliente sumido» já pergunta o tempo em cima. */
   semSumido?: boolean;
 }) {
-  const mudar = (patch: Partial<Filtro>) => onChange({ ...filtro, ...patch });
+  // Filtros antigos abrem já como regras.
+  const atual = paraRegras(filtro, semSumido);
+  const mudar = (patch: Partial<Filtro>) => onChange({ ...atual, ...patch });
   const campanhas = useQuery({
     queryKey: ["demand-campaigns", "nomes"],
+    enabled: !!atual.campanha_id,
     queryFn: async () =>
       (
         await apiClient.get<{ data: { campanhas: Array<{ id: string; name: string }> } }>(
@@ -41,96 +44,40 @@ export function CamposDoFiltro({
   });
 
   return (
-    <div className="space-y-4">
-      <Escolha
-        id={`${id}-campanha`}
-        rotulo="Campanha"
-        valor={filtro.campanha_id ?? "todas"}
-        onChange={(v) =>
-          mudar(v === "todas" ? { campanha_id: null, abordagem: "qualquer" } : { campanha_id: v })
-        }
-        opcoes={[
-          ["todas", "Todos os clientes"],
-          ...(campanhas.data ?? []).map((c) => [c.id, `Leads de: ${c.name}`] as const),
-        ]}
-      />
-      {filtro.campanha_id && (
-        <Escolha
-          id={`${id}-abordagem`}
-          rotulo="Situação da abordagem"
-          valor={filtro.abordagem}
-          onChange={(v) => mudar({ abordagem: v as Filtro["abordagem"] })}
-          opcoes={[
-            ["qualquer", "Todos"],
-            ["nao_abordado", "Ainda não abordados"],
-            ["sem_resposta", "Abordados que não responderam"],
-            ["respondeu", "Quem respondeu"],
-          ]}
-        />
+    <div className="space-y-3">
+      {atual.campanha_id && (
+        <div className="grid gap-3 rounded-xl border border-border p-2 sm:grid-cols-2">
+          <Escolha
+            id={`${id}-campanha`}
+            rotulo="Só os leads da campanha"
+            valor={atual.campanha_id}
+            onChange={(v) =>
+              mudar(
+                v === "todas" ? { campanha_id: null, abordagem: "qualquer" } : { campanha_id: v },
+              )
+            }
+            opcoes={[
+              ["todas", "Todos os clientes"],
+              ...(campanhas.data ?? []).map((c) => [c.id, c.name] as const),
+            ]}
+          />
+          <Escolha
+            id={`${id}-abordagem`}
+            rotulo="Situação da abordagem"
+            valor={atual.abordagem}
+            onChange={(v) => mudar({ abordagem: v as Filtro["abordagem"] })}
+            opcoes={[
+              ["qualquer", "Todos"],
+              ["nao_abordado", "Ainda não abordados"],
+              ["sem_resposta", "Abordados que não responderam"],
+              ["respondeu", "Quem respondeu"],
+            ]}
+          />
+        </div>
       )}
-      <Escolha
-        id={`${id}-compra`}
-        rotulo="Compra"
-        valor={filtro.compra}
-        onChange={(compra) => mudar({ compra: compra as Filtro["compra"] })}
-        opcoes={[
-          ["qualquer", "Tanto faz"],
-          ["ja_comprou", "Já comprou"],
-          ["nunca_comprou", "Nunca comprou"],
-        ]}
-      />
-      <Dias
-        id={`${id}-comprou`}
-        rotulo="Só quem comprou nos últimos (dias)"
-        valor={filtro.comprou_ate_dias}
-        onChange={(v) => mudar({ comprou_ate_dias: v })}
-      />
-      <Dias
-        id={`${id}-sem-compra`}
-        rotulo="Não incluir quem comprou nos últimos (dias)"
-        valor={filtro.sem_compra_ha_dias}
-        onChange={(v) => mudar({ sem_compra_ha_dias: v })}
-      />
-      {!semSumido && (
-        <Dias
-          id={`${id}-sumido`}
-          rotulo="Sumido há pelo menos (dias)"
-          ajuda="Sem mensagem dele, visita nem compra nesse tempo."
-          valor={filtro.sumido_ha_dias}
-          onChange={(v) => mudar({ sumido_ha_dias: v })}
-        />
-      )}
-      <Dias
-        id={`${id}-atraso`}
-        rotulo="Parcela atrasada há pelo menos (dias)"
-        ajuda="Use 1 para qualquer parcela vencida."
-        valor={filtro.parcela_atrasada_ha_dias}
-        onChange={(v) => mudar({ parcela_atrasada_ha_dias: v })}
-      />
-      <Escolha
-        id={`${id}-agenda`}
-        rotulo="Horário na agenda"
-        valor={filtro.agendamento}
-        onChange={(v) => mudar({ agendamento: v as Filtro["agendamento"] })}
-        opcoes={[
-          ["qualquer", "Tanto faz"],
-          ["sem_marcado", "Só quem NÃO tem horário marcado"],
-          ["com_marcado", "Só quem tem horário marcado"],
-        ]}
-      />
-      <CampoDeTags
-        id={`${id}-com-tag`}
-        rotulo="Com uma destas tags"
-        doSistema
-        escolhidas={filtro.com_alguma_tag}
-        onChange={(com_alguma_tag) => mudar({ com_alguma_tag })}
-      />
-      <CampoDeTags
-        id={`${id}-sem-tag`}
-        rotulo="Sem nenhuma destas tags"
-        doSistema
-        escolhidas={filtro.sem_tags}
-        onChange={(sem_tags) => mudar({ sem_tags })}
+      <ConstrutorDeRegras
+        grupo={atual.regras ?? GRUPO_VAZIO}
+        onChange={(regras) => mudar({ regras })}
       />
     </div>
   );

@@ -27,20 +27,42 @@ import { useContactList } from "@/hooks/contacts/useContactList";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { useT } from "@/hooks/i18n/useT";
-import { FILTRO_VAZIO, filtroEmFrase, filtroEstaVazio, type Filtro } from "@/lib/listas/filtro";
+import {
+  FILTRO_VAZIO,
+  filtroEmFrase,
+  paraRegras,
+  filtroEstaVazio,
+  type Filtro,
+} from "@/lib/listas/filtro";
+import { novaRegra } from "@/lib/listas/regras";
 import { FolderSimple, Plus, Trash } from "@/lib/ui/icons";
 
 import { CamposDoFiltro } from "./CamposDoFiltro";
+import { TabelaDaLista } from "./TabelaDaLista";
 
 const filtro = (parte: Partial<Filtro>): Filtro => ({ ...FILTRO_VAZIO, ...parte });
 
 /** Começos prontos para a lista automática. */
+function cadastradoSemCompra(dias: number): Filtro {
+  return filtro({
+    regras: {
+      juncao: "todas",
+      itens: [
+        { ...novaRegra("cadastro"), op: "ha_mais", dias },
+        { ...novaRegra("compras_qtd"), op: "igual", numero: 0 },
+      ],
+    },
+  });
+}
+
 const PRONTAS: ReadonlyArray<{ nome: string; filtro: Filtro }> = [
   { nome: "Já compraram", filtro: filtro({ compra: "ja_comprou" }) },
   { nome: "Ainda não compraram", filtro: filtro({ compra: "nunca_comprou" }) },
   { nome: "Compraram nos últimos 30 dias", filtro: filtro({ comprou_ate_dias: 30 }) },
   { nome: "Com parcela atrasada", filtro: filtro({ parcela_atrasada_ha_dias: 1 }) },
   { nome: "Sumidos há 5 meses", filtro: filtro({ sumido_ha_dias: 150 }) },
+  { nome: "Cadastrados há 7 dias sem comprar", filtro: cadastradoSemCompra(7) },
+  { nome: "Cadastrados há 30 dias sem comprar", filtro: cadastradoSemCompra(30) },
 ];
 
 const pessoas = (n: number) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
@@ -148,7 +170,7 @@ function EditorDeLista({
   const existente = typeof alvo === "string" ? null : alvo;
   const tipo = typeof alvo === "string" ? alvo : alvo.tipo;
   const [nome, setNome] = useState(existente?.nome ?? "");
-  const [regras, setRegras] = useState<Filtro>(existente?.filtro ?? FILTRO_VAZIO);
+  const [regras, setRegras] = useState<Filtro>(() => paraRegras(existente?.filtro ?? FILTRO_VAZIO));
   const [apagando, setApagando] = useState(false);
   const previa = usePreviaDoFiltro(tipo === "filtro" && !filtroEstaVazio(regras) ? regras : null);
 
@@ -163,12 +185,14 @@ function EditorDeLista({
 
   return (
     <Dialog open onOpenChange={(a) => !a && onFechar()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className={`max-h-[92dvh] grid-cols-1 overflow-y-auto ${tipo === "filtro" || existente ? "sm:max-w-5xl" : "sm:max-w-lg"}`}
+      >
         <DialogHeader>
           <DialogTitle>{existente ? existente.nome : "Nova lista"}</DialogTitle>
           <DialogDescription>
             {tipo === "filtro"
-              ? "Entra quem cumpre todos os filtros. A lista se atualiza sozinha."
+              ? "Adicione as regras; embaixo aparece quem entra. A lista se atualiza sozinha."
               : "Você escolhe quem entra. Também dá para pôr gente pelo CRM, selecionando os clientes."}
           </DialogDescription>
         </DialogHeader>
@@ -194,7 +218,7 @@ function EditorDeLista({
                     type="button"
                     className="min-h-11 rounded-full border border-border px-3 text-sm hover:bg-secondary"
                     onClick={() => {
-                      setRegras(p.filtro);
+                      setRegras(paraRegras(p.filtro));
                       setNome(p.nome);
                     }}
                   >
@@ -204,17 +228,17 @@ function EditorDeLista({
               </div>
             )}
             <CamposDoFiltro id="lista" filtro={regras} onChange={setRegras} />
-            <div className="rounded-xl bg-info-bg p-3 text-sm text-info-fg">
-              {filtroEstaVazio(regras)
-                ? "Escolha ao menos um filtro."
-                : previa.isError
-                  ? "Não foi possível contar agora."
-                  : !previa.data
-                    ? "Contando…"
-                    : `${pessoas(previa.data.total)} agora${
-                        previa.data.amostra.length ? `: ${previa.data.amostra.join(", ")}…` : "."
-                      }`}
-            </div>
+            {filtroEstaVazio(regras) || previa.isError || !previa.data ? (
+              <p className="rounded-xl bg-info-bg p-3 text-sm text-info-fg">
+                {filtroEstaVazio(regras)
+                  ? "Adicione ao menos uma regra e preencha o valor dela."
+                  : previa.isError
+                    ? "Não foi possível montar a prévia agora."
+                    : "Montando a prévia…"}
+              </p>
+            ) : (
+              <TabelaDaLista total={previa.data.total} linhas={previa.data.linhas} />
+            )}
           </>
         )}
 
@@ -322,7 +346,7 @@ function Membros({ listaId }: { listaId: string }) {
       </div>
       <p className="text-sm font-medium">{pessoas(lista.data?.total ?? 0)} na lista</p>
       {!!lista.data?.clientes.length && (
-        <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+        <ul className="max-h-40 divide-y divide-border overflow-y-auto rounded-xl border border-border">
           {lista.data.clientes.map((c) => (
             <li key={c.id} className="flex items-center gap-2 pl-3">
               <span className="min-w-0 flex-1 truncate text-sm">{c.nome}</span>
@@ -340,6 +364,7 @@ function Membros({ listaId }: { listaId: string }) {
           ))}
         </ul>
       )}
+      {lista.data && <TabelaDaLista total={lista.data.total} linhas={lista.data.linhas} />}
     </div>
   );
 }

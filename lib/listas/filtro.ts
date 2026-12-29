@@ -4,6 +4,17 @@
  */
 import { z } from "zod";
 
+import {
+  grupoEmFrase,
+  grupoSchema,
+  novaRegra,
+  passaNoGrupo,
+  temRegra,
+  type ChaveDoCampo,
+  type Dados,
+  type Regra,
+} from "./regras";
+
 export const MAX_DIAS = 3650;
 const dias = z.number().int().min(1).max(MAX_DIAS).nullable().default(null);
 const tags = z.array(z.string().trim().min(1).max(60)).max(20).default([]);
@@ -25,6 +36,8 @@ export const filtroSchema = z.strictObject({
   campanha_id: z.string().uuid().nullable().default(null),
   /** Em que pé a abordagem está (só vale com `campanha_id`). */
   abordagem: z.enum(["qualquer", "nao_abordado", "sem_resposta", "respondeu"]).default("qualquer"),
+  /** As regras livres (`regras.ts`). Valem junto com os critérios acima. */
+  regras: grupoSchema.optional(),
 });
 export type Filtro = z.infer<typeof filtroSchema>;
 
@@ -41,7 +54,8 @@ export function filtroEstaVazio(f: Filtro): boolean {
     !f.parcela_atrasada_ha_dias &&
     f.com_alguma_tag.length === 0 &&
     f.sem_tags.length === 0 &&
-    !f.campanha_id
+    !f.campanha_id &&
+    !temRegra(f.regras)
   );
 }
 
@@ -57,6 +71,10 @@ export interface FatosDoCliente {
   tem_agendamento: boolean;
   /** Vencimento da parcela em aberto mais antiga já vencida. */
   atrasada_desde: string | null;
+  nome?: string;
+  telefone?: string | null;
+  /** Só quando alguma regra pede (`dados.ts`). */
+  dados?: Dados;
   /** As campanhas pedidas em que ele é lead (`comCampanhas`). */
   campanhas?: Record<string, { abordado: boolean; respondeu: boolean }>;
 }
@@ -107,7 +125,7 @@ export function passaNoFiltro(c: FatosDoCliente, f: Filtro, agora: Date): boolea
     }
     if (f.sem_tags.some((t) => tem.has(t.toLowerCase()))) return false;
   }
-  return true;
+  return passaNoGrupo(c, f.regras, agora);
 }
 
 const plural = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
@@ -131,8 +149,58 @@ export function filtroEmFrase(f: Filtro): string {
     f.agendamento === "com_marcado" ? "com horário marcado" : null,
     f.com_alguma_tag.length ? `com a tag ${f.com_alguma_tag.join(" ou ")}` : null,
     f.sem_tags.length ? `sem a tag ${f.sem_tags.join(", ")}` : null,
+    grupoEmFrase(f.regras) || null,
   ].filter(Boolean);
   return partes.join(" · ");
+}
+
+/**
+ * Os critérios antigos viram regras, para a tela editar tudo num lugar só. Campanha e situação da
+ * abordagem continuam como estão (os disparos das campanhas dependem delas). `manterSumido`: o
+ * gatilho «Cliente sumido» pergunta esse tempo à parte.
+ */
+export function paraRegras(f: Filtro, manterSumido = false): Filtro {
+  const r = (campo: ChaveDoCampo, op: string, resto: Partial<Regra> = {}): Regra => ({
+    ...novaRegra(campo),
+    op,
+    ...resto,
+  });
+  const antigas: Regra[] = [];
+  if (f.compra === "ja_comprou") antigas.push(r("compras_qtd", "pelo_menos", { numero: 1 }));
+  if (f.compra === "nunca_comprou") antigas.push(r("compras_qtd", "igual", { numero: 0 }));
+  if (f.comprou_ate_dias) {
+    antigas.push(r("ultima_compra", "ha_menos", { dias: f.comprou_ate_dias }));
+  }
+  if (f.sem_compra_ha_dias) {
+    antigas.push(r("compras_qtd", "igual", { numero: 0, dias: f.sem_compra_ha_dias }));
+  }
+  if (f.sumido_ha_dias && !manterSumido) {
+    antigas.push(r("sem_sinal", "ha_mais", { dias: f.sumido_ha_dias }));
+  }
+  if (f.parcela_atrasada_ha_dias) {
+    antigas.push(r("parcela_atrasada", "ha_mais", { dias: f.parcela_atrasada_ha_dias }));
+  }
+  if (f.agendamento === "sem_marcado") antigas.push(r("horario_marcado", "nenhum"));
+  if (f.agendamento === "com_marcado") antigas.push(r("horario_marcado", "algum"));
+  if (f.com_alguma_tag.length) antigas.push(r("tag", "um_de", { valores: f.com_alguma_tag }));
+  if (f.sem_tags.length) antigas.push(r("tag", "nenhum_de", { valores: f.sem_tags }));
+  if (antigas.length === 0) return f;
+
+  const atuais = f.regras;
+  // Regras em «qualquer uma» viram um grupo, para continuar valendo junto com as antigas.
+  const depois =
+    !atuais || atuais.itens.length === 0
+      ? []
+      : atuais.juncao === "todas"
+        ? atuais.itens
+        : [{ juncao: "qualquer" as const, itens: atuais.itens.filter((i) => "campo" in i) }];
+  return {
+    ...FILTRO_VAZIO,
+    campanha_id: f.campanha_id,
+    abordagem: f.abordagem,
+    sumido_ha_dias: manterSumido ? f.sumido_ha_dias : null,
+    regras: { juncao: "todas", itens: [...antigas, ...depois] },
+  };
 }
 
 // ─── os dois gatilhos ────────────────────────────────────────────────────────

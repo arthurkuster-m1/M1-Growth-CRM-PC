@@ -1,8 +1,9 @@
-/** POST /api/v1/listas/previa  quantos clientes um filtro pega agora, com alguns nomes. Não grava nada. */
+/** POST /api/v1/listas/previa  quantos clientes um filtro pega agora e a tabela deles. Não grava nada. */
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
+import { linhasDaTabela } from "@/lib/listas/dados";
 import { falhaDasListas, portaDasListas } from "@/lib/listas/api";
 import { filtroSchema, passaNoFiltro } from "@/lib/listas/filtro";
 import { comCampanhas, lerClientes } from "@/lib/listas/servidor";
@@ -27,7 +28,16 @@ export async function POST(req: NextRequest): Promise<Response> {
     ]);
     const achados = todos.filter((c) => passaNoFiltro(c, corpo.data.filtro, agora));
     return ok(
-      { total: achados.length, amostra: achados.slice(0, 8).map((c) => c.nome) },
+      {
+        total: achados.length,
+        amostra: achados.slice(0, 8).map((c) => c.nome),
+        linhas: await linhasDaTabela(
+          db,
+          org,
+          achados.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).slice(0, 200),
+          agora,
+        ),
+      },
       { requestId },
     );
   } catch (e) {
