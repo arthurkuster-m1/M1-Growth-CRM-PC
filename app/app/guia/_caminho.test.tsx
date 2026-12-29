@@ -94,13 +94,9 @@ describe("CaminhoDoGuia", () => {
     expect(within(foco).getByText("De hoje até a meta")).toBeInTheDocument();
     expect(within(foco).getByText("Meta: R$ 15.000 por mês")).toBeInTheDocument();
     const conta = screen.getByRole("region", { name: "A conta da meta" });
-    expect(within(conta).getByLabelText("Meta de faturamento")).toHaveDisplayValue(/15\.000,00/);
-    expect(
-      within(conta).getByRole("button", { name: /Contatos por mês, hoje: 60/ }),
-    ).toBeInTheDocument();
-    expect(
-      within(conta).getByRole("button", { name: /MQL que fecham, hoje: 20%/ }),
-    ).toBeInTheDocument();
+    expect(within(conta).getByLabelText("Meta por mês")).toHaveDisplayValue(/15\.000,00/);
+    expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("60");
+    expect(within(conta).getByLabelText("Clientes novos por mês, hoje")).toHaveValue("12");
     // uma calculadora só
     expect(screen.queryByRole("region", { name: "Calculadora" })).not.toBeInTheDocument();
   });
@@ -108,9 +104,8 @@ describe("CaminhoDoGuia", () => {
   it("diz o que a empresa não mede e abre a pergunta certa", async () => {
     const user = userEvent.setup();
     montar(trilha({ C6: v("vende"), K9: v(100_000) } as RespostasDaFase0));
-    const conta = await screen.findByRole("region", { name: "A conta da meta" });
-    await user.click(within(conta).getByRole("button", { name: /A empresa não sabe \d+ números/ }));
-    await user.click(within(conta).getByRole("button", { name: "Informar ticket médio" }));
+    const foco = await screen.findByRole("region", { name: "Foco agora" });
+    await user.click(within(foco).getAllByRole("button")[0]!);
     expect(await screen.findByRole("dialog", { name: "Informar um número" })).toBeInTheDocument();
   });
 
@@ -172,60 +167,116 @@ describe("CaminhoDoGuia", () => {
   it("empresa zerada: hoje é zero, e a conta pede só a meta e o ticket", async () => {
     montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
     const conta = await screen.findByRole("region", { name: "A conta da meta" });
-    expect(
-      within(conta).getByRole("button", { name: /Contatos por mês, hoje: 0/ }),
-    ).toBeInTheDocument();
-    expect(within(conta).getByText("Falta combinar 2 números")).toBeInTheDocument();
+    expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("0");
+    expect(within(conta).getByText("Ainda não é a meta oficial")).toBeInTheDocument();
     expect(within(conta).getByText("Falta a meta ou o ticket")).toBeInTheDocument();
     expect(conta.textContent).not.toMatch(/NaN|Infinity|undefined/);
   });
 
-  it("o exemplo do Arthur: 15 mil, 1.500 por mês, 2 clientes dão 5 meses; 5 clientes, 2; e salva tudo junto", async () => {
+  it("o exemplo do Arthur: contrato de 6 meses, 2 por mês; simula, compara e salva a meta oficial", async () => {
     const user = userEvent.setup();
     api.put.mockResolvedValue({ data: {} });
     montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
     const conta = await screen.findByRole("region", { name: "A conta da meta" });
     const campo = (nome: string) => within(conta).getByLabelText(nome);
-    await user.type(campo("Meta de faturamento"), "15000");
-    await user.type(campo("Ticket médio na meta"), "1500");
-    await user.click(within(conta).getByRole("button", { name: "Todo mês" }));
-    await user.type(campo("Clientes novos"), "2");
+    const escrever = async (nome: string, valor: string) => {
+      await user.clear(campo(nome));
+      await user.type(campo(nome), valor);
+    };
+    await user.type(campo("Meta por mês"), "15000");
+    await user.type(campo("Ticket médio"), "1500");
+    await user.click(within(conta).getByRole("button", { name: "Mensal" }));
+    await user.type(campo("Fica quantos meses"), "6");
+    await user.type(campo("Novos por mês"), "2");
     expect(within(conta).getByText("Você chega em 5 meses")).toBeInTheDocument();
-    await user.clear(campo("Clientes novos"));
-    await user.type(campo("Clientes novos"), "5");
+    expect(within(conta).getByText(/A meta pede 10 clientes ativos/)).toBeInTheDocument();
+    // com 1 por mês, saem tantos quanto entram antes da meta
+    await escrever("Novos por mês", "1");
+    expect(within(conta).getByText("A meta não se sustenta")).toBeInTheDocument();
+    await escrever("Novos por mês", "5");
     expect(within(conta).getByText("Você chega em 2 meses")).toBeInTheDocument();
     // o caminho contrário: escolher o prazo muda o ritmo
-    await user.clear(campo("Prazo em meses"));
-    await user.type(campo("Prazo em meses"), "5");
-    expect(campo("Clientes novos")).toHaveValue("2");
-    // e a mesma venda, paga uma vez só, não promete prazo
-    await user.click(within(conta).getByRole("button", { name: "Uma vez" }));
-    expect(within(conta).getByText("A meta não cabe")).toBeInTheDocument();
-    await user.click(within(conta).getByRole("button", { name: "Todo mês" }));
+    await escrever("Prazo em meses", "5");
+    expect(campo("Novos por mês")).toHaveValue("2");
+    await escrever("Contatos por mês de prospecção ativa", "40");
+    expect(within(conta).getByText("Simulação, ainda não salva")).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
-    await user.click(within(conta).getByRole("button", { name: "Salvar no plano" }));
+    await user.click(within(conta).getByRole("button", { name: "Salvar como meta oficial" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     const enviado = JSON.stringify(api.put.mock.calls[0]![1]);
     for (const x of [
       '"K11":{"valor":1500000}',
       '"K12":{"valor":2}',
       '"K13":{"valor":"mensal"}',
-      '"X7":{"valor":150000}',
+      '"K16":{"valor":6}',
+      '"K18":{"valor":150000}',
+      '"K24":{"valor":40}',
     ])
       expect(enviado).toContain(x);
   });
 
-  it("mexer no que a empresa já mediu é só simulação, e Voltar desfaz", async () => {
+  it("mexer é simulação: descartar volta tudo, sem gravar nada", async () => {
     const user = userEvent.setup();
     montar(trilha(EMPRESA));
     const conta = await screen.findByRole("region", { name: "A conta da meta" });
-    const ticket = within(conta).getByLabelText("Ticket médio na meta");
+    const ticket = within(conta).getByLabelText("Ticket médio, na meta");
     await user.clear(ticket);
     await user.type(ticket, "1000");
-    expect(within(conta).getByText(/Fica só na simulação: o ticket/)).toBeInTheDocument();
-    expect(within(conta).queryByRole("button", { name: "Salvar no plano" })).toBeNull();
-    await user.click(within(conta).getByRole("button", { name: "Voltar" }));
-    expect(within(conta).getByLabelText("Ticket médio na meta")).toHaveDisplayValue(/500,00/);
+    // o mesmo número nos dois lugares em que ele aparece
+    expect(within(conta).getByLabelText("Ticket médio")).toHaveDisplayValue(/1\.000,00/);
+    await user.click(within(conta).getByRole("button", { name: "Descartar a simulação" }));
+    expect(within(conta).getByLabelText("Ticket médio")).toHaveDisplayValue(/500,00/);
     for (const f of [api.post, api.put, api.patch]) expect(f).not.toHaveBeenCalled();
+  });
+
+  it("mexer enquanto a meta ainda está gravando não perde a mudança nova", async () => {
+    const user = userEvent.setup();
+    let terminar: (x: unknown) => void = () => undefined;
+    api.put.mockImplementation(() => new Promise((ok) => (terminar = ok)));
+    montar(trilha(EMPRESA));
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    const novos = within(conta).getByLabelText("Novos por mês");
+    await user.clear(novos);
+    await user.type(novos, "9");
+    await user.click(within(conta).getByRole("button", { name: "Salvar como meta oficial" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    const conteudo = within(conta).getByLabelText("Contatos por mês de conteúdo");
+    await user.clear(conteudo);
+    await user.type(conteudo, "7");
+    terminar({ data: {} });
+    await waitFor(() => expect(novos).toHaveValue(""));
+    expect(conteudo).toHaveValue("7");
+  });
+
+  it("automático usa o CRM; à mão, dá para preencher", async () => {
+    const user = userEvent.setup();
+    api.get.mockImplementation(async (url: string) =>
+      url.includes("/guia/")
+        ? {
+            data: {
+              medido: {
+                contatos: 80,
+                vendas: 8,
+                contatosDeAnuncio: 0,
+                gastoCents: 0,
+                ticketCents: 70_000,
+              },
+            },
+          }
+        : { data: [] },
+    );
+    montar(trilha(EMPRESA));
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("60");
+    expect(within(conta).getByText("CRM: 80")).toBeInTheDocument();
+    await user.click(within(conta).getByRole("button", { name: "Calcular pelo CRM" }));
+    expect(within(conta).queryByLabelText("Contatos por mês, hoje")).toBeNull();
+    expect(within(conta).getByText(/O CRM ainda não tem: contatos bons/)).toBeInTheDocument();
+    // o que o CRM não sabe continua podendo ser escrito
+    expect(
+      within(conta).getByLabelText("De 100 contatos, quantos são MQL, hoje"),
+    ).toBeInTheDocument();
+    await user.click(within(conta).getByRole("button", { name: "Preencher à mão" }));
+    expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("60");
   });
 });

@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   alvoDoPeriodo,
+  mesAMes,
   metaDoMes,
   pagaTodoMes,
   planoDaMeta,
   prazoEmTexto,
+  ritmoDaMeta,
   ritmoParaOPrazo,
 } from "./meta";
 import type { RespostasDaFase0 } from "./onboarding";
@@ -28,9 +30,65 @@ describe("planoDaMeta, cliente que paga todo mês", () => {
   });
 
   it("do prazo para o ritmo", () => {
-    expect(ritmoParaOPrazo(10, 5)).toBe(2);
-    expect(ritmoParaOPrazo(10, 3)).toBe(4);
-    expect(ritmoParaOPrazo(10, 0)).toBe(10);
+    expect(ritmoParaOPrazo(base, 5)).toBe(2);
+    expect(ritmoParaOPrazo(base, 3)).toBe(4);
+    expect(ritmoParaOPrazo(base, 0)).toBe(10);
+  });
+});
+
+describe("o cliente que paga todo mês também sai", () => {
+  const seis = { ...base, fica: 6 };
+  it("2 por mês ficando 6 meses: chega em 5 e, no mês 7, repõe os 2 que saem", () => {
+    const p = planoDaMeta(seis)!;
+    expect(p).toMatchObject({ ativos: 10, porMes: 2, meses: 5, teto: null });
+    expect(p.repor).toBeCloseTo(10 / 6);
+    const meses = mesAMes(seis);
+    expect(meses.map((m) => m.entram)).toEqual([2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 0]);
+    expect(meses.map((m) => m.saem)).toEqual([0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 0]);
+    expect(meses.map((m) => m.ativos)).toEqual([2, 4, 6, 8, 10, 10, 10, 10, 10, 10, 10, 10]);
+  });
+  it("1 por mês ficando 6 para em 6 clientes: não promete prazo", () => {
+    expect(planoDaMeta({ ...seis, capacidade: 1 })).toMatchObject({ meses: null, teto: 900_000 });
+    expect(mesAMes({ ...seis, capacidade: 1 }).at(-1)!.ativos).toBe(6);
+    expect(prazoEmTexto(planoDaMeta({ ...seis, capacidade: 1 }))).toMatch(/precisa de 10 ativos/);
+  });
+  it("quem já paga hoje também sai, aos poucos, e a conta conta com isso", () => {
+    const comBase = { ...seis, hoje: 600_000 };
+    // 4 de hoje saem ao longo de 6 meses: sem saída, seriam 3 meses
+    expect(planoDaMeta({ ...comBase, fica: null })!.meses).toBe(3);
+    expect(planoDaMeta(comBase)!.meses).toBe(5);
+    expect(mesAMes(comBase).at(-1)!.ativos).toBe(10);
+  });
+  it("já bateu a meta, mas o ritmo não repõe quem sai", () => {
+    const p = planoDaMeta({ ...seis, hoje: 1_500_000, capacidade: 1 })!;
+    expect(p).toMatchObject({ meses: 0, teto: 900_000 });
+  });
+  it("o prazo pedido nunca dá um ritmo que não se sustenta", () => {
+    expect(ritmoParaOPrazo(seis, 20)).toBe(2);
+    expect(ritmoParaOPrazo(seis, 2)).toBe(5);
+    for (const fica of [1, 3, 6, 12])
+      for (const hoje of [0, 400_000])
+        for (const meses of [1, 2, 5, 9]) {
+          const e = { ...base, fica, hoje };
+          const p = planoDaMeta({ ...e, capacidade: ritmoParaOPrazo(e, meses) })!;
+          expect(p.meses, `${fica} ${hoje} ${meses}`).not.toBeNull();
+          expect(p.meses!).toBeLessThanOrEqual(meses);
+        }
+  });
+  it("o plano e o mês a mês contam a mesma história", () => {
+    for (const fica of [null, 2, 6, 11])
+      for (const hoje of [0, 350_000, 900_000])
+        for (const capacidade of [null, 1, 2, 3, 7]) {
+          const e = { ...base, fica, hoje, capacidade };
+          const p = planoDaMeta(e)!;
+          const chegou = mesAMes(e, 40).findIndex((m) => m.faturamento >= e.meta - 0.5) + 1;
+          if (p.teto === null) expect(p.meses, JSON.stringify(e)).toBe(chegou);
+        }
+  });
+  it("com um ritmo quebrado (o que a verba traz) também funciona", () => {
+    expect(ritmoDaMeta(seis, 0.8)).toEqual({ meses: null, teto: 720_000 });
+    expect(ritmoDaMeta({ ...seis, fica: null }, 0.8)).toEqual({ meses: 13, teto: null });
+    expect(ritmoDaMeta(seis, 0)).toEqual({ meses: null, teto: 0 });
   });
 });
 

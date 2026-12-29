@@ -1,220 +1,192 @@
 /**
- * A CONTA DA META, uma calculadora só: a meta por mês, quantos clientes novos cabem, e o que isso pede de
- * contato, de MQL e de verba. Funções PURAS. Abre com os números do plano; mexer é simular, e "Salvar no
- * plano" leva o que mudou. O que a empresa já mediu nunca é trocado por aqui: muda na linha "Hoje".
+ * A CONTA DA META, uma calculadora só. Funções PURAS. Quem mexe nela mexe num RASCUNHO das respostas
+ * (`comRascunho`): o Caminho inteiro se refaz com ele, e "Salvar como meta oficial" grava o rascunho nas
+ * mesmas perguntas de sempre. Por isso não existe uma meta da calculadora e outra do formulário.
  */
-import { ehReal, reaisBR, type Caminho } from "./caminho";
-import { mesesEmTexto, planoDaMeta, type PlanoDaMeta } from "./meta";
+import { reaisBR, type Caminho, type OrigemDosContatos } from "./caminho";
+import {
+  mesAMes,
+  mesesEmTexto,
+  metaDoMes,
+  ritmoDaMeta,
+  type MesDaMeta,
+  type PlanoDaMeta,
+} from "./meta";
+import { respondida, type RespostasDaFase0 } from "./onboarding";
 
-export interface Simulacao {
-  /** Faturamento por mês (centavos). */
-  meta: number | null;
-  /** Clientes novos que dá para receber por mês; `null` = sem limite. */
-  capacidade: number | null;
-  mensal: boolean;
-  /** Centavos. */
-  ticket: number | null;
-  /** % dos contatos que são MQL. */
-  mql: number;
-  /** % dos MQL que viram cliente. */
-  fechamento: number;
-  /** Centavos por contato de anúncio. */
-  custo: number;
-  /** Verba de anúncio por mês (centavos), contando a que já roda. */
-  verba: number;
+/** O que mudou: id da pergunta → valor novo (`null` limpa). */
+export type Rascunho = Readonly<Record<string, number | string | null>>;
+
+const para50 = (cents: number) => Math.ceil(cents / 5_000 - 1e-9) * 5_000;
+const paraCima = (n: number) => Math.ceil(n - 1e-9) || 0;
+const numeroBR = (n: number, casas = 0) =>
+  n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
+
+export function comRascunho(r: RespostasDaFase0, mudou: Rascunho): RespostasDaFase0 {
+  const juntas = { ...r };
+  for (const [id, valor] of Object.entries(mudou)) {
+    if (valor === null) delete juntas[id];
+    else juntas[id] = { valor };
+  }
+  return juntas;
 }
 
-const seguro = (n: number | null | undefined) =>
-  typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0;
-const paraCima = (n: number) => Math.ceil(n - 1e-9);
-const para50 = (cents: number) => Math.ceil(cents / 5_000) * 5_000;
-const umaCasa = (n: number) => Math.round(n * 10) / 10;
+/** Só o que ficou diferente do que está gravado: voltar um número ao que era não é mudança. */
+export const mudancasDe = (
+  r: RespostasDaFase0,
+  mudou: Rascunho,
+): Record<string, Rascunho[string]> =>
+  Object.fromEntries(
+    Object.entries(mudou).filter(([id, valor]) =>
+      valor === null ? respondida(r[id]) : !respondida(r[id]) || r[id]!.valor !== valor,
+    ),
+  );
 
-/** O foco é vender melhor: a conta usa a conversão BOA, que é uma mira, e não a de hoje. */
-const miraNaVenda = (c: Caminho) => c.foco === "vendas" || c.foco === "atendimento";
-
-/** Os números do plano, com o que a pessoa mudou por cima. */
-export function simulacaoDo(c: Caminho, mudou: Partial<Simulacao> = {}): Simulacao {
-  const n = c.numeros;
-  const mql = mudou.mql ?? umaCasa(c.mqlUsada);
-  // A empresa mediu quantos contatos compram: mudar a taxa de MQL não muda isso, só reparte.
-  const medida = !!n.conversao.valor && !miraNaVenda(c);
-  const fechamento =
-    medida && seguro(mql) > 0
-      ? Math.min(100, (100 * c.conversaoUsada) / seguro(mql))
-      : c.fechamentoUsado;
-  return {
-    meta: n.metaMes.valor,
-    capacidade: c.capacidade,
-    mensal: c.mensal,
-    ticket: n.ticket.valor,
-    custo: c.custoUsadoCents,
-    verba: n.verba.valor ?? 0,
-    fechamento: umaCasa(fechamento),
-    ...mudou,
-    mql,
-  };
-}
-
-export interface Ritmo {
-  contatosDeAnuncio: number;
-  /** Clientes novos por mês que os contatos de hoje mais a verba trazem. */
+export interface Cenario {
+  contatos: number;
+  /** Clientes novos por mês que esses contatos dão, dentro do que a empresa recebe. */
   clientes: number;
-  /** Meses até a meta neste ritmo; `null` = não chega. */
+  /** Meses até a meta; `null` = não chega. */
   meses: number | null;
+  /** Em quanto o faturamento para, quando não chega. */
+  teto: number | null;
 }
 
-export interface ResultadoDaConta {
-  /** `null` = falta a meta ou o ticket. */
-  plano: PlanoDaMeta | null;
-  /** Por mês, para o plano fechar; `null` se alguma taxa está em zero. */
+export interface ContaDaMeta {
+  /** Contatos por mês que o plano pede, e quantos deles são bons. `null` = falta a meta ou o ticket. */
   contatos: number | null;
   mqls: number | null;
-  /** Contatos por mês além dos que já chegam, e quanto custam só com anúncio. */
-  faltamContatos: number | null;
-  verbaParaFaltar: number | null;
-  /** O que acontece com a verba escrita. */
-  comAVerba: Ritmo | null;
-  /** O faturamento por mês, mês a mês, até a meta (só para quem cobra todo mês). */
-  subida: number[];
+  /** Os que já chegam mais os de cada fonte. */
+  total: number;
+  faltam: number;
+  /** A verba por mês do plano, e a que cobriria tudo só com anúncio. */
+  verba: number;
+  verbaSoAnuncio: number | null;
+  /** Depois da meta: clientes e contatos por mês só para repor quem sai. */
+  repor: { clientes: number; contatos: number } | null;
+  cenarios: { hoje: Cenario; comVerba: Cenario; comTudo: Cenario } | null;
+  meses: MesDaMeta[];
 }
 
-export function resultadoDaConta(c: Caminho, s: Simulacao): ResultadoDaConta {
-  const ticket = seguro(s.ticket);
-  const hoje = s.mensal ? (c.numeros.faturamento.valor ?? 0) : 0;
-  const plano = planoDaMeta({
-    meta: seguro(s.meta),
-    ticket,
-    hoje,
-    capacidade: s.capacidade,
-    mensal: s.mensal,
-  });
-  const fechamento = Math.min(100, seguro(s.fechamento));
-  const conversao = (Math.min(100, seguro(s.mql)) * fechamento) / 100;
-  const porMes = plano?.porMes ?? 0;
-  const contatos = plano && conversao > 0 ? paraCima((100 * porMes) / conversao) : null;
-  const custo = seguro(s.custo);
+export function contaDaMeta(c: Caminho): ContaDaMeta {
+  const p = c.plano;
+  const conv = c.conversaoUsada;
   const chegam = c.contatosHoje ?? 0;
-  const faltam = contatos === null ? null : Math.max(0, contatos - chegam);
-
-  let comAVerba: Ritmo | null = null;
-  if (plano && conversao > 0) {
-    const nova = Math.max(0, seguro(s.verba) - c.gastoAtualCents);
-    const contatosDeAnuncio = custo > 0 ? Math.floor(nova / custo) : 0;
-    const daria = ((chegam + contatosDeAnuncio) * conversao) / 100;
-    const clientes = plano.capacidade === null ? daria : Math.min(plano.capacidade, daria);
-    const meses =
-      plano.meses === 0
-        ? 0
-        : s.mensal
-          ? clientes > 0
-            ? Math.max(1, paraCima(plano.clientes / clientes))
-            : null
-          : clientes >= plano.clientes - 1e-9
-            ? 1
-            : null;
-    comAVerba = { contatosDeAnuncio, clientes, meses };
-  }
-  const subida =
-    plano?.mensal && plano.meses
-      ? Array.from(
-          { length: Math.min(plano.meses, 60) },
-          (_, i) => hoje + Math.min(plano.clientes, (i + 1) * plano.porMes) * ticket,
-        )
-      : [];
+  const de = (id: OrigemDosContatos["id"]) => c.origens.find((o) => o.id === id)?.contatos ?? 0;
+  const total = chegam + c.origens.reduce((a, o) => a + o.contatos, 0);
+  const contatos = p ? paraCima((100 * p.porMes) / conv) : null;
+  const cenario = (n: number): Cenario => {
+    const daria = (n * conv) / 100;
+    const clientes = c.capacidade === null ? daria : Math.min(c.capacidade, daria);
+    return { contatos: n, clientes, ...ritmoDaMeta(c.entrada, clientes) };
+  };
+  const verba = Math.max(c.numeros.verba.valor ?? 0, 0);
   return {
-    plano,
     contatos,
-    mqls: plano && fechamento > 0 ? paraCima((100 * porMes) / fechamento) : null,
-    faltamContatos: faltam,
-    verbaParaFaltar: faltam === null || custo === 0 ? null : para50(faltam * custo),
-    comAVerba,
-    subida,
+    mqls: p ? paraCima((100 * p.porMes) / c.fechamentoUsado) : null,
+    total,
+    faltam: contatos === null ? 0 : Math.max(0, contatos - total),
+    verba,
+    verbaSoAnuncio:
+      contatos === null
+        ? null
+        : c.gastoAtualCents + para50(Math.max(0, contatos - chegam) * c.custoUsadoCents),
+    repor:
+      p?.mensal && p.repor > 0
+        ? { clientes: p.repor, contatos: paraCima((100 * p.repor) / conv) }
+        : null,
+    cenarios: p
+      ? {
+          hoje: cenario(chegam),
+          comVerba: cenario(chegam + de("anuncios")),
+          comTudo: cenario(total),
+        }
+      : null,
+    meses: p?.mensal ? mesAMes(c.entrada) : [],
   };
 }
 
-export interface ParaSalvar {
-  /** O id da pergunta ou da hipótese e o valor a gravar (`null` limpa). */
-  valores: Record<string, number | string | null>;
-  /** Em palavras, para o botão dizer o que vai mudar. */
-  textos: string[];
-  /** O que a pessoa mexeu e fica só na simulação, porque a empresa já mediu. */
-  soSimula: string[];
+/** A pergunta que guarda os contatos de cada fonte. Anúncio não tem: ali se decide a verba (K9). */
+export const PERGUNTA_DA_ORIGEM = { conhecidos: "K22", conteudo: "K23", fria: "K24" } as const;
+
+/** Definir quantos contatos uma fonte traz: no anúncio, isso muda a verba. */
+export function definirOrigem(
+  c: Caminho,
+  id: OrigemDosContatos["id"],
+  contatos: number | null,
+): Rascunho {
+  if (id !== "anuncios") return { [PERGUNTA_DA_ORIGEM[id]]: contatos };
+  return { K9: contatos ? c.gastoAtualCents + contatos * c.custoUsadoCents : c.gastoAtualCents };
 }
+
+/** O que cada fonte teria de fazer A MAIS para cobrir, sozinha, os contatos que faltam. */
+export function esforcoPara(c: Caminho, id: OrigemDosContatos["id"], faltam: number) {
+  const o = c.origens.find((x) => x.id === id)!;
+  const texto =
+    id === "anuncios"
+      ? `+ ${reaisBR(faltam * c.custoUsadoCents)} por mês`
+      : o.taxa === null
+        ? `+ ${numeroBR(faltam)} contatos`
+        : `+ ${numeroBR(paraCima((100 * faltam) / o.taxa / 20))} por dia`;
+  return { texto, mudanca: definirOrigem(c, id, o.contatos + faltam) };
+}
+
+/** Já existe uma meta oficial combinada por aqui? */
+export const temMetaOficial = (r: RespostasDaFase0): boolean =>
+  ["K11", "K18", "K19", "K20"].every((id) => respondida(r[id]));
 
 /**
- * O que "Salvar no plano" grava. Meta, clientes por mês, forma de pagar e verba são decisões: gravam na
- * própria pergunta, a mesma das Perguntas iniciais. Ticket, MQL, fechamento e custo só entram como
- * HIPÓTESE, enquanto a empresa não tem o número de verdade.
+ * O que "Salvar como meta oficial" grava: tudo o que mudou e, junto, os números que a conta usou e ninguém
+ * tinha combinado (taxas, ticket, custo). Assim a meta não muda sozinha quando o CRM medir outro número.
  */
-export function paraSalvar(c: Caminho, mudou: Partial<Simulacao>): ParaSalvar {
-  const n = c.numeros;
-  const s = simulacaoDo(c, mudou);
-  const antes = simulacaoDo(c);
-  const valores: ParaSalvar["valores"] = {};
-  const textos: string[] = [];
-  const soSimula: string[] = [];
-  const pct = (x: number) => `${umaCasa(x).toLocaleString("pt-BR")}%`;
-
-  // A meta que veio da pergunta antiga (90 dias) ou de um chute também pede confirmação.
-  if (seguro(s.meta) > 0 && (s.meta !== antes.meta || n.metaMes.origem !== "respondido")) {
-    valores.K11 = s.meta;
-    textos.push(`meta de ${reaisBR(s.meta!)} por mês`);
-  }
-  if (s.capacidade !== antes.capacidade) {
-    valores.K12 = seguro(s.capacidade) || null;
-    textos.push(
-      seguro(s.capacidade)
-        ? `até ${s.capacidade} clientes novos por mês`
-        : "sem limite de clientes",
-    );
-  }
-  if (s.mensal !== antes.mensal) {
-    valores.K13 = s.mensal ? "mensal" : "unico";
-    textos.push(s.mensal ? "cliente paga todo mês" : "cliente paga uma vez");
-  }
-  if (s.verba !== antes.verba) {
-    valores.K9 = seguro(s.verba);
-    textos.push(`verba de ${reaisBR(seguro(s.verba))} por mês`);
-  }
-  const suposto = (
-    campo: "ticket" | "mql" | "fechamento" | "custo",
-    id: string,
-    pode: boolean,
-    nome: string,
-    texto: string,
-  ) => {
-    const valor = seguro(s[campo]);
-    if (mudou[campo] === undefined || valor === 0 || valor === antes[campo]) return;
-    if (!pode) return void soSimula.push(nome);
-    valores[id] = valor;
-    textos.push(texto);
+export function metaOficial(
+  gravadas: RespostasDaFase0,
+  mudou: Rascunho,
+  c: Caminho,
+): Record<string, number | string | null> {
+  const valores = mudancasDe(gravadas, mudou);
+  const juntas = comRascunho(gravadas, mudou);
+  const fixar = (id: string, valor: number | string | null) => {
+    if (valor !== null && valor !== 0 && !respondida(juntas[id])) valores[id] = valor;
   };
-  const mira = miraNaVenda(c);
-  suposto("ticket", "X7", !ehReal(n.ticket), "o ticket", `ticket de ${reaisBR(seguro(s.ticket))}`);
-  suposto("mql", "X9", !ehReal(n.mql), "a taxa de MQL", `${pct(s.mql)} de MQL`);
-  suposto(
-    "fechamento",
-    mira ? "X2" : "X3",
-    mira || !n.conversao.valor,
-    "o fechamento",
-    `${pct(s.fechamento)} dos MQL fechando`,
-  );
-  suposto(
-    "custo",
-    "X4",
-    !ehReal(n.custoPorContato),
-    "o custo por contato",
-    `${reaisBR(seguro(s.custo))} por contato`,
-  );
-  return { valores, textos, soSimula };
+  fixar("K11", metaDoMes(juntas).valor);
+  fixar("K13", c.mensal ? "mensal" : "unico");
+  if (c.mensal) fixar("K16", c.numeros.fica.valor);
+  fixar("K18", c.ticketUsado);
+  fixar("K19", c.mqlUsada);
+  fixar("K20", c.fechamentoUsado);
+  fixar("K21", Math.round(c.custoUsadoCents));
+  return valores;
 }
 
-/** A resposta grande da conta: em quanto tempo a meta chega. */
+/** Em quanto tempo a meta chega, em poucas palavras. */
 export function tituloDoPrazo(p: PlanoDaMeta | null): string {
   if (!p) return "Falta a meta ou o ticket";
-  if (p.meses === 0) return "A meta já foi batida";
-  if (p.meses === null) return "A meta não cabe";
+  if (p.meses === 0)
+    return p.teto === null ? "A meta já foi batida" : "Já bateu, mas não se mantém";
+  if (p.meses === null) return p.mensal ? "A meta não se sustenta" : "A meta não cabe";
   if (!p.mensal) return "Dá para bater todo mês";
   return `Você chega em ${mesesEmTexto(p.meses)}`;
+}
+
+const clientes = (n: number, tipo = "") => {
+  const um = n > 0 && n <= 1;
+  return `${numeroBR(n, 1)} ${um ? "cliente" : "clientes"}${tipo && ` ${tipo}${um ? "" : "s"}`}`;
+};
+
+/** O porquê do prazo, em uma ou duas frases. */
+export function porqueDoPrazo(p: PlanoDaMeta | null, ticket: number | null): string {
+  if (!p)
+    return "Escreva a meta e o ticket médio, mesmo que seja um chute. O resto da conta aparece na hora.";
+  const cada = reaisBR(ticket ?? 0);
+  if (!p.mensal)
+    return p.teto === null
+      ? `São ${clientes(p.ativos, "novo")} em cada mês, a ${cada} cada.`
+      : `São ${clientes(p.ativos, "novo")} por mês, e cabem ${numeroBR(p.porMes)}: no máximo ${reaisBR(p.teto)} por mês. Dá para abrir mais espaço, subir o ticket ou cobrar todo mês.`;
+  const carteira = `A meta pede ${clientes(p.ativos, "ativo")}, a ${cada} por mês.`;
+  if (p.teto !== null && p.fica !== null)
+    return `${carteira} Entrando ${numeroBR(p.porMes, 1)} por mês e ficando ${mesesEmTexto(p.fica)}, o máximo é ${reaisBR(p.teto)} por mês. Para sustentar, receba ${numeroBR(paraCima(p.repor))} por mês ou faça cada um ficar ${mesesEmTexto(paraCima(p.ativos / p.porMes))}.`;
+  if (p.fica === null)
+    return `${carteira} A conta supõe que ninguém sai: diga quantos meses o cliente fica.`;
+  return `${carteira} Como cada um fica ${mesesEmTexto(p.fica)}, depois da meta entram em média ${clientes(p.repor, "novo")} por mês só para repor quem sai.`;
 }

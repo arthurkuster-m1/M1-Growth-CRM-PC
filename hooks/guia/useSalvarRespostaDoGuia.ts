@@ -61,15 +61,15 @@ export function useSalvarHipotesesDoGuia() {
         onSuccess: () => {
           aoSalvar?.();
           registrarDesfazer({
-            rotulo: "Números do plano",
+            rotulo: "Meta oficial",
             desfazer: () => salvarMut.mutateAsync(anteriores),
           });
-          toast.success("O plano usa estes números agora.", {
+          toast.success("Meta oficial salva. O plano já usa estes números.", {
             action: { label: "Desfazer", onClick: () => void desfazerUltimo() },
           });
         },
         onError: () =>
-          toast.error("Não foi possível levar os números para o plano.", {
+          toast.error("Não foi possível salvar a meta oficial.", {
             action: { label: "Tentar de novo", onClick: () => supor(valores, aoSalvar) },
           }),
       },

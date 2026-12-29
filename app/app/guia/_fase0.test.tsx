@@ -180,7 +180,7 @@ describe("Fase 0 do Guia", () => {
       },
     });
     montar();
-    const alvo = await screen.findByLabelText("O alvo do período");
+    const alvo = await screen.findByLabelText("O alvo de cada mês");
     expect(within(alvo).getByText(/400,00/)).toBeInTheDocument();
     expect(within(alvo).getByText("1.000")).toBeInTheDocument();
   });

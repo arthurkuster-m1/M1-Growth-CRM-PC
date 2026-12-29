@@ -79,12 +79,13 @@ export async function coletarCampanhasParaIdeias(
   );
   const vendas14 = dados<{ demand_campaign_id: string }[]>(
     await supabase
-      .from("crm_sales")
+      // A venda é a oportunidade ganha.
+      .from("crm_leads")
       .select("demand_campaign_id")
       .eq("organization_id", orgId)
       .in("demand_campaign_id", ids)
-      .in("status", ["comprometida", "concluida"])
-      .gte("created_at", new Date(agora.getTime() - 14 * 86_400_000).toISOString())
+      .eq("status", "won")
+      .gte("closed_at", new Date(agora.getTime() - 14 * 86_400_000).toISOString())
       .limit(20000),
   );
   const comAprendizado = new Set(

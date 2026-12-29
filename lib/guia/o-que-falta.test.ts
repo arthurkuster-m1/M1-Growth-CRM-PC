@@ -42,6 +42,32 @@ describe("o que falta", () => {
     expect(texto).toContain("### Caminho para a meta");
   });
 
+  it("leva a meta combinada: o prazo, o que ela pede e de onde vêm os contatos", () => {
+    const v = (valor: unknown) => ({ valor });
+    const respostas = {
+      C6: v("vende"),
+      G0a: v(0),
+      G0b: v(0),
+      G0c: v(0),
+      K10: v(0),
+      K11: v(1_500_000),
+      K12: v(2),
+      K13: v("mensal"),
+      K16: v(6),
+      K18: v(150_000),
+      K19: v(40),
+      K20: v(25),
+      K21: v(2_500),
+      K9: v(20_000),
+      K22: v(0),
+      K24: v(5),
+    };
+    const texto = oQueFalta(diagnostico(), [], { ...trilha, respostas }, true);
+    expect(texto).toContain("**Meta:** R$ 15.000 por mês (prazo de 5 meses");
+    expect(texto).toContain("20 contatos, 8 MQL, 2 clientes novos e R$ 200 em anúncio");
+    expect(texto).toContain("Anúncios: 8 · Prospecção ativa: 5 · ainda sem fonte: 7");
+  });
+
   it("sem perfil, vale a página publicada: a persona pronta sai da lista do que falta", () => {
     const texto = oQueFalta(
       diagnostico(false),

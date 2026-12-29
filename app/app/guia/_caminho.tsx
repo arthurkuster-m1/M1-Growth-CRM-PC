@@ -24,10 +24,8 @@ import {
   type Caminho,
   type DegrauDaPonte,
   type Foco,
-  type Fonte,
-  type SituacaoDaFonte,
 } from "@/lib/guia/caminho";
-import { tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
+import { porqueDoPrazo, tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
 import { HIPOTESES, perguntaPorId, respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
 import { NOME_DA_FASE, type FaseDaTrilha } from "@/lib/guia/trilha";
 import type { PerfilGravado } from "@/lib/guia/tipos";
@@ -35,7 +33,6 @@ import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import {
   ArrowRight,
   CaretDown,
-  ChartLineUp,
   Handshake,
   Megaphone,
   PencilSimple,
@@ -43,7 +40,6 @@ import {
   Rocket,
   Target,
   UsersThree,
-  VideoCamera,
   Warning,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -66,18 +62,12 @@ const VISUAL_DO_FOCO: Record<Foco, { cor: Cor; icone: Icone }> = {
   escala: { cor: "green", icone: Rocket },
 };
 
-const VISUAL_DA_FONTE: Record<Fonte["id"], { cor: Cor; icone: Icone }> = {
-  anuncios: { cor: "blue", icone: Megaphone },
-  conhecidos: { cor: "green", icone: UsersThree },
-  conteudo: { cor: "pink", icone: VideoCamera },
-  fria: { cor: "orange", icone: Phone },
-};
-
 const COR_DO_DEGRAU: Record<string, Cor> = {
   hoje: "gray",
   anuncios: "blue",
   conhecidos: "green",
   fria: "orange",
+  conteudo: "pink",
   conversao: "purple",
 };
 
@@ -90,7 +80,7 @@ const ID_DA_CONTA = "conta-da-meta";
 /**
  * O CAMINHO, a aba principal do Guia: do estado atual ao desejado. Em cima, o foco (com o porquê) e a
  * ponte de vendas até a meta; depois, o que fazer (uma lista só, com as fases e as áreas); depois a conta
- * da meta (uma calculadora só), as fontes e as hipóteses. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
+ * da meta (uma calculadora só, com as fontes de contato) e as taxas das fontes. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
  * `calculadora-do-caminho.ts`; aqui só se desenha e se edita.
  */
 export function CaminhoDoGuia({
@@ -165,9 +155,12 @@ export function CaminhoDoGuia({
       <OFoco caminho={caminho} aoEditar={setEditando} />
       {tarefas}
       <div id={ID_DA_CONTA} className="scroll-mt-20">
-        <ContaDaMeta caminho={caminho} aoEditar={setEditando} aoSalvar={suporNoPlano} />
+        <ContaDaMeta
+          respostas={respostas}
+          medido={medido.data ?? NADA_MEDIDO}
+          aoSalvar={suporNoPlano}
+        />
       </div>
-      <AsFontes caminho={caminho} aoEditar={setEditando} />
       <Hipoteses respostas={respostas} salvar={salvar} />
 
       <Dialog open={!!principal} onOpenChange={(aberto) => !aberto && setEditando(null)}>
@@ -281,11 +274,9 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
               ou receber menos clientes por mês, com um prazo maior.
             </Aviso>
           ) : null}
-          {c.plano?.teto ? (
+          {c.plano && c.plano.teto !== null ? (
             <Aviso>
-              <b>A meta não cabe:</b> são {numeroBR(c.plano.clientes)} clientes novos por mês, e a
-              empresa recebe {numeroBR(c.plano.porMes)}. Isso dá no máximo {reaisBR(c.plano.teto)}{" "}
-              por mês. Dá para abrir mais espaço, subir o ticket ou cobrar todo mês.
+              <b>{tituloDoPrazo(c.plano)}.</b> {porqueDoPrazo(c.plano, c.ticketUsado)}
             </Aviso>
           ) : null}
           {c.prejuizo ? (
@@ -518,115 +509,10 @@ function SemMeta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: st
   );
 }
 
-// ─── as fontes ────────────────────────────────────────────────────────────────────────────────
+/** As outras hipóteses se definem na própria conta da meta. */
+const TAXAS_DAS_FONTES = HIPOTESES.filter((p) => ["X1", "X5", "X6"].includes(p.id));
 
-const SITUACAO: Record<SituacaoDaFonte, string> = {
-  ligar: "Ligar agora",
-  manter: "Manter",
-  espera: "Espera",
-};
-
-const TITULO_DAS_FONTES: Record<Foco, string> = {
-  validar: "Por enquanto, só conversas",
-  atendimento: "Sem comprar mais contato por enquanto",
-  vendas: "Sem comprar mais contato por enquanto",
-  leads: "De onde vêm os contatos que faltam",
-  retencao: "A força vai para quem já comprou",
-  escala: "O que aumentar primeiro",
-};
-
-function AsFontes({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: string) => void }) {
-  const verba = c.numeros.verba.valor;
-  const ordem: SituacaoDaFonte[] = ["ligar", "manter", "espera"];
-  const fontes = [...c.fontes].sort(
-    (a, b) => ordem.indexOf(a.situacao) - ordem.indexOf(b.situacao),
-  );
-  return (
-    <section aria-label="As fontes de contato" className={cn(CARTAO, "grid gap-5")}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-xl font-bold tracking-tight text-balance sm:text-2xl">
-          {TITULO_DAS_FONTES[c.foco]}
-        </h2>
-        <button
-          type="button"
-          onClick={() => aoEditar("K9")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-base font-medium hover:bg-secondary"
-        >
-          Verba: <b>{verba === null ? "não informada" : `${reaisBR(verba)} por mês`}</b>
-          <PencilSimple size={16} aria-hidden />
-        </button>
-      </div>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {fontes.map((f) => {
-          const v = VISUAL_DA_FONTE[f.id];
-          const Icone = v.icone;
-          const ligada = f.situacao === "ligar";
-          const espera = f.situacao === "espera";
-          return (
-            <li
-              key={f.id}
-              className={cn(
-                "flex flex-col gap-3 rounded-2xl p-5",
-                espera && "border border-dashed",
-                f.situacao === "manter" && "bg-secondary",
-              )}
-              style={
-                ligada
-                  ? {
-                      backgroundColor: `color-mix(in oklab, ${BASE_DA_COR[v.cor]} 13%, var(--color-surface))`,
-                    }
-                  : undefined
-              }
-            >
-              <span className="flex items-center justify-between gap-2">
-                <span
-                  className="grid size-11 place-items-center rounded-xl"
-                  style={
-                    ligada
-                      ? { backgroundColor: BASE_DA_COR[v.cor], color: "#fff" }
-                      : estiloDaEtiqueta("gray")
-                  }
-                >
-                  <Icone size={22} weight={ligada ? "fill" : "regular"} aria-hidden />
-                </span>
-                <span
-                  className="rounded-full px-3 py-1 text-sm font-semibold"
-                  style={
-                    ligada ? { backgroundColor: "var(--color-surface)" } : estiloDaEtiqueta("gray")
-                  }
-                >
-                  {SITUACAO[f.situacao]}
-                </span>
-              </span>
-              <span className="grid gap-1">
-                <h3 className="text-base font-medium text-muted-foreground">{f.nome}</h3>
-                <span
-                  className={cn(
-                    "leading-tight font-bold tracking-tight text-balance",
-                    espera ? "text-lg" : "text-2xl",
-                  )}
-                >
-                  {f.dose}
-                </span>
-              </span>
-              <p className="text-base leading-snug text-muted-foreground">{f.porque}</p>
-              {f.contatos ? (
-                <p className="mt-auto flex items-center gap-2 border-t border-border/70 pt-3 text-base">
-                  <ChartLineUp size={18} aria-hidden />
-                  <span>
-                    cerca de <b>{numeroBR(f.contatos)}</b> contatos por mês
-                  </span>
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-// ─── as hipóteses ─────────────────────────────────────────────────────────────────────────────
+// ─── as taxas ─────────────────────────────────────────────────────────────────────────────
 
 function Hipoteses({
   respostas,
@@ -637,7 +523,7 @@ function Hipoteses({
 }) {
   const [aberto, setAberto] = useState(false);
   return (
-    <section aria-label="Hipóteses" className="rounded-3xl border bg-card shadow-sm">
+    <section aria-label="Taxas das fontes" className="rounded-3xl border bg-card shadow-sm">
       <button
         type="button"
         aria-expanded={aberto}
@@ -645,9 +531,9 @@ function Hipoteses({
         className="flex min-h-14 w-full items-center justify-between gap-3 p-5 text-left sm:px-6"
       >
         <span className="grid gap-0.5">
-          <span className="text-lg font-semibold">Hipóteses da conta</span>
+          <span className="text-lg font-semibold">Taxas das fontes</span>
           <span className="text-base text-muted-foreground">
-            Os números que o app usa quando a empresa não mede. Ajuste para este cliente.
+            Quantas mensagens e abordagens viram contato, e a verba mínima de anúncio.
           </span>
         </span>
         <CaretDown
@@ -658,7 +544,7 @@ function Hipoteses({
       </button>
       {aberto ? (
         <div className="grid gap-6 border-t p-5 sm:grid-cols-2 sm:p-6 xl:grid-cols-3">
-          {HIPOTESES.map((p) => (
+          {TAXAS_DAS_FONTES.map((p) => (
             <PerguntaCompleta
               key={p.id}
               p={p}

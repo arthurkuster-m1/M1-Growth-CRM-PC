@@ -104,13 +104,14 @@ export function lerCampanhasDoDossie(
         .in("campaign_id", ids)
         .limit(20000),
     );
-    const vendas = dados<{ demand_campaign_id: string; amount_cents: number }[]>(
+    const vendas = dados<{ demand_campaign_id: string; value_cents: number | null }[]>(
       await supabase
-        .from("crm_sales")
-        .select("demand_campaign_id,amount_cents")
+        // A venda é a oportunidade ganha.
+        .from("crm_leads")
+        .select("demand_campaign_id,value_cents")
         .eq("organization_id", orgId)
         .in("demand_campaign_id", ids)
-        .in("status", ["comprometida", "concluida"])
+        .eq("status", "won")
         .limit(20000),
     );
     return cs.map((c) => {
@@ -131,7 +132,7 @@ export function lerCampanhasDoDossie(
         impressoes: soma(d.map((x) => x.impressions)),
         cliques: soma(d.map((x) => x.link_clicks)),
         vendas: v.length,
-        receita: soma(v.map((x) => x.amount_cents)) / 100,
+        receita: soma(v.map((x) => x.value_cents ?? 0)) / 100,
       };
     });
   });

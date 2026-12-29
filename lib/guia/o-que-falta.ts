@@ -4,7 +4,9 @@
  * à skill `novo-cliente` do Agency Machine, que cria um rascunho para cada página: a coluna "chave" é
  * o contrato entre os dois lados (é a chave da página em `lib/marketing/modulos.ts`).
  */
-import { calcularCaminho, NADA_MEDIDO, type MedidoNoCrm } from "./caminho";
+import { contaDaMeta, porqueDoPrazo } from "./calculadora-do-caminho";
+import { calcularCaminho, NADA_MEDIDO, reaisBR, type Caminho, type MedidoNoCrm } from "./caminho";
+import { prazoEmTexto } from "./meta";
 import { contextoDasRespostas, type RespostasDaFase0 } from "./onboarding";
 import type { Diagnostico, PassoDiagnosticado } from "./tipos";
 import { NOME_DA_FASE, type AcaoDaTrilha, type MotorId } from "./trilha";
@@ -168,6 +170,22 @@ function acoesAbertas(d: Diagnostico, t: TrilhaParaDossie): string {
   ].join("\n");
 }
 
+/** A meta combinada na conta da meta, com o que ela pede e de onde vêm os contatos. */
+function aMeta(c: Caminho): string[] {
+  if (!c.plano) return [];
+  const conta = contaDaMeta(c);
+  const fontes = c.origens
+    .filter((o) => o.contatos > 0)
+    .map(
+      (o) => `${o.nome}: ${o.contatos}${o.definida || o.id === "anuncios" ? "" : " (sugestão)"}`,
+    );
+  return [
+    `- **Meta:** ${reaisBR(c.entrada.meta!)} por mês (${prazoEmTexto(c.plano)}). ${porqueDoPrazo(c.plano, c.ticketUsado)}`,
+    `- **O que ela pede por mês:** ${conta.contatos} contatos, ${conta.mqls} MQL, ${c.plano.porMes} clientes novos e ${reaisBR(conta.verba)} em anúncio.`,
+    `- **De onde vêm os contatos:** já chegam ${c.contatosHoje ?? 0}${fontes.length > 0 ? ` · ${fontes.join(" · ")}` : ""}${conta.faltam > 0 ? ` · ainda sem fonte: ${conta.faltam}` : ""}`,
+  ];
+}
+
 function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
   if (Object.keys(t.respostas).length === 0) return null;
   const c = calcularCaminho(t.respostas, t.medido ?? NADA_MEDIDO);
@@ -175,6 +193,7 @@ function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
   return [
     `### Caminho para a meta`,
     `- **Foco agora:** ${c.titulo}. ${c.motivo}`,
+    ...aMeta(c),
     ...(c.usaHipotese ? ["- Parte das contas usa hipótese, por falta do número da empresa."] : []),
     ...(c.faltaMedir.length > 0
       ? [`- **Falta medir:** ${c.faltaMedir.map((f) => celula(f.nome)).join(" · ")}`]

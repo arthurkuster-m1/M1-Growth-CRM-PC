@@ -206,11 +206,12 @@ export async function coletarSinais(supabase: Cliente, orgId: string): Promise<S
 
     ler(async () => ({
       em90Dias: contagem(
-        await org("crm_sales")
+        // A venda é a oportunidade ganha.
+        await org("crm_leads")
           .select("id", { count: "exact", head: true })
           .eq("organization_id", orgId)
-          .in("status", ["comprometida", "concluida"])
-          .gte("created_at", desde(90)),
+          .eq("status", "won")
+          .gte("closed_at", desde(90)),
       ),
     })),
 

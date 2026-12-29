@@ -390,12 +390,14 @@ describe("a meta com o que a empresa consegue receber", () => {
 
 describe("contatos bons (MQL)", () => {
   const previsao = { ...clinica, K14: v(50) };
-  it("a previsão vale até o CRM ter contatos classificados o bastante", () => {
-    const n = (avaliados: number, mqls: number) =>
-      calcularCaminho(previsao, { ...NADA_MEDIDO, avaliados, mqls }).numeros.mql;
+  it("no automático, a previsão vale até o CRM ter contatos classificados o bastante", () => {
+    const n = (avaliados: number, mqls: number, modo = "crm") =>
+      calcularCaminho({ ...previsao, K17: v(modo) }, { ...NADA_MEDIDO, avaliados, mqls }).numeros
+        .mql;
     expect(n(0, 0)).toEqual({ valor: 50, origem: "respondido" });
     expect(n(19, 6)).toEqual({ valor: 50, origem: "respondido" });
     expect(n(100, 30)).toEqual({ valor: 30, origem: "crm" });
+    expect(n(100, 30, "manual")).toEqual({ valor: 50, origem: "respondido" });
   });
   it("com a conversão medida, o MQL não muda os contatos da meta; sem ela, muda", () => {
     expect(calcularCaminho(previsao).contatosNecessarios).toBe(150);
@@ -405,5 +407,57 @@ describe("contatos bons (MQL)", () => {
   });
   it("mais compra do que contato bom não bate", () => {
     expect(com({ K14: v(5) }).divergencia).toMatch(/seriam bons/);
+  });
+});
+
+describe("de onde saem os números de hoje", () => {
+  const crm = {
+    contatos: 80,
+    vendas: 8,
+    contatosDeAnuncio: 40,
+    gastoCents: 80_000,
+    ticketCents: 70_000,
+    recebidoCents: 560_000,
+  };
+  it("automático: o CRM vence a resposta, e o que ele não tem continua da resposta", () => {
+    const n = com({ K17: v("crm") }).numeros;
+    expect(n.vendas.valor).toBe(12);
+    const lido = calcularCaminho({ ...clinica, K17: v("crm"), K14: v(50) }, crm).numeros;
+    expect(lido).toMatchObject({
+      contatos: { valor: 80, origem: "crm" },
+      vendas: { valor: 8, origem: "crm" },
+      conversao: { valor: 10 },
+      ticket: { valor: 70_000, origem: "crm" },
+      faturamento: { valor: 560_000, origem: "crm" },
+      custoPorContato: { valor: 2_000, origem: "crm" },
+      mql: { valor: 50, origem: "respondido" },
+    });
+  });
+  it("manual: vale o que foi preenchido", () => {
+    const n = calcularCaminho({ ...clinica, K17: v("manual") }, crm).numeros;
+    expect(n).toMatchObject({ vendas: { valor: 12 }, ticket: { valor: 50_000 } });
+  });
+});
+
+describe("as fontes definidas na conta da meta", () => {
+  it("o número da pessoa vence a sugestão, muda a ponte e as tarefas; zero tira a fonte do plano", () => {
+    const c = com({ K22: v(0), K24: v(50) });
+    expect(fonte(c, "fria")).toMatchObject({ situacao: "ligar", contatos: 50 });
+    expect(fonte(c, "conhecidos").situacao).toBe("espera");
+    expect(c.ponte.map((d) => d.id)).toEqual(["hoje", "anuncios", "fria"]);
+    expect(ids(c)).toContain("F2.CA.41");
+    expect(ids(c)).not.toContain("F2.CA.38");
+  });
+  it("definir uma fonte diminui a sugestão das outras", () => {
+    const de = (c: ReturnType<typeof com>, id: string) => c.origens.find((o) => o.id === id)!;
+    expect(de(com({}), "conhecidos")).toMatchObject({ contatos: 50, definida: false });
+    expect(de(com({ K23: v(30) }), "conhecidos").contatos).toBe(20);
+    expect(de(com({ K23: v(30) }), "conteudo")).toMatchObject({ contatos: 30, definida: true });
+  });
+  it("combinar uma conversão melhor entra na ponte", () => {
+    const c = com({ K19: v(100), K20: v(25) });
+    expect(c.contatosNecessarios).toBe(120);
+    expect(c.ponte.find((d) => d.id === "conversao")!.vendas).toBe(3);
+    expect(c.ponte.reduce((a, d) => a + d.vendas, 0)).toBe(30);
   });
 });

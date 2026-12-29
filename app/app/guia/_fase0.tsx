@@ -206,13 +206,13 @@ export function Fase0DoGuia() {
         {t.alvo.cacCents !== null || t.alvo.vendasNecessarias !== null ? (
           <dl
             className="grid grid-cols-2 gap-3 rounded-xl border p-4 text-base sm:grid-cols-4"
-            aria-label="O alvo do período"
+            aria-label="O alvo de cada mês"
           >
             {[
               ["CAC (CPL ÷ conversão)", t.alvo.cacCents, "dinheiro"],
-              ["Vendas necessárias", t.alvo.vendasNecessarias, "numero"],
-              ["Leads necessários", t.alvo.leadsNecessarios, "numero"],
-              ["Investimento necessário", t.alvo.investimentoNecessarioCents, "dinheiro"],
+              ["Clientes novos por mês", t.alvo.vendasNecessarias, "numero"],
+              ["Contatos por mês", t.alvo.leadsNecessarios, "numero"],
+              ["Investimento, se tudo for anúncio", t.alvo.investimentoNecessarioCents, "dinheiro"],
             ].map(([rotulo, valor, tipo]) => (
               <div key={String(rotulo)}>
                 <dt className="text-sm text-muted-foreground">{rotulo}</dt>

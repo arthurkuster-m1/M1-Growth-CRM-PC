@@ -17,8 +17,10 @@ import {
   type RespostasDaFase0,
 } from "./onboarding";
 import {
+  alvosCombinados,
   capacidadePorMes,
   faturamentoInformado,
+  mesesQueFica,
   metaDoMes,
   pagaTodoMes,
   planoDaMeta,
@@ -93,10 +95,11 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
   const prazo = prazoEmTexto(
     planoDaMeta({
       meta,
-      ticket,
+      ticket: alvosCombinados(r).ticket ?? ticket,
       hoje: pagaTodoMes(r) ? (faturamentoInformado(r) ?? 0) : 0,
       capacidade: capacidadePorMes(r),
       mensal: pagaTodoMes(r),
+      fica: mesesQueFica(r),
     }),
   );
   const investimento = numero(r, "K8");

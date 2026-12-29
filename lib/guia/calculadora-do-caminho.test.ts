@@ -1,153 +1,161 @@
 import { describe, expect, it } from "vitest";
 
-import { calcularCaminho, NADA_MEDIDO } from "./caminho";
+import { NADA_MEDIDO, calcularCaminho, type MedidoNoCrm } from "./caminho";
 import {
-  paraSalvar,
-  resultadoDaConta,
-  simulacaoDo,
-  type Simulacao,
+  comRascunho,
+  contaDaMeta,
+  definirOrigem,
+  esforcoPara,
+  metaOficial,
+  mudancasDe,
+  porqueDoPrazo,
+  temMetaOficial,
+  tituloDoPrazo,
+  type Rascunho,
 } from "./calculadora-do-caminho";
+import { alvoDoPeriodo } from "./meta";
 import { perguntaPorId, valorValido, type RespostasDaFase0 } from "./onboarding";
 
 const v = (valor: unknown) => ({ valor });
 const CRM_ZERADO = { contatos: 0, vendas: 0, contatosDeAnuncio: 0, gastoCents: 0 };
 const ZERADA: RespostasDaFase0 = { C6: v("vende"), G0a: v(0), G0b: v(0), G0c: v(0) };
-/** R$ 15 mil por mês, ticket R$ 1.500 todo mês, até 2 clientes novos. */
+/** R$ 15 mil por mês, contrato de 6 meses a R$ 1.500, até 2 clientes novos por mês. */
 const ASSESSORIA: RespostasDaFase0 = {
   ...ZERADA,
   K11: v(1_500_000),
   K12: v(2),
   K13: v("mensal"),
+  K16: v(6),
   G6: v(150_000),
   K15: v(0),
 };
-const conta = (r: RespostasDaFase0, mudou: Partial<Simulacao> = {}, crm = CRM_ZERADO) => {
-  const c = calcularCaminho(r, crm);
-  return { c, s: simulacaoDo(c, mudou), r: resultadoDaConta(c, simulacaoDo(c, mudou)) };
+const conta = (r: RespostasDaFase0, mudou: Rascunho = {}, crm: MedidoNoCrm = CRM_ZERADO) => {
+  const c = calcularCaminho(comRascunho(r, mudou), crm);
+  return { c, r: contaDaMeta(c) };
 };
 
-describe("resultadoDaConta", () => {
-  it("o exemplo do Arthur: 2 por mês, 5 meses, e a escada mês a mês", () => {
-    const { r } = conta(ASSESSORIA, { mql: 10, fechamento: 20 });
-    expect(r.plano).toMatchObject({ porMes: 2, meses: 5 });
-    expect(r).toMatchObject({ mqls: 10, contatos: 100, faltamContatos: 100 });
-    expect(r.subida).toEqual([300_000, 600_000, 900_000, 1_200_000, 1_500_000]);
+describe("contaDaMeta", () => {
+  it("o exemplo do Arthur: 10 ativos em 5 meses, e quem sai no mês 7 é reposto", () => {
+    const { c, r } = conta(ASSESSORIA, { K19: 10, K20: 20 });
+    expect(c.plano).toMatchObject({ ativos: 10, porMes: 2, meses: 5 });
+    expect(r).toMatchObject({ mqls: 10, contatos: 100 });
+    expect(r.meses[6]).toMatchObject({ entram: 2, saem: 2, ativos: 10 });
+    expect(r.repor!.clientes).toBeCloseTo(10 / 6);
+    expect(r.repor!.contatos).toBe(84);
   });
 
-  it("1.000 contatos com 10% de MQL viram 100 bons; mudar o MQL muda quantos contatos precisa", () => {
-    const { r } = conta(ASSESSORIA, { mql: 10, fechamento: 10, capacidade: null });
+  it("1.000 contatos com 10% de MQL viram 100 bons", () => {
+    const { r } = conta(ASSESSORIA, { K12: null, K19: 10, K20: 10 });
     expect(r).toMatchObject({ mqls: 100, contatos: 1_000 });
-    expect(r.plano!.meses).toBe(1);
-    expect(conta(ASSESSORIA, { mql: 50, fechamento: 10, capacidade: null }).r.contatos).toBe(200);
   });
 
-  it("a verba que falta, aplicada, chega no prazo do plano", () => {
-    const mudou = { mql: 40, fechamento: 25, custo: 1_570 };
-    const { r } = conta(ASSESSORIA, mudou);
-    const com = conta(ASSESSORIA, { ...mudou, verba: r.verbaParaFaltar! }).r;
-    expect(com.comAVerba!.meses).toBe(r.plano!.meses);
-    expect(conta(ASSESSORIA, { ...mudou, verba: 0 }).r.comAVerba!.meses).toBeNull();
+  it("a verba para cobrir só com anúncio, aplicada, chega no prazo do plano", () => {
+    const taxas = { K19: 40, K20: 25, K21: 1_570, K22: 0, K24: 0 };
+    const antes = conta(ASSESSORIA, { ...taxas, K9: 0 });
+    expect(antes.r.cenarios!.comTudo.meses).toBeNull();
+    expect(antes.r.faltam).toBe(20);
+    const depois = conta(ASSESSORIA, { ...taxas, K9: antes.r.verbaSoAnuncio! });
+    expect(depois.r.faltam).toBe(0);
+    expect(depois.r.cenarios!.comVerba.meses).toBe(5);
   });
 
-  it("a verba que já roda não traz contato novo", () => {
-    const c = calcularCaminho(
-      { ...ASSESSORIA, K9: v(100_000) },
-      { ...NADA_MEDIDO, gastoCents: 100_000 },
-    );
-    expect(resultadoDaConta(c, simulacaoDo(c)).comAVerba!.contatosDeAnuncio).toBe(0);
+  it("verba curta: diz em quanto o faturamento para, em vez de prometer um prazo longo", () => {
+    // 40 contatos × 1% = 0,4 cliente por mês × 6 meses = 2,4 ativos
+    const { r } = conta(ASSESSORIA, { K19: 10, K20: 10, K21: 2_500, K9: 100_000 });
+    expect(r.cenarios!.comVerba).toMatchObject({ contatos: 40, meses: null, teto: 360_000 });
   });
 
-  it("nenhum zero, vazio ou exagero quebra a conta", () => {
+  it("completar com qualquer fonte cobre exatamente o que falta", () => {
+    const base = { K19: 50, K20: 20, K21: 2_500, K9: 20_000, K22: 0, K23: 0, K24: 0 };
+    const { c, r } = conta(ASSESSORIA, base);
+    expect(r.faltam).toBe(12);
+    for (const id of ["anuncios", "conhecidos", "conteudo", "fria"] as const) {
+      const { mudanca, texto } = esforcoPara(c, id, r.faltam);
+      expect(texto).toMatch(/^\+ /);
+      expect(conta(ASSESSORIA, { ...base, ...mudanca }).r.faltam, id).toBe(0);
+    }
+  });
+
+  it("escrever os contatos do anúncio muda a verba, e a que já roda fica", () => {
+    const crm = { ...NADA_MEDIDO, contatos: 10, gastoCents: 100_000 };
+    const { c } = conta(ASSESSORIA, { K21: 2_000 }, crm);
+    expect(definirOrigem(c, "anuncios", 30)).toEqual({ K9: 160_000 });
+    const { c: depois } = conta(ASSESSORIA, { K21: 2_000, K9: 160_000 }, crm);
+    expect(depois.origens[0]!.contatos).toBe(30);
+  });
+
+  it("nenhum zero ou exagero quebra a conta", () => {
+    const ids = ["K11", "K12", "K16", "K18", "K19", "K20", "K21", "K9", "K10", "K15", "K22", "K24"];
     for (const base of [{ C6: v("ideia") }, ZERADA, ASSESSORIA])
-      for (const campo of ["meta", "capacidade", "ticket", "mql", "fechamento", "custo", "verba"])
-        for (const n of [0, -5, NaN, Infinity]) {
-          const { r } = conta(base, { [campo]: n });
-          expect(JSON.stringify(r), `${campo} ${n}`).not.toMatch(/NaN|Infinity/);
-          for (const x of [r.contatos, r.mqls, r.verbaParaFaltar, r.comAVerba?.clientes])
-            if (x !== null && x !== undefined) expect(Number.isFinite(x)).toBe(true);
+      for (const id of ids)
+        for (const n of [0, 1, 100_000_000]) {
+          const { c, r } = conta(base, { [id]: n });
+          const tudo = JSON.stringify([c, r]) + porqueDoPrazo(c.plano, c.ticketUsado);
+          expect(tudo, `${id} ${n}`).not.toMatch(/NaN|Infinity|∞/);
         }
   });
-
-  it("abre com os mesmos números do plano: uma meta só", () => {
-    const { c, s, r } = conta(ASSESSORIA);
-    expect(s.meta).toBe(c.numeros.metaMes.valor);
-    expect(r.contatos).toBe(c.contatosNecessarios);
-    expect(r.plano).toEqual(c.plano);
-  });
 });
 
-describe("a conversão que a empresa mediu", () => {
-  const mede = { ...ASSESSORIA, G0a: v(1), G0b: v(1), G0c: v(1), K6: v(20) };
-  it("mudar o MQL reparte a conversão, sem mudar quantos contatos precisa", () => {
-    const [todos, metade] = [conta(mede), conta(mede, { mql: 50 })];
-    expect(metade.s.fechamento).toBe(40);
-    expect(metade.r.contatos).toBe(todos.r.contatos);
-  });
-});
-
-describe("paraSalvar", () => {
-  it("sem mexer em nada, não há o que salvar", () => {
-    expect(paraSalvar(calcularCaminho(ASSESSORIA), {})).toEqual({
-      valores: {},
-      textos: [],
-      soSimula: [],
-    });
-  });
-
-  it("decisões gravam na pergunta; suposições, na hipótese; e o plano passa a usar tudo", () => {
-    const mudou: Partial<Simulacao> = {
-      meta: 1_500_000,
-      capacidade: 5,
-      mensal: true,
-      ticket: 150_000,
-      mql: 10,
-      fechamento: 12.5,
-      custo: 1_000,
-      verba: 200_000,
-    };
-    const { valores, soSimula } = paraSalvar(calcularCaminho(ZERADA, CRM_ZERADO), mudou);
-    expect(valores).toEqual({
-      K11: 1_500_000,
-      K12: 5,
-      K13: "mensal",
-      K9: 200_000,
-      X7: 150_000,
-      X9: 10,
-      X3: 12.5,
-      X4: 1_000,
-    });
-    expect(soSimula).toEqual([]);
+describe("a meta oficial", () => {
+  const mudou: Rascunho = {
+    K11: 1_500_000,
+    K12: 5,
+    K13: "mensal",
+    K16: 6,
+    K18: 150_000,
+    K19: 10,
+    K20: 12.5,
+    K9: 200_000,
+    K24: 40,
+  };
+  it("grava o que mudou e fixa o que ninguém tinha combinado, tudo em perguntas que existem", () => {
+    const { c } = conta(ZERADA, mudou);
+    const valores = metaOficial(ZERADA, mudou, c);
+    expect(valores).toEqual({ ...mudou, K21: 2_500 });
     for (const [id, valor] of Object.entries(valores))
       expect(valorValido(perguntaPorId(id)!, valor), id).toBe(true);
-    const depois = calcularCaminho(
-      { ...ZERADA, ...Object.fromEntries(Object.entries(valores).map(([k, x]) => [k, v(x)])) },
-      CRM_ZERADO,
+  });
+
+  it("salva, é a mesma em todo lugar: Caminho e alvo das Perguntas iniciais", () => {
+    const antes = conta(ZERADA, mudou);
+    const gravadas = comRascunho(ZERADA, metaOficial(ZERADA, mudou, antes.c));
+    expect(temMetaOficial(ZERADA)).toBe(false);
+    expect(temMetaOficial(gravadas)).toBe(true);
+    const depois = conta(gravadas);
+    expect(depois.r).toEqual(antes.r);
+    expect(alvoDoPeriodo(gravadas)).toMatchObject({
+      vendasNecessarias: 5,
+      leadsNecessarios: depois.r.contatos,
+    });
+    expect(metaOficial(gravadas, {}, depois.c)).toEqual({});
+  });
+
+  it("depois de combinada, o que o CRM mede muda o hoje, e não a meta", () => {
+    const gravadas = { ...comRascunho(ZERADA, mudou), K17: v("crm") };
+    const c = calcularCaminho(gravadas, { ...CRM_ZERADO, avaliados: 100, mqls: 40, contatos: 50 });
+    expect(c.numeros.mql).toEqual({ valor: 40, origem: "crm" });
+    expect(c.mqlUsada).toBe(10);
+  });
+
+  it("voltar ao valor gravado não é mudança; limpar o que existe é", () => {
+    expect(mudancasDe(ASSESSORIA, { K12: 2, K16: 6 })).toEqual({});
+    expect(mudancasDe(ASSESSORIA, { K12: null, K22: null })).toEqual({ K12: null });
+  });
+});
+
+describe("o prazo em palavras", () => {
+  const texto = (mudou: Rascunho) => {
+    const { c } = conta(ASSESSORIA, mudou);
+    return `${tituloDoPrazo(c.plano)}. ${porqueDoPrazo(c.plano, c.ticketUsado)}`;
+  };
+  it("com saída, sem saída, sem fôlego e venda única", () => {
+    expect(texto({})).toBe(
+      "Você chega em 5 meses. A meta pede 10 clientes ativos, a R$ 1.500 por mês. Como cada um fica 6 meses, depois da meta entram em média 1,7 clientes novos por mês só para repor quem sai.",
     );
-    expect(depois.plano).toMatchObject({ porMes: 5, meses: 2 });
-    expect(depois.contatosNecessarios).toBe(400);
-    expect(paraSalvar(depois, mudou).valores).toEqual({});
-  });
-
-  it("nunca troca o que a empresa mediu: fica só na simulação", () => {
-    const c = calcularCaminho({
-      ...ASSESSORIA,
-      G0a: v(1),
-      G0b: v(1),
-      G0c: v(1),
-      K6: v(20),
-      K7: v(1_000),
-      K14: v(50),
-    });
-    const x = paraSalvar(c, { ticket: 200_000, mql: 60, fechamento: 90, custo: 500 });
-    expect(x.valores).toEqual({});
-    expect(x.soSimula).toHaveLength(4);
-  });
-
-  it("a meta antiga de 90 dias pede confirmação, e tirar o limite limpa a resposta", () => {
-    const { K11: _, ...antiga } = { ...ASSESSORIA, K5: v(4_500_000) };
-    expect(paraSalvar(calcularCaminho(antiga), {}).valores).toEqual({ K11: 1_500_000 });
-    expect(paraSalvar(calcularCaminho(ASSESSORIA), { capacidade: null }).valores).toEqual({
-      K12: null,
-    });
+    expect(texto({ K16: null })).toMatch(/supõe que ninguém sai/);
+    expect(texto({ K12: 1 })).toMatch(
+      /não se sustenta.*o máximo é R\$ 9\.000 por mês.*receba 2 por mês ou faça cada um ficar 10 meses/,
+    );
+    expect(texto({ K13: "unico" })).toMatch(/não cabe.*no máximo R\$ 3\.000/);
   });
 });

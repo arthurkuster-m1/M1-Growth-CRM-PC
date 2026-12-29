@@ -300,7 +300,7 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
   q("K11", "metas", "dinheiro", "Aonde querem chegar?", MOLDA, {
     campo: "Meta de faturamento por mês",
     ajuda:
-      "O prazo sai da conta: quantos clientes novos cabem por mês até chegar lá. Sem limite de clientes, deixe em branco.",
+      "O prazo sai da conta: quantos clientes novos cabem por mês e quanto tempo cada um fica. Sem limite de clientes, deixe em branco.",
   }),
   q("K12", "metas", "numero", "Clientes novos que dá para receber por mês", MOLDA, {
     parteDe: "K11",
@@ -308,6 +308,9 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
   q("K13", "metas", "escolha", "Cada cliente paga", MOLDA, {
     parteDe: "K11",
     opcoes: op(["mensal", "Todo mês"], ["unico", "Uma vez"]),
+  }),
+  q("K16", "metas", "numero", "Quantos meses o cliente fica, se paga todo mês", MOLDA, {
+    parteDe: "K11",
   }),
   q("B1", "metas", "longo", "Onde querem estar em 12 meses", DOS, { parteDe: "K11" }),
   q("K9", "metas", "dinheiro", "Quanto podem investir em anúncios por mês?", MOLDA, {
@@ -548,8 +551,30 @@ export const HIPOTESES: readonly PerguntaDaFase0[] = [
   q("X7", "caminho", "dinheiro", "Ticket médio suposto, até a empresa informar", MOLDA),
 ];
 
+/**
+ * O que se define na CONTA DA META (aba Caminho) e não se pergunta ao cliente: de onde saem os números de
+ * hoje, as taxas que a meta oficial combinou e quantos contatos cada fonte deve trazer.
+ */
+export const DA_CONTA: readonly PerguntaDaFase0[] = [
+  q("K17", "caminho", "escolha", "De onde saem os números de hoje", MOLDA, {
+    opcoes: op(["crm", "Do CRM"], ["manual", "Preenchidos à mão"]),
+  }),
+  q("K18", "caminho", "dinheiro", "Ticket médio na meta", MOLDA),
+  q("K19", "caminho", "percentual", "De 100 contatos, quantos são MQL na meta (%)", MOLDA),
+  q("K20", "caminho", "percentual", "De 100 MQL, quantos fecham na meta (%)", MOLDA),
+  q("K21", "caminho", "dinheiro", "Custo por contato de anúncio na meta", MOLDA),
+  q("K22", "caminho", "numero", "Contatos por mês de indicação e conhecidos", MOLDA),
+  q("K23", "caminho", "numero", "Contatos por mês de conteúdo", MOLDA),
+  q("K24", "caminho", "numero", "Contatos por mês de prospecção ativa", MOLDA),
+];
+
 /** Tudo o que o banco pode guardar. */
-export const PERGUNTAS: readonly PerguntaDaFase0[] = [...ATIVAS, ...ANTIGAS, ...HIPOTESES];
+export const PERGUNTAS: readonly PerguntaDaFase0[] = [
+  ...ATIVAS,
+  ...ANTIGAS,
+  ...HIPOTESES,
+  ...DA_CONTA,
+];
 /** O que se conta e se mostra como UMA pergunta. */
 export const PRINCIPAIS: readonly PerguntaDaFase0[] = ATIVAS.filter((p) => !p.parteDe);
 

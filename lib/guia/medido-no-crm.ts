@@ -1,12 +1,15 @@
 /**
- * O QUE O CRM MEDIU nos últimos 30 dias (MQL: 90), para o Caminho (`caminho.ts`). Só contagens, nunca dado de
+ * O QUE O CRM MEDIU nos últimos 30 dias (MQL e ticket: 90), para o Caminho (`caminho.ts`). Só contagens, nunca dado de
  * lead. Quem chama passa o client de SESSÃO (a RLS vale) e a org já validada. Leitura que falha vira
  * `null`: o Caminho trata como "não medido", nunca como zero.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { comColunasNovas } from "@/lib/financas/servidor";
+
 import { ler } from "./coletar-sinais";
 import type { MedidoNoCrm } from "./caminho";
+import { resumirVendas, type OportunidadeGanha } from "./vendas-do-crm";
 
 const DIA = 86_400_000;
 
@@ -26,16 +29,7 @@ export async function lerMedidoNoCrm(
       if (r.error) throw r.error;
       return r.count ?? 0;
     }),
-    ler(async () => {
-      const r = await supabase
-        .from("crm_sales")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", orgId)
-        .in("status", ["comprometida", "concluida"])
-        .gte("created_at", desde);
-      if (r.error) throw r.error;
-      return r.count ?? 0;
-    }),
+    ler(() => lerVendas(supabase, orgId, agora)),
     ler(async () => {
       const r = await supabase
         .from("demand_campaign_days")
@@ -54,7 +48,11 @@ export async function lerMedidoNoCrm(
   ]);
   return {
     contatos: contatos.ok ? contatos.valor : null,
-    vendas: vendas.ok ? vendas.valor : null,
+    vendas: vendas.ok ? vendas.valor.vendas : null,
+    ticketCents: vendas.ok ? vendas.valor.ticketCents : null,
+    recebidoCents: vendas.ok ? vendas.valor.recebidoCents : null,
+    mensalidadesCents: vendas.ok ? vendas.valor.mensalidadesCents : null,
+    ficaMeses: vendas.ok ? vendas.valor.ficaMeses : null,
     contatosDeAnuncio: anuncios.ok ? anuncios.valor.leads : null,
     gastoCents: anuncios.ok ? anuncios.valor.gastoCents : null,
     avaliados: bons.ok ? bons.valor.avaliados : null,
@@ -97,5 +95,37 @@ async function contarMqls(
   return {
     mqls,
     avaliados: mqls === 0 ? 0 : mqls + (perdidos.count ?? 0) + (desqualificados.count ?? 0),
+  };
+}
+
+/** As vendas são as oportunidades ganhas; o dinheiro mora nas parcelas. */
+async function lerVendas(supabase: SupabaseClient, orgId: string, agora: Date) {
+  const desde90 = new Date(agora.getTime() - 90 * DIA).toISOString();
+  const COLUNAS =
+    "value_cents, closed_at, is_recurring, recurrence_active, parcelas:crm_sale_payments(amount_cents, status, due_on, paid_on)";
+  const [ganhas, recebidas] = await Promise.all([
+    comColunasNovas(`recurrence_months, ${COLUNAS}`, COLUNAS, (colunas) =>
+      supabase
+        .from("crm_leads")
+        .select(colunas)
+        .eq("organization_id", orgId)
+        // As recentes dizem o ticket; as recorrentes, de qualquer data, a mensalidade e quanto tempo ficam.
+        .or(`and(status.eq.won,closed_at.gte.${desde90}),is_recurring.eq.true`)
+        .order("created_at", { ascending: false })
+        .limit(2_000),
+    ),
+    supabase
+      .from("crm_sale_payments")
+      .select("amount_cents")
+      .eq("organization_id", orgId)
+      .eq("status", "recebida")
+      .gte("paid_on", new Date(agora.getTime() - 30 * DIA).toISOString().slice(0, 10))
+      .limit(10_000),
+  ]);
+  if (ganhas.error) throw ganhas.error;
+  if (recebidas.error) throw recebidas.error;
+  return {
+    ...resumirVendas((ganhas.data ?? []) as unknown as OportunidadeGanha[], agora),
+    recebidoCents: (recebidas.data ?? []).reduce((a, p) => a + Number(p.amount_cents ?? 0), 0),
   };
 }
