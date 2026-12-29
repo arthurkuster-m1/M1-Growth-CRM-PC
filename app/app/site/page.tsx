@@ -2,27 +2,44 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
+import { agendamentoDaEmpresa, visualDaPagina } from "@/lib/agenda/pagina-publica-servidor";
+import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { roleAtLeast } from "@/lib/auth/types";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
+import { servicosDoSite } from "@/lib/site/servidor";
+import { lerSite } from "@/lib/site/site";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { Globe } from "@/lib/ui/icons";
+
+import { MeuSiteClient } from "./_client";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu site" };
 
-const O_QUE_VAI_TER = [
-  "A logo e as cores da empresa",
-  "Os serviços, com preço e duração",
-  "O botão do WhatsApp",
-  "O botão de agendar, ligado à Agenda",
-];
-
-/**
- * MEU SITE — a página da empresa na internet. Por enquanto só diz o que vem; o editor e a página
- * pública são a fase 4 do plano Essencial.
- */
+/** MEU SITE — a página da empresa na internet: os textos, se está no ar e a prévia. */
 export default async function MeuSitePage() {
   const user = await requireAuth();
   const org = await resolveActiveOrg(user);
   if (!org) redirect("/app");
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("organizations")
+    .select("slug, display_name, settings, privacy_policy_url")
+    .eq("id", org.orgId)
+    .single();
+  if (error) throw new Error(`meu site: ${error.message}`);
+  const settings = data.settings as Record<string, unknown> | null;
+  const slug = String(data.slug);
+  const [visual, servicos, agendar, plano] = await Promise.all([
+    visualDaPagina({ settings }),
+    servicosDoSite(supabase, org.orgId),
+    // Chave de serviço porque os nomes dos profissionais moram no login; a empresa é a da sessão.
+    agendamentoDaEmpresa(createAdminClient(), { id: org.orgId, slug, settings }),
+    planoDaOrganizacao(supabase, org.orgId),
+  ]);
 
   return (
     <PaginaDeMarketing
@@ -30,22 +47,21 @@ export default async function MeuSitePage() {
       icone={<Globe weight="duotone" aria-hidden />}
       superior="Na internet"
       titulo="Meu site"
-      estado="Em breve"
-      descricao={`A página de ${org.name} para mostrar os serviços e receber agendamentos.`}
+      descricao={`A página de ${data.display_name} para mostrar os serviços e receber agendamentos.`}
     >
-      <section className="grid gap-3 rounded-2xl border bg-card p-4 sm:p-5">
-        <h2 className="text-base font-semibold">O que vai ter aqui</h2>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {O_QUE_VAI_TER.map((item) => (
-            <li key={item} className="rounded-xl border px-3 py-2.5 text-sm">
-              {item}
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm text-muted-foreground">
-          Estamos construindo esta página. Você não precisa fazer nada agora.
-        </p>
-      </section>
+      <MeuSiteClient
+        slug={slug}
+        nome={data.display_name}
+        logoUrl={visual.logoUrl}
+        temCor={visual.css !== null}
+        site={lerSite(settings)}
+        servicos={servicos}
+        agendar={agendar}
+        politicaDePrivacidade={data.privacy_policy_url}
+        podeEditar={(user.is_platform_admin && !user.support) || roleAtLeast(org.role, "manager")}
+        podeTrocarMarca={podeAdministrarEmpresa(user, org)}
+        temAgendamento={plano === "essencial"}
+      />
     </PaginaDeMarketing>
   );
 }

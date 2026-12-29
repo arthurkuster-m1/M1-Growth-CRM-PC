@@ -26,6 +26,13 @@ export function comPaginaPublica(settings: unknown, ativa: boolean): Record<stri
 
 export const caminhoDaPaginaPublica = (slug: string): string => `/agendar/${slug}`;
 
+/** `90` → `1 h 30 min`. */
+export function duracaoPorExtenso(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+
 /** Quantos dias a página busca de cada vez. */
 export const DIAS_POR_VEZ = 14;
 

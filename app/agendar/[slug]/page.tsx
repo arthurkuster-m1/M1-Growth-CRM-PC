@@ -16,7 +16,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ servico?: string | string[] }>;
+};
 
 const abrir = cache(async (slug: string) =>
   (await consultaPermitida(await headers())) ? empresaDaPagina(createAdminClient(), slug) : null,
@@ -32,9 +35,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** A PÁGINA PÚBLICA de agendamento de uma empresa: o cliente marca sozinho, sem login. */
-export default async function AgendarPage({ params }: Props) {
+export default async function AgendarPage({ params, searchParams }: Props) {
   const empresa = await abrir((await params).slug);
   if (!empresa) notFound();
+  const { servico } = await searchParams;
   const [servicos, visual] = await Promise.all([
     servicosDaPagina(createAdminClient(), empresa.id),
     visualDaPagina(empresa),
@@ -49,6 +53,7 @@ export default async function AgendarPage({ params }: Props) {
         fuso={empresa.fuso}
         hoje={chaveDoDia(new Date(), empresa.fuso)}
         servicos={servicos}
+        servicoInicial={typeof servico === "string" ? servico : null}
         politicaDePrivacidade={empresa.politicaDePrivacidade}
       />
     </div>

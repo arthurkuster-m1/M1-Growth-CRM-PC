@@ -5,6 +5,7 @@ import { marcarAgendamentoHandler } from "@/app/api/v1/agenda/agendamentos/_hand
 import { horariosLivresDaOrg } from "@/lib/agenda/consulta";
 import { atendentesDoTipo } from "@/lib/agenda/equipe";
 import {
+  caminhoDaPaginaPublica,
   DIAS_POR_VEZ,
   MAXIMO_DE_HORARIOS_POR_CLIENTE,
   paginaPublicaLigada,
@@ -55,15 +56,15 @@ export interface EmpresaDaPagina {
   settings: Record<string, unknown> | null;
 }
 
-export async function empresaDaPagina(admin: Admin, slug: string): Promise<EmpresaDaPagina | null> {
+/** A empresa ativa deste endereço. Quem chama decide se a página pedida está no ar. */
+export async function empresaPublica(admin: Admin, slug: string): Promise<EmpresaDaPagina | null> {
   if (!/^[a-z0-9-]{1,64}$/i.test(slug)) return null;
   const { data } = await admin
     .from("organizations")
     .select("id, slug, display_name, status, timezone, settings, privacy_policy_url")
     .eq("slug", slug.toLowerCase())
     .maybeSingle();
-  if (!data || !ehOperante(data.status) || !paginaPublicaLigada(data.settings)) return null;
-  if ((await planoDaOrganizacao(admin, data.id)) !== "essencial") return null;
+  if (!data || !ehOperante(data.status)) return null;
   return {
     id: data.id,
     slug: String(data.slug),
@@ -76,9 +77,27 @@ export async function empresaDaPagina(admin: Admin, slug: string): Promise<Empre
   };
 }
 
+/** A mesma empresa, só quando ela tem a página de AGENDAMENTO no ar. */
+export async function empresaDaPagina(admin: Admin, slug: string): Promise<EmpresaDaPagina | null> {
+  const empresa = await empresaPublica(admin, slug);
+  if (!empresa || !paginaPublicaLigada(empresa.settings)) return null;
+  return (await planoDaOrganizacao(admin, empresa.id)) === "essencial" ? empresa : null;
+}
+
+/** Para o site: onde se agenda e quais serviços dá para marcar. Nulo com a página fora do ar. */
+export async function agendamentoDaEmpresa(
+  admin: Admin,
+  empresa: Pick<EmpresaDaPagina, "id" | "slug" | "settings">,
+): Promise<{ caminho: string; servicos: string[] } | null> {
+  if (!paginaPublicaLigada(empresa.settings)) return null;
+  if ((await planoDaOrganizacao(admin, empresa.id)) !== "essencial") return null;
+  const servicos = await servicosDaPagina(admin, empresa.id);
+  return { caminho: caminhoDaPaginaPublica(empresa.slug), servicos: servicos.map((s) => s.id) };
+}
+
 /** O logo e a cor da empresa, só quando são dela (a marca da instalação não aparece para o cliente). */
 export async function visualDaPagina(
-  empresa: EmpresaDaPagina,
+  empresa: Pick<EmpresaDaPagina, "settings">,
 ): Promise<{ logoUrl: string | null; css: string | null }> {
   const marca = resolverMarcaDaOrganizacao(empresa.settings, await marcaDaInstalacao(), env);
   return {

@@ -7,6 +7,7 @@ import { CAMPO, CARTAO } from "@/components/agenda/essencial/dados";
 import { Button } from "@/components/ui/button";
 import {
   DIAS_POR_VEZ,
+  duracaoPorExtenso,
   QUALQUER_PROFISSIONAL,
   telefoneDoCliente,
   type MarcacaoFeita,
@@ -38,12 +39,6 @@ const doDia = (dia: string, opcoes: Intl.DateTimeFormatOptions) =>
     new Date(`${dia}T12:00:00Z`),
   );
 
-const duracao = (minutos: number) => {
-  const h = Math.floor(minutos / 60);
-  const m = minutos % 60;
-  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
-};
-
 /** Muda a cada horário escolhido e a cada resposta: só o MESMO pedido repetido usa a mesma chave. */
 const chaveNova = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
@@ -54,6 +49,7 @@ export function PaginaDeAgendamento({
   fuso,
   hoje,
   servicos,
+  servicoInicial = null,
   politicaDePrivacidade,
 }: {
   slug: string;
@@ -63,10 +59,14 @@ export function PaginaDeAgendamento({
   /** Hoje, no relógio da empresa (`YYYY-MM-DD`). */
   hoje: string;
   servicos: ServicoPublico[];
+  /** Já escolhido no site da empresa: a página abre direto nos horários dele. */
+  servicoInicial?: string | null;
   politicaDePrivacidade: string | null;
 }) {
-  const [passo, setPasso] = React.useState<Passo>("servico");
-  const [servico, setServico] = React.useState<ServicoPublico | null>(null);
+  const [servico, setServico] = React.useState<ServicoPublico | null>(
+    () => servicos.find((s) => s.id === servicoInicial) ?? null,
+  );
+  const [passo, setPasso] = React.useState<Passo>(servico ? "horario" : "servico");
   const [profissional, setProfissional] = React.useState(QUALQUER_PROFISSIONAL);
   const [inicio, setInicio] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
@@ -170,7 +170,7 @@ export function PaginaDeAgendamento({
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-semibold break-words">{s.nome}</span>
                       <span className="block text-sm text-muted-foreground">
-                        {duracao(s.minutos)}
+                        {duracaoPorExtenso(s.minutos)}
                         {s.preco_centavos ? ` · ${formatCentsBRL(s.preco_centavos)}` : ""}
                       </span>
                     </span>

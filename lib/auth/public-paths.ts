@@ -83,6 +83,8 @@ export const PUBLIC_PATHS: RegExp[] = [
   // endereço e é resolvida NO SERVIDOR (`lib/agenda/pagina-publica-servidor.ts`), que responde 404 a
   // empresa inexistente, suspensa, em outro plano ou com a página desligada. Só estas duas rotas.
   /^\/agendar\/[a-z0-9-]{1,64}$/i,
+  // O SITE de uma página da empresa: mesmo crivo no servidor, 404 enquanto estiver fora do ar.
+  /^\/site\/[a-z0-9-]{1,64}$/i,
   /^\/api\/v1\/agendar\/[a-z0-9-]{1,64}\/(horarios|marcar)$/i,
   /^\/api\/internal\//,
   /^\/api\/mcp(\/.*)?$/,

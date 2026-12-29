@@ -100,6 +100,8 @@ const APIS: readonly string[] = [
   "saved-views",
   "settings/assinatura",
   "settings/sons",
+  // O texto e a chave do site de uma página ("Meu site").
+  "site",
   "tags",
   // As tarefas da ficha do cliente e as do dia, no Início. A tela Tarefas é do Completo.
   "tasks",

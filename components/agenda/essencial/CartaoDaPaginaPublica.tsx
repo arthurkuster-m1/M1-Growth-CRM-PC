@@ -1,14 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as React from "react";
 import { toast } from "sonner";
 
 import type { SituacaoDaPaginaPublica } from "@/app/api/v1/agenda/pagina-publica/route";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { Button } from "@/components/ui/button";
+import { CartaoDoLink } from "@/components/site/CartaoDoLink";
 import { apiClient } from "@/lib/api/client";
-import { ArrowSquareOut, Copy, Globe } from "@/lib/ui/icons";
 
 import { Estado } from "./Partes";
 
@@ -42,75 +40,27 @@ export function CartaoDaPaginaPublica() {
         {null}
       </Estado>
     );
-  // Só aparece depois da consulta, já no navegador.
-  const link = `${window.location.origin}${p.caminho}`;
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success("Link copiado.");
-    } catch {
-      toast.error("Não consegui copiar. Segure o dedo no link para copiar.");
-    }
-  };
 
   return (
-    <section
+    <CartaoDoLink
       data-testid="cartao-da-pagina-publica"
-      className="grid gap-4 rounded-3xl border border-border bg-card p-5"
+      titulo="Página de agendamento"
+      texto={
+        p.ativa
+          ? `No ar: quem tem o link marca sozinho. ${p.servicos === 1 ? "Aparece 1 serviço" : `Aparecem ${p.servicos} serviços`}; para tirar um, desligue-o em "Configurar a agenda".`
+          : "Um link para o cliente marcar sozinho. Mostra os serviços, os preços e o nome dos profissionais."
+      }
+      ativa={p.ativa}
+      caminho={p.caminho}
+      trocando={trocar.isPending}
+      aoTrocar={(ativa) => trocar.mutate(ativa)}
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <Globe size={22} weight="bold" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Página de agendamento</h2>
-            <p className="text-sm text-muted-foreground">
-              {p.ativa
-                ? `No ar: quem tem o link marca sozinho. ${p.servicos === 1 ? "Aparece 1 serviço" : `Aparecem ${p.servicos} serviços`}; para tirar um, desligue-o em "Configurar a agenda".`
-                : "Um link para o cliente marcar sozinho. Mostra os serviços, os preços e o nome dos profissionais."}
-            </p>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant={p.ativa ? "outline" : "default"}
-          className="h-11 shrink-0 rounded-full px-5"
-          disabled={trocar.isPending}
-          onClick={() => trocar.mutate(!p.ativa)}
-        >
-          {p.ativa ? "Tirar do ar" : "Colocar no ar"}
-        </Button>
-      </div>
       {p.servicos === 0 ? (
         <p className="rounded-xl bg-warning-bg px-3 py-2.5 text-sm text-warning-fg">
           Nenhum serviço aparece na página ainda. Crie um serviço e um profissional com horários em
           &quot;Configurar a agenda&quot;.
         </p>
       ) : null}
-      {p.ativa ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <p className="min-w-0 flex-1 rounded-xl border border-border px-3 py-2.5 text-base break-all select-all">
-            {link}
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              className="h-11 gap-2 rounded-full px-5"
-              onClick={() => void copiar()}
-            >
-              <Copy size={16} aria-hidden />
-              Copiar link
-            </Button>
-            <Button asChild variant="outline" className="h-11 gap-2 rounded-full px-5">
-              <a href={p.caminho} target="_blank" rel="noopener">
-                <ArrowSquareOut size={16} aria-hidden />
-                Abrir
-              </a>
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </section>
+    </CartaoDoLink>
   );
 }

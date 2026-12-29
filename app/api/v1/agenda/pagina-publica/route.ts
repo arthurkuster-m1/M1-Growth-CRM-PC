@@ -11,6 +11,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { trocarSettings } from "@/lib/organizacao/trocar-settings";
 import { CODIGO_PLANO } from "@/lib/plano/planos";
 import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -57,24 +58,14 @@ export async function PATCH(req: Request) {
   const admin = createAdminClient();
   if ((await planoDaOrganizacao(admin, org)) !== "essencial")
     return fail(CODIGO_PLANO, "A página de agendamento é do plano Essencial.", 403, { requestId });
-  // Leitura que falhou PARA aqui: gravar por cima apagaria as outras configurações da empresa.
-  const { data, error } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org)
-    .maybeSingle();
-  if (error || !data) return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
-  const { error: erroAoGravar } = await admin
-    .from("organizations")
-    .update({ settings: comPaginaPublica(data.settings, corpo.data.ativa) as never })
-    .eq("id", org);
-  if (erroAoGravar) return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
+  if (!(await trocarSettings(admin, org, (s) => comPaginaPublica(s, corpo.data.ativa))))
+    return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
   void audit({
     action: "agenda.pagina_publica_alterada",
     actorUserId: auth.user.id,
     organizationId: org,
     resourceType: "organization",
-    resourceId: org,
+    resourceId: auth.org.orgId,
     requestId,
     metadata: { ativa: corpo.data.ativa },
   });
