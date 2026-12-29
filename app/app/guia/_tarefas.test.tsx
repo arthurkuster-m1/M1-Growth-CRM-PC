@@ -24,7 +24,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { VisaoDoGuia, rotuloDoPrazo } from "./_visao";
+import { rotuloDoPrazo } from "./_tarefa-info";
+import { TarefasDoGuia } from "./_tarefas";
 
 // O jsdom não tem `matchMedia` (a escolha de status o consulta para saber se é celular).
 window.matchMedia ??= ((query: string) => ({
@@ -66,16 +67,61 @@ const perfil: PerfilGravado = {
   googleNegocioUrl: null,
 };
 
-describe("VisaoDoGuia", () => {
-  it("mostra as 3 fases e abre na fase atual, com o objetivo final", () => {
+const trilhaVazia: RespostaDaTrilha = {
+  disponivel: true,
+  respostas: {},
+  liberadoEm: null,
+  exigida: false,
+  feitas: [],
+  tarefasDisponivel: true,
+  tarefas: {},
+  inicios: {},
+  motoresDisponivel: true,
+  motores: [],
+  faltando: [],
+  alvo: {
+    cacCents: null,
+    vendasNecessarias: null,
+    leadsNecessarios: null,
+    investimentoNecessarioCents: null,
+  },
+};
+
+/** A lista já numa fase, sem as respostas (só as ações da trilha). */
+function VisaoDoGuia({
+  trilha = trilhaVazia,
+  fase = 1,
+  ...resto
+}: {
+  trilha?: RespostaDaTrilha;
+  fase?: 1 | 2 | 3;
+  passosFeitos: ReadonlySet<string>;
+  perfil: PerfilGravado;
+  onMarcar?: (id: string, feito: boolean) => void;
+}) {
+  return <TarefasDoGuia caminho={null} trilha={trilha} vistaInicial={fase} {...resto} />;
+}
+/** Abre todas as áreas fechadas. */
+async function abrirAreas(user: ReturnType<typeof userEvent.setup>) {
+  for (const b of screen.queryAllByRole("button", { expanded: false }))
+    if (b.closest("h3")) await user.click(b);
+}
+
+describe("TarefasDoGuia", () => {
+  it("mostra 'Fazer agora' e as 3 fases, e diz o objetivo da fase", () => {
     render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
-    const fases = screen.getByRole("group", { name: "Fases" });
-    expect(within(fases).getAllByRole("button")).toHaveLength(3);
-    expect(screen.getByRole("heading", { name: /Fase 1 · Estruturação/ })).toBeInTheDocument();
+    const etapas = within(screen.getByRole("group", { name: "Etapas" }));
+    expect(etapas.getAllByRole("button")).toHaveLength(4);
+    expect(etapas.getByRole("button", { name: /Estruturação/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(etapas.getByText("Fase 1 · em curso")).toBeInTheDocument();
     expect(screen.getByText(/estruturar sua empresa do zero/)).toBeInTheDocument();
   });
 
-  it("o quadro tem uma coluna por área da fase", () => {
+  it("um cartão por área; abre só a primeira por fazer, e o toque abre e fecha", async () => {
+    const user = userEvent.setup();
     render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
     for (const area of [
       "Onboarding",
@@ -84,32 +130,34 @@ describe("VisaoDoGuia", () => {
       "Vendas",
       "Financeiro e Metas",
     ]) {
-      expect(screen.getByRole("region", { name: area })).toBeInTheDocument();
+      const cartao = screen.getByRole("region", { name: area });
+      expect(within(cartao).getByText(/^\d+ de \d+$/)).toBeInTheDocument();
+      expect(within(cartao).queryAllByRole("list").length > 0).toBe(area === "Onboarding");
     }
+    const onboarding = within(screen.getByRole("region", { name: "Onboarding" }));
+    await user.click(onboarding.getByRole("button", { expanded: true, name: /Onboarding/ }));
+    expect(onboarding.queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
+    await user.click(onboarding.getByRole("button", { expanded: false, name: /Onboarding/ }));
+    expect(onboarding.getByText(/Mapear o funil atual/)).toBeInTheDocument();
   });
 
-  it("lista de áreas (celular): cada área tem selo e andamento, e abre para mostrar as tarefas", async () => {
+  it("'Fazer agora' recorta poucos passos da fase em curso", async () => {
     const user = userEvent.setup();
-    render(<VisaoDoGuia passosFeitos={new Set(["P10"])} perfil={perfil} />);
-    const lista = within(screen.getByTestId("areas-em-lista"));
-    const onboarding = lista.getByRole("region", { name: "Área Onboarding" });
-    expect(within(onboarding).getByText(/dias? .*[0-9]\/[0-9] ações/)).toBeInTheDocument();
-    expect(
-      within(onboarding).getAllByText(/Em andamento|Falta fazer|Completo/).length,
-    ).toBeGreaterThan(0);
-    // fechada: não mostra as tarefas; aberta: mostra
-    expect(within(onboarding).queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
-    await user.click(within(onboarding).getByRole("button", { expanded: false }));
-    expect(within(onboarding).getByText(/Mapear o funil atual/)).toBeInTheDocument();
-    await user.click(within(onboarding).getAllByRole("button", { expanded: true })[0]!);
-    expect(within(onboarding).queryByText(/Mapear o funil atual/)).not.toBeInTheDocument();
+    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
+    await user.click(screen.getByRole("button", { name: /Fazer agora/ }));
+    const linhas = screen.getAllByRole("list").flatMap((l) => within(l).getAllByRole("listitem"));
+    expect(linhas.length).toBeGreaterThan(0);
+    expect(linhas.length).toBeLessThanOrEqual(5);
   });
 
   it("abrir a tarefa mostra cada configuração com um botão que leva direto à tela do app", async () => {
     const user = userEvent.setup();
     render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
+    await abrirAreas(user);
     const vendas = screen.getByRole("region", { name: "Vendas" });
-    await user.click(within(vendas).getByRole("button", { name: acaoPorId("F1.VE.01")!.titulo }));
+    await user.click(
+      within(vendas).getByRole("button", { name: new RegExp(`^${acaoPorId("F1.VE.01")!.titulo}`) }),
+    );
     const popup = await screen.findByRole("dialog");
     const links = within(popup)
       .getAllByRole("link")
@@ -126,21 +174,13 @@ describe("VisaoDoGuia", () => {
   it("configuração já feita no app não pede para configurar de novo", async () => {
     const user = userEvent.setup();
     render(<VisaoDoGuia passosFeitos={new Set(["P43"])} perfil={perfil} />);
+    await abrirAreas(user);
     const vendas = screen.getByRole("region", { name: "Vendas" });
-    await user.click(within(vendas).getByRole("button", { name: acaoPorId("F1.VE.01")!.titulo }));
+    await user.click(
+      within(vendas).getByRole("button", { name: new RegExp(`^${acaoPorId("F1.VE.01")!.titulo}`) }),
+    );
     const popup = await screen.findByRole("dialog");
     expect(within(popup).getAllByText("Feito no app").length).toBeGreaterThan(0);
-  });
-
-  it("o botão Visão geral troca a lista pelo quadro", async () => {
-    const user = userEvent.setup();
-    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} />);
-    const modos = within(screen.getByRole("group", { name: "Como ver as áreas" }));
-    await user.click(modos.getByRole("button", { name: "Visão geral" }));
-    expect(screen.queryByTestId("areas-em-lista")).toHaveClass("hidden");
-    expect(screen.getByTestId("visao-geral-das-areas")).not.toHaveClass("hidden");
-    await user.click(modos.getByRole("button", { name: "Áreas" }));
-    expect(screen.getByTestId("visao-geral-das-areas")).toHaveClass("hidden");
   });
 
   it("trocar de fase troca o quadro (a Fase 2 tem os motores de aquisição)", async () => {
@@ -173,6 +213,7 @@ describe("VisaoDoGuia", () => {
   it("a agenda só aparece nas configurações de quem fecha por reunião", async () => {
     const user = userEvent.setup();
     const abrir = async () => {
+      await abrirAreas(user);
       const vendas = screen.getByRole("region", { name: "Vendas" });
       await user.click(
         within(vendas).getByRole("button", { name: /^Processo de vendas e follow-up/ }),
@@ -197,26 +238,6 @@ describe("rotuloDoPrazo", () => {
     expect(rotuloDoPrazo(3, { sobDemanda: true })).toBe("Quando houver demanda");
   });
 });
-
-const trilhaVazia: RespostaDaTrilha = {
-  disponivel: true,
-  respostas: {},
-  liberadoEm: null,
-  exigida: false,
-  feitas: [],
-  tarefasDisponivel: true,
-  tarefas: {},
-  inicios: {},
-  motoresDisponivel: true,
-  motores: [],
-  faltando: [],
-  alvo: {
-    cacCents: null,
-    vendasNecessarias: null,
-    leadsNecessarios: null,
-    investimentoNecessarioCents: null,
-  },
-};
 
 const tarefaLigada = (id: string, title: string) => ({
   taskId: id,
@@ -250,7 +271,7 @@ const escolherStatus = async (
   await user.click(await screen.findByRole("button", { name: new RegExp(`^${nome}`) }));
 };
 
-describe("VisaoDoGuia: status na linha", () => {
+describe("TarefasDoGuia: status na linha", () => {
   const tela = (trilha: RespostaDaTrilha, onMarcar = vi.fn(), passos: string[] = []) => {
     render(
       <VisaoDoGuia
@@ -327,11 +348,10 @@ describe("VisaoDoGuia: status na linha", () => {
     const { onboarding } = tela({ ...trilhaVazia, disponivel: false });
     const l = linha(onboarding, /^Analisar gargalos/);
     expect(within(l).getByRole("button", { name: /^Status:/ })).toBeDisabled();
-    expect(screen.getByText(/migration 0708/)).toBeInTheDocument();
   });
 });
 
-describe("VisaoDoGuia: ordem", () => {
+describe("TarefasDoGuia: ordem", () => {
   it("segue a ordem que a pessoa deu e só mostra a alça com a migration da ordem", () => {
     const { unmount } = render(
       <VisaoDoGuia
@@ -351,8 +371,9 @@ describe("VisaoDoGuia: ordem", () => {
   });
 });
 
-describe("VisaoDoGuia com as respostas", () => {
-  it("com as respostas, a trilha vira a do cliente: sem time, o treinamento some", () => {
+describe("TarefasDoGuia com as respostas", () => {
+  it("com as respostas, a trilha vira a do cliente: sem time, o treinamento some", async () => {
+    const user = userEvent.setup();
     render(
       <VisaoDoGuia
         passosFeitos={new Set()}
@@ -363,6 +384,7 @@ describe("VisaoDoGuia com as respostas", () => {
         }}
       />,
     );
+    await abrirAreas(user);
     const vendas = screen.getByRole("region", { name: "Vendas" });
     expect(
       within(vendas).queryByRole("button", { name: /Treinamento do time/ }),
@@ -373,12 +395,12 @@ describe("VisaoDoGuia com as respostas", () => {
   });
 });
 
-describe("VisaoDoGuia com as tarefas da trilha", () => {
+describe("TarefasDoGuia com as tarefas da trilha", () => {
   it("o botão de criar tarefas só aparece com a migration das tarefas", () => {
     const { unmount } = render(
       <VisaoDoGuia passosFeitos={new Set()} perfil={perfil} trilha={trilhaVazia} />,
     );
-    expect(screen.getByRole("button", { name: "Criar tarefas desta fase" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar tarefas" })).toBeInTheDocument();
     unmount();
     render(
       <VisaoDoGuia
@@ -387,9 +409,20 @@ describe("VisaoDoGuia com as tarefas da trilha", () => {
         trilha={{ ...trilhaVazia, tarefasDisponivel: false }}
       />,
     );
-    expect(
-      screen.queryByRole("button", { name: "Criar tarefas desta fase" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Criar tarefas" })).not.toBeInTheDocument();
+  });
+
+  it("o que o app já viu começado nasce em andamento, e não volta para o início", async () => {
+    const user = userEvent.setup();
+    const trilha = { ...trilhaVazia, feitas: ["F1.ON.01.c1"] };
+    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} trilha={trilha} />, trilha);
+    await user.click(screen.getByRole("button", { name: "Criar tarefas" }));
+    const popup = await screen.findByRole("dialog");
+    await user.click(within(popup).getByRole("button", { name: /^Criar \d+ tarefa/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const { ajustes } = api.post.mock.calls[0]![1];
+    expect(ajustes["F1.ON.01"].status).toBe("in_progress");
+    expect(ajustes["F1.ON.07"].status).toBeUndefined();
   });
 
   it("a linha mostra o andamento da tarefa ligada", () => {
@@ -416,7 +449,7 @@ describe("VisaoDoGuia com as tarefas da trilha", () => {
   });
 });
 
-describe("VisaoDoGuia com motores ligados", () => {
+describe("TarefasDoGuia com motores ligados", () => {
   const ligado = (motorId: string) => ({
     motorId,
     responsavelId: "11111111-1111-4111-8111-111111111111",
@@ -435,6 +468,7 @@ describe("VisaoDoGuia com motores ligados", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: /Fase 2/ }));
+    await abrirAreas(user);
     const motores = screen.getByRole("region", { name: "Motores de Aquisição" });
     expect(
       within(motores).getByRole("button", { name: /^Desenvolver a estrutura de prospecção/ }),
@@ -444,11 +478,21 @@ describe("VisaoDoGuia com motores ligados", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("a lista de motores só aparece da Fase 2 em diante", async () => {
+  it("os motores ficam nas fases 2 e 3, recolhidos até alguém abrir", async () => {
     const user = userEvent.setup();
-    render(<VisaoDoGuia passosFeitos={new Set()} perfil={perfil} trilha={trilhaVazia} />);
-    expect(screen.queryByRole("region", { name: "Motores de aquisição" })).not.toBeInTheDocument();
+    render(
+      <TarefasDoGuia
+        caminho={null}
+        trilha={trilhaVazia}
+        perfil={perfil}
+        passosFeitos={new Set()}
+      />,
+    );
+    const nome = /De onde vêm os contatos/;
+    expect(screen.queryByRole("button", { name: nome })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Fase 2/ }));
+    expect(screen.queryByRole("region", { name: "Motores de aquisição" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: nome }));
     expect(screen.getByRole("region", { name: "Motores de aquisição" })).toBeInTheDocument();
   });
 });

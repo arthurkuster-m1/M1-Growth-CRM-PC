@@ -63,7 +63,7 @@ const montar = (t: RespostaDaTrilha | null, erro = false) => {
   const aoResponder = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CaminhoDoGuia trilha={t} erro={erro} aoResponder={aoResponder} />
+      <CaminhoDoGuia trilha={t} erro={erro} passosFeitos={new Set()} aoResponder={aoResponder} />
     </QueryClientProvider>,
   );
   return aoResponder;
@@ -84,6 +84,8 @@ describe("CaminhoDoGuia", () => {
     const aoResponder = montar(trilha({}));
     await userEvent.setup().click(await screen.findByRole("button", { name: /Responder agora/ }));
     expect(aoResponder).toHaveBeenCalled();
+    // e as fases já aparecem, para quem quer começar antes
+    expect(screen.getByRole("region", { name: "Tarefas do Guia" })).toBeInTheDocument();
   });
 
   it("mostra o foco e a conta de hoje contra a meta", async () => {
@@ -117,14 +119,14 @@ describe("CaminhoDoGuia", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Não foi possível ler as respostas/);
   });
 
-  it("cria só as tarefas marcadas, a partir da data escolhida", async () => {
+  it("cria só as marcadas: as do caminho numa rota, as da fase na outra", async () => {
     const user = userEvent.setup();
     montar(trilha(EMPRESA));
-    const tarefas = await screen.findByRole("region", { name: "Tarefas do caminho" });
+    const tarefas = await screen.findByRole("region", { name: "Tarefas do Guia" });
     // a lista é de linhas: as caixas ficam no pop-up
     expect(within(tarefas).queryByRole("checkbox")).not.toBeInTheDocument();
     await user.click(within(tarefas).getByRole("button", { name: "Criar tarefas" }));
-    const popup = await screen.findByRole("dialog", { name: "Criar as tarefas do caminho" });
+    const popup = await screen.findByRole("dialog", { name: "Criar as tarefas de agora" });
     const caixas = within(popup)
       .getAllByRole("checkbox", { checked: true })
       .filter((c) => !c.getAttribute("aria-label")?.startsWith("Marcar tudo"));
@@ -133,12 +135,15 @@ describe("CaminhoDoGuia", () => {
     await user.click(
       within(popup).getByRole("button", { name: new RegExp(`Criar ${total} tarefa`) }),
     );
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
-    const [endereco, pedido] = api.post.mock.calls[0]!;
-    expect(endereco).toBe("/api/v1/guia/caminho/tarefas");
-    expect(pedido.tarefas).toHaveLength(total);
-    expect(Object.keys(pedido.ajustes)).toHaveLength(total);
-    expect(pedido.inicio).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    const doPlano = api.post.mock.calls.find(([u]) => u === "/api/v1/guia/caminho/tarefas")![1];
+    const daFase = api.post.mock.calls.find(([u]) => u === "/api/v1/guia/trilha/tarefas")![1];
+    expect(doPlano.tarefas.length + daFase.acoes.length).toBe(total);
+    expect(doPlano.tarefas.every((id: string) => id.startsWith("F2.CA."))).toBe(true);
+    expect(daFase.acoes.some((id: string) => id.startsWith("F2.CA."))).toBe(false);
+    expect(daFase.comecarFase).toBe(false);
+    expect(Object.keys(doPlano.ajustes)).toHaveLength(doPlano.tarefas.length);
+    expect(doPlano.inicio).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("tarefa que já está em Tarefas não pode ser criada de novo", async () => {
@@ -148,13 +153,39 @@ describe("CaminhoDoGuia", () => {
         tarefas: { "F2.CA.29": { taskId: "t1", status: "in_progress", prazo: null } },
       } as unknown as Partial<RespostaDaTrilha>),
     );
-    const tarefas = await screen.findByRole("region", { name: "Tarefas do caminho" });
+    const tarefas = await screen.findByRole("region", { name: "Tarefas do Guia" });
     const linha = within(tarefas).getByText("Em andamento").closest("li")!;
     const titulo = within(linha).getByTitle("Abrir a tarefa").querySelector("span")!.textContent!;
-    expect(within(tarefas).getByText("0 de 1")).toBeInTheDocument();
     await user.click(within(tarefas).getByRole("button", { name: "Criar tarefas" }));
-    const popup = await screen.findByRole("dialog", { name: "Criar as tarefas do caminho" });
+    const popup = await screen.findByRole("dialog", { name: "Criar as tarefas de agora" });
     expect(within(popup).queryByRole("checkbox", { name: titulo })).not.toBeInTheDocument();
+  });
+
+  it("empresa zerada: a conta mostra zero e a calculadora abre num exemplo que vende", async () => {
+    montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
+    const conta = await screen.findByRole("region", { name: "A conta" });
+    expect(within(conta).getByRole("button", { name: /Contatos: 0/ })).toBeInTheDocument();
+    expect(within(conta).getByText("Falta combinar 2 números")).toBeInTheDocument();
+    const calc = screen.getByRole("region", { name: "Calculadora" });
+    expect(within(calc).getAllByText("Hipótese").length).toBeGreaterThan(0);
+    expect(within(calc).queryByText("R$ 0")).not.toBeInTheDocument();
+    expect(calc.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("escreve um ticket suposto na calculadora e leva tudo de uma vez para o plano", async () => {
+    const user = userEvent.setup();
+    api.put.mockResolvedValue({ data: {} });
+    montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
+    const calc = await screen.findByRole("region", { name: "Calculadora" });
+    const ticket = within(calc).getByLabelText(/^Ticket médio(?!.*arrastar)/);
+    await user.clear(ticket);
+    await user.type(ticket, "800");
+    await user.type(within(calc).getByLabelText(/^Meta de faturamento/), "8000");
+    expect(api.put).not.toHaveBeenCalled();
+    await user.click(within(calc).getByRole("button", { name: /Usar no plano/ }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(api.put.mock.calls[0]![1])).toMatch(/"X7":\{"valor":80000\}/);
+    expect(JSON.stringify(api.put.mock.calls[0]![1])).toMatch(/"X8":\{"valor":800000\}/);
   });
 
   it("a calculadora mexe no resultado sem gravar nada", async () => {

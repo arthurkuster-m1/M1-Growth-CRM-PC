@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useDiagnosticoDoGuia } from "@/hooks/guia/useDiagnosticoDoGuia";
@@ -11,19 +11,18 @@ import { toast } from "sonner";
 import { ApiError } from "@/lib/api/types";
 import { abaDoGuia, type AbaDoGuia } from "@/lib/guia/retorno";
 import { travaAtiva } from "@/lib/guia/trava";
-import { FASES } from "@/lib/guia/tipos";
+import { FASES_DA_TRILHA } from "@/lib/guia/trilha";
 
 import { CaminhoDoGuia } from "./_caminho";
 import { DossieEIa } from "./_dossie";
 import { EstudosDoGuia } from "./_estudos";
 import { IdeiasDoGuia } from "./_ideias";
 import { AmbienteDoGuia } from "./_tarefa-celulas";
-import { VisaoDoGuia } from "./_visao";
 import { Fase0DoGuia } from "./_fase0";
 
 /**
- * A tela do Guia: pede o perfil na primeira vez, mostra a prontidão, os próximos passos e o mapa
- * completo, e deixa dispensar, marcar como feito e criar tarefa em cada passo.
+ * A tela do Guia. O CAMINHO é a aba principal: o foco, as tarefas (as três fases numa lista só) e a conta.
+ * As outras abas alimentam o Caminho (perguntas, estudos, ideias) ou levam o resultado para fora (dossiê).
  */
 export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: string }) {
   const t = useT();
@@ -31,17 +30,14 @@ export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: str
   const ambiente = useMemo(() => ({ fuso, organizacao }), [fuso, organizacao]);
   const trilha = useTrilhaDoGuia({ aoVivo: true });
   const marcarItem = useMarcarItemDaTrilha();
-  const [verTodos, setVerTodos] = useState(false);
-  const [editandoPerfil, setEditandoPerfil] = useState(false);
-  // Quem volta de uma tela de configuração (`?aba=plano`) cai na aba de onde saiu.
   const parametros = useSearchParams();
-  // A aba é a que a pessoa clicou; antes disso, a do endereço (`?aba=plano`); sem nenhuma, o Caminho, ou as
-  // perguntas iniciais quando a trava da Fase 0 está ligada.
-  const [escolhida, setAba] = useState<AbaDoGuia | null>(null);
+  // A aba mora no endereço (`?aba=estudos`): recarregar, voltar de outra tela ou tocar num link do próprio
+  // Guia cai no lugar certo. Sem nenhuma, o Caminho, ou as perguntas iniciais com a trava ligada.
+  const setAba = (id: AbaDoGuia) => window.history.replaceState(null, "", `/app/guia?aba=${id}`);
+  const fasePedida = FASES_DA_TRILHA.find((f) => String(f) === parametros.get("fase"));
   const abaPedida = parametros.get("aba");
   const travada = travaAtiva(trilha.data);
-  const aba: AbaDoGuia =
-    escolhida ?? (abaPedida ? abaDoGuia(abaPedida) : travada ? "fase0" : "caminho");
+  const aba: AbaDoGuia = abaPedida ? abaDoGuia(abaPedida) : travada ? "fase0" : "caminho";
   const passosFeitos = useMemo<ReadonlySet<string>>(
     () =>
       new Set(
@@ -67,8 +63,7 @@ export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: str
     );
   }
 
-  const { perfil, diagnostico: d, plano, planoDisponivel } = q.data;
-  const idsNoPlano = new Set(plano.map((v) => v.item.passoId));
+  const { perfil } = q.data;
   return (
     <AmbienteDoGuia.Provider value={ambiente}>
       <div className="flex flex-col gap-5">
@@ -81,7 +76,6 @@ export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: str
             [
               ["caminho", t("Caminho")],
               ["fase0", t("Perguntas iniciais")],
-              ["guia", t("Trilha")],
               ["estudos", t("Estudos")],
               ["ideias", t("Ideias")],
               ["dossie", t("Dossiê e IA")],
@@ -104,21 +98,16 @@ export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: str
             trilha={trilha.data ?? null}
             erro={trilha.isError}
             aoResponder={() => setAba("fase0")}
-          />
-        ) : null}
-        {aba === "fase0" ? <Fase0DoGuia /> : null}
-        {aba === "guia" ? (
-          <VisaoDoGuia
             passosFeitos={passosFeitos}
             perfil={perfil}
-            trilha={trilha.data ?? null}
+            faseInicial={fasePedida}
             onMarcar={(itemId, feito) =>
               marcarItem.mutate(
                 { itemId, feito },
                 {
                   onSuccess: () =>
                     registrarDesfazer({
-                      rotulo: "Marcação da trilha",
+                      rotulo: "Marcação do Guia",
                       desfazer: () => marcarItem.mutateAsync({ itemId, feito: !feito }),
                     }),
                   onError: () =>
@@ -130,6 +119,7 @@ export function GuiaTela({ fuso, organizacao }: { fuso: string; organizacao: str
             }
           />
         ) : null}
+        {aba === "fase0" ? <Fase0DoGuia /> : null}
         {aba === "estudos" ? <EstudosDoGuia /> : null}
         {aba === "dossie" ? <DossieEIa /> : null}
         {aba === "ideias" ? <IdeiasDoGuia temPerfil={!!perfil} /> : null}

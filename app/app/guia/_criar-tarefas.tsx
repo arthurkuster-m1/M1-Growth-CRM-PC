@@ -32,6 +32,8 @@ export interface ItemParaCriar extends TarefaParaCriar {
   marcada: boolean;
   /** Uma linha embaixo do título ("Toda semana", "Quando houver demanda"). */
   nota?: string;
+  /** O que o app já viu começado nasce em andamento; sem isto, nasce a fazer. */
+  emAndamento?: boolean;
 }
 
 export interface GrupoParaCriar {
@@ -107,7 +109,7 @@ export function CriarTarefas({
     // Só a data, sem hora, no fuso da empresa: vale o dia inteiro.
     due_date: i.prazo ? deCampoLocal(`${i.prazo}T00:00`, dados.fuso) : null,
     priority: "medium",
-    status: "pending",
+    status: i.emAndamento ? "in_progress" : "pending",
     assigned_to: null,
     cronograma_lado: i.lado,
     description: i.descricao,
@@ -119,6 +121,7 @@ export function CriarTarefas({
       escolhidas.map((i) => ({
         id: i.acaoId,
         ajuste: ajusteDoRascunho({
+          ...(i.emAndamento ? { status: "in_progress" as const } : {}),
           ...mudancas[i.acaoId],
           due_date: comoNasce(i).due_date ?? null,
         }),

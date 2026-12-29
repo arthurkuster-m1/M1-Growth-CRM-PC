@@ -6,7 +6,6 @@ import {
   calcularCaminho,
   jaCriada,
   numerosDaEmpresa,
-  projetar,
   tarefaDoCaminhoParaCriar,
 } from "./caminho";
 import { perguntaPorId, valorValido, type RespostasDaFase0 } from "./onboarding";
@@ -276,9 +275,81 @@ describe("tarefas que saem das respostas", () => {
   });
 });
 
-it("a calculadora é contatos × conversão × ticket", () => {
-  expect(projetar({ contatos: 100, conversao: 20, ticketCents: 50_000 })).toEqual({
-    vendas: 20,
-    receitaCents: 1_000_000,
+it("a verba que já roda inteira não é para ligar de novo", () => {
+  const c = calcularCaminho(clinica, { ...NADA_MEDIDO, gastoCents: 100_000 });
+  expect(fonte(c, "anuncios")).toMatchObject({ situacao: "manter", contatos: 0 });
+  expect(fonte(c, "anuncios").porque).toMatch(/já está rodando/);
+  expect(c.tarefas.find((t) => t.id === "F2.CA.34")!.titulo).toMatch(/já roda/);
+  expect(c.ponte.map((d) => d.id)).not.toContain("anuncios");
+});
+
+describe("empresa zerada: nenhum contato e nenhuma venda", () => {
+  const CRM_ZERADO = { contatos: 0, vendas: 0, contatosDeAnuncio: 0, gastoCents: 0 };
+  const zeros = { G0a: v(0), G0b: v(0), G0c: v(0) };
+  const metas = { G6: v(50_000), K5: v(3_000_000), K9: v(100_000) };
+
+  it("ideia de negócio: zero é zero, e não 'falta medir'; só pede a meta e o ticket", () => {
+    const c = calcularCaminho({ C6: v("ideia") }, CRM_ZERADO);
+    expect(c.numeros.vendas).toEqual({ valor: 0, origem: "respondido" });
+    expect(c.numeros.contatos).toEqual({ valor: 0, origem: "respondido" });
+    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(["K5", "G6"]);
+  });
+
+  it("quem valida a oferta já vê o que a meta vai pedir depois", () => {
+    const c = calcularCaminho({ C6: v("ideia"), ...metas }, CRM_ZERADO);
+    expect(c.foco).toBe("validar");
+    expect(c.depois).toEqual({ vendas: 20, contatos: 200, verbaCents: 500_000 });
+    expect(c.usaHipotese).toBe(true);
+    expect(calcularCaminho(clinica).depois).toBeNull();
+  });
+
+  it("zero venda sem dizer os contatos não vira zero contato, a não ser que o CRM também esteja zerado", () => {
+    const r = { C6: v("vende"), ...zeros, ...metas };
+    expect(calcularCaminho(r).numeros.contatos.valor).toBeNull();
+    expect(calcularCaminho(r).motivo).toMatch(/não sabe quantos chegam/);
+    expect(calcularCaminho(r, CRM_ZERADO).numeros.contatos).toEqual({ valor: 0, origem: "crm" });
+  });
+
+  it("0% de conversão sem nenhum contato não é medida: entra a hipótese", () => {
+    const c = calcularCaminho({ C6: v("vende"), ...zeros, ...metas, K6: v(0), K10: v(0) });
+    expect(c.numeros.conversao.origem).toBe("falta");
+    expect(c.conversaoUsada).toBe(10);
+  });
+
+  it("faturamento zerado no ano basta para saber que não vende", () => {
+    expect(numerosDaEmpresa({ K2: v(0) }, NADA_MEDIDO).vendas.valor).toBe(0);
+    expect(numerosDaEmpresa({ K2: v(12_000_000), G6: v(100_000) }, NADA_MEDIDO).vendas).toEqual({
+      valor: 10,
+      origem: "calculado",
+    });
+  });
+
+  it("chega contato e ninguém compra: o gráfico e o texto dizem o mesmo ganho", () => {
+    const c = calcularCaminho({ C6: v("vende"), ...zeros, ...metas, K10: v(100) });
+    expect(c.foco).toBe("vendas");
+    expect(c.motivo).toMatch(/cerca de 20 vendas/);
+    expect(c.ponte).toEqual([
+      expect.objectContaining({ id: "hoje", vendas: 0 }),
+      expect.objectContaining({ id: "conversao", vendas: 20 }),
+    ]);
+  });
+
+  it("mais vendas do que contatos vira aviso, e não conversão de 100%", () => {
+    const c = calcularCaminho({ C6: v("vende"), G0c: v(3), ...metas, K10: v(0) });
+    expect(c.divergencia).toMatch(/não batem/);
+    expect(c.numeros.conversao.valor).toBeNull();
+  });
+
+  it("ticket e meta supostos (X7, X8) fecham a conta, marcados como hipótese; o real vence", () => {
+    const r = { C6: v("vende"), ...zeros, X7: v(40_000), X8: v(800_000) };
+    const c = calcularCaminho(r);
+    expect(c.alvo).toBe(20);
+    expect(c.numeros.ticket).toEqual({ valor: 40_000, origem: "hipotese" });
+    expect(c.usaHipotese).toBe(true);
+    // continua pedindo o número de verdade
+    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(expect.arrayContaining(["K5", "G6"]));
+    const real = calcularCaminho({ ...r, ...metas });
+    expect(real.numeros.ticket).toEqual({ valor: 50_000, origem: "respondido" });
+    expect(real.numeros.metaMes).toEqual({ valor: 1_000_000, origem: "respondido" });
   });
 });
