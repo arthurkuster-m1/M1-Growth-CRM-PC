@@ -61,9 +61,10 @@ export async function GET(req: Request) {
   }
 
   let oportunidades: Array<{ id: string; titulo: string; funil: string | null; etapa: string | null; responsavel_id: string | null }> = [];
+  let clienteEmail: string | null = null;
   if (contactId) {
     const [{ data: contato }, { data: leads }] = await Promise.all([
-      db.from("contacts").select("dono_user_id").eq("organization_id", org).eq("id", contactId).maybeSingle(),
+      db.from("contacts").select("dono_user_id, email").eq("organization_id", org).eq("id", contactId).maybeSingle(),
       db
         .from("crm_leads")
         .select(
@@ -75,6 +76,7 @@ export async function GET(req: Request) {
         .order("created_at", { ascending: false })
         .limit(30),
     ]);
+    clienteEmail = (contato?.email as string | null | undefined) ?? null;
     if (!responsavel && contato?.dono_user_id)
       responsavel = { user_id: contato.dono_user_id as string, origem: "cliente" };
     const um = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
@@ -99,6 +101,7 @@ export async function GET(req: Request) {
       })),
       oportunidades,
       responsavel_padrao: responsavel,
+      cliente_email: clienteEmail,
     },
     { requestId },
   );

@@ -91,21 +91,18 @@ export function LancamentoItem({
           {l.status === "cancelado" && <Badge tone="neutral">cancelado</Badge>}
         </span>
       </button>
-      {l.status === "pendente" &&
-        onPagar &&
-        !onMarcar &&
-        l.origem !== "venda" &&
-        l.origem !== "meta" && (
-          <button
-            type="button"
-            className="fi-btn fi-btn--secondary fi-btn--sm fi-item__pagar"
-            onClick={onPagar}
-            aria-label={`Marcar como pago: ${titulo}`}
-          >
-            <Check size={16} weight="bold" />
-            <span>Pagar</span>
-          </button>
-        )}
+      {l.status === "pendente" && onPagar && !onMarcar && l.origem !== "meta" && (
+        <button
+          type="button"
+          className="fi-btn fi-btn--secondary fi-btn--sm fi-item__pagar"
+          // A venda abre a parcela: confere valor, dia e forma antes de dar baixa.
+          onClick={l.origem === "venda" ? onAbrir : onPagar}
+          aria-label={`${l.origem === "venda" ? "Receber" : "Marcar como pago"}: ${titulo}`}
+        >
+          <Check size={16} weight="bold" />
+          <span>{l.origem === "venda" ? "Receber" : "Pagar"}</span>
+        </button>
+      )}
     </li>
   );
 }

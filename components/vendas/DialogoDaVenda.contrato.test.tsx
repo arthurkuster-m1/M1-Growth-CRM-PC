@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({ user: { is_platform_admin: false }, activeOrg: { orgId: "o", role: "admin" } }),
+  useAuthOpcional: () => null,
   usePermission: () => true,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
@@ -89,7 +90,9 @@ describe("DialogoDaVenda: contrato com prazo", () => {
       recurrence_months: 6,
       status: "comprometida",
     });
-    expect(salvo[0]!.pagamentos.map((p) => [p.number, p.due_on, p.amount_cents, p.status])).toEqual(
+    expect(
+      salvo[0]!.pagamentos!.map((p) => [p.number, p.due_on, p.amount_cents, p.status]),
+    ).toEqual(
       ["01", "02", "03", "04", "05", "06"].map((m, i) => [
         i + 1,
         `2027-${m}-10`,
@@ -136,7 +139,7 @@ describe("DialogoDaVenda: contrato com prazo", () => {
     fireEvent.blur(valor);
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
-    expect(salvo[0]!.pagamentos.map((p) => p.amount_cents)).toEqual([150_000, 200_000, 200_000]);
+    expect(salvo[0]!.pagamentos!.map((p) => p.amount_cents)).toEqual([150_000, 200_000, 200_000]);
   });
 
   it("recorrência antiga, sem prazo, continua sem prazo", async () => {
@@ -158,8 +161,8 @@ describe("DialogoDaVenda: contrato com prazo", () => {
     fireEvent.click(screen.getByRole("button", { name: "3 meses" }));
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
-    expect(salvo[0]!.itens[0]!.amount_cents).toBe(80_000);
-    expect(salvo[0]!.pagamentos.map((p) => p.amount_cents)).toEqual([80_000, 80_000, 80_000]);
+    expect(salvo[0]!.itens![0]!.amount_cents).toBe(80_000);
+    expect(salvo[0]!.pagamentos!.map((p) => p.amount_cents)).toEqual([80_000, 80_000, 80_000]);
   });
 
   it("contrato gravado não perde as parcelas previstas num toque: pergunta antes", async () => {
@@ -184,7 +187,7 @@ describe("DialogoDaVenda: contrato com prazo", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
     expect(salvo[0]).toMatchObject({ is_recurring: false, recurrence_months: null });
-    expect(salvo[0]!.pagamentos.map((p) => p.amount_cents)).toEqual([150_000]);
+    expect(salvo[0]!.pagamentos!.map((p) => p.amount_cents)).toEqual([150_000]);
   });
 });
 
@@ -201,8 +204,8 @@ describe("DialogoDaVenda: o lançamento da venda", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
     expect(salvo[0]).toMatchObject({ status: "concluida", notes: "Sinal por Pix" });
-    expect(salvo[0]!.itens[0]!.amount_cents).toBe(120_000);
-    expect(salvo[0]!.pagamentos.map((p) => [p.amount_cents, p.status])).toEqual([
+    expect(salvo[0]!.itens![0]!.amount_cents).toBe(120_000);
+    expect(salvo[0]!.pagamentos!.map((p) => [p.amount_cents, p.status])).toEqual([
       [120_000, "recebida"],
     ]);
   });
@@ -218,7 +221,7 @@ describe("DialogoDaVenda: o lançamento da venda", () => {
     expect(screen.queryByLabelText("Valor da parcela 1")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Salvar/ }));
     await waitFor(() => expect(salvo).toHaveLength(1));
-    expect(salvo[0]!.pagamentos.map((p) => [p.amount_cents, p.status])).toEqual([
+    expect(salvo[0]!.pagamentos!.map((p) => [p.amount_cents, p.status])).toEqual([
       [150_000, "prevista"],
     ]);
   });

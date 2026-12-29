@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import {
@@ -13,17 +12,17 @@ import {
   Skeleton,
 } from "@/components/financas/kit";
 import { Link, useSearchParams } from "@/components/financas/rota";
-import { AbrirOportunidade } from "@/components/vendas/AbrirOportunidade";
-import { apiClient } from "@/lib/api/client";
-import { linhasDeParcelas, type Situacao, type VendaDaCarteira } from "@/lib/financas/clientes";
+import { linhasDeParcelas, type Situacao } from "@/lib/financas/clientes";
 import { hoje, mesCurto, mesValido } from "@/lib/financas/formato";
-import { ArrowLeft, UsersThree, Warning } from "@/lib/ui/icons";
+import { ArrowLeft, Plus, UsersThree, Warning } from "@/lib/ui/icons";
+import { pedirNovaVenda, pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 
 import { SITUACOES } from "./clientes/pecas";
 import { TabelaDeClientes } from "./clientes/TabelaDeClientes";
 import { TabelaDeParcelas } from "./clientes/TabelaDeParcelas";
 import { EditarLancamento } from "./EditarLancamento";
 import { GerirParcela } from "./GerirParcela";
+import { useCarteiraDeVendas } from "./ParcelaDoLancamento";
 
 /** O endereço aceita `?situacao=vencidas` (o link do alerta) e o nome interno. */
 const lerSituacao = (v: string | null): Situacao | null =>
@@ -40,13 +39,7 @@ const lerSituacao = (v: string | null): Situacao | null =>
 export function Clientes() {
   const [params, setParams] = useSearchParams();
   const [gerindo, setGerindo] = useState<string | null>(null);
-  const [vendaAberta, setVendaAberta] = useState<string | null>(null);
-  const consulta = useQuery({
-    queryKey: ["financas", "clientes"],
-    queryFn: async () =>
-      (await apiClient.get<{ data: { vendas: VendaDaCarteira[] } }>("/api/v1/financas/clientes"))
-        .data.vendas,
-  });
+  const consulta = useCarteiraDeVendas();
   const dia = hoje();
   const linhas = useMemo(() => linhasDeParcelas(consulta.data ?? [], dia), [consulta.data, dia]);
 
@@ -71,6 +64,16 @@ export function Clientes() {
     ? (linhas.find((l) => l.venda.contact_id === cliente)?.venda.cliente ?? "Cliente")
     : null;
 
+  const novaVenda = (
+    <Button
+      variant="secondary"
+      onClick={() => pedirNovaVenda(cliente && nome ? { cliente: { id: cliente, nome } } : {})}
+    >
+      <Plus size={16} weight="bold" aria-hidden />
+      Nova venda
+    </Button>
+  );
+
   return (
     <Page wide>
       <div className="titulo-com-seletor fi-capa">
@@ -84,6 +87,7 @@ export function Clientes() {
         </div>
         {cliente ? (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {novaVenda}
             <Button
               variant="secondary"
               className="flex-1"
@@ -103,14 +107,17 @@ export function Clientes() {
             </Link>
           </div>
         ) : (
-          <Segmented
-            value={verParcelas ? "parcelas" : "clientes"}
-            onChange={(v) => mudar({ ver: v === "parcelas" ? v : null, v: null })}
-            options={[
-              { value: "clientes", label: "Por cliente" },
-              { value: "parcelas", label: "Todas as parcelas" },
-            ]}
-          />
+          <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap">
+            {novaVenda}
+            <Segmented
+              value={verParcelas ? "parcelas" : "clientes"}
+              onChange={(v) => mudar({ ver: v === "parcelas" ? v : null, v: null })}
+              options={[
+                { value: "clientes", label: "Por cliente" },
+                { value: "parcelas", label: "Todas as parcelas" },
+              ]}
+            />
+          </div>
         )}
       </div>
 
@@ -132,14 +139,11 @@ export function Clientes() {
           <EmptyState
             icon={<UsersThree size={30} />}
             title="Nenhuma parcela ainda"
-            action={
-              <Link className="fi-btn fi-btn--primary fi-btn--sm" to="/app/clientes?visao=vendas">
-                Ir para Vendas
-              </Link>
-            }
+            action={novaVenda}
           >
-            Registre a venda no CRM com as parcelas (ou um contrato com prazo) e elas aparecem aqui
-            sozinhas. Uma entrada lançada nas Finanças também aparece, se tiver o cliente escolhido.
+            Lance a primeira venda, paga ou prevista, à vista, parcelada ou por contrato: ela
+            aparece aqui, no Mês, no Ano, nas Faturas e nos Lançamentos. Uma entrada lançada nas
+            Finanças também aparece, se tiver o cliente escolhido.
           </EmptyState>
         </Card>
       ) : (
@@ -175,7 +179,7 @@ export function Clientes() {
               parcelaEmDestaque={parcelaPedida}
               aoMudarSituacao={(s) => mudar({ situacao: s })}
               aoGerir={setGerindo}
-              aoAbrirVenda={setVendaAberta}
+              aoAbrirVenda={(id) => pedirPagamentoDaOportunidade(id)}
             />
           )}
         </>
@@ -191,12 +195,9 @@ export function Clientes() {
         aoFechar={() => setGerindo(null)}
         aoAbrirVenda={(id) => {
           setGerindo(null);
-          setVendaAberta(id);
+          pedirPagamentoDaOportunidade(id);
         }}
       />
-      {vendaAberta ? (
-        <AbrirOportunidade leadId={vendaAberta} aoFechar={() => setVendaAberta(null)} />
-      ) : null}
     </Page>
   );
 }

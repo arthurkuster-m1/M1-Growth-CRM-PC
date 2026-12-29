@@ -1,15 +1,12 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-
-import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { DialogoDaVenda, type DadosDaVenda } from "@/components/vendas/DialogoDaVenda";
+import { useQuery } from "@tanstack/react-query";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { Plus } from "@/lib/ui/icons";
 import { nomeDaVenda, type Venda } from "@/lib/vendas";
+import { pedirNovaVenda, pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 
 const reais = (c: number) => moedaDoNumero(c / 100);
 const dataBr = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "—");
@@ -29,8 +26,6 @@ export function VendasDoCliente({
   semTitulo?: boolean;
 }) {
   const t = useT();
-  const queryClient = useQueryClient();
-  const [editando, setEditando] = useState<Venda | "nova" | null>(null);
   const consulta = useQuery({
     queryKey: ["vendas-do-cliente", contactId],
     retry: false,
@@ -62,25 +57,6 @@ export function VendasDoCliente({
     return s + p.filter((x) => x.status === "prevista").reduce((a, x) => a + x.amount_cents, 0);
   }, 0);
 
-  async function atualizar() {
-    await queryClient.invalidateQueries({ queryKey: ["vendas-do-cliente", contactId] });
-    await queryClient.invalidateQueries({ queryKey: ["vendas"] });
-    await queryClient.invalidateQueries({ queryKey: ["clientes"] });
-  }
-
-  async function salvar(v: DadosDaVenda): Promise<boolean> {
-    try {
-      const { id, contact_id, ...resto } = v;
-      if (id) await apiClient.patch(`/api/v1/vendas/${id}`, resto);
-      else await apiClient.post("/api/v1/vendas", { contact_id, currency: "BRL", ...resto });
-      await atualizar();
-      return true;
-    } catch (e) {
-      showApiError(e);
-      return false;
-    }
-  }
-
   const linha = (v: Venda) => {
     const parcelas = (v.parcelas ?? []).filter((p) => p.status !== "cancelada");
     const pagas = parcelas.filter((p) => p.status === "recebida").length;
@@ -88,7 +64,7 @@ export function VendasDoCliente({
       <li key={v.id}>
         <button
           type="button"
-          onClick={() => setEditando(v)}
+          onClick={() => pedirPagamentoDaOportunidade(v.id)}
           className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2 text-left hover:bg-secondary/50"
         >
           <span className="min-w-0">
@@ -119,13 +95,19 @@ export function VendasDoCliente({
   return (
     <section className={semTitulo ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 py-3"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {semTitulo ? (
-          <span />
-        ) : (
+        {semTitulo ? null : (
           <h3 className="text-xs font-medium tracking-wide text-text-muted uppercase">
             {t("Vendas")}
           </h3>
         )}
+        <button
+          type="button"
+          onClick={() => pedirNovaVenda({ cliente: { id: contactId, nome: nome ?? "" } })}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+        >
+          <Plus size={15} weight="bold" aria-hidden />
+          Nova venda
+        </button>
       </div>
 
       {realizadas.length > 0 || interesse.length > 0 ? (
@@ -162,30 +144,6 @@ export function VendasDoCliente({
           <ul className="grid grid-cols-1 gap-1.5">{interesse.map(linha)}</ul>
         )}
       </div>
-
-      {editando ? (
-        <DialogoDaVenda
-          key={editando === "nova" ? "nova" : editando.id}
-          modo={editando === "nova" ? "oportunidade" : "venda"}
-          venda={editando === "nova" ? null : editando}
-          contatoInicial={{ contact_id: contactId, nome: nome ?? "" }}
-          clientes={[]}
-          aoFechar={() => setEditando(null)}
-          aoSalvar={salvar}
-          aoApagar={
-            editando !== "nova"
-              ? async () => {
-                  try {
-                    await apiClient.delete(`/api/v1/vendas/${editando.id}`);
-                    await atualizar();
-                  } catch (e) {
-                    showApiError(e);
-                  }
-                }
-              : undefined
-          }
-        />
-      ) : null}
     </section>
   );
 }

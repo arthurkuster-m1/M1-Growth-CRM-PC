@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { redirect, usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { ClientesCRM } from "@/components/clientes/ClientesCRM";
@@ -11,6 +11,7 @@ import { ListasDeClientes } from "@/components/listas/ListasDeClientes";
 import { VendasCRM } from "@/components/vendas/VendasCRM";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { usePlanoAbre } from "@/hooks/auth/usePlano";
+import { usePodeVerFinancas } from "@/hooks/auth/usePodeVerFinancas";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -25,7 +26,7 @@ const VISOES_DA_UNICA = ["clientes", "vendas", "listas", "avancado", "lixeira"] 
 /**
  * A página CRM: três visões do mesmo negócio, nesta ordem — e abre SEMPRE em Oportunidades.
  *  - Oportunidades: os negócios de cada funil/campanha, em quadro ou lista.
- *  - Vendas: os pagamentos e as parcelas.
+ *  - Vendas: os pagamentos e as parcelas. Quem entra nas Finanças vai para Financeiro › Clientes.
  *  - Clientes: as pessoas (o lead é o cliente), com o ciclo de vida.
  *  - Lixeira: os clientes excluídos nos últimos 7 dias (restaurar ou apagar de vez).
  * Cada visão tem as próprias visualizações salvas, filtros e colunas (o motor das Tarefas).
@@ -40,6 +41,13 @@ export function PaginaDoCRM() {
   return useModeloDeCrm().tipo === "simples" ? <CrmSimples /> : <CrmCompleto />;
 }
 
+const CLIENTES_DO_FINANCEIRO = "/app/financas/clientes";
+
+/** Link antigo para as vendas do CRM: vai direto para o lugar novo. */
+function LevarAoFinanceiro(): null {
+  redirect(CLIENTES_DO_FINANCEIRO);
+}
+
 function CrmCompleto() {
   const t = useT();
   const caminho = usePathname();
@@ -50,6 +58,8 @@ function CrmCompleto() {
   const { recursos, lista_unica: unica } = useModeloDeCrm();
   const podeVerVendas = daEquipe && recursos.vendas;
 
+  // As vendas se gerem no Financeiro. Quem não entra lá (a equipe de atendimento) consulta por aqui.
+  const vendasNoFinanceiro = usePodeVerFinancas();
   const planoTemAutomacoes = usePlanoAbre("/app/automacoes");
   const podeVerListas = ROLE_RANK[role] >= ROLE_RANK.manager && planoTemAutomacoes;
 
@@ -60,7 +70,10 @@ function CrmCompleto() {
   const alvo = unica && pedida === "oportunidades" ? "avancado" : pedida;
   const visao: Visao =
     visoes.find(
-      (v) => v === alvo && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe) &&
+      (v) =>
+        v === alvo &&
+        (v !== "vendas" || podeVerVendas) &&
+        (v !== "lixeira" || daEquipe) &&
         (v !== "listas" || podeVerListas),
     ) ?? inicial;
 
@@ -97,8 +110,14 @@ function CrmCompleto() {
             role="tab"
             aria-selected={visao === a.id}
             // Cada visão tem os próprios funis e abas: trocar de visão limpa o resto da URL.
-            href={a.id === inicial ? caminho : `${caminho}?visao=${a.id}`}
-            replace
+            href={
+              a.id === "vendas" && vendasNoFinanceiro
+                ? CLIENTES_DO_FINANCEIRO
+                : a.id === inicial
+                  ? caminho
+                  : `${caminho}?visao=${a.id}`
+            }
+            replace={!(a.id === "vendas" && vendasNoFinanceiro)}
             scroll={false}
             className={cn(
               "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
@@ -116,7 +135,13 @@ function CrmCompleto() {
         {visao === "oportunidades" || visao === "avancado" ? (
           <ClientesCRM key="oportunidades" modo="oportunidades" />
         ) : null}
-        {visao === "vendas" ? <VendasCRM key="vendas" /> : null}
+        {visao === "vendas" ? (
+          vendasNoFinanceiro ? (
+            <LevarAoFinanceiro />
+          ) : (
+            <VendasCRM key="vendas" />
+          )
+        ) : null}
         {visao === "clientes" ? (
           <ClientesCRM
             key={unica ? "clientes-unica" : "clientes"}

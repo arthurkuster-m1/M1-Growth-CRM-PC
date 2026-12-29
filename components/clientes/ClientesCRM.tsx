@@ -97,6 +97,7 @@ import { useConsultaEmRascunho } from "@/hooks/motor/useConsultaEmRascunho";
 import { useVisoesSalvas } from "@/hooks/motor/useVisoesSalvas";
 import { useVisualizacao } from "@/hooks/motor/useVisualizacao";
 import { apiClient } from "@/lib/api/client";
+import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { lerNumero } from "@/lib/marketing/calculadora";
 import { aplicarConsulta, intervaloDoPeriodo, type CampoConsultavel } from "@/lib/motor/consulta";
@@ -412,7 +413,6 @@ export function ClientesCRM({
   const [vendaAberta, setVendaAberta] = useState<{
     venda: Venda;
     nome: string;
-    modo: "oportunidade" | "venda";
   } | null>(null);
   /** O número do topo que está "aberto": a lista mostra só quem compõe aquele número. */
   const cadenciaDeHoje = useCadenciaDeHoje(comNegocio);
@@ -702,14 +702,10 @@ export function ClientesCRM({
   function abrirFicha(l: Linha, negocioId: string | null = null, aba: AbaDaFicha = "atendimento") {
     setFicha({ contactId: l.contact_id, negocioId, aba });
   }
-  /** Abre o popup da venda (carrega a venda inteira: itens, parcelas, origem…). */
-  async function abrirVenda(
-    l: Linha,
-    vendaId: string,
-    modo: "oportunidade" | "venda" = "oportunidade",
-  ) {
+  /** Abre a oportunidade (ou a ficha, na lista única). */
+  async function abrirVenda(l: Linha, vendaId: string) {
     if (ehUnica) {
-      abrirFicha(l, vendaId, modo === "venda" ? "vendas" : "atendimento");
+      abrirFicha(l, vendaId);
       return;
     }
     try {
@@ -717,7 +713,7 @@ export function ClientesCRM({
         `/api/v1/vendas?contato=${l.contact_id}`,
       );
       const venda = r.data.vendas.find((v) => v.id === vendaId);
-      if (venda) setVendaAberta({ venda, nome: l.nome, modo });
+      if (venda) setVendaAberta({ venda, nome: l.nome });
     } catch (e) {
       showApiError(e);
     }
@@ -917,7 +913,7 @@ export function ClientesCRM({
       await queryClient.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e) {
       if ((e as { code?: string }).code === "comprou_exige_pagamento") {
-        await abrirVenda(l, p.lead_id, "venda");
+        pedirPagamentoDaOportunidade(p.lead_id);
         return;
       }
       showApiError(e);
@@ -2296,7 +2292,7 @@ export function ClientesCRM({
             <button
               key={venda!.id}
               type="button"
-              onClick={() => void abrirVenda(l, venda!.id, "venda")}
+              onClick={() => pedirPagamentoDaOportunidade(venda!.id)}
               title={t("Abrir a venda")}
               className="flex min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-sm hover:bg-secondary"
             >
@@ -3490,6 +3486,7 @@ export function ClientesCRM({
         nome: l.nome,
         titulo: p.titulo || l.nome,
         telefone: l.telefone,
+        email: l.email,
         instagram: insta,
         produto: p.produtos,
         campanha: p.campanha_id ? (campanhasPorId.get(p.campanha_id) ?? "") : "",
@@ -3502,6 +3499,12 @@ export function ClientesCRM({
       },
     ];
   });
+
+  /** O lead continua na sessão mesmo depois de sair da lista filtrada. */
+  const linhaDaSessao = (leadId: string) =>
+    [resultado.linhas, linhas]
+      .map((ls) => ls.find((x) => x.participacao?.lead_id === leadId))
+      .find(Boolean);
 
   // A sessão pode ter um número fixo de leads (configuração); 0 = a lista toda.
   const itensDaSessao =
@@ -3987,7 +3990,7 @@ export function ClientesCRM({
           passosDeCadencia={cadenciaDeHoje.porLead}
           etapasDe={(funilId) => etapasDoFunil(funilId)}
           aoMoverEtapa={(item, etapaId) => {
-            const linha = resultado.linhas.find((x) => x.participacao?.lead_id === item.leadId);
+            const linha = linhaDaSessao(item.leadId);
             if (linha?.participacao) escolherEtapa(linha, linha.participacao, etapaId);
           }}
           aoFechar={() => setProspectando(false)}
@@ -3997,7 +4000,7 @@ export function ClientesCRM({
           }}
           fichaUnica={ehUnica}
           aoAbrirOportunidade={(i) => {
-            const linha = resultado.linhas.find((x) => x.participacao?.lead_id === i.leadId);
+            const linha = linhaDaSessao(i.leadId);
             setProspectando(false);
             if (linha) void abrirVenda(linha, i.leadId);
           }}
@@ -4044,7 +4047,6 @@ export function ClientesCRM({
       {vendaAberta ? (
         <DialogoDaVenda
           key={vendaAberta.venda.id}
-          modo={vendaAberta.modo}
           venda={vendaAberta.venda}
           contatoInicial={{ contact_id: vendaAberta.venda.contact_id, nome: vendaAberta.nome }}
           clientes={[]}

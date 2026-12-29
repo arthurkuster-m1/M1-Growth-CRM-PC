@@ -1,5 +1,6 @@
 "use client";
 
+import { pedirNovaVenda } from "@/lib/vendas-cliente";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "@/components/financas/rota";
 import {
@@ -496,6 +497,19 @@ export function Lancar() {
                 rotuloCriar="Criar categoria"
               />
             </Field>
+          )}
+          {tipo === "entrada" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary/60 p-3 text-sm">
+              <span className="min-w-0 flex-1 basis-48">
+                É uma venda? Com cliente, produto e parcelas, use a Nova venda.
+              </span>
+              <Button
+                variant="secondary"
+                onClick={() => pedirNovaVenda({ aoGravar: () => void carregarRecentes() })}
+              >
+                Nova venda
+              </Button>
+            </div>
           )}
           {tipo === "entrada" && <CampoDoCliente valor={clienteId} aoMudar={setClienteId} />}
           {tipo === "entrada" && clienteId && <ParcelasEmAbertoDoCliente cliente={clienteId} />}

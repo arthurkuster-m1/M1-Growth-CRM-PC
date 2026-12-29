@@ -251,7 +251,10 @@ export function ConfigDaProspeccaoDialog({
             "border-l-green-500",
             null,
             <div className="grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
-              {PROPRIEDADES_DA_PROSPECCAO.map((p) =>
+              {/* Telefone e comentário ficam sempre no alto: não se escondem. */}
+              {PROPRIEDADES_DA_PROSPECCAO.filter(
+                (p) => p !== "telefone" && p !== "comentarios",
+              ).map((p) =>
                 caixa(rotuloDaPropriedade[p], c.propriedades[p], (v) =>
                   setC({ ...c, propriedades: { ...c.propriedades, [p]: v } }),
                 ),
@@ -323,6 +326,7 @@ export function ConfigDaProspeccaoDialog({
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
+                          ["agenda", t("Abrir a agenda para marcar")],
                           ["pedeData", t("Perguntar a data do retorno")],
                           ["exigeComentario", t("Pedir o que foi conversado")],
                           ["perde", t("Encerra como perdido")],

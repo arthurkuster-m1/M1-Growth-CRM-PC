@@ -19,6 +19,8 @@ import {
   X,
 } from "@/lib/ui/icons";
 import { usePopover } from "@/components/financas/kit/popover";
+import { pagarLancamento, semParcelaRepetida } from "@/lib/financas/parcela-da-venda";
+import { pedirNovaVenda } from "@/lib/vendas-cliente";
 import {
   Badge,
   Button,
@@ -35,8 +37,6 @@ import {
   useToast,
 } from "@/components/financas/kit";
 import {
-  atualizarLancamento,
-  patchPagar,
   listarLancamentos,
   listarParaHistorico,
   listarPorFatura,
@@ -335,6 +335,16 @@ export function Mes() {
               { value: "entrada", label: "Entradas" },
             ]}
           />
+          {vista === "entrada" && (
+            <Button
+              block
+              onClick={() => pedirNovaVenda({ aoGravar: recarregar })}
+              data-testid="nova-venda"
+            >
+              <Plus size={16} weight="bold" aria-hidden />
+              Nova venda
+            </Button>
+          )}
           <Categorias
             r={r}
             vista={vista}
@@ -1339,10 +1349,10 @@ export function Tabela({
   const toast = useToast();
   const [pagando, setPagando] = useState<Set<string>>(new Set());
   const pagar = async (ls: Lancamento[]) => {
-    const alvo = ls.filter((l) => l.status === "pendente");
+    const alvo = semParcelaRepetida(ls.filter((l) => l.status === "pendente"));
     if (alvo.length === 0) return;
     setPagando((s) => new Set([...s, ...alvo.map((l) => l.id)]));
-    const { ok, falhas } = await emLotes(alvo, (l) => atualizarLancamento(l.id, patchPagar(l)));
+    const { ok, falhas } = await emLotes(alvo, pagarLancamento);
     setPagando(new Set());
     if (ok) toast(`${ok} ${ok === 1 ? "lançamento marcado" : "lançamentos marcados"} como pago.`);
     if (falhas.length) toast(`Não consegui marcar ${falhas.length}: ${falhas[0]}`);
@@ -1564,11 +1574,17 @@ export function Tabela({
                 disabled={pagando.has(l.id)}
                 onClick={(e) => {
                   e.stopPropagation();
-                  void pagar([l]);
+                  // A venda abre a parcela: confere valor, dia e forma antes de dar baixa.
+                  if (l.origem === "venda") onAbrir(l);
+                  else void pagar([l]);
                 }}
-                aria-label={`Marcar ${nome}, ${brl(Math.abs(i.valor))} como pago`}
+                aria-label={
+                  l.origem === "venda"
+                    ? `Receber ${nome}, ${brl(Math.abs(i.valor))}`
+                    : `Marcar ${nome}, ${brl(Math.abs(i.valor))} como pago`
+                }
               >
-                {pagando.has(l.id) ? "…" : "Pagar"}
+                {pagando.has(l.id) ? "…" : l.origem === "venda" ? "Receber" : "Pagar"}
               </button>
             </span>
           ) : (

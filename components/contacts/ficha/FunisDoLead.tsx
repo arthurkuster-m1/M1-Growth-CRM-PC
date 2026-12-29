@@ -528,7 +528,7 @@ function CartaoDoFunil({
                 <li key={v.id} className="min-w-0">
                   <button
                     type="button"
-                    onClick={() => setEditandoVenda(v)}
+                    onClick={() => pedirPagamentoDaOportunidade(v.id, undefined, () => void recarregar())}
                     className="flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm hover:bg-secondary"
                   >
                     <span className="min-w-0 truncate" title={nomeDaVenda(v)}>

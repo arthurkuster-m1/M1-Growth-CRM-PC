@@ -2,6 +2,7 @@
  * A VENDA DO CRM SIMPLES: o que a pessoa preenche no balcão ("corte, R$ 50, pago no Pix") vira o
  * corpo da venda de sempre (`POST/PATCH /api/v1/vendas`). Puro, para a conta ser testada sem tela.
  */
+import { parcelasDoContrato } from "@/lib/vendas-contrato";
 import {
   ajustarParcelasAoTotal,
   gerarParcelas,
@@ -9,7 +10,7 @@ import {
   type Venda,
 } from "@/lib/vendas";
 
-export const MODOS_DE_PAGAMENTO = ["pago", "depois", "parcelado"] as const;
+export const MODOS_DE_PAGAMENTO = ["pago", "depois", "parcelado", "mensal"] as const;
 export type ModoDePagamento = (typeof MODOS_DE_PAGAMENTO)[number];
 
 export interface ItemDoFormulario {
@@ -26,17 +27,23 @@ export interface VendaDoFormulario {
   dia: string;
   modo: ModoDePagamento;
   forma: string;
-  /** "Vai pagar depois": quando. "Parcelado": o dia da primeira parcela. */
+  /** "Vai pagar depois": quando. "Parcelado" e "mensal": o dia da primeira parcela. */
   vencimento: string;
   parcelas: number;
-  /** "Parcelado": a primeira já foi paga no atendimento. */
+  /** "Parcelado" e "mensal": a primeira já foi paga. */
   entradaPaga: boolean;
+  /** "Mensal": quantos meses tem o contrato; nulo = sem prazo para acabar. */
+  meses?: number | null;
   responsavel: string;
   observacao: string;
 }
 
 export const totalDosItens = (itens: readonly ItemDoFormulario[]) =>
   itens.reduce((s, i) => s + (i.centavos ?? 0), 0);
+
+/** Entra dinheiro já no registro (então a forma e o responsável são obrigatórios). */
+export const recebeAgora = (v: Pick<VendaDoFormulario, "modo" | "entradaPaga">) =>
+  v.modo === "pago" || (v.modo !== "depois" && v.entradaPaga);
 
 /** O que falta preencher, em português; vazio = pode registrar. */
 export function problemasDaVenda(v: VendaDoFormulario): string[] {
@@ -45,9 +52,8 @@ export function problemasDaVenda(v: VendaDoFormulario): string[] {
   else if (v.itens.some((i) => i.centavos === null)) faltas.push("Diga o valor de cada item.");
   else if (totalDosItens(v.itens) <= 0) faltas.push("O valor precisa ser maior que zero.");
   if (!v.dia) faltas.push("Escolha o dia do atendimento.");
-  const recebeAgora = v.modo === "pago" || (v.modo === "parcelado" && v.entradaPaga);
-  if (recebeAgora && !v.forma) faltas.push("Escolha a forma de pagamento.");
-  if (recebeAgora && !v.responsavel) faltas.push("Escolha quem atendeu.");
+  if (recebeAgora(v) && !v.forma) faltas.push("Escolha a forma de pagamento.");
+  if (recebeAgora(v) && !v.responsavel) faltas.push("Escolha quem atendeu.");
   if (v.modo !== "pago" && !v.vencimento) faltas.push("Escolha quando vai pagar.");
   return faltas;
 }
@@ -81,7 +87,17 @@ export function pagamentosDaVenda(v: VendaDoFormulario): PagamentoParaGravar[] {
       },
     ];
   }
-  return gerarParcelas(total, v.parcelas, v.vencimento).map((p, i) => ({
+  // Mensal: o valor é o de cada mês. Sem prazo, nascem só a paga (se houver) e a próxima; as outras
+  // o sistema cria todo mês.
+  const parcelas =
+    v.modo === "mensal"
+      ? parcelasDoContrato([], {
+          meses: v.meses ?? (v.entradaPaga ? 2 : 1),
+          valorCents: total,
+          inicio: v.vencimento,
+        })
+      : gerarParcelas(total, v.parcelas, v.vencimento);
+  return parcelas.map((p, i) => ({
     number: p.number,
     due_on: p.due_on,
     amount_cents: p.amount_cents,
@@ -131,6 +147,14 @@ export function corpoDaVenda(v: VendaDoFormulario, pagamentos: PagamentoParaGrav
     notes: v.observacao.trim(),
     ...(v.forma ? { payment_method: v.forma } : {}),
     ...(v.responsavel ? { responsavel_id: v.responsavel } : {}),
+    ...(v.modo === "mensal"
+      ? {
+          is_recurring: true,
+          recurrence_active: true,
+          recurrence_ahead: 1,
+          recurrence_months: v.meses ?? null,
+        }
+      : {}),
     pagamentos,
   };
 }

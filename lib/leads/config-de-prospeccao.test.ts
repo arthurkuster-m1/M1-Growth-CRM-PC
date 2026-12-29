@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CONFIG_PADRAO_DA_PROSPECCAO,
+  TIPOS_DE_PROSPECCAO,
+  carregarConfigDaProspeccao,
+  salvarConfigDaProspeccao,
   resultadosAtivosDaConfig,
   resultadosPadraoDoTipo,
 } from "./config-de-prospeccao";
@@ -56,5 +59,49 @@ describe("fila Ligar hoje com a cadência", () => {
   it("desligada nas configurações, a cadência não entra", () => {
     const fila = { ...CONFIG_PADRAO_DA_PROSPECCAO.fila, cadencia: false };
     expect(prioridadeDaFila(lead, "2026-10-28", Date.now(), fila, 0)).toBeNull();
+  });
+});
+
+describe("Fazer agendamento na prospecção", () => {
+  let guardado: string | null = null;
+  beforeEach(() => {
+    guardado = null;
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () => guardado,
+        setItem: (_k: string, v: string) => {
+          guardado = v;
+        },
+      },
+    });
+  });
+  const rotulos = () =>
+    carregarConfigDaProspeccao().resultadosPorTipo.ligacao.map((r) => r.rotulo);
+
+  it("é um dos resultados de todos os tipos", () => {
+    for (const tipo of TIPOS_DE_PROSPECCAO)
+      expect(resultadosPadraoDoTipo(tipo).filter((r) => r.agenda)).toHaveLength(1);
+  });
+  it("quem já tinha a lista guardada ganha o botão, sem perder a ordem dele", () => {
+    guardado = JSON.stringify({
+      resultadosPorTipo: {
+        ligacao: [
+          { id: "decisor", rotulo: "Decisor", ativo: true },
+          { id: "retornar", rotulo: "Retorno", ativo: true },
+        ],
+      },
+    });
+    expect(rotulos()).toEqual(["Decisor", "Fazer agendamento", "Retorno"]);
+  });
+  it("quem apagou o botão depois fica sem ele", () => {
+    const c = carregarConfigDaProspeccao();
+    salvarConfigDaProspeccao({
+      ...c,
+      resultadosPorTipo: {
+        ...c.resultadosPorTipo,
+        ligacao: c.resultadosPorTipo.ligacao.filter((r) => !r.agenda),
+      },
+    });
+    expect(rotulos()).not.toContain("Fazer agendamento");
   });
 });

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import type { ClienteDaLista } from "@/app/api/v1/clientes/route";
 import { BlocoRecolhivel } from "@/components/agenda/BlocoRecolhivel";
+import { ComentarioRapido } from "@/components/clientes/ComentarioRapido";
 import { CompromissosDoLead } from "@/components/agenda/CompromissosDoLead";
 import { BotaoWhatsApp } from "@/components/clientes/BotaoWhatsApp";
 import { MenuDaFichaUnica } from "@/components/clientes/MenuDaFichaUnica";
@@ -48,6 +49,8 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { COR_DO_CICLO, ehCicloDeVida, ROTULO_DO_CICLO } from "@/lib/ciclo-de-vida";
 import { criarNegocio } from "@/lib/clientes/criar-negocio";
+import { parcelasVivas } from "@/lib/crm/venda-simples";
+import { pedirNovaVenda, pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { negocioAtual } from "@/lib/clientes/negocio-atual";
 import { copyToClipboard } from "@/lib/clipboard";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
@@ -255,7 +258,6 @@ function FichaAberta(props: Props) {
             aoTrocarResponsavel={(id) => {
               if (cliente.participacoes.length <= 1) void mudarDono(id);
             }}
-            aoFaltarPagamento={() => setAba("vendas")}
             embutir={corpo}
           />
         ) : (
@@ -328,6 +330,7 @@ function Corpo({
   const [acaoAberta, setAcaoAberta] = useState(false);
   const [pedidoDeTarefa, setPedidoDeTarefa] = useState(0);
   const [pedidoDeNota, setPedidoDeNota] = useState(false);
+  const [comentario, setComentario] = useState("");
   // Aba já visitada fica montada (escondida): o que foi digitado não se perde ao trocar.
   const [visitadas, setVisitadas] = useState<ReadonlySet<AbaDaFicha>>(new Set([aba]));
   const [agora] = useState(() => Date.now());
@@ -387,6 +390,21 @@ function Corpo({
       ).data.melhor,
   });
 
+  /** O comentário mora no negócio: quem ainda não tem um ganha o primeiro (como na lista). */
+  async function comentarSemNegocio() {
+    if (!comentario.trim()) return;
+    try {
+      const id = await criarNegocio({
+        contactId,
+        nome,
+        responsavelId: cliente.dono_user_id,
+      });
+      await apiClient.patch(`/api/v1/vendas/${id}`, { notes: comentario.trim() });
+      await aoRecarregar();
+    } catch (e) {
+      showApiError(e);
+    }
+  }
   async function gravarContato(corpo: Record<string, unknown>): Promise<boolean> {
     try {
       await atualizar.mutateAsync(corpo);
@@ -450,7 +468,14 @@ function Corpo({
     .reduce((s, v) => s + valorPrevistoDaVenda(v), 0);
   const nomeDoNegocio = (v: Venda) => nomeDaVenda(v) || v.funil || t("Negócio");
 
-  const semNegocioAberto = !venda || !aberto;
+  /** "Venda": fecha o negócio aberto que ainda não tem venda; nos outros casos, lança uma nova. */
+  const lancarVenda = async () => {
+    await partes?.gravarPendente();
+    const aoGravar = () => void aoRecarregar();
+    if (venda && aberto && parcelasVivas(venda).length === 0)
+      pedirPagamentoDaOportunidade(venda.id, undefined, aoGravar);
+    else pedirNovaVenda({ cliente: { id: contactId, nome }, aoGravar });
+  };
   const convite = (texto: string) => (
     <div className="grid gap-3">
       <p className="text-sm text-muted-foreground">{texto}</p>
@@ -611,6 +636,20 @@ function Corpo({
               )}
             </label>
           </div>
+
+          {/* Como está este lead, numa linha, sempre à vista. */}
+          <div className="min-w-0 sm:col-span-2">
+            {partes ? (
+              partes.comentarios
+            ) : (
+              <ComentarioRapido
+                valor={comentario}
+                aoMudar={setComentario}
+                aoSair={() => void comentarSemNegocio()}
+                desabilitado={!podeEditar}
+              />
+            )}
+          </div>
         </div>
 
         {soLeitura ? null : (
@@ -693,14 +732,7 @@ function Corpo({
                 <CheckSquare size={18} aria-hidden />
                 {t("Tarefa")}
               </button>
-              <button
-                type="button"
-                className={BOTAO}
-                onClick={() => {
-                  if (semNegocioAberto) void aoCriarNegocio("vendas");
-                  else irParaBloco("vendas", "ficha-pagamento");
-                }}
-              >
+              <button type="button" className={BOTAO} onClick={() => void lancarVenda()}>
                 <CurrencyDollar size={18} aria-hidden />
                 {t("Venda")}
               </button>
@@ -837,12 +869,6 @@ function Corpo({
           </div>
           {partes ? (
             <>
-              <BlocoRecolhivel
-                titulo={t("Comentários rápidos")}
-                resumo={p?.comentarios || undefined}
-              >
-                {partes.comentarios}
-              </BlocoRecolhivel>
               <BlocoRecolhivel titulo={t("Lembrete e previsão de fechamento")}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {partes.lembrete}
@@ -894,13 +920,12 @@ function Corpo({
             )}
             {partes.numeros}
             {partes.produtos}
-            <div id="ficha-pagamento">{partes.pagamento}</div>
+            {partes.venda}
             <BlocoRecolhivel
-              titulo={t("Situação da venda")}
+              titulo={t("Andamento do negócio")}
               resumo={t(ROTULO_DA_VENDA[venda.status] ?? venda.status)}
             >
               <div className="grid gap-4">
-                {partes.status}
                 {partes.score}
                 <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                   <CampoLido
@@ -932,11 +957,11 @@ function Corpo({
               {podeEditar ? (
                 <button
                   type="button"
-                  onClick={() => void aoCriarNegocio("vendas")}
+                  onClick={() => void lancarVenda()}
                   className="inline-flex h-11 w-fit items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
                 >
                   <Plus size={15} weight="bold" aria-hidden />
-                  {t("Registrar venda")}
+                  {t("Nova venda")}
                 </button>
               ) : null}
             </div>
