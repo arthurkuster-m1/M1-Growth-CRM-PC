@@ -8,13 +8,14 @@
  *
  * Valores: `texto`/`longo`/`link` = string · `numero` = inteiro ≥ 0 · `dinheiro` = centavos ·
  * `percentual` = 0 a 100 · `escolha` = uma opção · `multipla` = várias opções · `sim_nao` = booleano ·
- * `produtos` = lista de `ProdutoDaFase0`.
+ * `produtos` = lista de `ProdutoDaFase0` · `plano` = `PlanoEditado` (o que a pessoa mudou no plano).
  *
  * Enxugada em 22/12/2026 com o Arthur (de 113 para 43 perguntas). NUNCA apague uma pergunta que já foi
  * ao ar: mova para `ANTIGAS`. O banco só devolve respostas de ids que existem aqui, e a gravação
  * seguinte apagaria de vez a resposta de um id que sumiu.
  */
 import { MODELOS_DE_FECHAMENTO, MOTORES, type ModeloDeFechamento, type MotorId } from "./trilha";
+import { limparPlano } from "./plano-editado";
 import { trilhaDaRegularidade, type ContextoDaTrilha } from "./trilha-calculos";
 
 /** Quando a pergunta é feita: o cliente antes, a agência na reunião, a agência depois. */
@@ -53,7 +54,8 @@ export type TipoDePergunta =
   | "escolha"
   | "multipla"
   | "sim_nao"
-  | "produtos";
+  | "produtos"
+  | "plano";
 
 /** O que a resposta faz: molda o app, alimenta o Dossiê, vira tarefa. */
 export type Efeito = "molda" | "dossie" | "tarefa";
@@ -588,6 +590,7 @@ export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K35", "caminho", "dinheiro", "Custo por mês de indicação e conhecidos", MOLDA),
   q("K36", "caminho", "dinheiro", "Custo por mês de conteúdo", MOLDA),
   q("K37", "caminho", "dinheiro", "Custo por mês de prospecção ativa", MOLDA),
+  q("K38", "caminho", "plano", "O plano editado à mão (foco, etapas e tarefas)", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */
@@ -664,6 +667,8 @@ export function valorValido(p: PerguntaDaFase0, v: unknown): boolean {
         v.every(ehProduto) &&
         v.filter((x) => x.chefe).length <= 1
       );
+    case "plano":
+      return limparPlano(v) !== null;
   }
 }
 
@@ -687,18 +692,20 @@ export function limparResposta(
   if (!valorValido(p, entrada.valor)) return null;
   // Produtos: só os campos conhecidos entram no banco.
   const valor =
-    p.tipo === "produtos"
-      ? (entrada.valor as ProdutoDaFase0[]).map((x) => ({
-          nome: x.nome.trim(),
-          cobranca: x.cobranca,
-          precoCents: x.precoCents,
-          margem: x.margem,
-          vendasMes: x.vendasMes,
-          chefe: x.chefe,
-        }))
-      : typeof entrada.valor === "string"
-        ? entrada.valor.trim()
-        : entrada.valor;
+    p.tipo === "plano"
+      ? limparPlano(entrada.valor)
+      : p.tipo === "produtos"
+        ? (entrada.valor as ProdutoDaFase0[]).map((x) => ({
+            nome: x.nome.trim(),
+            cobranca: x.cobranca,
+            precoCents: x.precoCents,
+            margem: x.margem,
+            vendasMes: x.vendasMes,
+            chefe: x.chefe,
+          }))
+        : typeof entrada.valor === "string"
+          ? entrada.valor.trim()
+          : entrada.valor;
   return { valor, ...(por ? { por } : {}) };
 }
 

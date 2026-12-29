@@ -31,6 +31,7 @@ import {
   type RespostaDaFase0,
   type RespostasDaFase0,
 } from "./onboarding";
+import { planoDasRespostas, type Foco } from "./plano-editado";
 import {
   alvosCombinados,
   atrasoEmMeses,
@@ -310,10 +311,10 @@ export const ehReal = (m: Medida): boolean => m.origem !== "falta" && m.origem !
 
 // ─── o foco ───────────────────────────────────────────────────────────────────────────────────
 
-export type Foco = "validar" | "atendimento" | "vendas" | "leads" | "retencao" | "escala";
+export type { Foco };
 
 export const TITULO_DO_FOCO: Record<Foco, string> = {
-  validar: "Provar que a oferta vende",
+  validar: "Criar a oferta e provar que ela vende",
   atendimento: "Atender rápido e acompanhar cada contato",
   vendas: "Vender melhor para quem já chega",
   leads: "Gerar mais contatos",
@@ -391,6 +392,8 @@ export interface NumeroQueFalta {
 export interface Caminho {
   numeros: NumerosDaEmpresa;
   foco: Foco;
+  /** O foco que os números pedem; difere de `foco` quando a pessoa escolheu outro. */
+  focoSugerido: Foco;
   titulo: string;
   motivo: string;
   /** A meta, o prazo e o que a empresa consegue receber; `null` sem meta ou sem ticket. */
@@ -608,7 +611,9 @@ export function calcularCaminho(
   };
   const plano = planoDaMeta(entrada);
   const alvo = plano === null ? null : Math.max(1, plano.porMes);
-  const foco = decidirFoco(r, n, alvo, boa, plano);
+  const editado = planoDasRespostas(r);
+  const focoSugerido = decidirFoco(r, n, alvo, boa, plano);
+  const foco = editado.foco?.id ?? focoSugerido;
   const vendas = n.vendas.valor;
 
   const convHoje =
@@ -835,16 +840,21 @@ export function calcularCaminho(
   const semTarefas: SemTarefas = {
     numeros: n,
     foco,
-    titulo: TITULO_DO_FOCO[foco],
-    motivo: motivoDoFoco(r, foco, n, {
-      alvo,
-      conv,
-      contatosHoje,
-      contatosNecessarios,
-      mql: mqlDaMeta,
-      fechamento,
-      plano,
-    }),
+    focoSugerido,
+    titulo: editado.foco?.titulo ?? TITULO_DO_FOCO[foco],
+    motivo:
+      editado.foco?.texto ??
+      (foco !== focoSugerido
+        ? `Foco escolhido por vocês. Pelos números, o app sugere: ${TITULO_DO_FOCO[focoSugerido].toLowerCase()}.`
+        : motivoDoFoco(r, foco, n, {
+            alvo,
+            conv,
+            contatosHoje,
+            contatosNecessarios,
+            mql: mqlDaMeta,
+            fechamento,
+            plano,
+          })),
     plano,
     entrada,
     ticketUsado: ticket,
@@ -940,7 +950,7 @@ function motivoDoFoco(
   const p = c.plano;
   switch (foco) {
     case "validar":
-      return "Ainda não há venda que prove a oferta. Dez conversas custam menos que um mês de anúncio e ensinam mais.";
+      return "Ainda não há venda que prove a oferta. Primeiro entender o problema, depois criar a oferta e só então testar em dez conversas, antes de gastar com anúncio.";
     case "retencao":
       if (p && noLimite(p) && v !== null && v >= p.porMes)
         return p.mensal
@@ -1223,7 +1233,9 @@ export type GrupoDaTarefa =
   | "vendas"
   | "parado"
   | "clientes"
-  | "medir";
+  | "medir"
+  /** A tarefa que a pessoa escreveu. */
+  | "minha";
 export const NOME_DO_GRUPO: Record<GrupoDaTarefa, string> = {
   base: "Posicionamento",
   oferta: "Oferta",
@@ -1235,11 +1247,12 @@ export const NOME_DO_GRUPO: Record<GrupoDaTarefa, string> = {
   parado: "Quem está parado",
   clientes: "Pós-venda",
   medir: "Medir",
+  minha: "Sua tarefa",
 };
 
 /**
  * Um PROJETO é o trabalho de uma semana, com as tarefas dele ("Subir a campanha": oferta, roteiro, anúncio e
- * campanha no ar). O que se resolve num dia só, como ligar o Business Manager, é uma COISA CURTA e fica à parte.
+ * campanha no ar). O que se resolve num dia só, como criar um perfil, é uma TAREFA MENOR e fica à parte.
  */
 export interface ProjetoDoCaminho {
   id: GrupoDaTarefa;
@@ -1255,7 +1268,9 @@ const CURTAS: ReadonlySet<string> = new Set(
   ),
 );
 /** O que só se faz com o resto do projeto pronto (ler o anúncio depois de 7 dias no ar): uma semana a mais. */
-const SO_DEPOIS: ReadonlySet<string> = new Set(["05", "11", "35", "44"].map((n) => `F2.CA.${n}`));
+export const SO_DEPOIS: ReadonlySet<string> = new Set(
+  ["05", "11", "35", "44"].map((n) => `F2.CA.${n}`),
+);
 
 /** Dias até o prazo de cada etapa (1ª semana, 2ª semana, semanas 3 e 4). */
 export const PRAZO_DA_ETAPA = { 1: 7, 2: 14, 3: 28 } as const;
@@ -1279,6 +1294,8 @@ export interface TarefaDoCaminho {
   repete?: boolean;
   /** Resolve num dia: não ocupa o foco da semana. */
   curta?: boolean;
+  /** A etapa do plano em que a pessoa a colocou (só as dela). */
+  etapaDoPlano?: string;
 }
 
 const CONTEUDO = { href: "/app/conteudo", rotulo: "Conteúdo" };
@@ -1340,7 +1357,7 @@ function montarTarefas(
     add("02", {
       etapa: 1,
       grupo: "oferta",
-      titulo: "Listar 30 conhecidos que têm o problema",
+      titulo: "Listar 30 conhecidos que têm o problema que a oferta resolve",
       porque: "Dá para validar sem gastar com anúncio.",
       como: "Nome, de onde se conhecem e por que essa pessoa teria interesse.",
       quem: "cliente",
@@ -1868,9 +1885,23 @@ function montarTarefas(
     });
   }
 
+  // ── as que a pessoa escreveu ──
+  for (const t of planoDasRespostas(r).minhas ?? [])
+    lista.push({
+      id: t.id,
+      etapa: 1,
+      grupo: "minha",
+      titulo: t.titulo,
+      porque: "Você colocou no plano desta empresa.",
+      como: "",
+      quem: "ambos",
+      contratada: true,
+      etapaDoPlano: t.etapa,
+    });
+
   // ── os projetos da semana ──
   const TITULO: Partial<Record<GrupoDaTarefa, readonly [string, string]>> = {
-    oferta: ["Provar que a oferta vende", "Dez conversas ensinam mais do que um mês de anúncio."],
+    oferta: ["Validar a oferta", "Dez conversas ensinam mais do que um mês de anúncio."],
     anuncios: [
       d.tudoRodando
         ? "Renovar os anúncios que já rodam"
@@ -1910,7 +1941,8 @@ function montarTarefas(
   // O que o contrato não cobre não pode ser o foco da semana.
   const grupos = naOrdem.filter((g) => TITULO[g] && doGrupo(g).some((t) => t.contratada));
 
-  // Curtas: esta semana. Projetos: um por semana, na ordem; do terceiro em diante, no mês.
+  // Curtas: esta semana. Projetos: um por semana, na ordem; do terceiro em diante, no mês. O preparo que
+  // ainda falta empurra tudo uma semana: quem sabe disso é `semana.ts`.
   const semana = (t: TarefaDoCaminho): EtapaDoCaminho => {
     if (CURTAS.has(t.id)) return 1;
     const i = grupos.indexOf(t.grupo);

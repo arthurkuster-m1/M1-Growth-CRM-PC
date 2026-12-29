@@ -9,6 +9,7 @@ import { CHAVE_DA_TRILHA, type RespostaDaTrilha } from "@/hooks/guia/useTrilhaDo
 import type { PerfilGravado } from "@/lib/guia/tipos";
 
 import { calcularCaminho } from "@/lib/guia/caminho";
+import type { PlanoEditado } from "@/lib/guia/plano-editado";
 import { acaoPorId } from "@/lib/guia/trilha";
 
 const api = vi.hoisted(() => ({
@@ -508,38 +509,105 @@ describe("TarefasDoGuia: a semana", () => {
     K11: { valor: 1_500_000 },
     K9: { valor: 100_000 },
   };
-  const montarSemana = (aoEscolherFoco = vi.fn()) => {
+  const montarSemana = (aoSalvarPlano = vi.fn(), K38?: PlanoEditado) => {
+    const r = { ...respostas, ...(K38 ? { K38: { valor: K38 } } : {}) };
     render(
       <TarefasDoGuia
-        caminho={calcularCaminho(respostas)}
-        trilha={{ ...trilhaVazia, respostas }}
+        caminho={calcularCaminho(r)}
+        trilha={{ ...trilhaVazia, respostas: r }}
         perfil={perfil}
         passosFeitos={new Set()}
-        aoEscolherFoco={aoEscolherFoco}
+        aoSalvarPlano={aoSalvarPlano}
       />,
     );
-    return aoEscolherFoco;
+    return aoSalvarPlano;
   };
 
-  it("um foco só, com as subtarefas; o que é rápido fica nas coisas curtas", () => {
+  it("começa pelo onboarding, com os acessos; vender só vem depois dos estudos e da oferta", () => {
     montarSemana();
     const foco = within(screen.getByRole("region", { name: "Foco da semana" }));
-    expect(foco.getByRole("heading", { name: "Subir a campanha" })).toBeInTheDocument();
-    expect(foco.getAllByRole("listitem").length).toBeGreaterThan(3);
-    expect(foco.queryByText(/Business Manager/)).not.toBeInTheDocument();
-    const curtas = within(screen.getByRole("region", { name: "Coisas curtas" }));
-    expect(curtas.getByText(/Business Manager/)).toBeInTheDocument();
+    expect(foco.getByRole("heading", { name: "Fazer o onboarding" })).toBeInTheDocument();
+    expect(foco.getByText(/Business Manager/)).toBeInTheDocument();
+    const depois = within(screen.getByRole("region", { name: "Depois do foco" }));
+    expect(
+      depois
+        .getAllByRole("region")
+        .slice(0, 3)
+        .map((r) => r.getAttribute("aria-label")),
+    ).toEqual([
+      "Analisar os gargalos e fazer os estudos",
+      "Definir e criar a oferta",
+      "Subir a campanha",
+    ]);
   });
 
   it("o que vem depois fica recolhido, e dá para trazer para a frente", async () => {
     const user = userEvent.setup();
-    const escolher = montarSemana();
+    const salvar = montarSemana();
     const nome = "Chamar conhecidos e pedir indicação";
     const depois = within(screen.getByRole("region", { name: nome }));
     expect(depois.queryByRole("list")).not.toBeInTheDocument();
     await user.click(depois.getByRole("button", { expanded: false }));
-    await user.click(depois.getByRole("button", { name: "Fazer este primeiro" }));
-    expect(escolher).toHaveBeenCalledWith("conhecidos");
+    await user.click(depois.getByRole("button", { name: "Fazer primeiro" }));
+    const { ordem } = salvar.mock.calls[0]![0] as PlanoEditado;
+    expect(ordem!.slice(0, 2)).toEqual(["conhecidos", "onboarding"]);
+  });
+
+  it("edita o foco da semana: nome, tarefa nova e tarefa tirada", async () => {
+    const user = userEvent.setup();
+    const salvar = montarSemana();
+    await user.click(screen.getByRole("button", { name: "Editar o foco da semana" }));
+    const janela = within(screen.getByRole("dialog", { name: "Editar o plano" }));
+    const nome = janela.getByLabelText("Nome da etapa");
+    await user.clear(nome);
+    await user.type(nome, "Reunião de kickoff");
+    await user.click(janela.getByRole("button", { name: "Acrescentar tarefa" }));
+    await user.type(janela.getByLabelText("Título da tarefa"), "Assinar o contrato");
+    await user.click(janela.getByRole("button", { name: /^Tirar: Revisar o Raio-X/ }));
+    await user.click(janela.getByRole("button", { name: "Salvar plano" }));
+    expect(salvar).toHaveBeenCalledWith({
+      etapas: { onboarding: { titulo: "Reunião de kickoff" } },
+      minhas: [{ id: "F2.EU.01", etapa: "onboarding", titulo: "Assinar o contrato" }],
+      tiradas: ["F1.ON.01"],
+    });
+  });
+
+  it("muda a ordem, tira uma etapa e cria outra, que precisa de nome", async () => {
+    const user = userEvent.setup();
+    const salvar = montarSemana();
+    await user.click(screen.getByRole("button", { name: "Editar plano" }));
+    const janela = within(screen.getByRole("dialog", { name: "Editar o plano" }));
+    await user.click(janela.getByRole("button", { name: "Subir: Definir e criar a oferta" }));
+    await user.click(janela.getByRole("button", { name: /^\d+Fazer o onboarding/ }));
+    await user.click(janela.getByRole("button", { name: "Tirar do plano" }));
+    await user.click(janela.getByRole("button", { name: "Acrescentar etapa" }));
+    expect(janela.getByRole("button", { name: "Dê nome a todas as etapas" })).toBeDisabled();
+    await user.type(janela.getByLabelText("Nome da etapa"), "Evento de lançamento");
+    await user.click(janela.getByRole("button", { name: "Salvar plano" }));
+    const p = salvar.mock.calls[0]![0] as PlanoEditado;
+    expect(p.ordem!.slice(0, 3)).toEqual(["criar-oferta", "estudos", "anuncios"]);
+    expect(p.etapas).toEqual({
+      onboarding: { fora: true },
+      "meu-1": { titulo: "Evento de lançamento" },
+    });
+  });
+
+  it("o plano guardado aparece na tela, e volta ao do app com um toque", async () => {
+    const user = userEvent.setup();
+    const salvar = montarSemana(vi.fn(), {
+      ordem: ["meu-1"],
+      etapas: { "meu-1": { titulo: "Evento de lançamento", porque: "Data marcada." } },
+      minhas: [{ id: "F2.EU.01", etapa: "meu-1", titulo: "Reservar o espaço" }],
+      tiradas: ["F2.CA.30"],
+    });
+    const foco = within(screen.getByRole("region", { name: "Foco da semana" }));
+    expect(foco.getByRole("heading", { name: "Evento de lançamento" })).toBeInTheDocument();
+    expect(foco.getByText("Reservar o espaço")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editar plano" }));
+    const janela = within(screen.getByRole("dialog", { name: "Editar o plano" }));
+    expect(janela.getByRole("region", { name: "Tarefas que você tirou" })).toBeInTheDocument();
+    await user.click(janela.getByRole("button", { name: "Voltar ao plano do app" }));
+    expect(salvar).toHaveBeenCalledWith(null);
   });
 
   it("a conta que o app já faz sai da lista da fase, mas continua lá, recolhida", async () => {

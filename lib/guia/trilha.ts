@@ -298,7 +298,7 @@ const FASE_1: readonly AcaoDaTrilha[] = [
     "Analisar gargalos e definir prioridades",
     "A",
     "ag",
-    d(1, 1),
+    d(1, 2),
     "P",
     "Guia › Ideias",
   ),
@@ -307,7 +307,7 @@ const FASE_1: readonly AcaoDaTrilha[] = [
     "Gerar e enviar o plano e o cronograma ao cliente",
     "C",
     "ag",
-    d(1, 1),
+    d(5, 7),
     "C",
     "Cronograma › link público",
     {
@@ -429,7 +429,7 @@ const FASE_1: readonly AcaoDaTrilha[] = [
       ],
     },
   ),
-  a("F1.MK.04", "Configurar as plataformas", "C", "ag", d(8, 11), "C", "Conexões", {
+  a("F1.MK.04", "Configurar as plataformas", "C", "ag", d(2, 5), "C", "Conexões", {
     passo: "P32",
     cfg: [
       ["Meta Ads conectado com Pixel e CAPI por etapa", "P32"],
@@ -541,7 +541,7 @@ const FASE_1: readonly AcaoDaTrilha[] = [
     "Implementar o CRM com os leads e clientes atuais",
     "C",
     "ag",
-    d(11, 14),
+    d(3, 7),
     "C",
     "CRM › Importar leads",
     {

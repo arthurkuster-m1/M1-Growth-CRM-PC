@@ -171,7 +171,7 @@ export function InfoDaTarefa({
           <p>
             <b>Por quê:</b> {caminho.porque}
           </p>
-          <p className="whitespace-pre-line">{caminho.como}</p>
+          {caminho.como ? <p className="whitespace-pre-line">{caminho.como}</p> : null}
         </>
       ) : null}
       {acao?.dica ? <p>{acao.dica}</p> : null}

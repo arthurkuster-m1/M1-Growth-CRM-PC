@@ -30,8 +30,8 @@ describe("rascunho do cronograma", () => {
     expect(Math.min(...f2.map((i) => i.semanaInicio))).toBeGreaterThan(fimF1);
   });
 
-  it("a ação do dia 11 a 14 (CRM) cai na semana 2", () => {
-    expect(itens.find((i) => i.acaoId === "F1.VE.04")).toMatchObject({
+  it("a ação do dia 8 a 11 (processo de vendas) cai na semana 2", () => {
+    expect(itens.find((i) => i.acaoId === "F1.VE.01")).toMatchObject({
       semanaInicio: 2,
       semanaFim: 2,
     });
