@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 
-import { BOTAO, BOTAO_PRINCIPAL, CAMPO, copiarTexto } from "@/components/conteudo/Pecas";
+import { BOTAO, BOTAO_PRINCIPAL, copiarTexto } from "@/components/conteudo/Pecas";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
-import { SelectDoApp } from "@/components/ui/SelectDoApp";
-import { estiloDe } from "@/lib/marketing/estilos-de-lp";
+import { CamposDaSecao } from "@/components/marketing/lps/CamposDaSecao";
+import { COM_CAPA_OPCIONAL, estiloDe } from "@/lib/marketing/estilos-de-lp";
 import {
-  DISPOSICOES,
-  TIPOS_DE_SECAO,
-  type Disposicao,
+  TIPOS_DE_PASSO,
   type EstiloDaPagina,
   type SecaoDaPagina,
   type TipoDeSecao,
@@ -19,8 +17,8 @@ import {
   estruturaDoEstilo,
   estruturaEmTexto,
   novaSecao,
-  ROTULO_DA_DISPOSICAO,
   ROTULO_DA_SECAO,
+  temOpcoes,
 } from "@/lib/marketing/landing-pages-modelos";
 import { randomId } from "@/lib/random-id";
 import { ArrowDown, ArrowUp, CaretDown, CaretRight, Copy, Plus, Trash } from "@/lib/ui/icons";
@@ -48,10 +46,31 @@ export function EstruturaDaLp({
 
   const mudar = (id: string, patch: Partial<SecaoDaPagina>) =>
     aoMudar(secoes.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-  function adicionar() {
-    const nova = novaSecao("livre", randomId());
-    aoMudar([...secoes, nova]);
+  const comCapa = COM_CAPA_OPCIONAL.includes(estilo);
+  /** O que se acrescenta neste estilo: pergunta no quiz, mensagem na conversa, seção no resto. */
+  const doEstilo: TipoDeSecao =
+    comCapa || estilo === "conversa_whatsapp" ? (comCapa ? "pergunta" : "mensagem") : "livre";
+  function adicionar(tipo: TipoDeSecao) {
+    const nova: SecaoDaPagina = {
+      ...novaSecao(tipo, randomId()),
+      ...(tipo === "livre" ? {} : { modo: "exato" }),
+    };
+    // Pergunta e mensagem entram depois da última do mesmo tipo, e não depois da tela final.
+    const depoisDe = secoes.findLastIndex((s) => s.tipo === tipo);
+    const onde = tipo === "livre" || depoisDe < 0 ? secoes.length : depoisDe + 1;
+    aoMudar([...secoes.slice(0, onde), nova, ...secoes.slice(onde)]);
     setAberta(nova.id);
+  }
+  const capa = secoes.find((s) => s.tipo === "capa");
+  async function trocarCapa(ligar: boolean) {
+    if (ligar) {
+      const pronta = estruturaDoEstilo(estilo, randomId).find((s) => s.tipo === "capa");
+      const nova = pronta ?? novaSecao("capa", randomId());
+      aoMudar([nova, ...secoes]);
+      setAberta(nova.id);
+    } else if (await confirmar("Tirar a capa e o que está escrito nela?", "Tirar")) {
+      aoMudar(secoes.filter((s) => s.tipo !== "capa"));
+    }
   }
   function mover(i: number, para: number) {
     const nova = [...secoes];
@@ -60,7 +79,9 @@ export function EstruturaDaLp({
     aoMudar(nova);
   }
   async function apagar(s: SecaoDaPagina) {
-    const temTexto = Boolean(s.titulo.trim() || s.texto.trim() || s.visual.trim());
+    const temTexto = Boolean(
+      s.titulo.trim() || s.texto.trim() || s.visual.trim() || s.opcoes?.some((o) => o.texto.trim()),
+    );
     if (temTexto && !(await confirmar("Apagar esta seção e o que está escrito nela?", "Apagar")))
       return;
     aoMudar(secoes.filter((x) => x.id !== s.id));
@@ -91,7 +112,7 @@ export function EstruturaDaLp({
             <button type="button" onClick={usarEstrutura} className={BOTAO_PRINCIPAL}>
               Usar a estrutura pronta
             </button>
-            <button type="button" onClick={adicionar} className={BOTAO}>
+            <button type="button" onClick={() => adicionar(doEstilo)} className={BOTAO}>
               Começar do zero
             </button>
           </div>
@@ -103,6 +124,31 @@ export function EstruturaDaLp({
   return (
     <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
       <div className="grid grid-cols-1 gap-2">
+        <div className="grid grid-cols-1 gap-1 pb-1">
+          <h3 className="text-base font-semibold">
+            {doEstilo === "pergunta"
+              ? "Capa e perguntas"
+              : doEstilo === "mensagem"
+                ? "Roteiro da conversa"
+                : "Seções da página"}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Toque em um item para escrever o texto exato ou só a ideia, para a IA escrever. Tudo
+            entra nos prompts na hora.
+          </p>
+          {comCapa ? (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={Boolean(capa)}
+                disabled={!podeEditar}
+                onChange={(e) => void trocarCapa(e.target.checked)}
+                className="size-5 shrink-0 accent-primary"
+              />
+              Começar com uma capa
+            </label>
+          ) : null}
+        </div>
         <ol className="grid grid-cols-1 gap-2">
           {secoes.map((s, i) => {
             const estaAberta = aberta === s.id;
@@ -160,89 +206,30 @@ export function EstruturaDaLp({
                   ) : null}
                 </div>
                 {estaAberta ? (
-                  <div className="grid grid-cols-1 gap-4 border-t p-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div className="grid gap-1.5">
-                        <span className="text-sm font-medium">Tipo de seção</span>
-                        <SelectDoApp
-                          aria-label="Tipo de seção"
-                          className={CAMPO}
-                          disabled={!podeEditar}
-                          value={s.tipo}
-                          onChange={(e) => mudar(s.id, { tipo: e.target.value as TipoDeSecao })}
-                        >
-                          {TIPOS_DE_SECAO.map((x) => (
-                            <option key={x} value={x}>
-                              {ROTULO_DA_SECAO[x]}
-                            </option>
-                          ))}
-                        </SelectDoApp>
-                      </div>
-                      <div className="grid gap-1.5">
-                        <span className="text-sm font-medium">Disposição</span>
-                        <SelectDoApp
-                          aria-label="Disposição"
-                          className={CAMPO}
-                          disabled={!podeEditar}
-                          value={s.disposicao}
-                          onChange={(e) =>
-                            mudar(s.id, { disposicao: e.target.value as Disposicao })
-                          }
-                        >
-                          {DISPOSICOES.map((x) => (
-                            <option key={x} value={x}>
-                              {ROTULO_DA_DISPOSICAO[x]}
-                            </option>
-                          ))}
-                        </SelectDoApp>
-                      </div>
-                    </div>
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      Título
-                      <input
-                        value={s.titulo}
-                        maxLength={300}
-                        disabled={!podeEditar}
-                        onChange={(e) => mudar(s.id, { titulo: e.target.value })}
-                        className={cn(CAMPO, "font-normal")}
-                      />
-                    </label>
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      Textos
-                      <textarea
-                        value={s.texto}
-                        rows={5}
-                        maxLength={10_000}
-                        disabled={!podeEditar}
-                        placeholder="O que está escrito: subtítulo, itens, botão…"
-                        onChange={(e) => mudar(s.id, { texto: e.target.value })}
-                        className={cn(CAMPO, "py-2.5 leading-relaxed font-normal")}
-                      />
-                    </label>
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      Visual
-                      <textarea
-                        value={s.visual}
-                        rows={3}
-                        maxLength={4_000}
-                        disabled={!podeEditar}
-                        placeholder="Imagens, cores, movimento, links de referência…"
-                        onChange={(e) => mudar(s.id, { visual: e.target.value })}
-                        className={cn(CAMPO, "py-2.5 leading-relaxed font-normal")}
-                      />
-                    </label>
-                  </div>
+                  <CamposDaSecao
+                    secao={s}
+                    podeEditar={podeEditar}
+                    aoMudar={(patch) => mudar(s.id, patch)}
+                  />
                 ) : null}
               </li>
             );
           })}
         </ol>
-        <div className="grid grid-cols-1 gap-2 sm:flex">
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           {podeEditar && secoes.length < LIMITE ? (
-            <button type="button" onClick={adicionar} className={BOTAO}>
-              <Plus size={16} aria-hidden />
-              Adicionar seção
-            </button>
+            <>
+              {doEstilo === "livre" ? null : (
+                <button type="button" onClick={() => adicionar(doEstilo)} className={BOTAO}>
+                  <Plus size={16} aria-hidden />
+                  {doEstilo === "pergunta" ? "Adicionar pergunta" : "Adicionar mensagem"}
+                </button>
+              )}
+              <button type="button" onClick={() => adicionar("livre")} className={BOTAO}>
+                <Plus size={16} aria-hidden />
+                {doEstilo === "livre" ? "Adicionar seção" : "Outra tela"}
+              </button>
+            </>
           ) : null}
           <button
             type="button"
@@ -306,10 +293,33 @@ function Desenho({
   );
 }
 
+/** O que a pessoa toca ou digita, com as opções já escritas. */
+function Respostas({ secao: s }: { secao: SecaoDaPagina }) {
+  const conversa = s.tipo === "mensagem";
+  if (conversa && !s.resposta) return null;
+  const escritas = temOpcoes(s) ? (s.opcoes ?? []).map((o) => o.texto) : [];
+  const caixas = escritas.length > 0 ? escritas : temOpcoes(s) || !s.resposta ? ["", "", ""] : [""];
+  return (
+    <span className={cn("grid w-full gap-1.5", conversa && "justify-items-end")}>
+      {caixas.map((texto, n) => (
+        <span
+          key={n}
+          className={cn(
+            "block min-h-6 truncate rounded-md border bg-card px-2 text-left text-sm leading-6",
+            conversa && "max-w-full min-w-24 border-transparent bg-primary text-primary-foreground",
+          )}
+        >
+          {texto}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Miolo({ secao: s }: { secao: SecaoDaPagina }) {
-  // Na conversa, a fala da empresa fica à esquerda.
+  // No quiz e na conversa, o texto fica à esquerda.
   const noCentro =
-    s.tipo !== "mensagem" && (s.disposicao === "centro" || s.disposicao === "cartoes");
+    !TIPOS_DE_PASSO.includes(s.tipo) && (s.disposicao === "centro" || s.disposicao === "cartoes");
   const textos = (
     <span className={cn("grid min-w-0 gap-2", noCentro && "justify-items-center text-center")}>
       <span
@@ -330,19 +340,7 @@ function Miolo({ secao: s }: { secao: SecaoDaPagina }) {
           <Barra className="w-28 max-w-full" />
         </>
       )}
-      {s.tipo === "pergunta" || s.tipo === "mensagem" ? (
-        <span className={cn("grid w-full gap-1.5", s.tipo === "mensagem" && "justify-items-end")}>
-          {[0, 1, 2].slice(s.tipo === "mensagem" ? 2 : 0).map((n) => (
-            <span
-              key={n}
-              className={cn(
-                "block h-6 rounded-md border bg-card",
-                s.tipo === "mensagem" && "w-1/2 border-transparent bg-primary",
-              )}
-            />
-          ))}
-        </span>
-      ) : null}
+      {s.tipo === "pergunta" || s.tipo === "mensagem" ? <Respostas secao={s} /> : null}
       {s.tipo === "agenda" ? (
         <span className="grid w-full grid-cols-3 gap-1.5">
           {[0, 1, 2, 3, 4, 5].map((n) => (
@@ -357,7 +355,9 @@ function Miolo({ secao: s }: { secao: SecaoDaPagina }) {
         </span>
       ) : null}
       {COM_BOTAO.includes(s.tipo) ? (
-        <span className="block h-6 w-28 max-w-full rounded-full bg-primary" />
+        <span className="block min-h-6 max-w-full min-w-28 truncate rounded-full bg-primary px-3 text-center text-sm leading-6 text-primary-foreground">
+          {s.botao}
+        </span>
       ) : null}
     </span>
   );

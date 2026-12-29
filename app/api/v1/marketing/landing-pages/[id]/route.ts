@@ -11,6 +11,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { autorizarCampanhas } from "@/lib/marketing/campanhas-servidor";
+import { lerEntradaDaPagina, webhookDaPagina } from "@/lib/marketing/entrada-da-pagina";
 import {
   COLUNAS_DA_PAGINA,
   edicaoDaPaginaSchema,
@@ -25,6 +26,7 @@ import {
   resultadosDasPaginas,
   type AcessoAsPaginas,
 } from "@/lib/marketing/landing-pages-servidor";
+import { basePublicaDaInstalacao } from "@/lib/webhooks/url-publica";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -68,9 +70,10 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
     .maybeSingle();
   if (error) return erroDaPagina(a, error, "Erro ao carregar a landing page.");
   if (!data) return paginaNaoEncontrada(a);
-  const [{ campanhas }, resultados] = await Promise.all([
+  const [{ campanhas }, resultados, entrada] = await Promise.all([
     campanhasDaPagina(a, id),
     resultadosDasPaginas(a, { ...periodo, pagina: id }),
+    lerEntradaDaPagina(a.supabase, a.orgId, data.tecnico, basePublicaDaInstalacao(req)),
   ]);
   return ok(
     {
@@ -81,6 +84,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
         campanha,
         resultado: resultados?.porCampanha.get(`${id}:${campanha_id}`) ?? SEM_RESULTADO,
       })),
+      entrada,
       pode_editar: a.podeEditar,
     },
     { requestId: a.requestId },
@@ -108,9 +112,22 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       );
     }
   }
+  const mudancas: Record<string, unknown> = { ...corpo.data };
+  if (corpo.data.tecnico) {
+    // O webhook da página é do servidor: a ficha regrava `tecnico` inteiro e não pode apagá-lo.
+    const { data: antes, error } = await a.supabase
+      .from("landing_pages")
+      .select("tecnico")
+      .eq("organization_id", a.orgId)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) return erroDaPagina(a, error, "Erro ao salvar a landing page.");
+    const webhook_id = webhookDaPagina(antes?.tecnico);
+    mudancas.tecnico = { ...corpo.data.tecnico, ...(webhook_id ? { webhook_id } : {}) };
+  }
   const { data, error } = await a.supabase
     .from("landing_pages")
-    .update(corpo.data)
+    .update(mudancas)
     .eq("organization_id", a.orgId)
     .eq("id", id)
     .select("id")

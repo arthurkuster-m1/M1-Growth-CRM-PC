@@ -60,6 +60,8 @@ import { ApiError } from "@/lib/api/types";
 import { autorizarCaptacaoParaIA, camposDaCaptacao } from "@/lib/ai/elegibilidade/formulario";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
 import { kickLocalPipeline } from "@/lib/dev/kick-local-pipeline";
+import { completarLeadDaCaptacao } from "@/lib/webhooks/completar-lead";
+import { paginaDoWebhook, paginaNaCampanha } from "@/lib/marketing/entrada-da-pagina";
 import { destinoDoWebhook } from "@/lib/webhooks/destino-do-lead";
 import {
   estamparOrigemMetaDaCaptacao,
@@ -316,7 +318,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const fieldMap = (source.field_map ?? {}) as FieldMap;
   // external_id não é dado do lead — sai do payload antes do mapeamento pra
   // não virar custom_field (o log de recebimento acima preserva o original).
-  const { external_id: _reservedExternalId, ...payloadForMapping } = payload;
+  const { external_id: _reservedExternalId, ...semExternalId } = payload;
+  // `"atualizar": true` (só o booleano): o formulário vem em partes, e o reenvio completa o lead.
+  const { atualizar: _reservadoAtualizar, ...semAtualizar } = semExternalId;
+  const emPartes = externalId !== null && payload["atualizar"] === true;
+  const payloadForMapping = emPartes ? semAtualizar : semExternalId;
   // O mapeamento vem ANTES da deduplicação (era depois) porque o histórico
   // registra os DADOS também do envio repetido — sem isso, o retry de uma
   // ferramenta apareceria na tela como uma linha sem nome nem telefone, e quem
@@ -354,8 +360,20 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     utm: mapped.source_metadata,
   };
 
+  const completar = (leadId: string): Promise<boolean> =>
+    completarLeadDaCaptacao(admin, {
+      organizationId: source.organization_id,
+      webhookSourceId: source.id,
+      leadId,
+      mapeado: mapped,
+      qualificado: veioQualificado(achatarPayload(payload)),
+    });
+  const naoCompletou = () =>
+    fail("internal_error", "Não foi possível completar o lead.", 500, { requestId });
+
   const deduped = await findLeadByExternalId();
   if (deduped) {
+    if (emPartes && !(await completar(deduped.id))) return naoCompletou();
     // Mesmo envio repetido: 200 com o lead existente, nada é recriado — a
     // ferramenta que reenviou recebe sucesso e para de tentar.
     await registrarCaptacao(admin, {
@@ -592,11 +610,28 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
   // De qual campanha o lead veio (formulário ligado a ela, UTM, anúncio ou página). Se casar,
   // ele nasce no funil da campanha; senão entra como sempre entrou.
-  const origemDaCampanha = await resolverOrigemDaCampanha(admin, source.organization_id, {
-    ...sinaisDoPayload(achatarPayload(payload)),
+  const sinais = sinaisDoPayload(achatarPayload(payload));
+  const pagina = await paginaDoWebhook(admin, source.organization_id, source.id);
+  const casada = await resolverOrigemDaCampanha(admin, source.organization_id, {
+    ...sinais,
+    // O endereço cadastrado na página vale mais que o do envio (que pode ser o de teste).
+    paginaUrl: pagina?.url || sinais.paginaUrl,
     campanhaDeDemandaId:
       (source as unknown as { demand_campaign_id?: string | null }).demand_campaign_id ?? null,
   });
+  // Página ainda sem link cadastrado: o webhook já diz qual ela é.
+  const origemDaCampanha =
+    casada?.campanhaId && !casada.landingPageId && pagina
+      ? {
+          ...casada,
+          landingPageId: await paginaNaCampanha(
+            admin,
+            source.organization_id,
+            pagina.id,
+            casada.campanhaId,
+          ),
+        }
+      : casada;
   // O formulário vence a conversa: se o contato já tinha lead nascido de conversa, ele é
   // ATUALIZADO (respostas, UTMs e origem do formulário), não duplicado.
   if (contactId) {
@@ -708,6 +743,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       if (externalId && err.message?.includes("uniq_crm_leads_org_source_external")) {
         const vencedor = await findLeadByExternalId();
         if (vencedor) {
+          if (emPartes && !(await completar(vencedor.id))) return naoCompletou();
           await registrarCaptacao(admin, {
             ...fonteDaCaptacao,
             ...origemDaCaptacao,

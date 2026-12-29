@@ -4,8 +4,11 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import type { DadosDaAgendaDaPagina } from "@/lib/marketing/agenda-da-pagina";
+import type { EscolhaDaEntrada } from "@/lib/marketing/entrada-da-pagina";
 import type {
   EdicaoDaPagina,
+  EntradaDaPagina,
   NovaPagina,
   PaginaCompleta,
   PaginaResumida,
@@ -36,6 +39,8 @@ export interface DadosDaFicha {
   landing_page: PaginaCompleta;
   resultado: ResultadoDaPagina | null;
   usos: UsoDaPagina[];
+  /** O webhook da página; `null` = ainda não foi ligada ao CRM. */
+  entrada: EntradaDaPagina | null;
   pode_editar: boolean;
 }
 
@@ -57,6 +62,18 @@ export function useLandingPages(periodo: PeriodoDasPaginas, ligada = true) {
     erro: consulta.error,
     tentarDeNovo: () => void consulta.refetch(),
   };
+}
+
+/** Os horários livres de verdade, para configurar a agenda da página. */
+export function useAgendaDaPagina(id: string, servico: string, profissional: string) {
+  const busca = new URLSearchParams({ servico, profissional });
+  return useQuery({
+    queryKey: [...RAIZ, "agenda", id, servico, profissional],
+    queryFn: async () =>
+      (await apiClient.get<{ data: DadosDaAgendaDaPagina }>(`${BASE}/${id}/agenda?${busca}`)).data,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
 }
 
 /** A ficha de uma landing page. Sem cache ao sair: reabrir traz sempre o texto que está no banco. */
@@ -143,6 +160,18 @@ export function useAcoesDasLandingPages() {
       } catch (e) {
         showApiError(e);
         return null;
+      }
+    },
+    /** Cria ou muda o webhook da página. Espera a ficha voltar com ele. */
+    mudarEntrada: async (id: string, escolha: EscolhaDaEntrada, criar = false): Promise<void> => {
+      try {
+        const rota = `${BASE}/${id}/entrada`;
+        await (criar ? apiClient.post(rota, escolha) : apiClient.patch(rota, escolha));
+      } catch (e) {
+        showApiError(e);
+      } finally {
+        await qc.invalidateQueries({ queryKey: umaPagina(id) });
+        recarregar();
       }
     },
     apagar: async (id: string): Promise<boolean> => {

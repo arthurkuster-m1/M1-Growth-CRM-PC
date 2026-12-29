@@ -196,6 +196,7 @@ export async function horariosDaPagina(
   empresa: EmpresaDaPagina,
   pedido: { servico: string; profissional: string; de: string },
   agora = new Date(),
+  dias = DIAS_POR_VEZ,
 ): Promise<Record<string, string[]> | null> {
   const equipe = await quemFaz(admin, empresa.id, pedido.servico);
   const escolhidos =
@@ -211,7 +212,7 @@ export async function horariosDaPagina(
         eventTypeId: pedido.servico,
         ownerUserId,
         de: inicioDoDia(de, empresa.fuso),
-        ate: inicioDoDia(somarDias(de, DIAS_POR_VEZ), empresa.fuso),
+        ate: inicioDoDia(somarDias(de, dias), empresa.fuso),
         agora,
       }),
     ),
@@ -316,7 +317,7 @@ async function clienteDaMarcacao(
   return { id: existente.id, outroNome: igual(nomeAtual, pedido.nome) ? null : pedido.nome };
 }
 
-async function jaSeguraDemais(
+export async function jaSeguraDemais(
   admin: Admin,
   orgId: string,
   contactId: string,
@@ -408,12 +409,16 @@ export async function marcarPelaPagina(
   return { ok: true, marcacao: marcacao.publica };
 }
 
-interface MarcacaoLida {
+export interface MarcacaoLida {
   publica: MarcacaoFeita;
   profissionalId: string;
 }
 
-async function lerMarcacao(admin: Admin, orgId: string, id: string): Promise<MarcacaoLida | null> {
+export async function lerMarcacao(
+  admin: Admin,
+  orgId: string,
+  id: string,
+): Promise<MarcacaoLida | null> {
   const { data } = await admin
     .from("calendar_appointments")
     .select("starts_at, ends_at, owner_user_id, event_type_id")
@@ -449,13 +454,23 @@ async function marcacaoJaFeita(
   inicio: string,
 ): Promise<MarcacaoFeita | null> {
   const contato = await encontrarContatoPorTelefoneComBloqueio(admin, orgId, pedido.telefone);
-  if (!contato) return null;
+  return contato ? marcacaoDoContato(admin, orgId, contato.id, pedido.servico, inicio) : null;
+}
+
+/** A marcação que este contato já fez sozinho, deste serviço e neste horário. */
+export async function marcacaoDoContato(
+  admin: Admin,
+  orgId: string,
+  contatoId: string,
+  servicoId: string,
+  inicio: string,
+): Promise<MarcacaoFeita | null> {
   const { data } = await admin
     .from("calendar_appointments")
     .select("id")
     .eq("organization_id", orgId)
-    .eq("contact_id", contato.id)
-    .eq("event_type_id", pedido.servico)
+    .eq("contact_id", contatoId)
+    .eq("event_type_id", servicoId)
     .eq("starts_at", inicio)
     .eq("source", "public_page")
     .in("status", ["pending", "confirmed"])
@@ -482,7 +497,7 @@ async function ocupadoOuDele(
 }
 
 /** O profissional e os gestores ficam sabendo na hora (sino e celular). */
-async function avisarAEquipe(
+export async function avisarAEquipe(
   admin: Admin,
   empresa: EmpresaDaPagina,
   id: string,

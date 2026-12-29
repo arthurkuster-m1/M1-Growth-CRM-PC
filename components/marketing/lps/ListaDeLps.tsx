@@ -20,6 +20,7 @@ import {
   type CampoDaColecao,
 } from "@/components/marketing/campanhas/ColecaoDaCampanha";
 import { LinkComVer } from "@/components/marketing/campanhas/LinkComVer";
+import { SeletorDeCampanha } from "@/components/marketing/lps/EntradaDaLp";
 import {
   enderecoDaLp,
   inteiro,
@@ -397,6 +398,7 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [estilo, setEstilo] = useState<EstiloDaPagina>("");
+  const [campanha, setCampanha] = useState("");
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -409,11 +411,13 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
       url,
       status: url ? "no_ar" : "ideia",
       estilo,
+      ...(campanha ? { campanha_id: campanha } : {}),
     });
     setOcupado(false);
     if (!nova) return;
     toast.success("Landing page criada.");
     setEstilo("");
+    setCampanha("");
     aoFechar();
     router.push(enderecoDaLp(nova.id));
   }
@@ -423,8 +427,8 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
       <DialogContent>
         <DialogTitle>Nova landing page</DialogTitle>
         <DialogDescription>
-          Só o nome é obrigatório. Se ela já está no ar, cole o link: é por ele que o app liga a
-          página às campanhas.
+          Só o nome é obrigatório. O webhook que leva os leads desta página ao CRM é criado junto.
+          Se ela já está no ar, cole o link.
         </DialogDescription>
         <form onSubmit={(e) => void enviar(e)} className="grid grid-cols-1 gap-4">
           <label className="grid gap-1.5 text-sm font-medium">
@@ -446,6 +450,14 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
                 </option>
               ))}
             </SelectDoApp>
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Campanha</span>
+            <SeletorDeCampanha
+              valor={campanha}
+              vazio="Nenhuma por enquanto"
+              aoMudar={setCampanha}
+            />
           </div>
           <label className="grid gap-1.5 text-sm font-medium">
             Link

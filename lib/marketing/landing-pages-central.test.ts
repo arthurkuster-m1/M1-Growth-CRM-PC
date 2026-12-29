@@ -103,7 +103,7 @@ describe("os modelos", () => {
       const texto = m.montar(pagina);
       expect(texto).toContain("Oferta (LP-001)");
       expect(texto).toContain("Donos de clínica");
-      expect(texto).not.toMatch(/undefined|null/);
+      expect(texto.replace(/```js[\s\S]*?```/g, "")).not.toMatch(/undefined|null/);
     }
     expect(estruturaEmTexto(pagina.estrutura)).toContain("1. Topo (primeira tela): Agenda cheia");
   });
@@ -147,7 +147,7 @@ describe("os estilos de site", () => {
     expect(prompt("front", com({ estilo: "typeform_agendamento" }))).toContain(
       "a última etapa é a agenda",
     );
-    expect(prompt("back", com({ estilo: "agendamento" }))).toContain("horario_escolhido");
+    expect(prompt("back", com({ estilo: "agendamento" }))).toContain("lead.agendar");
     expect(prompt("front", p)).toContain("Viu Forms");
     expect(prompt("back", com({ estilo: "conversa_whatsapp" }))).toContain(
       "Peça SEMPRE o WhatsApp",
@@ -163,5 +163,70 @@ describe("os estilos de site", () => {
     const p = com({ estilo: "do_futuro", repositorio: "git/x" });
     expect(p.tecnico.estilo).toBe("");
     expect(p.tecnico.repositorio).toBe("git/x");
+  });
+});
+
+describe("o planejamento da capa e das perguntas", () => {
+  const quiz = (mudar: (s: ReturnType<typeof estruturaDoEstilo>) => typeof s = (s) => s) => {
+    let n = 0;
+    return {
+      ...paginaDaLinha({ ...LINHA, tecnico: { estilo: "typeform" } }),
+      estrutura: mudar(estruturaDoEstilo("typeform", () => `s${n++}`)),
+      recebe_leads: "https://crm.exemplo.test/api/v1/webhooks/in/abc",
+    };
+  };
+  const todos = (p: ReturnType<typeof quiz>) =>
+    MODELOS_DE_PROMPT.map((m) => m.montar(p)).join("\n");
+
+  it("o texto exato, a ideia, as opções e quem fica de fora chegam ao prompt", () => {
+    const texto = todos(
+      quiz((s) => [
+        { ...s[0]!, modo: "exato", titulo: "Agenda cheia em 30 dias", para_quem: "Só clínicas" },
+        {
+          ...novaSecao("pergunta", "p"),
+          modo: "ideia",
+          titulo: "Quanto fatura",
+          resposta: "escolha",
+          opcoes: [{ texto: "Mais de 50 mil" }, { texto: "Menos de 5 mil", fora: true }],
+        },
+      ]),
+    );
+    expect(texto).toContain("1. Capa: Agenda cheia em 30 dias [texto exato]");
+    expect(texto).toContain("Para quem é (linha em itálico): Só clínicas");
+    expect(texto).toContain("2. Pergunta: Quanto fatura [ideia]");
+    expect(texto).toContain("A) Mais de 50 mil\n");
+    expect(texto).toContain("B) Menos de 5 mil (não se encaixa no perfil");
+  });
+
+  it("sem capa, nenhum prompt manda fazer uma", () => {
+    expect(todos(quiz())).toContain("Capa, nesta ordem");
+    const sem = todos(quiz((s) => s.filter((x) => x.tipo !== "capa")));
+    expect(sem).toContain("NÃO tem capa");
+    expect(sem).not.toMatch(/Capa, nesta ordem|itálico da capa|Avise na capa|Capa curta/);
+  });
+
+  it("os campos novos passam na validação, e a estrutura antiga continua valendo", () => {
+    const { estrutura } = quiz();
+    expect(edicaoDaPaginaSchema.parse({ estrutura }).estrutura).toEqual(estrutura);
+    const antiga = [novaSecao("pergunta", "a")];
+    expect(paginaDaLinha({ ...LINHA, estrutura: antiga }).estrutura).toEqual(antiga);
+  });
+
+  it("os prompts de construir e de ligar levam o endereço do CRM desta página", () => {
+    for (const id of ["front", "back"]) {
+      const montar = MODELOS_DE_PROMPT.find((m) => m.id === id)!.montar;
+      expect(montar(quiz())).toContain('const CRM = "https://crm.exemplo.test/');
+      expect(montar({ ...quiz(), recebe_leads: null })).toContain("PARE: esta página ainda não");
+    }
+  });
+
+  it("página com agenda leva a agenda do CRM; sem agenda, não fala dela", () => {
+    const front = MODELOS_DE_PROMPT.find((m) => m.id === "front")!.montar;
+    expect(front(quiz())).not.toContain("functions/api/agenda.js");
+    const texto = front(quiz((s) => [...s, novaSecao("agenda", "ag")]));
+    expect(texto).toContain(
+      'const AGENDA = "https://crm.exemplo.test/api/v1/webhooks/in/abc/agenda"',
+    );
+    expect(texto).toContain("agendamento.html");
   });
 });

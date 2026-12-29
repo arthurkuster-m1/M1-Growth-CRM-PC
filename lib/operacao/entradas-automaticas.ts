@@ -317,6 +317,36 @@ export async function definirEntradaAtiva(
   return semSegredo(updated as unknown as Record<string, unknown>);
 }
 
+/** Troca onde nascem os contatos da entrada: vale para o próximo que chegar. */
+export async function mudarDestinoDaEntrada(
+  deps: DepsDaOperacao,
+  input: { id: string; pipelineId: string; stageId: string; campanhaId: string | null },
+): Promise<void> {
+  const antes = await fonteDaOrg(deps, input.id);
+  await destinoValido(deps, input.pipelineId, input.stageId);
+  await recusaFunilAntigo(deps, input.pipelineId);
+  const destino = {
+    default_pipeline_id: input.pipelineId,
+    default_stage_id: input.stageId,
+    demand_campaign_id: input.campanhaId,
+  };
+  const { error } = await deps.supabase
+    .from("webhook_sources")
+    .update({ ...destino, updated_at: new Date().toISOString(), ...autoriaDaMudanca(deps.actor) })
+    .eq("id", input.id)
+    .eq("organization_id", deps.organizationId);
+  if (error) throw new ApiError(500, "internal_error", undefined, deps.requestId, error.message);
+  await audit({
+    action: "webhook.source_updated",
+    actorUserId: deps.actor.type === "user" ? deps.actor.id : null,
+    organizationId: deps.organizationId,
+    resourceType: "webhook_source",
+    resourceId: input.id,
+    requestId: deps.requestId,
+    metadata: { ...destino, name: antes.name, actor_type: deps.actor.type },
+  });
+}
+
 export interface RecebimentoDaEntrada {
   id: string;
   recebido_em: string;

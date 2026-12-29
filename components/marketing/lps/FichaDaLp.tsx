@@ -23,6 +23,8 @@ import {
   reais,
   usePeriodoDasLps,
 } from "@/components/marketing/lps/comum";
+import { AgendaDaLp } from "@/components/marketing/lps/AgendaDaLp";
+import { EntradaDaLp } from "@/components/marketing/lps/EntradaDaLp";
 import { EstiloDaLp } from "@/components/marketing/lps/EstiloDaLp";
 import { EstruturaDaLp } from "@/components/marketing/lps/EstruturaDaLp";
 import { PromptsDaLp } from "@/components/marketing/lps/PromptsDaLp";
@@ -35,6 +37,7 @@ import {
 } from "@/hooks/marketing/useLandingPages";
 import { useSalvarSozinho } from "@/hooks/useSalvarSozinho";
 import { LUGAR_DAS_NOTAS } from "@/lib/anotacoes/midia/arquivos";
+import { lerAgendaDaPagina } from "@/lib/marketing/agenda-da-pagina";
 import {
   CONFERENCIA_DA_PAGINA,
   conversaoDaPagina,
@@ -45,7 +48,11 @@ import {
   type StatusDaPagina,
   type TecnicoDaPagina,
 } from "@/lib/marketing/landing-pages-central";
-import { ehAEstruturaPronta, estruturaDoEstilo } from "@/lib/marketing/landing-pages-modelos";
+import {
+  ehAEstruturaPronta,
+  estruturaDoEstilo,
+  temAgenda,
+} from "@/lib/marketing/landing-pages-modelos";
 import { randomId } from "@/lib/random-id";
 import {
   ArrowSquareOut,
@@ -98,7 +105,7 @@ export function FichaDaLp({ id }: { id: string }) {
 
 function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNode }) {
   const { landing_page: guardada, pode_editar: podeEditar } = dados;
-  const { editar, apagar, salvarTextos } = useAcoesDasLandingPages();
+  const { editar, apagar, salvarTextos, mudarEntrada } = useAcoesDasLandingPages();
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
   const { estado, mudar, esperar } = useSalvarSozinho<EdicaoDaPagina>((lote) =>
@@ -140,6 +147,14 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
     );
     if (certeza && (await apagar(guardada.id))) router.push(ENDERECO_DAS_LPS);
   }
+
+  const entrada = (
+    <EntradaDaLp
+      entrada={dados.entrada}
+      podeEditar={podeEditar}
+      aoMudar={(escolha, criar) => mudarEntrada(guardada.id, escolha, criar)}
+    />
+  );
 
   return (
     <>
@@ -283,6 +298,14 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
             podeEditar={podeEditar}
             aoMudar={(estrutura) => escrever({ estrutura })}
           />
+          {temAgenda(textos.tecnico.estilo, textos.estrutura) ? (
+            <AgendaDaLp
+              pagina={guardada.id}
+              regras={lerAgendaDaPagina(textos.tecnico)}
+              podeEditar={podeEditar}
+              aoMudar={(agenda) => mudarTecnico({ agenda })}
+            />
+          ) : null}
         </Painel>
         <Painel id={idDasAbas} aba="anotacoes" atual={aba}>
           <p className="text-sm text-muted-foreground">
@@ -297,15 +320,22 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
           />
         </Painel>
         <Painel id={idDasAbas} aba="prompts" atual={aba}>
+          {entrada}
           <PromptsDaLp
-            pagina={pagina}
+            pagina={{ ...pagina, recebe_leads: dados.entrada?.url }}
             podeEditar={podeEditar}
             aoMudar={(prompts) => escrever({ prompts })}
             aoEscolherEstilo={() => setAba("planejar")}
           />
         </Painel>
         <Painel id={idDasAbas} aba="publicar" atual={aba}>
-          <Publicacao tecnico={textos.tecnico} podeEditar={podeEditar} aoMudar={mudarTecnico} />
+          {entrada}
+          <Publicacao
+            tecnico={textos.tecnico}
+            ligada={dados.entrada !== null}
+            podeEditar={podeEditar}
+            aoMudar={mudarTecnico}
+          />
         </Painel>
         <Painel id={idDasAbas} aba="ver" atual={aba}>
           {/* Só carrega com a aba aberta: a prévia é uma visita de verdade ao site. */}
@@ -372,8 +402,8 @@ function Resultados({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNod
       )}
       {usos.length === 0 ? (
         <p className="rounded-xl bg-secondary/60 p-3 text-sm">
-          Esta página ainda não está em nenhuma campanha, então não há números. Em Campanhas ›
-          Cadastro › Landing pages, escolha esta página ou cole o mesmo link: o app liga as duas.
+          Esta página ainda não está em nenhuma campanha, então não há números. Escolha a campanha
+          na aba Prompts e códigos, no cartão do webhook.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2">
@@ -431,22 +461,26 @@ function Bloco({
 
 function Publicacao({
   tecnico,
+  ligada,
   podeEditar,
   aoMudar,
 }: {
   tecnico: TecnicoDaPagina;
+  /** Ligada ao CRM, a página não precisa de outro destino. */
+  ligada: boolean;
   podeEditar: boolean;
   aoMudar: (parte: Partial<TecnicoDaPagina>) => void;
 }) {
-  const campos = [
+  const todos = [
     { id: "repositorio", rotulo: "Repositório no GitHub", max: 1000 },
     { id: "projeto", rotulo: "Projeto no Cloudflare", max: 300 },
     { id: "destino_dos_leads", rotulo: "Para onde vão os leads", max: 1000 },
   ] as const;
+  const campos = todos.filter((c) => !ligada || c.id !== "destino_dos_leads");
   const feitos = CONFERENCIA_DA_PAGINA.filter((c) => tecnico.conferido.includes(c.id)).length;
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className={cn("grid grid-cols-1 gap-4", ligada ? "md:grid-cols-2" : "md:grid-cols-3")}>
         {campos.map((c) => (
           <label key={c.id} className="grid content-start gap-1.5 text-sm font-medium">
             {c.rotulo}

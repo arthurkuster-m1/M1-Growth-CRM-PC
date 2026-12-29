@@ -7,7 +7,18 @@ Pedido do Arthur em 24/12/2026: um lugar para gerenciar e planejar todas as land
 - **Estilo do site** (`lib/marketing/estilos-de-lp.ts`, guardado em `tecnico.estilo`): normal, Typeform, agendamento direto, Typeform com agendamento, conversa de WhatsApp e outro (texto livre). O estilo dá a estrutura pronta e entra em todos os prompts: como construir, como escrever, o que mandar ao CRM e o que conferir. Trocar o estilo troca a estrutura só se ninguém mexeu nela; prompt já guardado não muda.
 - **Estilo novo ou ajuste:** só nesse arquivo (e o rabisco em `EstiloDaLp.tsx`). As regras saíram dos três modelos do Arthur (quiz com agenda, conversa e página normal), inclusive os nomes dos eventos do GTM. Onde o modelo falhava, a regra pede o certo: conversa que só pedia o nome, contato perdido de quem desistia ou não se encaixava, horário de exemplo com a agenda fora do ar.
 - **Ver o site:** aba da ficha com a página dentro do app, na largura do celular ou do computador.
-- A agenda dos estilos com agendamento é externa (Google Agenda, Cal.com…): o CRM recebe o horário como resposta do lead e não cria o compromisso.
+- **Capa e perguntas** são definidas na estrutura da página (com ou sem capa; texto exato ou só a ideia; tipo de resposta e opções, com "Fora do perfil") e saem assim nos prompts.
+
+## Ligação com o CRM
+- **Webhook próprio.** Toda página nova nasce com um (`lib/marketing/entrada-da-pagina.ts`), o mesmo objeto de Conexões › Webhooks. O cartão da ficha (`EntradaDaLp.tsx`, abas Prompts e Publicação) cria, liga e desliga, e escolhe campanha, funil e etapa. `tecnico.webhook_id` é do servidor: o PATCH da ficha nunca aceita o do navegador.
+- **Campanha escolhida** = `webhook_sources.demand_campaign_id` + a página na lista de landing pages da campanha. O lead conta nela mesmo antes de a página ter link. Trocar de campanha não tira a página da lista da anterior, para não perder os números.
+- **Código pronto no prompt** (`lib/marketing/envio-do-lead.ts`): `functions/api/lead.js` (Cloudflare; guarda o endereço do webhook), `lead.js` (página) e, com agenda, `functions/api/agenda.js`. Só funciona publicado pelo GitHub: arrastar para o Cloudflare não leva a pasta `functions`.
+- **Envio parcial.** Com o telefone preenchido, o lead entra se a pessoa para ou sai; o envio final completa o MESMO lead (`atualizar: true`, `lib/webhooks/completar-lead.ts`).
+
+## Agenda na página
+- Página com calendário usa a Agenda do CRM: `GET` e `POST /api/v1/webhooks/in/<token>/agenda` (`lib/marketing/agenda-da-pagina-servidor.ts`). O compromisso é o de sempre: vai para o Google de quem atende, se conectado, e fica preso ao lead.
+- Regras em `tecnico.agenda` (`lib/marketing/agenda-da-pagina.ts`), editadas em "Agenda da página": tipo (vazio = o primeiro da Agenda), quem atende, quantos dias com vaga, quantos horários e as horas tiradas. São aplicadas no servidor a cada visita, então valem sem publicar de novo, e o `POST` recusa hora escondida.
+- Duas pessoas no mesmo horário: a fila por empresa é em memória, então vale para um servidor só.
 
 ## O que está pronto (migration 0740)
 - **Lista:** `/app/site`. Todas as páginas da empresa, com ou sem campanha, em cartões ou tabela, com leads, conversão, custo por lead, vendas e faturamento do período.

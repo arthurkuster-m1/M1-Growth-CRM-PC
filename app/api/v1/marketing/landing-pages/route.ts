@@ -1,7 +1,7 @@
 /**
  * GET  /api/v1/marketing/landing-pages?de=&ate= — todas as landing pages da empresa, com as
  *      campanhas que usam cada uma e os resultados do período (sem datas = desde sempre). Manager+.
- * POST /api/v1/marketing/landing-pages — nova landing page (manager+).
+ * POST /api/v1/marketing/landing-pages — nova landing page, já ligada ao CRM (manager+).
  */
 import { type NextRequest } from "next/server";
 import { z } from "zod";
@@ -9,7 +9,9 @@ import { z } from "zod";
 import { ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { logger } from "@/lib/logger";
 import { autorizarCampanhas } from "@/lib/marketing/campanhas-servidor";
+import { ligarPaginaAoCrm } from "@/lib/marketing/entrada-da-pagina";
 import {
   COLUNAS_RESUMIDAS_DA_PAGINA,
   novaPaginaSchema,
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!a.ok) return a.response;
   const corpo = novaPaginaSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return dadosInvalidosDaPagina(a);
-  const { estilo, ...campos } = corpo.data;
+  const { estilo, campanha_id, ...campos } = corpo.data;
   const { data, error } = await a.supabase
     .from("landing_pages")
     .insert({
@@ -111,5 +113,21 @@ export async function POST(req: NextRequest): Promise<Response> {
     metadata: { status: pagina.status },
     requestId: a.requestId,
   });
+  // Sem o webhook a página existe do mesmo jeito, e a ficha oferece "Criar webhook".
+  await ligarPaginaAoCrm(
+    a.supabase,
+    {
+      organizationId: a.orgId,
+      userId: a.userId,
+      requestId: a.requestId,
+      paginaId: pagina.id,
+    },
+    { campanha_id },
+  ).catch((e: unknown) =>
+    logger.warn("[landing-pages] a página nasceu sem webhook", {
+      organization_id: a.orgId,
+      error: e instanceof Error ? e.message.slice(0, 160) : "erro",
+    }),
+  );
   return ok({ landing_page: pagina }, { requestId: a.requestId, status: 201 });
 }

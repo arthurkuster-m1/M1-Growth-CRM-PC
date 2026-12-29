@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { documentoSchema, lerDocumento, type Documento } from "@/lib/anotacoes/documento";
 import { IDS_DOS_ESTILOS, type IdDoEstilo } from "@/lib/marketing/estilos-de-lp";
+import { agendaDaPaginaSchema } from "@/lib/marketing/agenda-da-pagina";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 
 /**
@@ -47,6 +48,30 @@ export type TipoDeSecao = (typeof TIPOS_DE_SECAO)[number];
 export const DISPOSICOES = ["centro", "imagem_direita", "imagem_esquerda", "cartoes"] as const;
 export type Disposicao = (typeof DISPOSICOES)[number];
 
+/** Telas de um passo só (quiz, conversa, agenda): têm campos próprios e não têm disposição. */
+export const TIPOS_DE_PASSO: readonly TipoDeSecao[] = [
+  "capa",
+  "pergunta",
+  "contato",
+  "agenda",
+  "mensagem",
+  "final",
+];
+
+/** O que a pessoa escreveu é o texto final ou só a ideia, para a IA escrever? */
+export const MODOS_DO_TEXTO = ["exato", "ideia"] as const;
+export type ModoDoTexto = (typeof MODOS_DO_TEXTO)[number];
+export const TIPOS_DE_RESPOSTA = [
+  "texto",
+  "whatsapp",
+  "email",
+  "numero",
+  "escolha",
+  "varias",
+] as const;
+export type TipoDeResposta = (typeof TIPOS_DE_RESPOSTA)[number];
+export const LIMITE_DE_OPCOES = 20;
+
 const secaoSchema = z.object({
   id: z.string().min(1).max(64),
   tipo: z.enum(TIPOS_DE_SECAO),
@@ -56,6 +81,18 @@ const secaoSchema = z.object({
   /** Como ela é: imagens, cores, movimento, referências. */
   visual: z.string().max(4_000),
   disposicao: z.enum(DISPOSICOES),
+  modo: z.enum(MODOS_DO_TEXTO).optional(),
+  /** O texto do botão. */
+  botao: z.string().max(200).optional(),
+  /** Só na capa: a linha que diz para quem é. */
+  para_quem: z.string().max(600).optional(),
+  /** Só na pergunta e na mensagem. */
+  resposta: z.enum(TIPOS_DE_RESPOSTA).optional(),
+  /** `fora`: quem escolhe esta opção não se encaixa no perfil. */
+  opcoes: z
+    .array(z.object({ texto: z.string().max(300), fora: z.boolean().optional() }))
+    .max(LIMITE_DE_OPCOES)
+    .optional(),
 });
 export type SecaoDaPagina = z.infer<typeof secaoSchema>;
 
@@ -103,6 +140,8 @@ const tecnicoSchema = z.object({
   projeto: z.string().trim().max(300).default(""),
   destino_dos_leads: z.string().trim().max(1000).default(""),
   conferido: z.array(z.string().max(40)).max(40).default([]),
+  /** Os horários que a página mostra (`agenda-da-pagina.ts`). */
+  agenda: agendaDaPaginaSchema.optional().catch(undefined),
 });
 export type TecnicoDaPagina = z.infer<typeof tecnicoSchema>;
 
@@ -150,7 +189,7 @@ const camposSchema = z.object({
 
 export const novaPaginaSchema = camposSchema
   .pick({ name: true, code: true, url: true, status: true })
-  .extend({ estilo: estiloSchema })
+  .extend({ estilo: estiloSchema, campanha_id: z.string().uuid() })
   .partial()
   .required({ name: true });
 export const edicaoDaPaginaSchema = camposSchema
@@ -194,6 +233,21 @@ export function paginaDaLinha(l: Record<string, unknown>): PaginaCompleta {
     prompts: listaDe(promptSchema, l.prompts),
     tecnico: tecnico.success ? tecnico.data : tecnicoSchema.parse({}),
   };
+}
+
+/** O webhook da página: por onde os leads dela entram no CRM. */
+export interface EntradaDaPagina {
+  url: string;
+  ativa: boolean;
+  /** Todo lead da página conta nesta campanha; `null` = reconhecida pelo anúncio e pelo link. */
+  campanha_id: string | null;
+  funil_id: string;
+  etapa_id: string;
+  /** Onde o lead nasce quando não vem de uma campanha com funil próprio. */
+  funil: string | null;
+  etapa: string | null;
+  recebidos: number;
+  ultimo: string | null;
 }
 
 /** Os números de uma página (total ou de uma campanha). `null` = não há número para mostrar. */

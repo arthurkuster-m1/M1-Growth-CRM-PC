@@ -28,7 +28,7 @@ export function PromptsDaLp({
   aoEscolherEstilo,
 }: {
   /** A ficha como está na tela agora: os prompts prontos usam o que já foi escrito. */
-  pagina: PaginaCompleta;
+  pagina: PaginaCompleta & { recebe_leads?: string | null };
   podeEditar: boolean;
   aoMudar: (prompts: PromptDaPagina[]) => void;
   /** Leva à escolha do estilo, na aba Planejar. */
