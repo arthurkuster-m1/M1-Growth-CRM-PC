@@ -38,7 +38,7 @@ describe("o que cada plano abre", () => {
     }
   });
 
-  it("o Essencial abre as cinco portas e o que mora dentro delas", () => {
+  it("o Essencial abre as portas do menu e o que mora dentro delas", () => {
     for (const { href } of MENU_DO_ESSENCIAL) expect(planoPermite("essencial", href)).toBe(true);
     for (const p of [
       "/app",
@@ -56,11 +56,10 @@ describe("o que cada plano abre", () => {
 
   it("o Essencial fecha o resto, inclusive área que ainda não existe", () => {
     for (const p of [
-      "/app/inbox",
       "/app/marketing/estrategia",
       "/app/settings/api-tokens",
       "/app/area-nova",
-      "/api/v1/conversations",
+      "/api/v1/ai/agents",
       "/api/v1/area-nova",
       // parecido no nome não é a mesma área
       "/app/agendamentos",
@@ -138,6 +137,7 @@ describe("a trava cobre o app inteiro", () => {
       "/app/agenda",
       "/app/clientes",
       "/app/contacts",
+      "/app/inbox",
       "/app/inicio",
       "/app/kanban",
       "/app/leads",
@@ -173,7 +173,7 @@ describe("o menu do Essencial", () => {
   it("a escolha feita para a pessoa continua valendo dentro do plano", () => {
     const soAgenda = combinarInterfaces(INTERFACE_DO_ESSENCIAL, {
       preset: "completa",
-      destinos: ["/app/agenda", "/app/inbox"],
+      destinos: ["/app/agenda", "/app/marketing/estrategia"],
     });
     expect(soAgenda.destinos).toEqual(["/app/agenda"]);
   });
@@ -229,5 +229,39 @@ describe("a troca do plano pela administração", () => {
   it("aceita só os dois planos", () => {
     expect(updateTenantSchema.safeParse({ plano: "essencial" }).success).toBe(true);
     expect(updateTenantSchema.safeParse({ plano: "gratis" }).success).toBe(false);
+  });
+});
+
+describe("o Inbox no Essencial", () => {
+  it("abre as conversas e fecha o que é da IA", () => {
+    for (const p of [
+      "/app/inbox",
+      "/app/inbox/1",
+      "/app/inbox/configuracoes",
+      "/api/v1/conversations",
+      "/api/v1/conversations/1/messages",
+      "/api/v1/conversations/1/claim",
+      "/api/v1/messages",
+      "/api/v1/message-templates",
+      "/api/v1/conversation-tags",
+      "/api/v1/inbox/configuracoes",
+    ]) {
+      expect(planoPermite("essencial", p), p).toBe(true);
+    }
+    for (const p of [
+      "/api/v1/conversations/1/draft-reply",
+      "/api/v1/conversations/1/pause-ai",
+      "/api/v1/conversations/1/reactivate-bot",
+      "/api/v1/ai/automatico-ativo",
+      "/api/v1/voice/calls",
+      "/app/templates",
+    ]) {
+      expect(planoPermite("essencial", p), p).toBe(false);
+      expect(planoPermite("completo", p), p).toBe(true);
+    }
+  });
+
+  it("a barra do celular tem cinco portas; a que sobra fica em Mais", () => {
+    expect(MENU_DO_ESSENCIAL.filter((p) => !p.foraDaBarra)).toHaveLength(5);
   });
 });

@@ -43,6 +43,7 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
     activeOrg: { orgId: "00000000-0000-4000-8000-0000000000aa" },
   }),
   usePermission: () => true,
+  useActiveOrgSeguro: () => null,
 }));
 vi.mock("@/hooks/inbox/useMarkAsRead", () => ({ useMarkAsRead: () => undefined }));
 vi.mock("@/hooks/inbox/useClaimConversation", () => ({

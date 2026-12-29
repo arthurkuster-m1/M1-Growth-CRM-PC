@@ -189,9 +189,13 @@ export function InboxFilters({ value, onChange }: Props) {
     channel_session_id: value.channel_session_id,
   });
 
-  const tabs = activeOrg
-    ? visibleInboxTabs(activeOrg.role, activeOrg.visibility_mode)
-    : INBOX_TABS.map((t) => t.value);
+  // Sem agente de IA nem grupos no plano Essencial: a aba e o filtro deles não aparecem.
+  const essencial = activeOrg?.plano === "essencial";
+  const tabs = (
+    activeOrg
+      ? visibleInboxTabs(activeOrg.role, activeOrg.visibility_mode)
+      : INBOX_TABS.map((t) => t.value)
+  ).filter((tab) => tab !== "ai" || !essencial);
   const moveTab = (direction: -1 | 1) => {
     const next = tabs[tabs.indexOf(value.tab) + direction];
     if (next) onChange({ ...value, tab: next });
@@ -388,20 +392,22 @@ export function InboxFilters({ value, onChange }: Props) {
           {/* MESMO PADRÃO do botão acima: filtro auxiliar pressionável, na
               mesma linha. "Grupos" manda `is_group=true` na listagem — sem ele
               a aba mostra tudo, individual e grupo misturados, como hoje. */}
-          <button
-            type="button"
-            aria-pressed={value.onlyGroups ?? false}
-            onClick={() => onChange({ ...value, onlyGroups: !value.onlyGroups })}
-            className={cn(
-              "h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
-              value.onlyGroups
-                ? "border-accent bg-accent text-accent-foreground"
-                : "border-border bg-transparent text-text-muted hover:bg-surface-elevated",
-            )}
-          >
-            {t("Grupos")}
-          </button>
+          {essencial ? null : (
+            <button
+              type="button"
+              aria-pressed={value.onlyGroups ?? false}
+              onClick={() => onChange({ ...value, onlyGroups: !value.onlyGroups })}
+              className={cn(
+                "h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
+                value.onlyGroups
+                  ? "border-accent bg-accent text-accent-foreground"
+                  : "border-border bg-transparent text-text-muted hover:bg-surface-elevated",
+              )}
+            >
+              {t("Grupos")}
+            </button>
+          )}
         </div>
 
         {(showChannelSwitch || mostrarSeletorDeTag) && (

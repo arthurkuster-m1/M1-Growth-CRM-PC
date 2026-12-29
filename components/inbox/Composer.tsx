@@ -26,16 +26,14 @@ import {
 import { resolveSlash, TemplateMenu } from "@/components/inbox/composer/TemplateMenu";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useCreateNote } from "@/hooks/inbox/useCreateNote";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useMessageTemplates, type MessageTemplate } from "@/hooks/inbox/useMessageTemplates";
 import { X } from "lucide-react";
 import { useSendMessage } from "@/hooks/inbox/useSendMessage";
 import { useUploadMedia, type DestinoDoUpload } from "@/hooks/inbox/useUploadMedia";
 import { imagemDoClipboard } from "@/lib/inbox/clipboard-image";
 import { interpolateTemplate } from "@/lib/inbox/template-vars";
-import {
-  type AvisoDeRascunho,
-  type MotivoDeRecusa,
-} from "@/lib/inbox/rascunho-sugerido";
+import { type AvisoDeRascunho, type MotivoDeRecusa } from "@/lib/inbox/rascunho-sugerido";
 import { apiClient } from "@/lib/api/client";
 import { embutirMencoes, type MencaoEscolhida } from "@/lib/notifications/mentions";
 import { cn } from "@/lib/utils";
@@ -172,6 +170,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const upload = useUploadMedia();
   const createNote = useCreateNote();
   const templates = useMessageTemplates();
+  // Sugestão de resposta escrita pela IA: só no plano que tem o agente.
+  const temAgente = usePlanoAbre("/api/v1/ai");
   const slash = resolveSlash(text);
   const menuOpen = mode === "reply" && slash.open && !menuDismissed;
 
@@ -410,7 +410,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           mode === "note" && "border-warning/40 bg-warning-bg",
         )}
       >
-        {mode === "reply" && (
+        {mode === "reply" && temAgente && (
           <ReplyReviewPanel
             conversationId={conversationId}
             disabled={isDisabled}
@@ -423,11 +423,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           templates={templates.data ?? []}
           onPick={applyTemplate}
           onClose={() => setMenuDismissed(true)}
-          onSugerirIA={() => {
-            setText("");
-            setMenuDismissed(true);
-            setSugerirIA((n) => n + 1);
-          }}
+          onSugerirIA={
+            temAgente
+              ? () => {
+                  setText("");
+                  setMenuDismissed(true);
+                  setSugerirIA((n) => n + 1);
+                }
+              : undefined
+          }
         />
         {/* A LISTA DE ATENDENTES (#2372) — só em nota, só enquanto o `@` está
             aberto. O MESMO canto do slash-menu, que só existe em resposta: os
@@ -632,7 +636,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           // nos dois casos).
           const destino: DestinoDoUpload = pendingEm === "note" ? "nota" : "mensagem";
           try {
-            const uploaded = await upload.mutateAsync({ conversationId, file: pendingFile, destino });
+            const uploaded = await upload.mutateAsync({
+              conversationId,
+              file: pendingFile,
+              destino,
+            });
             if (destino === "nota") {
               createNote.mutate(
                 {

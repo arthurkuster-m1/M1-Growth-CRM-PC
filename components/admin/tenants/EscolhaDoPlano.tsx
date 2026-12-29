@@ -18,7 +18,7 @@ import { CheckCircle } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const DESCRICAO: Record<Plano, string> = {
-  essencial: "Início, Agenda, Clientes, Kanban e Meu site.",
+  essencial: "Início, Agenda, Inbox, Clientes, Kanban e Meu site.",
   completo: "Tudo: marketing, Inbox, automações, IA, finanças e Google Agenda.",
 };
 

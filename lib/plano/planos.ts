@@ -3,7 +3,7 @@
  * leem daqui.
  *
  *  - `completo`: tudo (o que toda empresa tinha antes dos planos).
- *  - `essencial`: Início, Agenda, Clientes, Kanban e Meu site, mais o que essas telas precisam para
+ *  - `essencial`: Início, Agenda, Inbox, Clientes, Kanban e Meu site, mais o que essas telas precisam para
  *    funcionar (equipe, perfil, dados da empresa, LGPD).
  *
  * A lista é do que o Essencial PODE, e não do que não pode: área nova nasce fechada para ele até
@@ -34,6 +34,8 @@ export function lerPlano(valor: unknown): Plano {
 export const DESTINOS_DO_ESSENCIAL: readonly NavDestinationId[] = [
   "/app/inicio",
   "/app/agenda",
+  "/app/inbox",
+  "/app/inbox/configuracoes",
   "/app/clientes",
   "/app/clientes/importar",
   "/app/kanban",
@@ -50,6 +52,7 @@ export const DESTINOS_DO_ESSENCIAL: readonly NavDestinationId[] = [
 const PAGINAS: readonly string[] = [
   "/app/inicio",
   "/app/agenda",
+  "/app/inbox",
   "/app/clientes",
   "/app/contacts",
   "/app/leads",
@@ -84,9 +87,13 @@ const APIS: readonly string[] = [
   "clientes",
   "contact-tags",
   "contacts",
+  // O Inbox: as conversas, as mensagens, as tags delas e as respostas rápidas.
+  "conversation-tags",
+  "conversations",
   // As formas de pagamento da venda e a origem do cliente: sem elas a ficha não salva.
   "financeiro/taxas",
   "health",
+  "inbox",
   "leads",
   "lgpd",
   "lixeira",
@@ -94,6 +101,8 @@ const APIS: readonly string[] = [
   // Criar um serviço na hora de registrar a venda.
   "marketing/ofertas/importar",
   "marketing/origem-opcoes",
+  "message-templates",
+  "messages",
   "notificacoes",
   "notifications",
   "perfil",
@@ -132,6 +141,10 @@ const SO_NO_COMPLETO: readonly string[] = [
 const NUMERO_SO_NO_COMPLETO =
   /^\/api\/v1\/channel-sessions\/(?:[^/]+\/)?(?:acervo|disabled|groups)(?:\/|$)/;
 
+/** Dentro de uma conversa: a sugestão da IA e o liga e desliga do atendimento automático. */
+const CONVERSA_SO_NO_COMPLETO =
+  /^\/api\/v1\/conversations\/[^/]+\/(?:draft-reply|pause-ai|reactivate-bot|usable-for-rag)(?:\/|$)/;
+
 const dentro = (caminho: string, raiz: string) =>
   caminho === raiz || caminho.startsWith(`${raiz}/`);
 
@@ -142,7 +155,7 @@ const dentro = (caminho: string, raiz: string) =>
 export function planoPermite(plano: Plano, caminho: string): boolean {
   if (plano === "completo") return true;
   if (SO_NO_COMPLETO.some((raiz) => dentro(caminho, raiz))) return false;
-  if (NUMERO_SO_NO_COMPLETO.test(caminho)) return false;
+  if (NUMERO_SO_NO_COMPLETO.test(caminho) || CONVERSA_SO_NO_COMPLETO.test(caminho)) return false;
   if (dentro(caminho, "/app")) {
     return (
       caminho === "/app" ||

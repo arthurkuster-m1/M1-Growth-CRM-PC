@@ -263,7 +263,7 @@ export function SidebarContent({
   // Produção de conteúdo.
   // Os demais destinos — Agentes de IA, Conexões e Anotações — levam direto à página, sem
   // submenu (a mesma linha dos grupos, sem a seta).
-  // O plano Essencial tem menu próprio: cinco portas soltas, sem grupo nem submenu.
+  // O plano Essencial tem menu próprio: seis portas soltas, sem grupo nem submenu.
   const essencial = activeOrg?.plano === "essencial";
   const itemDe = (href: string) => todos.flatMap(({ items }) => items).find((i) => i.href === href);
   const marketing = todos.find((g) => g.group.id === "marketing");
@@ -640,7 +640,9 @@ function ItensDoEssencial({ pathname, onNavigate }: { pathname: string; onNaviga
               Icone={destino.icon}
               ativo={portaDoEssencialAtiva(porta, pathname)}
               aoClicar={onNavigate}
-            />
+            >
+              {destino.contador === "fila" ? <ContadorDaFila compacto={false} /> : null}
+            </ItemDoMenu>
           </li>
         );
       })}

@@ -61,6 +61,7 @@ vi.mock("@/hooks/inbox/useResumeAiAttendance", () => ({
 vi.mock("@/components/voice/DialButton", () => ({ DialButton: () => null }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   usePermission: () => true,
+  useActiveOrgSeguro: () => null,
   useAuth: () => ({ user: { id: "u-1" }, activeOrg: { orgId: "org-1", role: "manager" } }),
 }));
 
@@ -97,9 +98,10 @@ describe("header do inbox — limpo, e sem travar a largura da tela", () => {
     // que verificar.
     expect(header, "o header não renderizou").toBeTruthy();
     const identidade = header.children[0] as HTMLElement;
-    expect(identidade.className, "a identidade não encolhe: o header volta a travar a largura").toContain(
-      "min-w-0",
-    );
+    expect(
+      identidade.className,
+      "a identidade não encolhe: o header volta a travar a largura",
+    ).toContain("min-w-0");
     // À vista: Assumir e Opções. O resto (Transferir, Fechar…) só aparece com o menu aberto.
     expect(screen.getByRole("button", { name: "Opções" })).toBeTruthy();
     expect(screen.getByText("Assumir")).toBeTruthy();
@@ -128,7 +130,14 @@ describe("header do inbox — limpo, e sem travar a largura da tela", () => {
     expect(selo.textContent).toBe("Automático volta em instantes");
 
     await abrirOpcoes();
-    for (const rotulo of ["Liberar", "Devolver ao automático", "Transferir", "Lembrar", "Fechar", "Arquivar"]) {
+    for (const rotulo of [
+      "Liberar",
+      "Devolver ao automático",
+      "Transferir",
+      "Lembrar",
+      "Fechar",
+      "Arquivar",
+    ]) {
       expect(screen.getByText(rotulo), `a ação "${rotulo}" saiu das Opções`).toBeTruthy();
     }
     expect(screen.queryByRole("button", { name: "Mais ações" })).toBeNull();

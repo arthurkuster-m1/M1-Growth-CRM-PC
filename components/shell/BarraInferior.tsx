@@ -129,11 +129,11 @@ export function BarraInferior() {
     for (const item of items) visiveis.set(item.href, item);
   }
 
-  // No plano Essencial a barra é o menu inteiro: as cinco portas dele, com os nomes dele.
+  // No plano Essencial a barra é o menu dele, com os nomes dele (o que não cabe fica em "Mais").
   const abas =
     activeOrg?.plano === "essencial"
       ? MENU_DO_ESSENCIAL.flatMap((porta) => {
-          const d = visiveis.get(porta.href);
+          const d = porta.foraDaBarra ? undefined : visiveis.get(porta.href);
           return d
             ? [{ ...d, label: porta.rotulo, aqui: portaDoEssencialAtiva(porta, pathname ?? "") }]
             : [];

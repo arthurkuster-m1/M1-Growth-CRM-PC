@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useAutomaticoAtivo } from "@/hooks/ai/useAutomaticoAtivo";
 
 import { ConversationListItem } from "./ConversationListItem";
@@ -50,7 +51,8 @@ export function ConversationList({
   //
   // `?? []` e não `undefined`: enquanto a lista de canais carrega, o certo é
   // NÃO mostrar. Mostrar e sumir depois é pior que aparecer um instante tarde.
-  const canais = useChannelSessions().data ?? [];
+  const consultaDosCanais = useChannelSessions();
+  const canais = consultaDosCanais.data ?? [];
   const maisDeUmCanal = canais.length > 1;
 
   // Fila (G5-03): a lista já vem ordenada por tempo de espera (server), então a
@@ -59,6 +61,12 @@ export function ConversationList({
   // sem esta linha a numeração "1º, 2º…" e o tempo de espera sumiriam da única
   // visão em que servem para alguma coisa — sem erro nenhum, só sumiriam.
   const isQueue = ehAFila(filters);
+  // Plano sem a tela de Conexões: quem chega sem número conectado precisa do caminho daqui mesmo.
+  const temConexoes = usePlanoAbre("/app/connections");
+  const faltaConectar =
+    !temConexoes &&
+    consultaDosCanais.data !== undefined &&
+    !canais.some((c) => c.status === "WORKING");
   // Uma leitura por lista, compartilhada por todas as linhas (react-query dedupa
   // com o cabeçalho, que faz a mesma pergunta).
   const automaticoDaOrg = useAutomaticoAtivo();
@@ -105,8 +113,7 @@ export function ConversationList({
    * já é robô, e repetir o ícone em cada uma vira ruído. Nas outras abas a
    * lista é mista (ou pode ser), então o ícone segue dizendo algo.
    */
-  const mostrarAutomatico =
-    !(filters.comando?.length === 1 && filters.comando[0] === "automatico");
+  const mostrarAutomatico = !(filters.comando?.length === 1 && filters.comando[0] === "automatico");
 
   useEffect(() => {
     if (onVisibleChange) onVisibleChange(items.map((i) => i.id));
@@ -141,12 +148,7 @@ export function ConversationList({
     return (
       <div className="p-4 text-center text-sm text-muted-foreground">
         <p>{t("Erro ao carregar conversas.")}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="mt-2"
-          onClick={() => q.refetch()}
-        >
+        <Button size="sm" variant="outline" className="mt-2" onClick={() => q.refetch()}>
           Tentar novamente
         </Button>
       </div>
@@ -160,7 +162,13 @@ export function ConversationList({
   if (items.length === 0 && filtrosAtivos.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-6">
-        <EmptyInbox />
+        <EmptyInbox
+          primary={
+            faltaConectar
+              ? { label: t("Conectar o WhatsApp"), href: "/app/agenda?configurar=mensagens" }
+              : undefined
+          }
+        />
       </div>
     );
   }
@@ -182,7 +190,9 @@ export function ConversationList({
             filtros" e acha o botão quebrado (issue #2103). */}
         {items.length === 0 && filters.is_group && (
           <p className="px-6 pb-6 text-center text-xs text-text-subtle">
-            {t("Só entram na inbox os grupos ligados em Conexões › Grupos, e cada um aparece aqui a partir da primeira mensagem recebida depois de ligar (o histórico anterior não entra).")}
+            {t(
+              "Só entram na inbox os grupos ligados em Conexões › Grupos, e cada um aparece aqui a partir da primeira mensagem recebida depois de ligar (o histórico anterior não entra).",
+            )}
           </p>
         )}
         {items.map((c, i) => (

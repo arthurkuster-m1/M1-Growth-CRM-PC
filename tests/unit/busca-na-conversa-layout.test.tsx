@@ -23,7 +23,13 @@ const { ORG, CONV_A, CONV_B, linha } = vi.hoisted(() => {
     contact_id: `${id.slice(0, -2)}c1`,
     status: "open",
     tags: [],
-    contacts: { id: `${id.slice(0, -2)}c1`, display_name: id, name: null, phone_number: "+5511900000000", tags: [] },
+    contacts: {
+      id: `${id.slice(0, -2)}c1`,
+      display_name: id,
+      name: null,
+      phone_number: "+5511900000000",
+      tags: [],
+    },
   });
   return { ORG, CONV_A, CONV_B, linha };
 });
@@ -39,7 +45,9 @@ const get = vi.fn(async (bruta?: string): Promise<unknown> => {
 
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: (url: string) => get(url) } }));
 const LISTA = { data: { pages: [{ data: [linha(CONV_A), linha(CONV_B)] }] }, realtimeStatus: "ok" };
-vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({ useConversationsRealtime: () => LISTA }));
+vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useConversationsRealtime: () => LISTA,
+}));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 vi.mock("@/lib/supabase/browser", () => ({
   prepareRealtimeAuthentication: vi.fn().mockResolvedValue(undefined),
@@ -56,6 +64,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({ user: { id: "u-1", role: "admin" }, activeOrg: { orgId: ORG } }),
   usePermission: () => true,
+  useActiveOrgSeguro: () => null,
 }));
 vi.mock("@/hooks/inbox/useMarkAsRead", () => ({ useMarkAsRead: () => undefined }));
 vi.mock("@/hooks/inbox/useClaimConversation", () => ({
@@ -75,9 +84,13 @@ vi.mock("@/components/inbox/ConversationList", () => ({
 }));
 vi.mock("@/components/inbox/InboxFilters", () => ({ InboxFilters: () => null }));
 vi.mock("@/components/inbox/ChatThread", () => ({
-  ChatThread: ({ conversationId, searchTerm = "" }: { conversationId: string; searchTerm?: string }) => (
-    <div data-testid="fio" data-conversa={conversationId} data-termo={searchTerm} />
-  ),
+  ChatThread: ({
+    conversationId,
+    searchTerm = "",
+  }: {
+    conversationId: string;
+    searchTerm?: string;
+  }) => <div data-testid="fio" data-conversa={conversationId} data-termo={searchTerm} />,
 }));
 vi.mock("@/components/inbox/Composer", () => ({ Composer: () => null }));
 vi.mock("@/components/inbox/ConversationHeader", () => ({
@@ -96,7 +109,9 @@ vi.mock("@/components/inbox/ConversationHeader", () => ({
   ),
 }));
 vi.mock("@/components/inbox/RetentionNotice", () => ({ RetentionNotice: () => null }));
-vi.mock("@/components/inbox/InboxKeyboardShortcuts", () => ({ InboxKeyboardShortcuts: () => null }));
+vi.mock("@/components/inbox/InboxKeyboardShortcuts", () => ({
+  InboxKeyboardShortcuts: () => null,
+}));
 vi.mock("@/components/inbox/ShortcutsHelpDialog", () => ({ ShortcutsHelpDialog: () => null }));
 vi.mock("@/components/inbox/JanelaFechadaAviso", () => ({ JanelaFechadaAviso: () => null }));
 
