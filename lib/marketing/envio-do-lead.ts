@@ -38,9 +38,9 @@ export const ARQUIVO_DA_PAGINA = `// Envio do lead para o CRM. Use lead.guardar(
 window.lead = (() => {
   const CHAVE = "lp_lead";
   const novoId = () =>
-    window.crypto && crypto.randomUUID
-      ? crypto.randomUUID()
-      : Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("");
   let e = { id: novoId(), origem: {}, dados: {}, feito: false };
   try {
     e = { ...e, ...JSON.parse(sessionStorage.getItem(CHAVE) || "{}") };
