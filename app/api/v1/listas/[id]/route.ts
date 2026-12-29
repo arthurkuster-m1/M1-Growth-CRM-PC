@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { linhasDaTabela } from "@/lib/listas/dados";
 import { falhaDasListas, nomeDaListaSchema, portaDasListas } from "@/lib/listas/api";
 import { filtroEstaVazio, filtroSchema } from "@/lib/listas/filtro";
 import { clientesDaLista, lerLista } from "@/lib/listas/servidor";
@@ -46,6 +47,7 @@ export async function GET(_req: NextRequest, ctx: Contexto): Promise<Response> {
         clientes: clientes
           .slice(0, 1000)
           .map((c) => ({ id: c.id, nome: c.nome, telefone: c.telefone })),
+        linhas: await linhasDaTabela(db, org, clientes.slice(0, 200)),
       },
       { requestId },
     );

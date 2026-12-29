@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import type { LinhaDaTabela } from "@/lib/listas/colunas";
 import type { Filtro } from "@/lib/listas/filtro";
 
 export interface ListaNaTela {
@@ -38,9 +39,9 @@ export function useLista(id: string | null) {
     enabled: id !== null,
     queryFn: async () =>
       (
-        await apiClient.get<{ data: ListaNaTela & { clientes: ClienteNaTela[] } }>(
-          `/api/v1/listas/${id}`,
-        )
+        await apiClient.get<{
+          data: ListaNaTela & { clientes: ClienteNaTela[]; linhas: LinhaDaTabela[] };
+        }>(`/api/v1/listas/${id}`)
       ).data,
   });
 }
@@ -58,10 +59,9 @@ export function usePreviaDoFiltro(filtro: Filtro | null) {
     enabled: parada !== "",
     queryFn: async () =>
       (
-        await apiClient.post<{ data: { total: number; amostra: string[] } }>(
-          "/api/v1/listas/previa",
-          { filtro: JSON.parse(parada) as Filtro },
-        )
+        await apiClient.post<{
+          data: { total: number; amostra: string[]; linhas: LinhaDaTabela[] };
+        }>("/api/v1/listas/previa", { filtro: JSON.parse(parada) as Filtro })
       ).data,
   });
 }
@@ -73,5 +73,19 @@ export function useEscritaDeListas<V, R = unknown>(fn: (v: V) => Promise<R>) {
     mutationFn: fn,
     onSuccess: () => cliente.invalidateQueries({ queryKey: LISTAS }),
     onError: showApiError,
+  });
+}
+
+/** O que se pode escolher nas regras: tags, anúncios, etapas… */
+export function useOpcoesDasListas() {
+  return useQuery({
+    queryKey: [...LISTAS, "opcoes"],
+    staleTime: 60_000,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: Record<string, Array<[string, string]>> }>(
+          "/api/v1/listas/opcoes",
+        )
+      ).data,
   });
 }
