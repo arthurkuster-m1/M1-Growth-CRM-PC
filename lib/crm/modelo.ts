@@ -30,6 +30,8 @@ export const RECURSOS_DO_CRM = [
 export type RecursoDoCrm = (typeof RECURSOS_DO_CRM)[number];
 
 export const DIAS_PARA_SUMIDO_PADRAO = 45;
+/** No plano Essencial, enquanto a agência não escolhe outro número. */
+export const DIAS_PARA_SUMIDO_NO_ESSENCIAL = 30;
 
 export interface ModeloDeCrm {
   tipo: TipoDeCrm;
@@ -123,7 +125,10 @@ function objeto(v: unknown): Record<string, unknown> {
  * `organizations.settings` → o modelo da empresa. Pura; nunca lança (roda no layout de `/app`).
  * Só o `false` escrito desliga um recurso, e só `"simples"` troca o modelo.
  */
-export function lerModeloDeCrm(settings: unknown): ModeloDeCrm {
+export function lerModeloDeCrm(
+  settings: unknown,
+  diasPadrao: number = DIAS_PARA_SUMIDO_PADRAO,
+): ModeloDeCrm {
   const bruto = objeto(objeto(settings).crm_modelo);
   const recursos = objeto(bruto.recursos);
   const dias = bruto.dias_para_sumido;
@@ -136,7 +141,7 @@ export function lerModeloDeCrm(settings: unknown): ModeloDeCrm {
     dias_para_sumido:
       typeof dias === "number" && Number.isInteger(dias) && dias >= 7 && dias <= 730
         ? dias
-        : DIAS_PARA_SUMIDO_PADRAO,
+        : diasPadrao,
   };
 }
 
