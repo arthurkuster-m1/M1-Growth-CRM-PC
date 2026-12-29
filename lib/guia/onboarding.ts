@@ -220,8 +220,8 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
     ajuda:
       "Comece pelos 3 que mais vendem. Marque a estrela no carro-chefe, o que o marketing vai puxar.",
   }),
-  q("G6", "produtos", "dinheiro", "Quanto o cliente gasta, em média, no carro-chefe?", DOS, {
-    ajuda: "O ticket médio. Em branco, o app usa o preço do carro-chefe.",
+  q("G6", "produtos", "dinheiro", "Quanto o cliente gasta, em média?", DOS, {
+    ajuda: "O ticket médio. Em branco, o app usa a média dos produtos cadastrados acima.",
   }),
   q("G5", "produtos", "longo", "O que está incluso no carro-chefe?", DOS, {
     campo: "O que inclui (um item por linha)",
@@ -549,11 +549,19 @@ export const HIPOTESES: readonly PerguntaDaFase0[] = [
   q("X6", "caminho", "percentual", "De 100 abordagens frias, quantas viram contato (%)", MOLDA),
   q("X9", "caminho", "percentual", "De 100 contatos, quantos são MQL, até medir (%)", MOLDA),
   q("X7", "caminho", "dinheiro", "Ticket médio suposto, até a empresa informar", MOLDA),
+  q(
+    "X10",
+    "caminho",
+    "percentual",
+    "De 100 parados que nunca compraram, quantos compram (%)",
+    MOLDA,
+  ),
+  q("X11", "caminho", "percentual", "De 100 clientes parados chamados, quantos voltam (%)", MOLDA),
 ];
 
 /**
  * O que se define na CONTA DA META (aba Caminho) e não se pergunta ao cliente: de onde saem os números de
- * hoje, as taxas que a meta oficial combinou e quantos contatos cada fonte deve trazer.
+ * hoje, as taxas que a meta oficial combinou, quantos contatos cada fonte deve trazer e os custos do lucro.
  */
 export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K17", "caminho", "escolha", "De onde saem os números de hoje", MOLDA, {
@@ -566,6 +574,12 @@ export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K22", "caminho", "numero", "Contatos por mês de indicação e conhecidos", MOLDA),
   q("K23", "caminho", "numero", "Contatos por mês de conteúdo", MOLDA),
   q("K24", "caminho", "numero", "Contatos por mês de prospecção ativa", MOLDA),
+  q("K25", "caminho", "percentual", "Margem média (quanto sobra de cada venda, em %)", MOLDA),
+  q("K26", "caminho", "dinheiro", "Custo comercial por mês, além do anúncio", MOLDA),
+  q("K27", "caminho", "dinheiro", "Taxa de entrada que cada cliente novo paga", MOLDA),
+  q("K28", "caminho", "numero", "Dias do primeiro contato até fechar", MOLDA),
+  q("K29", "caminho", "numero", "Meses sem comprar para contar como cliente parado", MOLDA),
+  q("K30", "caminho", "texto", "O foco da semana escolhido à mão", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */
@@ -750,9 +764,76 @@ export function carroChefe(respostas: RespostasDaFase0): ProdutoDaFase0 | null {
   return produtos.find((p) => p.chefe) ?? (produtos.length === 1 ? produtos[0]! : null);
 }
 
-/** Ticket médio do carro-chefe (G6); sem ele, vale o preço do produto. Centavos. */
-export const ticketDoCarroChefe = (respostas: RespostasDaFase0): number | null =>
-  numero(respostas.G6) ?? carroChefe(respostas)?.precoCents ?? null;
+/**
+ * O cliente paga todo mês? Vale a resposta (K13); sem ela, a cobrança do carro-chefe; sem ele, a da maioria
+ * dos produtos; sem produto, a D7.
+ */
+export function pagaTodoMes(r: RespostasDaFase0): boolean {
+  if (respondida(r.K13)) return r.K13?.valor === "mensal";
+  const chefe = carroChefe(r);
+  if (chefe && chefe.cobranca !== "sob-consulta") return chefe.cobranca === "mensal";
+  const [mensais, unicos] = (["mensal", "unico"] as const).map(
+    (c) => produtosDasRespostas(r).filter((p) => p.cobranca === c).length,
+  ) as [number, number];
+  if (mensais !== unicos) return mensais > unicos;
+  return lista(r.D7).includes("recorrencia");
+}
+
+export interface MediaDosProdutos {
+  /** Centavos. */
+  ticketCents: number | null;
+  /** Quanto sobra de cada venda, em %. */
+  margem: number | null;
+  /** Quantos produtos entraram no ticket, e quantos na margem. */
+  produtos: number;
+  comMargem: number;
+  /** Pesou quanto cada um vende (senão, todos valem igual). */
+  pelasVendas: boolean;
+  /** Produtos com preço que ficaram fora por cobrarem de outro jeito (uma vez × todo mês). */
+  deFora: number;
+}
+
+/**
+ * O TICKET E A MARGEM MÉDIOS de TODOS os produtos cadastrados, e não só do carro-chefe. Se todos dizem
+ * quanto vendem, o que vende mais pesa mais. A margem pesa pelo dinheiro de cada um: assim ticket × margem dá
+ * o lucro médio de verdade. Quem paga todo mês não se soma com quem paga uma vez: conta o jeito principal.
+ */
+export function mediaDosProdutos(respostas: RespostasDaFase0): MediaDosProdutos {
+  const comPreco = produtosDasRespostas(respostas).filter((p) => (p.precoCents ?? 0) > 0);
+  const pagam = pagaTodoMes(respostas) ? "mensal" : "unico";
+  const iguais = comPreco.filter((p) => p.cobranca === pagam || p.cobranca === "sob-consulta");
+  const usados = iguais.length > 0 ? iguais : comPreco;
+  const pelasVendas = usados.length > 1 && usados.every((p) => (p.vendasMes ?? 0) > 0);
+  const peso = (p: ProdutoDaFase0) => (pelasVendas ? p.vendasMes! : 1);
+  const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  // Sem preço nenhum, a margem ainda vale: média simples.
+  const comMargem = (usados.length > 0 ? usados : produtosDasRespostas(respostas)).filter(
+    (p) => p.margem !== null,
+  );
+  const dinheiro = (p: ProdutoDaFase0) => (p.precoCents ? p.precoCents * peso(p) : 1);
+  return {
+    ticketCents:
+      usados.length === 0
+        ? null
+        : Math.round(soma(usados.map((p) => p.precoCents! * peso(p))) / soma(usados.map(peso))),
+    margem:
+      comMargem.length === 0
+        ? null
+        : soma(comMargem.map((p) => p.margem! * dinheiro(p))) / soma(comMargem.map(dinheiro)),
+    produtos: usados.length,
+    comMargem: comMargem.length,
+    pelasVendas,
+    deFora: comPreco.length - usados.length,
+  };
+}
+
+/** Ticket médio: o que a empresa informou (G6) ou a média dos produtos cadastrados. Centavos. */
+export const ticketMedio = (respostas: RespostasDaFase0): number | null =>
+  numero(respostas.G6) ?? mediaDosProdutos(respostas).ticketCents;
+
+/** Margem média (%): a dos produtos ou, sem ela, a das perguntas antigas. `null` = ninguém informou. */
+export const margemMedia = (respostas: RespostasDaFase0): number | null =>
+  mediaDosProdutos(respostas).margem ?? numero(respostas.G8) ?? numero(respostas.K3);
 
 /** Tem time comercial? A pergunta antiga (D4) vale se foi respondida; senão, quem atende (D3a). */
 function temTimeComercial(respostas: RespostasDaFase0): boolean {
@@ -806,7 +887,7 @@ export function contextoDasRespostas(respostas: RespostasDaFase0): ContextoDaTri
     tipo:
       respostas.C6?.valor === "ideia"
         ? "completa"
-        : trilhaDaRegularidade(ticketDoCarroChefe(respostas), historico),
+        : trilhaDaRegularidade(ticketMedio(respostas), historico),
     motores: motores.length > 0 ? motores : ["pago"],
     fechamento,
     temTime: temTimeComercial(respostas),

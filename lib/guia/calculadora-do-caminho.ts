@@ -106,6 +106,31 @@ export function contaDaMeta(c: Caminho): ContaDaMeta {
   };
 }
 
+export interface LinhaDoTempo {
+  dias: number;
+  /** Quando compram os contatos que chegam hoje. */
+  primeiras: Date;
+  /** O mês em que a meta chega, e até quando o contato dela tem de entrar. */
+  meta: Date | null;
+  ultimoContato: Date | null;
+}
+
+/** Do contato que entra hoje até o mês da meta: quem quer vender em março capta antes de março. */
+export function linhaDoTempo(c: Caminho, hoje: Date): LinhaDoTempo | null {
+  const dias = c.numeros.tempo.valor;
+  if (dias === null) return null;
+  const somar = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const meses = c.plano?.meses ?? 0;
+  // O mês 1 da conta é o atual; o último dia dele é até quando dá para vender dentro do prazo.
+  const meta = meses > 0 ? new Date(hoje.getFullYear(), hoje.getMonth() + meses, 0) : null;
+  return {
+    dias,
+    primeiras: somar(hoje, Math.round(dias)),
+    meta,
+    ultimoContato: meta && somar(meta, -Math.round(dias)),
+  };
+}
+
 /** A pergunta que guarda os contatos de cada fonte. Anúncio não tem: ali se decide a verba (K9). */
 export const PERGUNTA_DA_ORIGEM = { conhecidos: "K22", conteudo: "K23", fria: "K24" } as const;
 

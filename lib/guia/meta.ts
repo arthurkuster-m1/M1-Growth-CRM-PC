@@ -6,16 +6,22 @@
  *  - Cliente que paga TODO MÊS soma: 2 clientes novos por mês × R$ 1.500 chegam a R$ 15 mil em 5 meses.
  *  - …mas ele também SAI (K16): ficando 6 meses, quem entrou no mês 1 sai no 7 e precisa ser reposto. Por
  *    isso o ritmo tem um teto: clientes novos por mês × meses que ficam. Abaixo da meta, ela não se sustenta.
+ *  - A venda não sai no dia em que o contato chega (D5, K28): quem demora 1 mês para fechar só vende em
+ *    fevereiro o que captou em janeiro. Nos primeiros meses entram só os clientes de sempre; o ritmo novo
+ *    começa depois do tempo de venda, e o prazo já conta com isso.
  *  - Cliente que paga UMA VEZ não soma: o mês vale os clientes novos daquele mês, e se a empresa não
  *    recebe o bastante, a meta não cabe em prazo nenhum. A conta diz isso em vez de prometer um prazo.
  */
 import {
   carroChefe,
+  pagaTodoMes,
   respondida,
-  ticketDoCarroChefe,
+  ticketMedio,
   type RespostaDaFase0,
   type RespostasDaFase0,
 } from "./onboarding";
+
+export { pagaTodoMes };
 
 const numero = (r: RespostaDaFase0 | undefined): number | null =>
   respondida(r) && typeof r?.valor === "number" ? r.valor : null;
@@ -45,16 +51,18 @@ export function metaDoMes(r: RespostasDaFase0): MetaDoMes {
 /** Quantos clientes novos a empresa consegue receber por mês; `null` = sem limite conhecido. */
 export const capacidadePorMes = (r: RespostasDaFase0): number | null => positivo(numero(r.K12));
 
-/** O cliente paga todo mês? Vale a resposta (K13); sem ela, a cobrança do carro-chefe; sem ele, a D7. */
-export function pagaTodoMes(r: RespostasDaFase0): boolean {
-  if (respondida(r.K13)) return r.K13?.valor === "mensal";
-  const chefe = carroChefe(r);
-  if (chefe && chefe.cobranca !== "sob-consulta") return chefe.cobranca === "mensal";
-  return Array.isArray(r.D7?.valor) && r.D7.valor.includes("recorrencia");
-}
-
 /** Quantos meses o cliente fica pagando; `null` = ninguém disse, e a conta supõe que ninguém sai. */
 export const mesesQueFica = (r: RespostasDaFase0): number | null => positivo(numero(r.K16));
+
+/** Quantos dias cada resposta da D5 costuma valer, até a empresa medir o dela. */
+const DIAS_DA_D5: Readonly<Record<string, number>> = { dia: 0, dias: 7, semanas: 21, meses: 60 };
+
+/** Dias do primeiro contato até fechar: o número da conta (K28) ou o que a D5 diz. `null` = ninguém disse. */
+export function diasAteFechar(r: RespostasDaFase0): number | null {
+  const dito = numero(r.K28);
+  if (dito !== null) return dito;
+  return respondida(r.D5) ? (DIAS_DA_D5[String(r.D5?.valor)] ?? null) : null;
+}
 
 export interface EntradaDaMeta {
   /** Meta de faturamento por mês, em centavos. */
@@ -66,7 +74,15 @@ export interface EntradaDaMeta {
   mensal: boolean;
   /** Meses que o cliente fica (só para quem cobra todo mês); `null` = ninguém sai. */
   fica?: number | null;
+  /** Meses entre captar o contato e fechar a venda: o ritmo novo só aparece depois deles. */
+  atraso?: number;
+  /** Clientes novos por mês que já entram hoje, e seguem entrando durante o atraso. */
+  jaEntram?: number;
 }
+
+/** Do primeiro contato até fechar, em meses cheios: até duas semanas, a venda ainda cai no mesmo mês. */
+export const atrasoEmMeses = (dias: number | null): number =>
+  dias === null || dias <= 0 ? 0 : Math.round(dias / 30);
 
 export interface PlanoDaMeta {
   mensal: boolean;
@@ -105,8 +121,17 @@ const limpar = (e: EntradaDaMeta): Entrada | null => {
     capacidade: capacidade !== null && Number.isFinite(capacidade) ? capacidade : null,
     mensal: e.mensal,
     fica: e.mensal ? inteiro(e.fica) : 1,
+    atraso: Math.max(0, Math.round(e.atraso ?? 0)),
+    jaEntram: Math.max(0, Math.round(e.jaEntram ?? 0)),
   };
 };
+
+/** Quantos dos que entraram desde o mês 1 ainda pagam no mês `m`: no atraso, só entram os de sempre. */
+function novosAtivos(e: Entrada, porMes: number, m: number): number {
+  const desde = e.fica === null ? 1 : Math.max(1, m - e.fica + 1);
+  const noAtraso = Math.max(0, Math.min(m, e.atraso) - desde + 1);
+  return noAtraso * Math.min(e.jaEntram, porMes) + (m - desde + 1 - noAtraso) * porMes;
+}
 
 /** Dos clientes de hoje, quantos já saíram no mês `m`: ninguém sabe a data de cada um, então saem aos poucos. */
 const sairamDeHoje = (e: Entrada, m: number): number => {
@@ -123,15 +148,20 @@ function ritmo(e: Entrada, porMes: number): { meses: number | null; teto: number
   if (e.fica === null) {
     if (chegou) return { meses: 0, teto: null };
     if (porMes <= 0) return { meses: null, teto: e.hoje };
-    return { meses: paraCima((e.meta - e.hoje) / e.ticket / porMes), teto: null };
+    const pedem = (e.meta - e.hoje) / e.ticket;
+    const noAtraso = e.atraso * Math.min(e.jaEntram, porMes);
+    if (noAtraso >= pedem - 1e-9)
+      return { meses: paraCima(pedem / Math.min(e.jaEntram, porMes)), teto: null };
+    return { meses: e.atraso + paraCima((pedem - noAtraso) / porMes), teto: null };
   }
   // Entra sempre a mesma quantia e cada um fica `fica` meses: a carteira para de crescer aí.
   const maximo = Math.round(porMes * e.fica * e.ticket);
   const teto = maximo >= e.meta - 0.5 ? null : maximo;
   if (chegou) return { meses: 0, teto };
   if (teto !== null) return { meses: null, teto };
+  const fim = e.fica + e.atraso;
   let m = 1;
-  while (m < e.fica && sobraDeHoje(e, m) + porMes * m * e.ticket < e.meta - 0.5) m += 1;
+  while (m < fim && sobraDeHoje(e, m) + novosAtivos(e, porMes, m) * e.ticket < e.meta - 0.5) m += 1;
   return { meses: m, teto: null };
 }
 
@@ -180,8 +210,14 @@ export function ritmoDaMeta(
 export function ritmoParaOPrazo(entrada: EntradaDaMeta, meses: number): number | null {
   const e = limpar(entrada);
   if (!e) return null;
-  const m = Math.min(Math.max(1, Math.round(meses)), e.fica ?? Infinity);
-  const chegar = paraCima((e.meta - sobraDeHoje(e, m)) / e.ticket / m);
+  const m = Math.min(Math.max(1, Math.round(meses)), (e.fica ?? Infinity) + e.atraso);
+  const pedem = (e.meta - sobraDeHoje(e, m)) / e.ticket;
+  // Prazo menor que o tempo de venda não existe: vale o mais rápido possível.
+  const desde = e.fica === null ? 1 : Math.max(1, m - e.fica + 1);
+  const depois = Math.max(1, m - Math.max(e.atraso, desde - 1));
+  const noAtraso = Math.max(0, m - desde + 1 - depois);
+  const comOsDeSempre = paraCima((pedem - noAtraso * e.jaEntram) / depois);
+  const chegar = comOsDeSempre < e.jaEntram ? paraCima(pedem / (depois + noAtraso)) : comOsDeSempre;
   const manter = e.fica === null ? 0 : paraCima(paraCima(e.meta / e.ticket) / e.fica);
   return Math.max(1, chegar, manter);
 }
@@ -210,7 +246,9 @@ export function mesAMes(entrada: EntradaDaMeta, quantos = 12): MesDaMeta[] {
     const novos = entradas.slice(e.fica === null ? 0 : Math.max(0, mes - e.fica));
     const ficam = sobraDeHoje(e, mes) + novos.reduce((a, b) => a + b, 0) * e.ticket;
     const precisa = Math.max(0, paraCima((e.meta - ficam) / e.ticket));
-    const entram = e.capacidade === null ? precisa : Math.min(e.capacidade, precisa);
+    const cabem = e.capacidade ?? Infinity;
+    // Até o tempo de venda passar, só fecham os que já fechavam.
+    const entram = Math.min(precisa, mes <= e.atraso ? Math.min(cabem, e.jaEntram) : cabem);
     entradas.push(entram);
     const faturamento = ficam + entram * e.ticket;
     lista.push({ mes, entram, saem, ativos: Math.round(faturamento / e.ticket), faturamento });
@@ -260,6 +298,25 @@ export const alvosCombinados = (r: RespostasDaFase0) => ({
   custo: positivo(numero(r.K21)),
 });
 
+/** O plano da meta só com o que foi respondido (sem o CRM), para o Raio-X e o alvo do mês. */
+export function planoDasRespostas(r: RespostasDaFase0): PlanoDaMeta | null {
+  const mensal = pagaTodoMes(r);
+  const vendas = [r.G0a, r.G0b, r.G0c].map(numero).filter((v): v is number => v !== null);
+  return planoDaMeta({
+    meta: metaDoMes(r).valor,
+    ticket: alvosCombinados(r).ticket ?? ticketMedio(r),
+    hoje: mensal ? (faturamentoInformado(r) ?? 0) : 0,
+    capacidade: capacidadePorMes(r),
+    mensal,
+    fica: mesesQueFica(r),
+    atraso: atrasoEmMeses(diasAteFechar(r)),
+    jaEntram:
+      vendas.length > 0
+        ? vendas.reduce((a, b) => a + b, 0) / vendas.length
+        : (carroChefe(r)?.vendasMes ?? 0),
+  });
+}
+
 /** O alvo de CADA MÊS, só com o que foi respondido: o que falta deixa em `null` o que depende dele. */
 export function alvoDoPeriodo(r: RespostasDaFase0): AlvoDoPeriodo {
   const alvo = alvosCombinados(r);
@@ -268,15 +325,7 @@ export function alvoDoPeriodo(r: RespostasDaFase0): AlvoDoPeriodo {
       ? (alvo.mql * alvo.fechamento) / 100
       : positivo(numero(r.K6));
   const cpl = alvo.custo ?? numero(r.K7);
-  const mensal = pagaTodoMes(r);
-  const plano = planoDaMeta({
-    meta: metaDoMes(r).valor,
-    ticket: alvo.ticket ?? ticketDoCarroChefe(r),
-    hoje: mensal ? (faturamentoInformado(r) ?? 0) : 0,
-    capacidade: capacidadePorMes(r),
-    mensal,
-    fica: mesesQueFica(r),
-  });
+  const plano = planoDasRespostas(r);
   const vendas = plano?.porMes ?? null;
   const leads = vendas !== null && conv !== null ? paraCima((100 * vendas) / conv) : null;
   return {

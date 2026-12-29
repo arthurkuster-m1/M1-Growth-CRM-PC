@@ -8,6 +8,7 @@ import {
   contaDaMeta,
   definirOrigem,
   esforcoPara,
+  linhaDoTempo,
   metaOficial,
   mudancasDe,
   porqueDoPrazo,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { AsAlavancas, OLucro } from "./_caminho-lucro";
 import {
   CAMPO,
   Calculado,
@@ -59,8 +61,9 @@ const plural = (n: number, um: string, varios: string) =>
 type Mudar = (x: Rascunho) => void;
 
 /**
- * A CONTA DA META, a única calculadora do Caminho, em três passos: (1) a meta e o prazo; (2) os números de
- * hoje, do CRM ou à mão, e os da meta; (3) de onde vêm os contatos. Mexer é simular: tudo se refaz na hora,
+ * A CONTA DA META, a única calculadora do Caminho, em cinco passos: (1) a meta e o prazo, com o tempo de
+ * venda; (2) os números de hoje, do CRM ou à mão, e os da meta; (3) de onde vêm os contatos; (4) o lucro de
+ * cada cliente; (5) a melhoria que mais rende. Mexer é simular: tudo se refaz na hora,
  * e nada muda no plano até "Salvar como meta oficial", que grava nas mesmas perguntas do formulário.
  */
 export function ContaDaMeta({
@@ -115,6 +118,7 @@ export function ContaDaMeta({
           <p className="max-w-prose text-base leading-relaxed text-muted-foreground">
             {porqueDoPrazo(c.plano, c.ticketUsado)}
           </p>
+          <QuandoCaptar c={c} />
         </div>
         {conta.meses.length > 0 ? <MesAMes meses={conta.meses} meta={c.entrada.meta!} /> : null}
       </Passo>
@@ -141,6 +145,14 @@ export function ContaDaMeta({
 
       <Passo n={3} titulo="De onde vêm os contatos">
         <Fontes c={c} conta={conta} simuladas={simuladas} mudar={mudar} />
+      </Passo>
+
+      <Passo n={4} titulo="O lucro de cada cliente">
+        <OLucro c={c} simuladas={simuladas} mudar={mudar} />
+      </Passo>
+
+      <Passo n={5} titulo="O que mais rende melhorar">
+        <AsAlavancas c={c} />
       </Passo>
 
       <Decisao
@@ -208,9 +220,11 @@ function Passo({
 
 function AMeta({ c, mudar, simuladas }: { c: Caminho; mudar: Mudar; simuladas: RespostasDaFase0 }) {
   const p = c.plano;
+  const quando = linhaDoTempo(c, new Date());
+  const tempo = c.numeros.tempo;
   const antiga = !respondida(simuladas.K11) && c.numeros.metaMes.origem === "calculado";
   return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 @3xl:grid-cols-3 @3xl:gap-x-4">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 @3xl:grid-cols-4 @3xl:gap-x-4">
       <Rotulado
         id="meta-valor"
         nome="Meta por mês"
@@ -293,10 +307,80 @@ function AMeta({ c, mudar, simuladas }: { c: Caminho; mudar: Mudar; simuladas: R
             aoMudar={(meses) => meses && mudar({ K12: ritmoParaOPrazo(c.entrada, meses) })}
           />
         ) : (
-          <Calculado>{!p ? "—" : p.meses === null ? "Não cabe" : "No mesmo mês"}</Calculado>
+          <Calculado>
+            {!p
+              ? "—"
+              : p.meses === null
+                ? "Não cabe"
+                : p.meses > 1
+                  ? `Do ${p.meses}º mês em diante`
+                  : "No mesmo mês"}
+          </Calculado>
         )}
       </Rotulado>
+      <Rotulado
+        id="meta-tempo"
+        nome="Dias até fechar"
+        nota={
+          tempo.valor === null
+            ? "Do contato à venda"
+            : tempo.origem === "crm"
+              ? "Medido no CRM"
+              : tempo.origem === "calculado"
+                ? "Estimado pela resposta"
+                : "Do contato à venda"
+        }
+      >
+        <CampoDeNumero
+          id="meta-tempo"
+          valor={tempo.valor}
+          vazio="Ninguém disse"
+          teto={730}
+          aoMudar={(K28) => mudar({ K28 })}
+        />
+      </Rotulado>
+      <Rotulado nome="Primeiras vendas" nota="Captando hoje">
+        <Calculado>{quando ? diaEMes(quando.primeiras) : "—"}</Calculado>
+      </Rotulado>
     </div>
+  );
+}
+
+const diaEMes = (d: Date) => d.toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+const mesEAno = (d: Date) => d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
+/** Quando o contato entra e quando ele vira venda: a data que manda é a de captar. */
+function QuandoCaptar({ c }: { c: Caminho }) {
+  const l = linhaDoTempo(c, new Date());
+  if (!l) return null;
+  const passos: Array<[string, string]> = [
+    ["Hoje", l.dias >= 1 ? "Comece a captar" : "Capta e vende no mesmo dia"],
+    ...(l.dias >= 1
+      ? ([[diaEMes(l.primeiras), "Compram os que chegaram hoje"]] as Array<[string, string]>)
+      : []),
+    ...(l.meta && l.ultimoContato
+      ? ([
+          [
+            mesEAno(l.meta),
+            l.dias >= 1
+              ? `Mês da meta: o contato entra até ${diaEMes(l.ultimoContato)}`
+              : "Mês da meta",
+          ],
+        ] as Array<[string, string]>)
+      : []),
+  ];
+  return (
+    <ol
+      aria-label="Quando captar"
+      className="mt-3 grid grid-cols-1 gap-3 @3xl:auto-cols-fr @3xl:grid-flow-col"
+    >
+      {passos.map(([quando, oQue]) => (
+        <li key={quando} className="grid gap-0.5 border-l-4 border-primary/40 pl-3">
+          <span className="text-base font-bold first-letter:uppercase">{quando}</span>
+          <span className="text-sm text-muted-foreground">{oQue}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

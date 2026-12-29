@@ -8,12 +8,7 @@
  * oferta que ainda não vende tira o tráfego pago da frente, e sem verba o pago nem entra.
  */
 import { MOTORES, type MotorId } from "./trilha";
-import {
-  contextoDasRespostas,
-  respondida,
-  ticketDoCarroChefe,
-  type RespostasDaFase0,
-} from "./onboarding";
+import { contextoDasRespostas, respondida, ticketMedio, type RespostasDaFase0 } from "./onboarding";
 
 export interface PontuacaoDoMotor {
   motor: MotorId;
@@ -62,8 +57,8 @@ export function recomendarMotores(respostas: RespostasDaFase0): RecomendacaoDeMo
     }
   };
 
-  // ticket médio do carro-chefe (G6)
-  const ticket = ticketDoCarroChefe(respostas);
+  // ticket médio (G6 ou a média dos produtos)
+  const ticket = ticketMedio(respostas);
   if (ticket !== null) {
     usadas++;
     if (ticket <= 30_000)

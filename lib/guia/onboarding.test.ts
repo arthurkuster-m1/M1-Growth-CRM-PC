@@ -7,7 +7,7 @@ import {
   OBRIGATORIAS,
   PERGUNTAS,
   PRINCIPAIS,
-  ticketDoCarroChefe,
+  ticketMedio,
   arrumarLink,
   contextoDasRespostas,
   faltandoParaLiberar,
@@ -278,8 +278,8 @@ describe("produtos (P1)", () => {
 
   it("sem ticket médio, vale o preço do carro-chefe", () => {
     const base: RespostasDaFase0 = { P1: { valor: [outro, item] } };
-    expect(ticketDoCarroChefe(base)).toBe(15_000);
-    expect(ticketDoCarroChefe({ ...base, G6: { valor: 30_000 } })).toBe(30_000);
+    expect(ticketMedio(base)).toBe(15_000);
+    expect(ticketMedio({ ...base, G6: { valor: 30_000 } })).toBe(30_000);
   });
 
   it("vira linhas que a importação do app aceita", () => {

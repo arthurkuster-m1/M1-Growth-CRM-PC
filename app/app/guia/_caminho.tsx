@@ -25,7 +25,7 @@ import {
   type DegrauDaPonte,
   type Foco,
 } from "@/lib/guia/caminho";
-import { porqueDoPrazo, tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
+import { linhaDoTempo, porqueDoPrazo, tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
 import { HIPOTESES, perguntaPorId, respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
 import { NOME_DA_FASE, type FaseDaTrilha } from "@/lib/guia/trilha";
 import type { PerfilGravado } from "@/lib/guia/tipos";
@@ -33,6 +33,7 @@ import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import {
   ArrowRight,
   CaretDown,
+  Clock,
   Handshake,
   Megaphone,
   PencilSimple,
@@ -46,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 import { PerguntaCompleta } from "./_campo";
 import { ContaDaMeta } from "./_caminho-calculadora";
+import { OQueOCrmMostra } from "./_caminho-crm";
 import { TarefasDoGuia } from "./_tarefas";
 
 type Cor = keyof typeof BASE_DA_COR;
@@ -79,9 +81,9 @@ const ID_DA_CONTA = "conta-da-meta";
 
 /**
  * O CAMINHO, a aba principal do Guia: do estado atual ao desejado. Em cima, o foco (com o porquê) e a
- * ponte de vendas até a meta; depois, o que fazer (uma lista só, com as fases e as áreas); depois a conta
- * da meta (uma calculadora só, com as fontes de contato) e as taxas das fontes. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
- * `calculadora-do-caminho.ts`; aqui só se desenha e se edita.
+ * ponte de vendas até a meta; depois, o que fazer (o foco da semana, as coisas curtas e as fases); o que o
+ * CRM mostra; a conta da meta (uma calculadora só) e as taxas das fontes. A lógica mora em
+ * `lib/guia/caminho.ts`, `semana.ts`, `lista-unica.ts` e `calculadora-do-caminho.ts`; aqui só se desenha.
  */
 export function CaminhoDoGuia({
   trilha,
@@ -130,6 +132,7 @@ export function CaminhoDoGuia({
       passosFeitos={passosFeitos}
       onMarcar={onMarcar}
       vistaInicial={faseInicial ?? "agora"}
+      aoEscolherFoco={(id) => gravar("K30", { valor: id })}
     />
   );
   if (!caminho)
@@ -154,6 +157,7 @@ export function CaminhoDoGuia({
     <div className="flex flex-col gap-5">
       <OFoco caminho={caminho} aoEditar={setEditando} />
       {tarefas}
+      <OQueOCrmMostra caminho={caminho} aoMudarPrazo={(meses) => gravar("K29", { valor: meses })} />
       <div id={ID_DA_CONTA} className="scroll-mt-20">
         <ContaDaMeta
           respostas={respostas}
@@ -263,6 +267,7 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
             {c.motivo}
           </p>
           <ResumoDaMeta caminho={c} />
+          <CaptarAgora caminho={c} />
           {c.divergencia ? <Aviso>{c.divergencia}</Aviso> : null}
           {c.naoFecha ? (
             <Aviso>
@@ -282,8 +287,8 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
           {c.prejuizo ? (
             <Aviso>
               <b>Cuidado com a margem:</b> cada cliente de anúncio custa cerca de{" "}
-              {reaisBR(c.prejuizo.custoCents)} e deixa {reaisBR(c.prejuizo.sobraCents)}. Melhore a
-              conversão ou o ticket antes de aumentar a verba.
+              {reaisBR(c.prejuizo.custoCents)} e deixa {reaisBR(c.prejuizo.sobraCents)} de lucro.
+              Melhore a conversão ou o ticket antes de aumentar a verba.
             </Aviso>
           ) : null}
         </div>
@@ -326,6 +331,22 @@ function ResumoDaMeta({ caminho: c }: { caminho: Caminho }) {
         <PencilSimple size={16} aria-hidden />
       </span>
     </a>
+  );
+}
+
+/** Quando a venda demora, o contato de hoje é a venda de depois. */
+function CaptarAgora({ caminho: c }: { caminho: Caminho }) {
+  const l = linhaDoTempo(c, new Date());
+  if (!l || l.dias < 7) return null;
+  return (
+    <p className="flex gap-3 rounded-2xl bg-secondary px-4 py-3 text-base leading-snug">
+      <Clock size={20} className="mt-0.5 shrink-0" aria-hidden />
+      <span>
+        <b>A venda demora cerca de {numeroBR(l.dias)} dias.</b> Quem chegar hoje compra por volta de{" "}
+        {l.primeiras.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}: captar é para
+        agora.
+      </span>
+    </p>
   );
 }
 
@@ -510,7 +531,7 @@ function SemMeta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: st
 }
 
 /** As outras hipóteses se definem na própria conta da meta. */
-const TAXAS_DAS_FONTES = HIPOTESES.filter((p) => ["X1", "X5", "X6"].includes(p.id));
+const TAXAS_DAS_FONTES = HIPOTESES.filter((p) => ["X1", "X5", "X6", "X10", "X11"].includes(p.id));
 
 // ─── as taxas ─────────────────────────────────────────────────────────────────────────────
 
@@ -533,7 +554,7 @@ function Hipoteses({
         <span className="grid gap-0.5">
           <span className="text-lg font-semibold">Taxas das fontes</span>
           <span className="text-base text-muted-foreground">
-            Quantas mensagens e abordagens viram contato, e a verba mínima de anúncio.
+            Quantas mensagens viram contato, quantos parados voltam e a verba mínima de anúncio.
           </span>
         </span>
         <CaretDown

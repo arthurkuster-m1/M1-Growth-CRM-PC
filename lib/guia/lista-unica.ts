@@ -7,6 +7,7 @@
  * as configurações e os botões). Se a ação já está feita ou já virou tarefa, é ela que fica.
  */
 import { type Caminho, type Fonte, type GrupoDaTarefa, type TarefaDoCaminho } from "./caminho";
+import { motivoForaDaLista } from "./fora-da-lista";
 import { contextoDasRespostas, respondida, type RespostasDaFase0 } from "./onboarding";
 import { naOrdem } from "./ordem";
 import {
@@ -61,6 +62,7 @@ const CASA_DO_GRUPO: Record<GrupoDaTarefa, readonly [FaseDaTrilha, AreaDaTrilha]
   conteudo: [2, "motores"],
   fria: [2, "motores"],
   vendas: [1, "vendas"],
+  parado: [2, "vendas"],
   clientes: [2, "cs"],
   medir: [1, "financeiro"],
 };
@@ -111,6 +113,8 @@ export interface ItemDoGuia {
   acao: AcaoDaTrilha | null;
   /** O contrato não cobre (só as do Caminho dizem isso). */
   fora: boolean;
+  /** Por que saiu da lista principal (repetida, ou o app já faz a conta); `null` = está nela. */
+  recolhida: string | null;
 }
 
 type Vinculos = Readonly<Record<string, { taskId: string | null; status: string | null }>>;
@@ -173,6 +177,7 @@ export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
       caminho: t,
       acao,
       fora: !t.contratada,
+      recolhida: null,
     };
   };
   const itens = [
@@ -190,6 +195,10 @@ export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
         caminho: null,
         acao: x,
         fora: false,
+        recolhida:
+          estado === "nao_iniciada" && !temTarefa(tarefas[x.id]) && !feitas.has(x.id)
+            ? motivoForaDaLista(x, acoes)
+            : null,
       };
     }),
   ];
@@ -202,9 +211,11 @@ export interface Progresso {
   pct: number;
 }
 
-/** O que o contrato não cobre não atrasa a fase. */
+/** O que o contrato não cobre e o que saiu da lista principal não atrasam a fase. */
+const conta = (i: ItemDoGuia) => !i.fora && i.recolhida === null;
+
 export function progressoDe(itens: readonly ItemDoGuia[]): Progresso {
-  const contam = itens.filter((i) => !i.fora);
+  const contam = itens.filter(conta);
   const concluidas = contam.filter((i) => i.estado === "concluida").length;
   return {
     total: contam.length,
@@ -217,7 +228,7 @@ export function progressoDe(itens: readonly ItemDoGuia[]): Progresso {
 export function faseEmCurso(itens: readonly ItemDoGuia[]): FaseDaTrilha {
   return (
     ([1, 2, 3] as const).find((f) =>
-      itens.some((i) => i.fase === f && !i.fora && i.estado !== "concluida"),
+      itens.some((i) => i.fase === f && conta(i) && i.estado !== "concluida"),
     ) ?? 3
   );
 }
@@ -234,7 +245,9 @@ export function fazerAgora(
   p: Pick<PedidoDaLista, "caminho" | "ctx" | "feitas" | "passosFeitos" | "ordem">,
 ): ItemDoGuia[] {
   const abertas = new Set(
-    itens.filter((i) => !i.caminho && i.estado === "nao_iniciada").map((i) => i.id),
+    itens
+      .filter((i) => !i.caminho && i.recolhida === null && i.estado === "nao_iniciada")
+      .map((i) => i.id),
   );
   const proximas = new Set(
     proximasAcoes(faseEmCurso(itens), p.ctx, p.feitas, p.passosFeitos, Infinity)

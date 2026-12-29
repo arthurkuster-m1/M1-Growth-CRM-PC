@@ -6,16 +6,17 @@
  */
 import { contaDaMeta, porqueDoPrazo } from "./calculadora-do-caminho";
 import { calcularCaminho, NADA_MEDIDO, reaisBR, type Caminho, type MedidoNoCrm } from "./caminho";
+import { motivoForaDaLista } from "./fora-da-lista";
+import { voltaEmTexto } from "./lucro";
 import { prazoEmTexto } from "./meta";
 import { contextoDasRespostas, type RespostasDaFase0 } from "./onboarding";
 import type { Diagnostico, PassoDiagnosticado } from "./tipos";
-import { NOME_DA_FASE, type AcaoDaTrilha, type MotorId } from "./trilha";
+import { FASES_DA_TRILHA, NOME_DA_FASE, type AcaoDaTrilha, type MotorId } from "./trilha";
 import {
   acoesQueValem,
   comMotoresLigados,
   comTarefasLigadas,
   estadoDaAcao,
-  faseAtual,
 } from "./trilha-calculos";
 
 export interface PaginaDaEstrategia {
@@ -159,10 +160,21 @@ function acoesAbertas(d: Diagnostico, t: TrilhaParaDossie): string {
     t.tarefas,
   );
   const feitas = new Set(t.feitas);
-  const fase = faseAtual(ctx, feitas, passosFeitos);
+  // As que saíram da lista principal do Guia não seguram a fase nem entram aqui.
+  const valem = new Set(FASES_DA_TRILHA.flatMap((f) => acoesQueValem(f, ctx).map((x) => x.id)));
+  const sai = (x: AcaoDaTrilha) =>
+    !t.tarefas[x.id]?.taskId &&
+    estadoDaAcao(x, ctx, feitas, passosFeitos) === "nao_iniciada" &&
+    motivoForaDaLista(x, valem) !== null;
+  const fase =
+    FASES_DA_TRILHA.find((f) =>
+      acoesQueValem(f, ctx).some(
+        (x) => !sai(x) && estadoDaAcao(x, ctx, feitas, passosFeitos) !== "concluida",
+      ),
+    ) ?? 3;
   const linhas = acoesQueValem(fase, ctx).flatMap((x) => {
     const e = estadoDaAcao(x, ctx, feitas, passosFeitos);
-    return e === "concluida" ? [] : [linhaDaAcao(x, e, !!t.tarefas[x.id]?.taskId)];
+    return e === "concluida" || sai(x) ? [] : [linhaDaAcao(x, e, !!t.tarefas[x.id]?.taskId)];
   });
   return [
     `### Ações abertas da Trilha (fase ${fase}: ${NOME_DA_FASE[fase]})`,
@@ -186,6 +198,39 @@ function aMeta(c: Caminho): string[] {
   ];
 }
 
+const numeroBR = (n: number, casas = 0) =>
+  n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
+
+/** O lucro por cliente, o tempo de venda, a melhoria que mais rende e quem está parado no CRM. */
+function oDinheiro(c: Caminho): string[] {
+  const { lucro: l, parado: p, alavancas: a } = c;
+  const [tempo, margem] = [c.numeros.tempo, c.numeros.margem];
+  return [
+    ...(tempo.valor !== null
+      ? [`- **Tempo de venda:** cerca de ${numeroBR(tempo.valor)} dias entre o contato e a venda.`]
+      : []),
+    ...(l
+      ? [
+          `- **Lucro por cliente:** ${reaisBR(l.porCliente)} em ${l.meses} ${l.meses === 1 ? "mês" : "meses"}, com ${numeroBR(margem.valor!, 1)}% de margem${margem.origem === "hipotese" ? " (hipótese)" : ""}. Vale pagar até ${reaisBR(l.maximo)} por cliente${l.custo === null ? "" : `; hoje o plano custa ${reaisBR(l.custo)}, e o dinheiro volta: ${voltaEmTexto(l, c.mensal).toLowerCase()}`}.`,
+        ]
+      : []),
+    ...(a[0] && a[0].ganho > 0
+      ? [
+          `- **O que mais rende melhorar:** ${a
+            .filter((x) => x.ganho > 0)
+            .slice(0, 3)
+            .map((x) => `${x.nome.toLowerCase()} (+ ${reaisBR(x.ganho)} de lucro por mês)`)
+            .join(" · ")}.`,
+        ]
+      : []),
+    ...(p && p.nuncaCompraram + p.sumidos > 0
+      ? [
+          `- **Parados no CRM:** ${numeroBR(p.nuncaCompraram)} que nunca compraram e ${numeroBR(p.sumidos)} clientes sem comprar há ${p.meses} ${p.meses === 1 ? "mês" : "meses"}.`,
+        ]
+      : []),
+  ];
+}
+
 function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
   if (Object.keys(t.respostas).length === 0) return null;
   const c = calcularCaminho(t.respostas, t.medido ?? NADA_MEDIDO);
@@ -194,6 +239,10 @@ function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
     `### Caminho para a meta`,
     `- **Foco agora:** ${c.titulo}. ${c.motivo}`,
     ...aMeta(c),
+    ...oDinheiro(c),
+    ...(c.projetos[0]
+      ? [`- **Ordem dos projetos:** ${c.projetos.map((x) => x.titulo).join(" → ")}`]
+      : []),
     ...(c.usaHipotese ? ["- Parte das contas usa hipótese, por falta do número da empresa."] : []),
     ...(c.faltaMedir.length > 0
       ? [`- **Falta medir:** ${c.faltaMedir.map((f) => celula(f.nome)).join(" · ")}`]

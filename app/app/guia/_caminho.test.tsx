@@ -279,4 +279,73 @@ describe("CaminhoDoGuia", () => {
     await user.click(within(conta).getByRole("button", { name: "Preencher à mão" }));
     expect(within(conta).getByLabelText("Contatos por mês, hoje")).toHaveValue("60");
   });
+
+  it("o tempo de venda diz quando captar; o lucro e as melhorias entram na mesma simulação", async () => {
+    const user = userEvent.setup();
+    montar(
+      trilha({
+        ...EMPRESA,
+        K13: v("mensal"),
+        K16: v(6),
+        P1: {
+          valor: [
+            { nome: "A", cobranca: "mensal", precoCents: 40_000, margem: 60, vendasMes: null },
+            { nome: "B", cobranca: "mensal", precoCents: 60_000, margem: 40, vendasMes: null },
+          ],
+        },
+      } as unknown as RespostasDaFase0),
+    );
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    expect(within(conta).getByLabelText("Margem")).toHaveValue("48");
+    expect(within(conta).getByText("Média de 2 produtos")).toBeInTheDocument();
+    await user.type(within(conta).getByLabelText("Dias até fechar"), "30");
+    expect(within(conta).getByText("Compram os que chegaram hoje")).toBeInTheDocument();
+    expect(within(conta).getByText("Saudável")).toBeInTheDocument();
+    expect(within(conta).getByText(/a mais de lucro por mês/)).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("mostra onde os contatos param e quem está parado; mudar o prazo grava", async () => {
+    const user = userEvent.setup();
+    api.put.mockResolvedValue({ data: {} });
+    api.get.mockImplementation(async (url: string) =>
+      url.includes("/guia/")
+        ? {
+            data: {
+              medido: {
+                contatos: 80,
+                vendas: 8,
+                contatosDeAnuncio: 0,
+                gastoCents: 0,
+                funil: {
+                  contatos: 100,
+                  conversas: 80,
+                  respondidos: 60,
+                  agendaram: 0,
+                  compareceram: 0,
+                  faltaram: 0,
+                  propostas: 0,
+                  vendas: 8,
+                  minutosAteResponder: 42,
+                },
+                parados: {
+                  nuncaCompraram: 140,
+                  semComprar: { 1: 60, 2: 50, 3: 40, 6: 30, 12: 20, 24: 10 },
+                  propostas: 0,
+                  propostasCents: 0,
+                },
+              },
+            },
+          }
+        : { data: [] },
+    );
+    montar(trilha(EMPRESA));
+    const crm = within(await screen.findByRole("region", { name: "O que o CRM mostra" }));
+    expect(crm.getByText("75% de quem escreveu")).toBeInTheDocument();
+    expect(crm.getByText("42 min")).toBeInTheDocument();
+    expect(crm.getByText("140")).toBeInTheDocument();
+    await user.selectOptions(crm.getByLabelText("Clientes sem comprar há"), "6");
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    expect(JSON.stringify(api.put.mock.calls[0]![1])).toContain('"K29":{"valor":6}');
+  });
 });

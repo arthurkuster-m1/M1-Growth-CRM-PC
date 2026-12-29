@@ -40,15 +40,17 @@ const NAV_ALLOWLIST: Record<string, string> = {
   "/app/agencia":
     "porta própria: o item Início do menu lateral do modo agência (lib/agencia/menu.ts), para onde o Modo agência do seletor de organizações leva",
   "/app/agencia/campanhas":
-    "porta própria: o item \"Modo agência\" do seletor de organizações (TenantSwitcher), só para quem gere mais de um cliente; ganha as demais telas do modo nas próximas fases",
+    'porta própria: o item "Modo agência" do seletor de organizações (TenantSwitcher), só para quem gere mais de um cliente; ganha as demais telas do modo nas próximas fases',
   "/app/agencia/cronograma":
-    "porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma), aberta pelo \"Modo agência\", uma entrada da lista do seletor de organizações (com menu lateral próprio)",
+    'porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma), aberta pelo "Modo agência", uma entrada da lista do seletor de organizações (com menu lateral próprio)',
   "/app/agencia/dashboards":
-    "porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma ⇄ Dashboards), aberta pelo \"Modo agência\", uma entrada da lista do seletor de organizações (com menu lateral próprio)",
+    'porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma ⇄ Dashboards), aberta pelo "Modo agência", uma entrada da lista do seletor de organizações (com menu lateral próprio)',
+  "/app/agencia/placar":
+    "porta própria: o item Placar do menu lateral do modo agência (lib/agencia/menu.ts); é só da agência, e por isso não existe no menu do cliente",
   "/app/agencia/tarefas":
-    "porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma ⇄ Dashboards ⇄ Tarefas), aberta pelo \"Modo agência\", uma entrada da lista do seletor de organizações (com menu lateral próprio)",
+    'porta própria: a navegação do modo agência (Campanhas ⇄ Cronograma ⇄ Dashboards ⇄ Tarefas), aberta pelo "Modo agência", uma entrada da lista do seletor de organizações (com menu lateral próprio)',
   "/app/agencia/equipe":
-    "porta própria: a navegação do modo agência (aba Equipe e clientes, só do super-admin), aberta pelo \"Modo agência\", uma entrada da lista do seletor de organizações (com menu lateral próprio)",
+    'porta própria: a navegação do modo agência (aba Equipe e clientes, só do super-admin), aberta pelo "Modo agência", uma entrada da lista do seletor de organizações (com menu lateral próprio)',
   "/app/agencia/anotacoes":
     "porta própria: o último item do menu lateral do modo agência, abaixo de Configurações (o bloco de notas da própria agência, guardado na organização dela)",
   "/app/contacts":
@@ -62,7 +64,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "sub-fluxo de criar campanha, alcançado pelo botão dentro da lista de Campanhas",
   "/app/campaigns/settings":
     "padrões de campanha da organização, alcançados pelo botão dentro da lista de Campanhas — é ajuste que se faz uma vez, não tela de uso diário",
-  "/app/settings/tenant/whatsapp": "redirect legado para /app/connections; mantido por links salvos",
+  "/app/settings/tenant/whatsapp":
+    "redirect legado para /app/connections; mantido por links salvos",
   "/app/settings/canal-oficial":
     "redirect para /app/connections?aba=oficial desde o PR #105 — conectar canal passou a ter um lugar só. Conexões é a porta; a aba é navegação interna dela",
   "/app/settings/templates":
@@ -95,8 +98,7 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "redirect para /app/financas: Faturamento virou a página Finanças; mantido por links salvos",
   "/app/analise":
     "redirect para /app/marketing/dashboards: o grupo Análise acabou; mantido por links salvos",
-  "/app/vendas":
-    "redirect para /app/clientes?visao=vendas: Vendas virou uma visão da página CRM",
+  "/app/vendas": "redirect para /app/clientes?visao=vendas: Vendas virou uma visão da página CRM",
   "/app/marketing/geracao-de-demanda/resultados":
     "redirect para /app/marketing/dashboards?painel=trafego: os resultados das campanhas viraram o Dashboard de Tráfego Pago; mantido por links salvos",
   "/app/settings/tenant/agenda":
@@ -104,11 +106,11 @@ const NAV_ALLOWLIST: Record<string, string> = {
   "/app/settings/tenant/financeiro":
     "as taxas de pagamento (o que a operadora desconta) são ajuste que se faz uma vez; o diálogo da venda também as edita. A rota é o endereço direto da tela",
   "/app/settings/automacoes":
-    "o freio do passo \"a IA decide\" vive na aba Ajustes de Automações; a rota segue como o endereço direto da mesma tela",
+    'o freio do passo "a IA decide" vive na aba Ajustes de Automações; a rota segue como o endereço direto da mesma tela',
   "/app/settings/meta-ads":
-    "a conexão do Meta Ads virou a aba \"Meta Ads\" de Conexões, ao lado de Webhooks; a rota segue como o endereço direto da mesma tela",
+    'a conexão do Meta Ads virou a aba "Meta Ads" de Conexões, ao lado de Webhooks; a rota segue como o endereço direto da mesma tela',
   "/app/settings/marca":
-    "a marca foi incorporada à página \"Sua empresa e marca\" (/app/settings/tenant); a rota segue como o endereço direto do mesmo formulário",
+    'a marca foi incorporada à página "Sua empresa e marca" (/app/settings/tenant); a rota segue como o endereço direto do mesmo formulário',
   "/app/settings/voip-trunk":
     "FUTURO: Trunk SIP (voz por IA) ainda não é oferecido ao cliente; saiu do menu e da busca por decisão do dono e está anotado no plano (docs/plano-futuro.md)",
   "/app/settings/atualizacao":
@@ -172,9 +174,10 @@ describe("completude da navegação", () => {
 
   it("a allowlist não guarda rota que já morreu", () => {
     const obsoletas = Object.keys(NAV_ALLOWLIST).filter((r) => !ROTAS.includes(r));
-    expect(obsoletas, `Allowlist cita rota que não existe mais:\n  ${obsoletas.join("\n  ")}`).toEqual(
-      [],
-    );
+    expect(
+      obsoletas,
+      `Allowlist cita rota que não existe mais:\n  ${obsoletas.join("\n  ")}`,
+    ).toEqual([]);
   });
 
   it("toda entrada da allowlist explica o porquê", () => {

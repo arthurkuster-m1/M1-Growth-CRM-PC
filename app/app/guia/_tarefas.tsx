@@ -53,12 +53,15 @@ import {
   tarefaDaAcao,
   type EstadoDaAcao,
 } from "@/lib/guia/trilha-calculos";
+import { organizarSemana, type ProjetoDaSemana } from "@/lib/guia/semana";
 import { ROTULO_DO_RITMO, previsaoDaFase, tarefaParaCriar } from "@/lib/guia/trilha-tarefas";
-import { estiloDaEtiqueta, type BASE_DA_COR } from "@/lib/motor/cores";
+import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import { deCampoLocal } from "@/lib/motor/datas-do-campo";
 import type { OpcaoDeStatus } from "@/lib/tarefas/opcoes-de-status";
 import type { SituacaoDaTarefa } from "@/lib/tarefas/tipos";
 import {
+  Archive,
+  ArrowCounterClockwise,
   Briefcase,
   CaretDown,
   CheckCircle,
@@ -67,10 +70,12 @@ import {
   Handshake,
   Lightning,
   Megaphone,
+  Phone,
   Plus,
   Rocket,
   Target,
   UsersThree,
+  VideoCamera,
   Wallet,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -96,10 +101,24 @@ const VISUAL_DA_AREA: Record<AreaDaTrilha, { icone: typeof Target; cor: Cor }> =
   gestao: { icone: Briefcase, cor: "gray" },
 };
 
+const VISUAL_DO_PROJETO: Record<ProjetoDaSemana["id"], { icone: typeof Target; cor: Cor }> = {
+  base: { icone: Gear, cor: "gray" },
+  oferta: { icone: Target, cor: "purple" },
+  anuncios: { icone: Megaphone, cor: "blue" },
+  conhecidos: { icone: UsersThree, cor: "green" },
+  conteudo: { icone: VideoCamera, cor: "pink" },
+  fria: { icone: Phone, cor: "orange" },
+  vendas: { icone: Handshake, cor: "orange" },
+  parado: { icone: ArrowCounterClockwise, cor: "green" },
+  clientes: { icone: UsersThree, cor: "pink" },
+  medir: { icone: Wallet, cor: "gray" },
+  fase: { icone: ClipboardText, cor: "gray" },
+};
+
 const SEMANA: Record<EtapaDoCaminho, string> = {
-  1: "Semana 1",
-  2: "Semana 2",
-  3: "Semana 4",
+  1: "Em 7 dias",
+  2: "Em 14 dias",
+  3: "Em 28 dias",
 };
 
 const SITUACAO: Record<EstadoDaAcao, SituacaoDaTarefa> = {
@@ -115,8 +134,8 @@ const hoje = (): string => new Date().toLocaleDateString("sv-SE");
 const quantas = (n: number) => `${n} ${n === 1 ? "tarefa" : "tarefas"}`;
 
 /**
- * AS TAREFAS DO GUIA: uma lista só, por área, com quatro recortes: "Fazer agora" (o que o Caminho calculou
- * para esta empresa, o que está em andamento e os próximos passos) e cada uma das três fases.
+ * AS TAREFAS DO GUIA: uma lista só, com quatro recortes. "Fazer agora" tem UM foco da semana (um projeto com
+ * as tarefas dele), as coisas curtas e o que vem depois; cada uma das três fases vem por área.
  *
  * Linha com tarefa É a tarefa de Tarefas: o que muda lá muda aqui, e o contrário. Mudar o prazo, a pessoa
  * ou o andamento de uma linha sem tarefa cria a tarefa dela; concluir direto uma ação da fase só marca.
@@ -128,6 +147,7 @@ export function TarefasDoGuia({
   passosFeitos,
   onMarcar,
   vistaInicial = "agora",
+  aoEscolherFoco,
 }: {
   /** `null` enquanto a empresa não respondeu nada: ficam só as fases. */
   caminho: Caminho | null;
@@ -136,6 +156,8 @@ export function TarefasDoGuia({
   passosFeitos: ReadonlySet<string>;
   onMarcar?: (itemId: string, feito: boolean) => void;
   vistaInicial?: Vista;
+  /** Guarda o projeto que a pessoa quer fazer primeiro. */
+  aoEscolherFoco?: (id: string) => void;
 }) {
   const dados = useDadosDasTarefas();
   const gerar = useGerarTarefasDaFase();
@@ -178,10 +200,32 @@ export function TarefasDoGuia({
   const daVista = vista === "agora" ? agora : itens.filter((i) => i.fase === vista);
   // Em "Fazer agora", o que o contrato não cobre fica à parte; na fase, é uma linha com a etiqueta.
   const fora = vista === "agora" ? daVista.filter((i) => i.fora) : [];
-  const areas = porArea(
-    vista === "agora" ? daVista.filter((i) => !i.fora) : daVista,
-    vista === "agora" ? null : vista,
-  );
+  const emCurso = faseEmCurso(itens);
+  const semana =
+    vista === "agora"
+      ? organizarSemana(
+          daVista.filter((i) => !i.fora),
+          caminho,
+          emCurso,
+          String(trilha.respostas.K30?.valor ?? ""),
+        )
+      : null;
+  // O que saiu da lista principal da fase fica recolhido no fim, com o motivo.
+  const recolhidas = vista === "agora" ? [] : daVista.filter((i) => i.recolhida !== null);
+  const areas =
+    vista === "agora"
+      ? []
+      : porArea(
+          daVista.filter((i) => i.recolhida === null),
+          vista,
+        );
+  const grupos: Array<{ nome: string; itens: ItemDoGuia[] }> = semana
+    ? [
+        ...(semana.foco ? [{ nome: semana.foco.titulo, itens: semana.foco.itens }] : []),
+        { nome: "Coisas curtas", itens: semana.curtas },
+        ...semana.depois.map((p) => ({ nome: p.titulo, itens: p.itens })),
+      ]
+    : areas.map((a) => ({ nome: NOME_DA_AREA[a.area], itens: a.itens }));
   const vinculo = (id: string) => trilha.tarefas[id];
 
   // ─── criar e editar ───────────────────────────────────────────────────────────────────────────
@@ -266,7 +310,7 @@ export function TarefasDoGuia({
       vista !== "agora" && i.caminho && !i.fora ? "Prioridade" : null,
       vista !== "agora" && i.fora ? "Fora do contrato" : null,
       i.acao?.opcional && !i.caminho ? "Opcional" : null,
-      QUEM[i.caminho?.quem ?? i.acao!.quem],
+      i.recolhida ?? QUEM[i.caminho?.quem ?? i.acao!.quem],
     ];
     const doApp = !i.caminho && passoDoApp(i.acao?.passo) && passosFeitos.has(i.acao!.passo!);
     return {
@@ -345,7 +389,7 @@ export function TarefasDoGuia({
       return [{ ...x, nota, emAndamento: i.estado === "em_andamento" }];
     });
   };
-  const temOQueCriar = daVista.some(semTarefa);
+  const temOQueCriar = daVista.some((i) => i.recolhida === null && semTarefa(i));
 
   async function criarEscolhidas(escolhidas: TarefaEscolhida[]) {
     const doLote = (lote: TarefaEscolhida[]) => ({
@@ -423,7 +467,6 @@ export function TarefasDoGuia({
     setTimeout(() => document.getElementById(idDosMotores)?.scrollIntoView({ block: "start" }), 50);
   };
 
-  const emCurso = faseEmCurso(itens);
   const resumo = progressoDe(daVista);
   const primeiraAberta = areas.find((a) => a.itens.some((i) => i.estado !== "concluida"))?.area;
   const servicosFora = [
@@ -473,7 +516,7 @@ export function TarefasDoGuia({
             <Lightning size={20} weight="fill" className="mt-0.5 shrink-0" aria-hidden />
             <span>
               {caminho
-                ? "O que o caminho pede para as próximas 4 semanas, o que está em andamento e os próximos passos da fase em curso."
+                ? "Um foco por semana, feito até o fim. As coisas curtas cabem nos intervalos."
                 : "O que está em andamento e os próximos passos da fase em curso. Com as perguntas iniciais respondidas, entram as tarefas feitas para esta empresa."}
             </span>
           </>
@@ -512,24 +555,49 @@ export function TarefasDoGuia({
         </p>
       ) : null}
 
-      <div className="grid gap-3">
+      {semana ? (
+        <ASemana
+          semana={semana}
+          lista={lista}
+          mexidas={mexidas}
+          aoAlternar={(chave, aberta) => setMexidas((m) => ({ ...m, [chave]: !aberta }))}
+          aoEscolherFoco={trilha.disponivel ? aoEscolherFoco : undefined}
+        />
+      ) : null}
+
+      <div className="grid gap-3 empty:hidden">
         {areas.map(({ area, itens: linhas }) => {
           const chave = `${vista}-${area}`;
           const p = progressoDe(linhas);
-          const padrao = vista === "agora" ? p.pct < 100 : area === primeiraAberta;
+          const padrao = area === primeiraAberta;
           return (
-            <Area
+            <Recolhivel
               key={chave}
-              area={area}
+              nome={NOME_DA_AREA[area]}
+              visual={VISUAL_DA_AREA[area]}
               progresso={p}
               aberta={mexidas[chave] ?? padrao}
               aoAlternar={() => setMexidas((m) => ({ ...m, [chave]: !(m[chave] ?? padrao) }))}
             >
               {lista(`Tarefas de ${NOME_DA_AREA[area]}`, linhas)}
-            </Area>
+            </Recolhivel>
           );
         })}
-        {areas.length === 0 || (vista === "agora" && resumo.pct === 100) ? (
+        {recolhidas.length > 0 ? (
+          <Recolhivel
+            nome="Fora da lista principal"
+            nota="Repetidas ou que o app já resolve. Não contam no progresso."
+            visual={{ icone: Archive, cor: "gray" }}
+            contagem={quantas(recolhidas.length)}
+            aberta={mexidas[`${vista}-fora`] ?? false}
+            aoAlternar={() =>
+              setMexidas((m) => ({ ...m, [`${vista}-fora`]: !(m[`${vista}-fora`] ?? false) }))
+            }
+          >
+            {lista("Tarefas fora da lista principal", recolhidas)}
+          </Recolhivel>
+        ) : null}
+        {(semana ? !semana.foco && resumo.pct === 100 : areas.length === 0) ? (
           <p className="rounded-2xl bg-success-bg px-4 py-3 text-base text-success-fg">
             Tudo pronto por aqui. Escolha outra fase para continuar.
           </p>
@@ -590,10 +658,7 @@ export function TarefasDoGuia({
           inicio={inicio}
           aoMudarInicio={setInicioEscolhido}
           grupos={[
-            ...areas.map(({ area, itens: linhas }) => ({
-              nome: NOME_DA_AREA[area],
-              itens: paraCriar(linhas),
-            })),
+            ...grupos.map((g) => ({ nome: g.nome, itens: paraCriar(g.itens) })),
             { nome: "Fora do contrato", itens: paraCriar(fora) },
           ]}
           criando={gerar.isPending || criarDoCaminho.isPending}
@@ -668,24 +733,153 @@ function BotaoDaVista({
   );
 }
 
-function Area({
-  area,
+/** O foco da semana, as coisas curtas e o que vem depois, na ordem em que se faz. */
+function ASemana({
+  semana: s,
+  lista,
+  mexidas,
+  aoAlternar,
+  aoEscolherFoco,
+}: {
+  semana: ReturnType<typeof organizarSemana>;
+  lista: (rotulo: string, linhas: ItemDoGuia[]) => React.ReactNode;
+  mexidas: Readonly<Record<string, boolean>>;
+  aoAlternar: (chave: string, aberta: boolean) => void;
+  aoEscolherFoco?: (id: string) => void;
+}) {
+  const curtas = progressoDe(s.curtas);
+  const projeto = (p: ProjetoDaSemana, vez?: number) => {
+    const chave = `agora-${p.id}`;
+    const aberta = mexidas[chave] ?? false;
+    return (
+      <Recolhivel
+        key={p.id}
+        nome={p.titulo}
+        nota={vez === undefined ? undefined : p.porque}
+        visual={VISUAL_DO_PROJETO[p.id]}
+        progresso={progressoDe(p.itens)}
+        aberta={aberta}
+        aoAlternar={() => aoAlternar(chave, aberta)}
+      >
+        {vez !== undefined && aoEscolherFoco ? (
+          <div className="border-b p-4">
+            <button
+              type="button"
+              onClick={() => aoEscolherFoco(p.id)}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-4 text-base font-semibold hover:bg-secondary sm:w-auto"
+            >
+              <Target size={20} aria-hidden />
+              Fazer este primeiro
+            </button>
+          </div>
+        ) : null}
+        {lista(`Tarefas de ${p.titulo}`, p.itens)}
+      </Recolhivel>
+    );
+  };
+  const f = s.foco;
+  const v = f ? VISUAL_DO_PROJETO[f.id] : null;
+  const p = f ? progressoDe(f.itens) : null;
+  return (
+    <>
+      {f && v && p ? (
+        <section
+          aria-label="Foco da semana"
+          className="overflow-hidden rounded-2xl border-2 border-primary bg-card"
+        >
+          <div className="grid gap-3 bg-accent-soft p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <span
+                className="grid size-12 shrink-0 place-items-center rounded-xl text-white"
+                style={{ backgroundColor: BASE_DA_COR[v.cor] }}
+              >
+                <v.icone size={26} weight="fill" aria-hidden />
+              </span>
+              <div className="grid min-w-0 gap-0.5">
+                <span className="text-sm font-semibold text-primary">Foco da semana</span>
+                <h3 className="text-xl leading-tight font-bold sm:text-2xl">{f.titulo}</h3>
+                <p className="text-base text-muted-foreground">{f.porque}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="h-2 flex-1 overflow-hidden rounded-full bg-card">
+                <span
+                  className="block h-full rounded-full bg-primary"
+                  style={{ width: `${p.pct}%` }}
+                />
+              </span>
+              <span className="shrink-0 text-sm tabular-nums">
+                {p.concluidas} de {p.total} prontas
+              </span>
+            </div>
+          </div>
+          <div className="border-t">{lista("Tarefas do foco da semana", f.itens)}</div>
+        </section>
+      ) : null}
+
+      {s.curtas.length > 0 ? (
+        <section aria-label="Coisas curtas" className="overflow-hidden rounded-2xl border bg-card">
+          <div className="flex items-start gap-3 border-b p-4">
+            <span
+              className="grid size-10 shrink-0 place-items-center rounded-xl"
+              style={estiloDaEtiqueta("yellow")}
+            >
+              <Lightning size={22} weight="duotone" aria-hidden />
+            </span>
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <h3 className="text-lg leading-tight font-semibold">Coisas curtas</h3>
+              <p className="text-sm text-muted-foreground">
+                Cada uma se resolve num dia, no intervalo do foco.
+              </p>
+            </div>
+            <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+              {curtas.concluidas} de {curtas.total}
+            </span>
+          </div>
+          {lista("Coisas curtas", s.curtas)}
+        </section>
+      ) : null}
+
+      {s.depois.length > 0 ? (
+        <section aria-label="Depois do foco" className="grid gap-3">
+          <h3 className="text-lg font-semibold">Depois, nesta ordem</h3>
+          {s.depois.map((x, i) => projeto(x, i))}
+        </section>
+      ) : null}
+      {s.prontos.length > 0 ? (
+        <section aria-label="Projetos prontos" className="grid gap-3">
+          <h3 className="text-lg font-semibold">Prontos</h3>
+          {s.prontos.map((x) => projeto(x))}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function Recolhivel({
+  nome,
+  nota,
+  visual: v,
   progresso: p,
+  contagem,
   aberta,
   aoAlternar,
   children,
 }: {
-  area: AreaDaTrilha;
-  progresso: { total: number; concluidas: number; pct: number };
+  nome: string;
+  nota?: string;
+  visual: { icone: typeof Target; cor: Cor };
+  progresso?: { total: number; concluidas: number; pct: number };
+  /** No lugar do progresso, quando ele não faz sentido. */
+  contagem?: string;
   aberta: boolean;
   aoAlternar: () => void;
   children: React.ReactNode;
 }) {
-  const v = VISUAL_DA_AREA[area];
   const Icone = v.icone;
-  const pronta = p.total > 0 && p.concluidas === p.total;
+  const pronta = !!p && p.total > 0 && p.concluidas === p.total;
   return (
-    <section aria-label={NOME_DA_AREA[area]} className="overflow-hidden rounded-2xl border bg-card">
+    <section aria-label={nome} className="overflow-hidden rounded-2xl border bg-card">
       <h3>
         <button
           type="button"
@@ -699,8 +893,13 @@ function Area({
           >
             <Icone size={22} weight="duotone" aria-hidden />
           </span>
-          <span className="min-w-0 flex-1 text-lg leading-tight font-semibold">
-            {NOME_DA_AREA[area]}
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-lg leading-tight font-semibold">{nome}</span>
+            {nota ? (
+              <span className={cn("text-sm text-muted-foreground", !aberta && "max-sm:hidden")}>
+                {nota}
+              </span>
+            ) : null}
           </span>
           <span
             className={cn(
@@ -709,7 +908,7 @@ function Area({
             )}
           >
             {pronta ? <CheckCircle size={18} weight="fill" aria-hidden /> : null}
-            {p.concluidas} de {p.total}
+            {p ? `${p.concluidas} de ${p.total}` : contagem}
           </span>
           <CaretDown
             size={20}

@@ -8,6 +8,7 @@ import { CHAVE_DA_TRILHA, type RespostaDaTrilha } from "@/hooks/guia/useTrilhaDo
 
 import type { PerfilGravado } from "@/lib/guia/tipos";
 
+import { calcularCaminho } from "@/lib/guia/caminho";
 import { acaoPorId } from "@/lib/guia/trilha";
 
 const api = vi.hoisted(() => ({
@@ -494,5 +495,60 @@ describe("TarefasDoGuia com motores ligados", () => {
     expect(screen.queryByRole("region", { name: "Motores de aquisição" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: nome }));
     expect(screen.getByRole("region", { name: "Motores de aquisição" })).toBeInTheDocument();
+  });
+});
+
+describe("TarefasDoGuia: a semana", () => {
+  const respostas = {
+    C6: { valor: "vende" },
+    G0a: { valor: 12 },
+    G0b: { valor: 12 },
+    G0c: { valor: 12 },
+    G6: { valor: 50_000 },
+    K11: { valor: 1_500_000 },
+    K9: { valor: 100_000 },
+  };
+  const montarSemana = (aoEscolherFoco = vi.fn()) => {
+    render(
+      <TarefasDoGuia
+        caminho={calcularCaminho(respostas)}
+        trilha={{ ...trilhaVazia, respostas }}
+        perfil={perfil}
+        passosFeitos={new Set()}
+        aoEscolherFoco={aoEscolherFoco}
+      />,
+    );
+    return aoEscolherFoco;
+  };
+
+  it("um foco só, com as subtarefas; o que é rápido fica nas coisas curtas", () => {
+    montarSemana();
+    const foco = within(screen.getByRole("region", { name: "Foco da semana" }));
+    expect(foco.getByRole("heading", { name: "Subir a campanha" })).toBeInTheDocument();
+    expect(foco.getAllByRole("listitem").length).toBeGreaterThan(3);
+    expect(foco.queryByText(/Business Manager/)).not.toBeInTheDocument();
+    const curtas = within(screen.getByRole("region", { name: "Coisas curtas" }));
+    expect(curtas.getByText(/Business Manager/)).toBeInTheDocument();
+  });
+
+  it("o que vem depois fica recolhido, e dá para trazer para a frente", async () => {
+    const user = userEvent.setup();
+    const escolher = montarSemana();
+    const nome = "Chamar conhecidos e pedir indicação";
+    const depois = within(screen.getByRole("region", { name: nome }));
+    expect(depois.queryByRole("list")).not.toBeInTheDocument();
+    await user.click(depois.getByRole("button", { expanded: false }));
+    await user.click(depois.getByRole("button", { name: "Fazer este primeiro" }));
+    expect(escolher).toHaveBeenCalledWith("conhecidos");
+  });
+
+  it("a conta que o app já faz sai da lista da fase, mas continua lá, recolhida", async () => {
+    const user = userEvent.setup();
+    render(<VisaoDoGuia fase={2} passosFeitos={new Set()} perfil={perfil} />);
+    const titulo = acaoPorId("F2.FI.01")!.titulo;
+    await abrirAreas(user);
+    const fora = screen.getByRole("region", { name: "Fora da lista principal" });
+    expect(within(fora).getByText(titulo)).toBeInTheDocument();
+    expect(screen.getAllByText(titulo)).toHaveLength(1);
   });
 });

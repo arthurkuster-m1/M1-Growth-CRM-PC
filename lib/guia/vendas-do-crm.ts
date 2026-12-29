@@ -69,3 +69,28 @@ export function resumirVendas(lista: readonly OportunidadeGanha[], agora: Date):
     ficaMeses: meses.length >= MINIMO_DE_CONTRATOS ? media(meses) : null,
   };
 }
+
+/** Com menos vendas do que isto, o tempo de venda ainda é sorte. */
+export const MINIMO_DE_VENDAS = 5;
+
+/**
+ * O caso do meio (mediana) entre o contato entrar e a venda fechar, em dias. Venda lançada junto com o contato
+ * (balcão, importação) não diz quanto demorou, e fica fora; se quase todas são assim, não há o que medir.
+ */
+export function diasDoMeio(
+  lista: ReadonlyArray<{ created_at: string; closed_at: string | null }>,
+): number | null {
+  const dias = lista
+    .filter((v) => v.closed_at !== null)
+    .map((v) => (new Date(v.closed_at!).getTime() - new Date(v.created_at).getTime()) / DIA)
+    .filter((d) => d > 10 / 1_440);
+  if (dias.length < MINIMO_DE_VENDAS || dias.length < lista.length / 2) return null;
+  return Math.round(doMeio(dias));
+}
+
+/** O caso do meio (mediana) de uma lista com pelo menos um número. */
+export function doMeio(numeros: readonly number[]): number {
+  const n = [...numeros].sort((a, b) => a - b);
+  const m = Math.floor(n.length / 2);
+  return n.length % 2 ? n[m]! : (n[m - 1]! + n[m]!) / 2;
+}

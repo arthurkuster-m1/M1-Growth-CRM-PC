@@ -13,19 +13,10 @@ import {
   carroChefe,
   produtosDasRespostas,
   respondida,
-  ticketDoCarroChefe,
+  ticketMedio,
   type RespostasDaFase0,
 } from "./onboarding";
-import {
-  alvosCombinados,
-  capacidadePorMes,
-  faturamentoInformado,
-  mesesQueFica,
-  metaDoMes,
-  pagaTodoMes,
-  planoDaMeta,
-  prazoEmTexto,
-} from "./meta";
+import { metaDoMes, planoDasRespostas, prazoEmTexto } from "./meta";
 import { produtoEmTexto } from "./respostas-em-texto";
 
 export const CAMPOS_DO_RAIO_X = [
@@ -86,22 +77,13 @@ const linha = (rotulo: string, valor: string | null) => (valor ? `${rotulo}: ${v
 
 /** O valor automático de cada campo, das respostas da Fase 0. */
 function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
-  const ticket = ticketDoCarroChefe(r);
+  const ticket = ticketMedio(r);
   const chefe = carroChefe(r);
   const produtos = produtosDasRespostas(r).map((p) => produtoEmTexto(p, p === chefe));
   const faturamento12 = numero(r, "K2");
   const faturamentoHoje = numero(r, "K15");
   const meta = metaDoMes(r).valor;
-  const prazo = prazoEmTexto(
-    planoDaMeta({
-      meta,
-      ticket: alvosCombinados(r).ticket ?? ticket,
-      hoje: pagaTodoMes(r) ? (faturamentoInformado(r) ?? 0) : 0,
-      capacidade: capacidadePorMes(r),
-      mensal: pagaTodoMes(r),
-      fica: mesesQueFica(r),
-    }),
-  );
+  const prazo = prazoEmTexto(planoDasRespostas(r));
   const investimento = numero(r, "K8");
   const verba = numero(r, "K9");
   const gargalos = rotulos(r, "E5");

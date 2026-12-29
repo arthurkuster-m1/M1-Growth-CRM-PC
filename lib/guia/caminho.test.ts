@@ -261,7 +261,7 @@ describe("tarefas que saem das respostas", () => {
   it("vira tarefa com prazo, porquê e lado", () => {
     const t = calcularCaminho(clinica).tarefas.find((x) => x.id === "F2.CA.36")!;
     const p = tarefaDoCaminhoParaCriar(t, "2026-12-23");
-    expect(p).toMatchObject({ acaoId: "F2.CA.36", prazo: "2026-12-30", lado: "cliente" });
+    expect(p).toMatchObject({ acaoId: "F2.CA.36", prazo: "2027-01-06", lado: "cliente" });
     expect(p.descricao).toMatch(/Por quê: /);
   });
 

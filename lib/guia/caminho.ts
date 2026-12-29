@@ -15,15 +15,27 @@
  * origem marcada, e "começar a medir" vira tarefa.
  */
 import {
+  dinheiroParado,
+  meioDoFunil,
+  type DinheiroParado,
+  type FunilDoCrm,
+  type MeioDoFunil,
+  type ParadosDoCrm,
+} from "./funil-e-parados";
+import { alavancas, lucroPorCliente, type Alavanca, type LucroPorCliente } from "./lucro";
+import {
   carroChefe,
+  margemMedia,
   respondida,
-  ticketDoCarroChefe,
+  ticketMedio,
   type RespostaDaFase0,
   type RespostasDaFase0,
 } from "./onboarding";
 import {
   alvosCombinados,
+  atrasoEmMeses,
   capacidadePorMes,
+  diasAteFechar,
   faturamentoInformado,
   mesesEmTexto,
   mesesQueFica,
@@ -57,6 +69,10 @@ export interface MedidoNoCrm {
   mensalidadesCents?: number | null;
   /** Quantos meses o cliente que paga todo mês fica, em média. */
   ficaMeses?: number | null;
+  /** Dias entre o contato entrar e a venda fechar (o caso do meio, em 180 dias). */
+  diasAteFechar?: number | null;
+  funil?: FunilDoCrm | null;
+  parados?: ParadosDoCrm | null;
 }
 /** Com menos contatos classificados do que isto, a porcentagem de MQL ainda é sorte. */
 export const MINIMO_DE_AVALIADOS = 20;
@@ -87,7 +103,11 @@ export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X5: 10,
   X6: 3,
   X9: 100,
+  X10: 2,
+  X11: 5,
 };
+/** Sem a margem de nenhum produto, a conta do lucro começa daqui, marcada como hipótese. */
+export const MARGEM_SUPOSTA = 50;
 
 /** Abaixo deste ticket, abordar gente fria uma a uma custa mais tempo do que a venda paga. */
 export const TICKET_PARA_FRIA_CENTS = 150_000;
@@ -133,6 +153,10 @@ export interface NumerosDaEmpresa {
   metaMes: Medida;
   /** Quantos meses o cliente que paga todo mês fica. */
   fica: Medida;
+  /** Dias do primeiro contato até fechar. */
+  tempo: Medida;
+  /** Quanto sobra de cada venda, em %: escrita na conta, a média dos produtos ou a hipótese. */
+  margem: Medida;
 }
 
 /** Os números de hoje saem do CRM (completados pelas respostas) ou das respostas (completadas pelo CRM)? */
@@ -153,6 +177,7 @@ export function numerosDoCrm(r: RespostasDaFase0, crm: MedidoNoCrm) {
     custoPorContato:
       gasto && (crm.contatosDeAnuncio ?? 0) > 0 ? Math.round(gasto / crm.contatosDeAnuncio!) : null,
     fica: positivo(crm.ficaMeses),
+    tempo: crm.diasAteFechar ?? null,
   };
 }
 
@@ -198,7 +223,7 @@ export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): Numeros
     medido !== null && (auto || resposta === null)
       ? medida(medido, "crm")
       : medida(resposta, "respondido");
-  const ticketDito = positivo(ticketDoCarroChefe(r)) ?? positivo(carroChefe(r)?.precoCents);
+  const ticketDito = positivo(ticketMedio(r)) ?? positivo(carroChefe(r)?.precoCents);
   const ticketReal = juntar(ticketDito, lido.ticket);
   const vendas =
     auto && lido.vendas !== null
@@ -261,6 +286,17 @@ export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): Numeros
       : mesesQueFica(r) !== null
         ? medida(mesesQueFica(r), "respondido")
         : medida(lido.fica, "crm"),
+    tempo:
+      // O número escrito vence; "Semanas" é vago, e o que o CRM mediu vale mais do que ele.
+      numero(r.K28) === null && lido.tempo !== null
+        ? medida(lido.tempo, "crm")
+        : medida(diasAteFechar(r), numero(r.K28) === null ? "calculado" : "respondido"),
+    margem:
+      numero(r.K25) !== null
+        ? medida(numero(r.K25), "respondido")
+        : margemMedia(r) !== null
+          ? medida(margemMedia(r), "calculado")
+          : medida(MARGEM_SUPOSTA, "hipotese"),
   };
 }
 
@@ -384,6 +420,17 @@ export interface Caminho {
   naoFecha: { faltam: number; verbaCents: number; conversao: number | null } | null;
   /** Cada cliente custa isto (centavos), e a margem não paga. */
   prejuizo: { custoCents: number; sobraCents: number } | null;
+  /** O lucro de cada cliente e o que cada melhoria renderia, da maior para a menor. */
+  lucro: LucroPorCliente | null;
+  alavancas: Alavanca[];
+  /** O custo comercial por mês e a taxa de entrada que entraram no lucro. */
+  comercialCents: number;
+  entradaCents: number;
+  /** Até onde os contatos foram e quem está parado no CRM; `null` = o CRM não tem o que mostrar. */
+  funil: MeioDoFunil | null;
+  parado: DinheiroParado | null;
+  /** Os trabalhos de uma semana, na ordem em que se fazem: o primeiro em aberto é o foco da semana. */
+  projetos: ProjetoDoCaminho[];
   faltaMedir: NumeroQueFalta[];
   /** Alguma conta usou hipótese no lugar do número da empresa. */
   usaHipotese: boolean;
@@ -543,6 +590,8 @@ export function calcularCaminho(
     capacidade: capacidadePorMes(r),
     mensal,
     fica: n.fica.valor,
+    atraso: atrasoEmMeses(n.tempo.valor),
+    jaEntram: n.vendas.valor ?? 0,
   };
   const plano = planoDaMeta(entrada);
   const alvo = plano === null ? null : Math.max(1, plano.porMes);
@@ -683,8 +732,49 @@ export function calcularCaminho(
   const semCobrir = ponte.find((d) => d.tipo === "falta")?.vendas ?? 0;
 
   const custoDoCliente = Math.round((100 * cpl) / conv);
-  const margem = carroChefe(r)?.margem ?? null;
-  const sobra = ticket !== null && margem !== null ? Math.round((ticket * margem) / 100) : null;
+  const margem = n.margem.valor!;
+  const [comercial, taxaDeEntrada] = [numero(r.K26) ?? 0, numero(r.K27) ?? 0];
+  // Os clientes que o plano traz com todas as fontes, dentro do que a empresa recebe.
+  const doPlano =
+    (((contatosHoje ?? 0) + origens.reduce((a, o) => a + o.contatos, 0)) * conv) / 100;
+  const lucro = lucroPorCliente({
+    ticket,
+    margem,
+    mensal,
+    fica: n.fica.valor,
+    entrada: taxaDeEntrada,
+    verba,
+    comercial,
+    clientes: Math.min(doPlano, entrada.capacidade ?? Infinity),
+  });
+  const sobra = lucro && ehReal(n.margem) ? lucro.porCliente : null;
+  const funil = meioDoFunil(crm.funil);
+  const parado = dinheiroParado(crm.parados, {
+    meses: numero(r.K29),
+    ticket,
+    taxaDosNovos: hipotese(r, "X10"),
+    taxaDosSumidos: hipotese(r, "X11"),
+  });
+  const melhorias =
+    foco === "validar" || ticket === null
+      ? []
+      : alavancas({
+          ticket,
+          margem,
+          mensal,
+          meses: lucro?.meses ?? 1,
+          semMeses: mensal && n.fica.valor === null,
+          novos: vendas || (alvo ?? 0),
+          capacidade: entrada.capacidade,
+          contatos: vendas ? (contatosHoje ?? 0) : (contatosNecessarios ?? 0),
+          conversao: vendas ? convHoje : conv,
+          custoPorContato: cpl,
+          resposta: funil?.resposta ?? null,
+          comparecimento: funil?.comparecimento ?? null,
+          escrevem: funil?.escrevem ?? 0,
+          passamPelaAgenda: funil?.passamPelaAgenda ?? 0,
+          parados: parado?.clientes ?? 0,
+        });
   const faltaMedir = numerosQueFaltam(r, n, foco);
 
   const contatosDoPlano =
@@ -697,7 +787,7 @@ export function calcularCaminho(
     alvo !== null && contatosDoPlano > 0 ? Math.ceil((100 * alvo) / contatosDoPlano) : null;
   const arredondar50 = (c: number) => Math.ceil(c / 5_000) * 5_000;
 
-  const semTarefas: Omit<Caminho, "tarefas"> = {
+  const semTarefas: SemTarefas = {
     numeros: n,
     foco,
     titulo: TITULO_DO_FOCO[foco],
@@ -747,14 +837,21 @@ export function calcularCaminho(
       podeAnunciar && sobra !== null && custoDoCliente >= sobra
         ? { custoCents: custoDoCliente, sobraCents: sobra }
         : null,
+    lucro,
+    alavancas: melhorias,
+    comercialCents: comercial,
+    entradaCents: taxaDeEntrada,
+    funil,
+    parado,
     faltaMedir,
     usaHipotese:
       [n.ticket, n.metaMes].some((m) => m.origem === "hipotese") ||
       ((foco !== "validar" || alvo !== null) &&
         (!n.conversao.valor || n.custoPorContato.valor === null)),
   };
-  return { ...semTarefas, tarefas: montarTarefas(r, semTarefas, dose) };
+  return { ...semTarefas, ...montarTarefas(r, semTarefas, dose) };
 }
+type SemTarefas = Omit<Caminho, "tarefas" | "projetos">;
 
 interface Doses {
   contatosDeAnuncio: number;
@@ -1068,6 +1165,7 @@ export type GrupoDaTarefa =
   | "conteudo"
   | "fria"
   | "vendas"
+  | "parado"
   | "clientes"
   | "medir";
 export const NOME_DO_GRUPO: Record<GrupoDaTarefa, string> = {
@@ -1078,9 +1176,30 @@ export const NOME_DO_GRUPO: Record<GrupoDaTarefa, string> = {
   conteudo: "Conteúdo",
   fria: "Prospecção fria",
   vendas: "Vendas e atendimento",
+  parado: "Quem está parado",
   clientes: "Pós-venda",
   medir: "Medir",
 };
+
+/**
+ * Um PROJETO é o trabalho de uma semana, com as tarefas dele ("Subir a campanha": oferta, roteiro, anúncio e
+ * campanha no ar). O que se resolve num dia só, como ligar o Business Manager, é uma COISA CURTA e fica à parte.
+ */
+export interface ProjetoDoCaminho {
+  id: GrupoDaTarefa;
+  titulo: string;
+  porque: string;
+}
+/** Com menos gente parada do que isto, não vale abrir um projeto. */
+export const MINIMO_DE_PARADOS = 5;
+
+const CURTAS: ReadonlySet<string> = new Set(
+  ["06", "12", "13", "21", "22", "23", "24", "25", "26", "27", "28", "29", "45", "46", "47"].map(
+    (n) => `F2.CA.${n}`,
+  ),
+);
+/** O que só se faz com o resto do projeto pronto (ler o anúncio depois de 7 dias no ar): uma semana a mais. */
+const SO_DEPOIS: ReadonlySet<string> = new Set(["05", "11", "35", "44"].map((n) => `F2.CA.${n}`));
 
 /** Dias até o prazo de cada etapa (1ª semana, 2ª semana, semanas 3 e 4). */
 export const PRAZO_DA_ETAPA = { 1: 7, 2: 14, 3: 28 } as const;
@@ -1102,6 +1221,8 @@ export interface TarefaDoCaminho {
   contratada: boolean;
   /** Volta todo ciclo: concluída, pode ser criada de novo. */
   repete?: boolean;
+  /** Resolve num dia: não ocupa o foco da semana. */
+  curta?: boolean;
 }
 
 const CONTEUDO = { href: "/app/conteudo", rotulo: "Conteúdo" };
@@ -1125,9 +1246,9 @@ const CANAIS: ReadonlyArray<readonly [string, string, string]> = [
 
 function montarTarefas(
   r: RespostasDaFase0,
-  c: Omit<Caminho, "tarefas">,
+  c: SemTarefas,
   d: Doses,
-): TarefaDoCaminho[] {
+): Pick<Caminho, "tarefas" | "projetos"> {
   const contratados = marcadas(r.S1);
   const cobre = (s?: Servico) =>
     !s ||
@@ -1246,15 +1367,6 @@ function montarTarefas(
       servico: "crm",
       onde: RESPOSTAS_RAPIDAS,
     });
-    add("10", {
-      etapa: 2,
-      grupo: "vendas",
-      titulo: "Chamar de novo os contatos dos últimos 90 dias",
-      porque: "É a venda mais perto e não custa anúncio.",
-      como: "Comece por quem pediu preço e parou. Use a sequência de retorno.",
-      quem: "cliente",
-      onde: CLIENTES,
-    });
     add("11", {
       etapa: 3,
       grupo: "vendas",
@@ -1264,6 +1376,39 @@ function montarTarefas(
       quem: "ambos",
       servico: "crm",
       onde: VENDAS,
+    });
+  }
+  // ── quem está parado no CRM ──
+  const nunca = validar ? 0 : (c.parado?.nuncaCompraram ?? 0);
+  const sumidos = validar ? 0 : (c.parado?.sumidos ?? 0);
+  const temNunca = nunca >= MINIMO_DE_PARADOS;
+  const temSumidos = sumidos >= MINIMO_DE_PARADOS;
+  if (temNunca || temSumidos) {
+    add("48", {
+      etapa: 1,
+      grupo: "parado",
+      titulo: "Escrever a mensagem para quem está parado",
+      porque: "Quem já deixou o contato custa menos do que trazer gente nova.",
+      como: "Uma mensagem para quem nunca comprou e outra para quem já foi cliente. Cada uma com um motivo para responder hoje.",
+      quem: "agencia",
+      servico: "crm",
+      onde: RESPOSTAS_RAPIDAS,
+    });
+  }
+  if (temNunca || vendaOuAtendimento) {
+    add("10", {
+      etapa: 2,
+      grupo: "parado",
+      titulo: temNunca
+        ? `Chamar os ${inteiroBR(nunca)} contatos que nunca compraram`
+        : "Chamar de novo os contatos dos últimos 90 dias",
+      porque: "É a venda mais perto e não custa anúncio.",
+      como: temNunca
+        ? `Comece pelos mais novos e por quem pediu preço. Com ${plural(Math.min(TETO_POR_DIA, Math.ceil(nunca / DIAS_UTEIS)), "pessoa", "pessoas")} por dia útil, a lista ${nunca > TETO_POR_DIA * DIAS_UTEIS ? "começa a render ainda neste mês" : "acaba em um mês"}.`
+        : "Comece por quem pediu preço e parou. Use a sequência de retorno.",
+      quem: "cliente",
+      onde: CLIENTES,
+      repete: true,
     });
   }
   if (!validar && marcadas(r.E5).includes("noshow")) {
@@ -1483,16 +1628,23 @@ function montarTarefas(
   }
 
   // ── quem já comprou ──
-  if (foco === "retencao") {
+  if (temSumidos || foco === "retencao") {
     add("14", {
       etapa: 1,
-      grupo: "clientes",
-      titulo: "Listar quem comprou há mais de 60 dias",
-      porque: "A base está parada.",
-      como: "Nome, o que comprou e quando faria sentido comprar de novo.",
+      grupo: temSumidos ? "parado" : "clientes",
+      titulo: temSumidos
+        ? `Chamar os ${inteiroBR(sumidos)} clientes que não compram há ${mesesEmTexto(c.parado!.meses)}`
+        : "Listar quem comprou há mais de 60 dias",
+      porque: temSumidos ? "Já confiam na empresa: voltam mais fácil." : "A base está parada.",
+      como: temSumidos
+        ? "Pergunte do resultado da última compra antes de oferecer. Comece por quem mais gastou."
+        : "Nome, o que comprou e quando faria sentido comprar de novo.",
       quem: "cliente",
-      onde: VENDAS,
+      onde: temSumidos ? CLIENTES : VENDAS,
+      ...(temSumidos ? { repete: true } : {}),
     });
+  }
+  if (foco === "retencao") {
     add("15", {
       etapa: 2,
       grupo: "clientes",
@@ -1513,6 +1665,33 @@ function montarTarefas(
       quem: "agencia",
       servico: "crm",
       onde: RESPOSTAS_RAPIDAS,
+    });
+  }
+
+  // ── a melhoria que mais rende, quando nenhuma tarefa de cima cuida dela ──
+  const melhor = c.alavancas[0];
+  if (melhor?.id === "preco" && melhor.ganho > 0) {
+    add("50", {
+      etapa: 2,
+      grupo: "clientes",
+      titulo: `Cobrar ${melhor.para} dos próximos clientes`,
+      porque: `É a melhoria que mais rende hoje: cerca de ${reaisBR(melhor.ganho)} a mais de lucro por mês.`,
+      como: "Só para cliente novo, sem mexer em quem já paga. Teste com os próximos 10 e compare quantos fecham.",
+      quem: "ambos",
+      servico: "estrategia",
+      onde: VENDAS,
+    });
+  }
+  if (melhor?.id === "permanencia" && melhor.ganho > 0) {
+    add("51", {
+      etapa: 2,
+      grupo: "clientes",
+      titulo: "Montar os primeiros 30 dias do cliente novo",
+      porque: `Fazer o cliente ficar mais é o que mais rende hoje: cerca de ${reaisBR(melhor.ganho)} a mais de lucro por mês.`,
+      como: "Boas-vindas no dia 1, um resultado rápido na primeira semana e uma conversa marcada antes do dia 30.",
+      quem: "ambos",
+      servico: "estrategia",
+      onde: CLIENTES,
     });
   }
 
@@ -1597,7 +1776,11 @@ function montarTarefas(
     add("45", {
       etapa: 1,
       grupo: "medir",
-      titulo: `Começar a medir: ${medir.map((x) => x.nome.toLowerCase()).join(", ")}`.slice(0, 250),
+      titulo:
+        `Começar a medir: ${medir.map((x) => x.nome.toLowerCase().replace("mql", "MQL")).join(", ")}`.slice(
+          0,
+          250,
+        ),
       porque: "Sem esses números a conta usa hipótese. Com eles, vira só matemática.",
       como: medir.map((x) => `${x.nome}: ${x.como}`).join("\n"),
       quem: "ambos",
@@ -1629,22 +1812,75 @@ function montarTarefas(
     });
   }
 
-  const ordem = Object.keys(NOME_DO_GRUPO);
-  // Dentro da etapa, o que serve ao foco vem antes; e responder rápido e ter os acessos, antes de tudo.
-  const cresce = leads || foco === "escala";
-  const frente = (id: string) =>
-    id === "F2.CA.06" ? -300 : id === "F2.CA.13" && cresce ? -200 : 0;
-  const doFoco: Partial<Record<Foco, GrupoDaTarefa[]>> = {
-    atendimento: ["vendas"],
-    vendas: ["vendas"],
-    retencao: ["clientes"],
+  // ── os projetos da semana ──
+  const TITULO: Partial<Record<GrupoDaTarefa, readonly [string, string]>> = {
+    oferta: ["Provar que a oferta vende", "Dez conversas ensinam mais do que um mês de anúncio."],
+    anuncios: [
+      d.tudoRodando
+        ? "Renovar os anúncios que já rodam"
+        : leads
+          ? "Subir a campanha"
+          : "Aumentar a campanha",
+      "Da oferta ao anúncio no ar, tudo na mesma semana.",
+    ],
+    parado: ["Chamar quem está parado no CRM", "Já conhecem a empresa e não custam anúncio."],
+    conhecidos: ["Chamar conhecidos e pedir indicação", "É a fonte mais barata: custa só tempo."],
+    fria: ["Começar a prospecção ativa", "O ticket paga o tempo de abordar um a um."],
+    vendas: ["Arrumar a conversa de venda", "Vender mais para quem já chega, sem gastar a mais."],
+    conteudo: ["Gravar os vídeos do mês", "Um dia de gravação rende o mês inteiro."],
+    clientes: [
+      "Cuidar de quem já compra",
+      "Cliente que fica e indica vale mais do que cliente novo.",
+    ],
+    base: ["Colocar o site no ar", "É para onde vai quem procura a empresa."],
   };
+  const PRIMEIRO: Record<Foco, readonly GrupoDaTarefa[]> = {
+    validar: ["oferta"],
+    atendimento: ["vendas", "parado"],
+    vendas: ["vendas", "parado"],
+    leads: ["anuncios", "parado", "conhecidos", "fria"],
+    retencao: ["parado", "clientes"],
+    escala: ["anuncios"],
+  };
+  const escolhido = opcao(r.K30) as GrupoDaTarefa | null;
+  const naOrdem = [
+    ...new Set([
+      ...(escolhido ? [escolhido] : []),
+      ...PRIMEIRO[foco],
+      ...(Object.keys(TITULO) as GrupoDaTarefa[]),
+    ]),
+  ];
+  const doGrupo = (g: GrupoDaTarefa) => lista.filter((t) => t.grupo === g && !CURTAS.has(t.id));
+  // O que o contrato não cobre não pode ser o foco da semana.
+  const grupos = naOrdem.filter((g) => TITULO[g] && doGrupo(g).some((t) => t.contratada));
+
+  // Curtas: esta semana. Projetos: um por semana, na ordem; do terceiro em diante, no mês.
+  const semana = (t: TarefaDoCaminho): EtapaDoCaminho => {
+    if (CURTAS.has(t.id)) return 1;
+    const i = grupos.indexOf(t.grupo);
+    if (i < 0) return t.etapa;
+    return Math.min(3, 1 + i + (SO_DEPOIS.has(t.id) ? 1 : 0)) as EtapaDoCaminho;
+  };
+  const cresce = leads || foco === "escala";
+  // Responder rápido e ter os acessos vêm antes de tudo; depois, os projetos; por fim, as outras curtas.
   const peso = (t: TarefaDoCaminho) =>
-    frente(t.id) + (doFoco[foco]?.includes(t.grupo) ? -100 : 0) + ordem.indexOf(t.grupo);
-  return lista
-    .map((t, i) => ({ t, i }))
-    .sort((a, b) => a.t.etapa - b.t.etapa || peso(a.t) - peso(b.t) || a.i - b.i)
-    .map(({ t }) => t);
+    t.id === "F2.CA.06"
+      ? -2
+      : t.id === "F2.CA.13" && cresce
+        ? -1
+        : CURTAS.has(t.id)
+          ? 100
+          : grupos.includes(t.grupo)
+            ? grupos.indexOf(t.grupo)
+            : 50;
+  return {
+    tarefas: lista
+      .map((t) => ({ ...t, etapa: semana(t), ...(CURTAS.has(t.id) ? { curta: true } : {}) }))
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => a.t.etapa - b.t.etapa || peso(a.t) - peso(b.t) || a.i - b.i)
+      .map(({ t }) => t),
+    projetos: grupos.map((id) => ({ id, titulo: TITULO[id]![0], porque: TITULO[id]![1] })),
+  };
 }
 
 /** Uma tarefa do caminho → o que gravar em Tarefas. */
