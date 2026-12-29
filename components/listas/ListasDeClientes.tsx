@@ -94,11 +94,13 @@ export function ListasDeClientes() {
               <button
                 type="button"
                 onClick={() => setEditando(l)}
-                className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-2 py-3 text-left hover:bg-secondary/60"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 py-1 text-left hover:bg-secondary/60"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{l.nome}</span>
-                  <span className="block text-sm text-muted-foreground">
+                <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                  <span className="truncate font-semibold sm:max-w-[45%] sm:shrink-0">
+                    {l.nome}
+                  </span>
+                  <span className="min-w-0 truncate text-sm text-muted-foreground">
                     {l.tipo === "manual" ? "Manual" : filtroEmFrase(l.filtro)}
                   </span>
                 </span>

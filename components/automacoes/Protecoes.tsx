@@ -20,94 +20,74 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useMudarProtecoes, useProtecoes } from "@/hooks/automacoes/useProtecoes";
 import { LIMITE_MAXIMO_DA_EMPRESA, LIMITE_MAXIMO_POR_LEAD } from "@/lib/automation/protecoes";
-import { CheckCircle, TestTube, Pause, Play } from "@/lib/ui/icons";
-import { cn } from "@/lib/utils";
+import { Pause, Play } from "@/lib/ui/icons";
 
 import { quando } from "./quando";
 
-/** A faixa do topo: se as automações estão rodando, em teste ou pausadas, e o botão que muda isso. */
-export function FaixaDasAutomacoes() {
-  const { data, isLoading, isError } = useProtecoes();
+/**
+ * O botão de pausar ou retomar tudo, no canto do cartão verde do topo. Só aparece texto junto quando há
+ * algo fora do normal (pausado ou em modo de teste).
+ */
+export function PausarAutomacoes() {
+  const { data, isLoading } = useProtecoes();
   const mudar = useMudarProtecoes();
   const [confirmando, setConfirmando] = useState(false);
 
-  if (isLoading) return <Skeleton className="h-20 w-full rounded-2xl" />;
-  if (isError || !data) {
+  if (isLoading) return null;
+  if (!data) {
     return (
-      <p role="alert" className="rounded-2xl border border-border bg-card p-4 text-sm">
-        Não consegui ler agora se as automações estão pausadas. A tela tenta de novo sozinha.
+      <p role="alert" className="text-sm">
+        Não consegui ler se as automações estão pausadas.
       </p>
     );
   }
 
   const { pausadas, modoDeTeste } = data;
-  const estado = pausadas
-    ? {
-        icone: <Pause size={22} aria-hidden />,
-        cor: "bg-warning-bg text-warning-fg",
-        caixa: "border-warning/50 bg-warning-bg/40",
-        titulo: "Todas as automações estão pausadas",
-        texto: `Pausadas ${quando(pausadas.em)}${pausadas.por ? ` por ${pausadas.por}` : ""}. Nada novo começa, e quem estava no meio continua de onde parou quando você retomar.`,
-      }
-    : modoDeTeste
-      ? {
-          icone: <TestTube size={22} aria-hidden />,
-          cor: "bg-info-bg text-info-fg",
-          caixa: "border-info/40 bg-info-bg/40",
-          titulo: "Modo de teste ligado",
-          texto:
-            "As automações rodam, mas nenhuma mensagem sai. Em Execuções você vê o que teria sido enviado.",
-        }
-      : {
-          icone: <CheckCircle size={22} aria-hidden />,
-          cor: "bg-success-bg text-success-fg",
-          caixa: "border-border bg-card",
-          titulo: "Automações funcionando",
-          texto: "Algo saiu do controle? Pause tudo num toque e retome quando quiser.",
-        };
+  const botao =
+    "h-11 border-0 bg-card font-semibold text-foreground hover:bg-secondary hover:text-foreground";
 
   return (
-    <section
-      aria-label="Estado das automações"
-      data-testid="faixa-das-automacoes"
-      className={cn("flex flex-wrap items-center gap-4 rounded-2xl border p-4", estado.caixa)}
-    >
-      <span
-        aria-hidden
-        className={cn("grid h-11 w-11 shrink-0 place-items-center rounded-xl", estado.cor)}
-      >
-        {estado.icone}
-      </span>
-      <div className="min-w-0 flex-1 basis-60">
-        <p className="font-semibold">{estado.titulo}</p>
-        <p className="text-sm text-muted-foreground">{estado.texto}</p>
-      </div>
+    <div data-testid="pausar-automacoes" className="flex flex-col items-end gap-2">
       {pausadas ? (
-        <Button
-          type="button"
-          className="h-11 w-full sm:w-auto"
-          disabled={mudar.isPending}
-          onClick={() =>
-            mudar.mutate(
-              { pausar: false },
-              { onSuccess: () => toast.success("Automações retomadas.") },
-            )
-          }
-        >
-          <Play size={18} aria-hidden className="mr-1.5" />
-          Retomar automações
-        </Button>
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={botao}
+            disabled={mudar.isPending}
+            onClick={() =>
+              mudar.mutate(
+                { pausar: false },
+                { onSuccess: () => toast.success("Automações retomadas.") },
+              )
+            }
+          >
+            <Play size={18} aria-hidden className="mr-1.5" />
+            Retomar automações
+          </Button>
+          <p className="max-w-64 text-right text-sm">
+            Tudo pausado {quando(pausadas.em)}
+            {pausadas.por ? ` por ${pausadas.por}` : ""}.
+          </p>
+        </>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11 w-full bg-card sm:w-auto"
-          disabled={mudar.isPending}
-          onClick={() => setConfirmando(true)}
-        >
-          <Pause size={18} aria-hidden className="mr-1.5" />
-          Pausar todas
-        </Button>
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={botao}
+            disabled={mudar.isPending}
+            onClick={() => setConfirmando(true)}
+          >
+            <Pause size={18} aria-hidden className="mr-1.5" />
+            Pausar todas
+          </Button>
+          {modoDeTeste && (
+            <p className="max-w-64 text-right text-sm">
+              Modo de teste ligado: nenhuma mensagem sai.
+            </p>
+          )}
+        </>
       )}
 
       <AlertDialog open={confirmando} onOpenChange={setConfirmando}>
@@ -135,7 +115,7 @@ export function FaixaDasAutomacoes() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </div>
   );
 }
 

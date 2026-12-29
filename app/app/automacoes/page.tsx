@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { PausarAutomacoes } from "@/components/automacoes/Protecoes";
+
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { AI_DECIDE_PADRAO, CHAVE_DAS_AUTOMACOES } from "@/lib/automation/ai-decide-da-org";
@@ -58,6 +60,7 @@ export default async function AutomacoesPage() {
               )}
             </p>
           </div>
+          <PausarAutomacoes />
         </div>
       </header>
       <AutomacoesClient freioDaIa={freioDaIa} idioma={user.idioma} />

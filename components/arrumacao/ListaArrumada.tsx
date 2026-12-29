@@ -5,8 +5,10 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
@@ -65,6 +67,26 @@ export function ListaArrumada<T extends { id: string }>({
   const idsDasPastas = pastas.map((p) => p.id);
   const idsDosItens = visiveis.map((i) => i.id);
   const podeArrastar = !achatada && !!a;
+
+  // Item com o ponteiro em cima de uma pasta: a pasta ganha. Fora disso, cada um ordena com os seus.
+  const alvo: CollisionDetection = (args) => {
+    const ehPasta = (id: unknown) => idsDasPastas.includes(String(id));
+    const arrastandoPasta = ehPasta(args.active.id);
+    const sobrePasta = arrastandoPasta
+      ? []
+      : pointerWithin({
+          ...args,
+          droppableContainers: args.droppableContainers.filter((c) => ehPasta(c.id)),
+        });
+    return sobrePasta.length > 0
+      ? sobrePasta
+      : closestCenter({
+          ...args,
+          droppableContainers: args.droppableContainers.filter(
+            (c) => ehPasta(c.id) === arrastandoPasta,
+          ),
+        });
+  };
 
   function soltar(e: DragEndEvent) {
     const ativo = String(e.active.id);
@@ -147,24 +169,26 @@ export function ListaArrumada<T extends { id: string }>({
           </Button>
         </form>
       )}
-      <DndContext sensors={sensores} collisionDetection={closestCenter} onDragEnd={soltar}>
-        <SortableContext
-          items={[...idsDasPastas, ...idsDosItens]}
-          strategy={verticalListSortingStrategy}
-        >
-          <ul className="divide-y divide-border">
+      <DndContext sensors={sensores} collisionDetection={alvo} onDragEnd={soltar}>
+        <ul className="divide-y divide-border">
+          <SortableContext items={idsDasPastas} strategy={verticalListSortingStrategy}>
             {!achatada &&
               pastas.map((p) => (
-                <Arrastavel key={p.id} id={p.id} nome={p.nome} ligado={podeArrastar}>
+                <Arrastavel key={p.id} id={p.id} nome={p.nome} ligado={podeArrastar} ehPasta>
                   {(alca) => (
-                    <div className="flex items-center gap-2 px-2 py-2">
+                    <div className="flex items-center gap-2 px-2 py-1">
                       {alca}
                       <button
                         type="button"
                         onClick={() => setAtual(p.id)}
                         className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
                       >
-                        <FolderSimple size={24} weight="fill" aria-hidden className="text-primary" />
+                        <FolderSimple
+                          size={24}
+                          weight="fill"
+                          aria-hidden
+                          className="text-primary"
+                        />
                         <span className="min-w-0">
                           <span className="block truncate font-semibold">{p.nome}</span>
                           <span className="block text-sm text-muted-foreground">
@@ -200,13 +224,15 @@ export function ListaArrumada<T extends { id: string }>({
                   )}
                 </Arrastavel>
               ))}
+          </SortableContext>
+          <SortableContext items={idsDosItens} strategy={verticalListSortingStrategy}>
             {visiveis.map((i) => (
               <Arrastavel key={i.id} id={i.id} nome={nomeDoItem(i)} ligado={podeArrastar}>
                 {(alca) => children(i, alca)}
               </Arrastavel>
             ))}
-          </ul>
-        </SortableContext>
+          </SortableContext>
+        </ul>
       </DndContext>
       {pasta && pastas.length === 0 && visiveis.length === 0 && (
         <p className="p-4 text-sm text-muted-foreground">
@@ -221,20 +247,36 @@ function Arrastavel({
   id,
   nome,
   ligado,
+  ehPasta = false,
   children,
 }: {
   id: string;
   nome: string;
   ligado: boolean;
+  ehPasta?: boolean;
   children: (alca: ReactNode) => ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } =
-    useSortable({ id, disabled: !ligado });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    isDragging,
+    isOver,
+    active,
+  } = useSortable({ id, disabled: !ligado, data: { pasta: ehPasta } });
+  // Um item (não outra pasta) em cima da pasta: acende, para saber onde vai cair.
+  const recebendo =
+    ehPasta && isOver && !!active && active.id !== id && !active.data.current?.pasta;
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform) }}
-      className={cn(isDragging && "relative z-10 bg-card opacity-80 shadow-lg")}
+      className={cn(
+        isDragging && "relative z-20 bg-card opacity-80 shadow-lg",
+        recebendo && "bg-accent-soft ring-2 ring-primary ring-inset",
+      )}
     >
       {children(
         ligado ? (
@@ -244,7 +286,7 @@ function Arrastavel({
             {...attributes}
             {...listeners}
             aria-label={`Arrastar ${nome}`}
-            className="relative grid h-11 w-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground"
+            className="relative z-10 grid h-11 w-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground"
           >
             <DotsSixVertical size={20} weight="bold" aria-hidden />
           </button>

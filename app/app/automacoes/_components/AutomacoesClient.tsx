@@ -11,7 +11,7 @@ import { InterruptorAiDecide } from "@/app/app/settings/automacoes/_interruptor"
 import { ActivityTab } from "@/app/app/webhooks/_components/ActivityTab";
 import { Execucoes } from "@/components/automacoes/Execucoes";
 import { GavetaDeGatilhos } from "@/components/automacoes/Gaveta";
-import { AjustesDeProtecao, FaixaDasAutomacoes } from "@/components/automacoes/Protecoes";
+import { AjustesDeProtecao } from "@/components/automacoes/Protecoes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nomeLivre, useAutomacoes, useCriarAutomacao } from "@/hooks/automacoes/useAutomacoes";
@@ -49,7 +49,6 @@ export function AutomacoesClient({
 
   return (
     <Tabs defaultValue="automacoes" className="flex flex-col gap-4">
-      <FaixaDasAutomacoes />
       <TabsList className="h-auto w-full justify-start gap-2 bg-transparent p-0 sm:w-auto">
         <TabsTrigger value="automacoes" className={ABA}>
           Automações
@@ -129,24 +128,24 @@ function Automacoes() {
         aberto={modelosAbertos}
         onAlternar={() => setModelosAbertos((v) => !v)}
       >
-      <ModelosProntos
-        temCanal={canais.isLoading ? null : canal !== null}
-        criando={modelo}
-        onUsar={(m) => {
-          const { trigger_config, graph } = montarModelo(m, { canalId: canal?.id });
-          setModelo(m.id);
-          criar.mutate(
-            { name: nomeLivre(m.titulo, nomes), trigger_config, draft_graph: graph },
-            {
-              onSuccess: ({ id }) => {
-                toast.success("Criada a partir do modelo. Confira e ligue quando quiser.");
-                router.push(`/app/automacoes/${id}`);
+        <ModelosProntos
+          temCanal={canais.isLoading ? null : canal !== null}
+          criando={modelo}
+          onUsar={(m) => {
+            const { trigger_config, graph } = montarModelo(m, { canalId: canal?.id });
+            setModelo(m.id);
+            criar.mutate(
+              { name: nomeLivre(m.titulo, nomes), trigger_config, draft_graph: graph },
+              {
+                onSuccess: ({ id }) => {
+                  toast.success("Criada a partir do modelo. Confira e ligue quando quiser.");
+                  router.push(`/app/automacoes/${id}`);
+                },
+                onError: () => setModelo(null),
               },
-              onError: () => setModelo(null),
-            },
-          );
-        }}
-      />
+            );
+          }}
+        />
       </Recolhivel>
       <GavetaDeGatilhos
         aberta={escolhendo}
