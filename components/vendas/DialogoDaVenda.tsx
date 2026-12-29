@@ -10,10 +10,11 @@ import type { CampanhaOpcao } from "@/lib/marketing/origem-opcoes";
 import { CustomFieldsEditor, type CustomFieldDef } from "@/components/contacts/CustomFieldsEditor";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api/client";
+import { ehComprouSemPagamento } from "@/lib/vendas-cliente";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { MAXIMO_DE_MESES, parcelasDoContrato } from "@/lib/vendas-contrato";
@@ -140,7 +141,37 @@ function rotuloDoStatus(t: (s: string) => string, st: StatusDaVenda): string {
   return t(ROTULO_DO_STATUS_DA_VENDA[st]);
 }
 
-function Fase({
+/** Os blocos da oportunidade, já ligados ao mesmo formulário (e à mesma gravação automática). */
+export interface PartesDaOportunidade {
+  titulo: ReactNode;
+  funil: string | null;
+  etapa: ReactNode;
+  score: ReactNode;
+  motivoDaPerda: ReactNode;
+  responsavel: ReactNode;
+  proximoPasso: ReactNode;
+  compromissos: ReactNode;
+  previsao: ReactNode;
+  lembrete: ReactNode;
+  comentarios: ReactNode;
+  produtos: ReactNode;
+  pagamento: ReactNode;
+  numeros: ReactNode;
+  status: ReactNode;
+  origem: ReactNode;
+  camposDoFunil: ReactNode;
+  datas: ReactNode;
+  /** O que falta para gravar o pagamento e os erros. */
+  avisos: ReactNode;
+  /** "Salvando…", "Salvo automaticamente"… */
+  situacao: ReactNode;
+  /** Grava já o que ainda esperava a pausa da digitação. */
+  gravarPendente: () => Promise<void>;
+  marcarPerdida: () => void;
+  apagar: () => void;
+}
+
+export function Fase({
   titulo,
   cor: _cor,
   acao,
@@ -182,7 +213,20 @@ export function DialogoDaVenda({
   funilInicial,
   modo = "oportunidade",
   abrirComStatus,
+  embutir,
+  aoTrocarResponsavel,
+  aoFaltarPagamento,
 }: {
+  /**
+   * FICHA ÚNICA: em vez do pop-up, devolve os blocos soltos para quem os distribui nas abas. O
+   * formulário, as contas e a gravação automática são os mesmos. Aqui `aoFechar` quer dizer "os
+   * dados mudaram por fora do formulário: recarregue".
+   */
+  embutir?: (partes: PartesDaOportunidade) => ReactNode;
+  /** Avisa quem abriu que o responsável mudou (a gravação daqui continua sozinha). */
+  aoTrocarResponsavel?: (id: string) => void;
+  /** Tentaram marcar Comprou sem pagamento: quem embute leva a pessoa até o pagamento. */
+  aoFaltarPagamento?: () => void;
   /**
    * "venda" é a PÁGINA DA VENDA: só o título (o mesmo da oportunidade), o status, os produtos, o
    * pagamento e as anotações — tudo o que é da oportunidade (funil, cliente, origem, previsão…) fica
@@ -359,8 +403,10 @@ export function DialogoDaVenda({
       }
       await recarregarTudo();
     } catch (e) {
-      // Comprou sem pagamento: o aviso diz o que falta.
+      // Comprou sem pagamento: o aviso diz o que falta, e a etapa volta à que está gravada.
+      setEtapaId("");
       showApiError(e);
+      if (ehComprouSemPagamento(e)) aoFaltarPagamento?.();
     }
   }
   const negocio: typeof negocioProp =
@@ -582,8 +628,7 @@ export function DialogoDaVenda({
       return;
     }
     setPrimeiro(dia);
-    if (umaVez && dia)
-      setParcelas((l) => (l.length === 1 ? [{ ...l[0]!, due_on: dia }] : l));
+    if (umaVez && dia) setParcelas((l) => (l.length === 1 ? [{ ...l[0]!, due_on: dia }] : l));
     if (recorrente && comPrazo && dia && !parcelas.some((p) => p.recebida))
       aplicarContrato(mesesDoContrato, dia);
   }
@@ -793,6 +838,7 @@ export function DialogoDaVenda({
       return;
     }
     try {
+      if (embutir) await gravarPendente();
       await apiClient.patch(`/api/v1/vendas/${venda.id}`, { status: novo });
       await queryClient.invalidateQueries();
       aoFechar();
@@ -814,7 +860,12 @@ export function DialogoDaVenda({
   const ehVenda = modo === "venda";
   const etapaDoFunil = (dadosDoLead?.negocio.etapas ?? []).find((e) => e.id === etapaAtualId);
   const oportunidadePerdida = dadosDoLead?.negocio.status === "lost";
-  const hexDaEtapaTag = (e?: { nome?: string; color?: string | null; ganho?: boolean; perdido?: boolean }) =>
+  const hexDaEtapaTag = (e?: {
+    nome?: string;
+    color?: string | null;
+    ganho?: boolean;
+    perdido?: boolean;
+  }) =>
     hexDaCor(
       corDaEtapaDoFunil({ name: e?.nome, color: e?.color, is_won: e?.ganho, is_lost: e?.perdido }),
     );
@@ -873,11 +924,14 @@ export function DialogoDaVenda({
   async function apagarOportunidade() {
     if (!venda) return;
     try {
+      // Nada do que esperava a pausa grava numa oportunidade que está saindo.
+      apagada.current = true;
       if (aoApagar) await aoApagar();
       else await apiClient.delete(`/api/v1/vendas/${venda.id}`);
       await queryClient.invalidateQueries();
       aoFechar();
     } catch (e) {
+      apagada.current = false;
       showApiError(e);
     }
   }
@@ -956,31 +1010,56 @@ export function DialogoDaVenda({
   const camposGravados = useRef<string | null>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const responsavelGravado = useRef(responsavelInicial);
+  const apagada = useRef(false);
+
   async function gravarSozinho() {
     temporizador.current = null;
-    if (!venda || salvando) return;
-    const { id: _id, contact_id: _contato, ...resto } = montarDados();
+    if (!venda || salvando || apagada.current) return;
+    const { id: _id, contact_id: _contato, responsavel_id: _resp, ...tudo } = montarDados();
+    // Ainda sem produto não há venda para gravar, mas o nome, a nota e a previsão são só da
+    // oportunidade: esses vão.
+    const semProduto = itensValidos.length === 0;
+    const resto = semProduto
+      ? {
+          name: tudo.name,
+          notes: tudo.notes,
+          description: tudo.description,
+          reference: tudo.reference,
+          expected_close_date: tudo.expected_close_date,
+        }
+      : tudo;
     const chave = JSON.stringify(resto);
     if (ultimoGravado.current === null) {
       ultimoGravado.current = chave;
       camposGravados.current = JSON.stringify(camposEditados);
       return;
     }
-    // Faltando o que a venda exige (ex.: pago sem forma de pagamento), o aviso aparece e nada grava.
-    if (!valido) return;
-    const vendaMudou = chave !== ultimoGravado.current;
+    // Faltando o que a venda exige (ex.: pago sem forma de pagamento), o aviso aparece e a venda não
+    // grava. O próximo passo, o responsável e os campos do funil não dependem disso.
+    const podeGravarVenda =
+      semProduto ||
+      (faltaParaPago.length === 0 &&
+        (parcelas.length === 0 || total > 0) &&
+        (Boolean(embutir) || !lembreteAtivo || lembreteDia !== ""));
+    const vendaMudou = podeGravarVenda && chave !== ultimoGravado.current;
+    const responsavelMudou = responsavel !== responsavelGravado.current;
     const passoMudou =
       passoConfirmado.current &&
       (proximoPasso.trim() !== passoGravado.current.texto ||
         (proximoPassoEm || null) !== passoGravado.current.em);
     const camposMudaram =
       camposEditados !== null && JSON.stringify(camposEditados) !== camposGravados.current;
-    if (!vendaMudou && !passoMudou && !camposMudaram) return;
+    if (!vendaMudou && !responsavelMudou && !passoMudou && !camposMudaram) return;
     setAuto("salvando");
     try {
-      if (vendaMudou) {
-        await apiClient.patch(`/api/v1/vendas/${venda.id}`, resto);
-        ultimoGravado.current = chave;
+      if (vendaMudou || responsavelMudou) {
+        await apiClient.patch(`/api/v1/vendas/${venda.id}`, {
+          ...(vendaMudou ? resto : {}),
+          ...(responsavelMudou ? { responsavel_id: responsavel || null } : {}),
+        });
+        if (vendaMudou) ultimoGravado.current = chave;
+        responsavelGravado.current = responsavel;
       }
       if (passoMudou && venda.lead_id) {
         await apiClient.put(`/api/v1/leads/${venda.lead_id}/proxima-acao`, {
@@ -1033,6 +1112,20 @@ export function DialogoDaVenda({
     temporizador.current = t0;
     return () => clearTimeout(t0);
   }, [assinaturaDaTela, venda]);
+  /** Grava já o que ainda esperava a pausa da digitação. */
+  async function gravarPendente() {
+    if (!temporizador.current) return;
+    clearTimeout(temporizador.current);
+    await gravarSozinhoRef.current();
+  }
+  // Na Ficha única não há botão de fechar daqui: sair da tela leva junto o que ainda não gravou.
+  const embutido = Boolean(embutir);
+  useEffect(() => {
+    if (!embutido) return;
+    return () => {
+      if (temporizador.current) void gravarSozinhoRef.current();
+    };
+  }, [embutido]);
   /** Fechar leva junto o que ainda esperava o tempo de gravar. */
   function fechar() {
     if (temporizador.current) {
@@ -1040,6 +1133,54 @@ export function DialogoDaVenda({
       void gravarSozinhoRef.current();
     }
     aoFechar();
+  }
+
+  /** O lembrete: cria, muda a data ou desliga a tarefa. */
+  async function gravarLembrete() {
+    const nome = itensValidos[0]
+      ? (produtos.find((p) => p.id === itensValidos[0]!.produtoId)?.nome ?? "")
+      : "";
+    const quando = lembreteDia
+      ? new Date(`${lembreteDia}T${lembreteHora || "09:00"}:00`).toISOString()
+      : null;
+    if (lembreteAtivo && quando) {
+      if (tarefaDoLembrete) {
+        await apiClient.patch(`/api/v1/tasks/${tarefaDoLembrete}`, {
+          due_date: quando,
+          status: "pending",
+        });
+      } else {
+        const criada = await apiClient.post<{ data?: { task?: { id: string } } }>("/api/v1/tasks", {
+          title: `${t("Lembrete da oportunidade")}${nome ? `: ${nome}` : ""}`,
+          description: `${t("Lembrete da oportunidade")}${venda ? ` [venda:${venda.id}]` : ""}`,
+          due_date: quando,
+          contact_id: contato,
+          lead_id: venda?.lead_id ?? null,
+          priority: "medium",
+        });
+        setTarefaDoLembrete(criada?.data?.task?.id ?? null);
+      }
+    } else if (!lembreteAtivo && tarefaDoLembrete) {
+      await apiClient.patch(`/api/v1/tasks/${tarefaDoLembrete}`, { status: "cancelled" });
+    }
+  }
+  async function gravarOrigem() {
+    if (!origemMudou || !origemEditada || !leadDaVenda) return;
+    await apiClient.put(
+      `/api/v1/leads/${leadDaVenda}/origem`,
+      corpoDaOrigem(origemEditada, opcoesDeOrigem.data?.campanhas ?? []),
+    );
+    await queryClient.invalidateQueries();
+  }
+  /** Os botões "Salvar" do lembrete e da origem, na Ficha única. */
+  async function gravarAgora(gravar: () => Promise<void>, feito: string) {
+    try {
+      await gravar();
+      toast.success(feito);
+      void queryClient.invalidateQueries({ queryKey: ["crm_tasks"] });
+    } catch (e) {
+      showApiError(e);
+    }
   }
 
   async function salvar() {
@@ -1052,43 +1193,14 @@ export function DialogoDaVenda({
       setErro(t("Não consegui salvar a oportunidade. Confira os campos e tente de novo."));
       return;
     }
-    // O lembrete: cria, muda a data ou desliga a tarefa.
     try {
-      const nome = itensValidos[0]
-        ? (produtos.find((p) => p.id === itensValidos[0]!.produtoId)?.nome ?? "")
-        : "";
-      const quando = lembreteDia
-        ? new Date(`${lembreteDia}T${lembreteHora || "09:00"}:00`).toISOString()
-        : null;
-      if (lembreteAtivo && quando) {
-        if (tarefaDoLembrete) {
-          await apiClient.patch(`/api/v1/tasks/${tarefaDoLembrete}`, {
-            due_date: quando,
-            status: "pending",
-          });
-        } else {
-          await apiClient.post("/api/v1/tasks", {
-            title: `${t("Lembrete da oportunidade")}${nome ? `: ${nome}` : ""}`,
-            description: `${t("Lembrete da oportunidade")}${venda ? ` [venda:${venda.id}]` : ""}`,
-            due_date: quando,
-            contact_id: contato,
-            lead_id: venda?.lead_id ?? null,
-            priority: "medium",
-          });
-        }
-      } else if (!lembreteAtivo && tarefaDoLembrete) {
-        await apiClient.patch(`/api/v1/tasks/${tarefaDoLembrete}`, { status: "cancelled" });
-      }
+      await gravarLembrete();
     } catch {
       // O lembrete não derruba o salvar da venda.
     }
     if (origemMudou && origemEditada && leadDaVenda) {
       try {
-        await apiClient.put(
-          `/api/v1/leads/${leadDaVenda}/origem`,
-          corpoDaOrigem(origemEditada, opcoesDeOrigem.data?.campanhas ?? []),
-        );
-        await queryClient.invalidateQueries();
+        await gravarOrigem();
       } catch {
         setSalvando(false);
         setErro(t("A oportunidade foi salva, mas não consegui salvar a origem. Tente de novo."));
@@ -1120,7 +1232,8 @@ export function DialogoDaVenda({
     aoFechar();
   }
 
-  return (
+  // ── Os blocos da página: o pop-up os empilha; a Ficha única (`embutir`) os distribui nas abas. ──
+  const portais = (
     <>
       {registrandoAcao && venda?.lead_id ? (
         <RegistrarAcaoEmMassaDialog
@@ -1137,7 +1250,7 @@ export function DialogoDaVenda({
           dataAtual={proximoPassoEm || null}
           aoCancelar={() => {
             setConfirmandoPasso(null);
-            setProximoPasso(venda?.proxima_acao ?? "");
+            setProximoPasso(passoGravado.current.texto);
           }}
           aoConfirmar={(data) => {
             setConfirmandoPasso(null);
@@ -1158,12 +1271,782 @@ export function DialogoDaVenda({
             const foiStatus = cancelandoStatus;
             setPerdendo(false);
             setCancelandoStatus(false);
+            setEtapaId("");
             void queryClient.invalidateQueries().then(() => {
-              if (foiStatus) aoFechar();
+              if (foiStatus || embutir) aoFechar();
             });
           }}
         />
       ) : null}
+    </>
+  );
+  const camposDoLembrete = (
+    <>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={lembreteAtivo}
+          onChange={(e) => setLembreteAtivo(e.target.checked)}
+        />
+        {t("Ativar um lembrete para esta oportunidade")}
+      </label>
+      {lembreteAtivo ? (
+        <div className="grid gap-3">
+          <div className="grid gap-1">
+            <span className="text-xs text-muted-foreground">{t("Data")}</span>
+            <CampoDeData
+              valor={lembreteDia}
+              aoMudar={setLembreteDia}
+              rotulo={t("Data do lembrete")}
+              limpavel={false}
+              className="w-full"
+            />
+          </div>
+          <div className="grid gap-1">
+            <span className="text-xs text-muted-foreground">{t("Hora")}</span>
+            <SeletorDeHora
+              rotulo={t("Hora")}
+              valor={lembreteHora}
+              aoMudar={setLembreteHora}
+              className="w-full justify-between"
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Vira uma tarefa com este dia e hora, ligada ao lead — ela aparece em Tarefas e avisa na hora.",
+            )}
+          </p>
+        </div>
+      ) : null}
+    </>
+  );
+  const tituloEditavel = (
+    <TituloDaOportunidade
+      valor={nomeDaVendaTexto}
+      aoMudar={setNomeDaVendaTexto}
+      aoSair={() => void gravarTitulo()}
+      placeholder={nomePadrao || (venda ? t("Título da oportunidade") : t("Nova oportunidade"))}
+    />
+  );
+  const seletorDeEtapa = negocio ? (
+    <MenuDeOpcoes
+      alinhar="start"
+      gatilho={
+        <Tag data-testid="etapa-da-oportunidade" hex={hexDaEtapaTag(etapaDoFunil)} editavel>
+          {negocio.etapas.find((e) => e.id === etapaAtualId)?.nome ?? t("Escolher etapa")}
+        </Tag>
+      }
+      opcoes={negocio.etapas.map((e) => ({
+        id: e.id,
+        rotulo: e.nome,
+        hex: e.cor ? hexDaCor(e.cor) : null,
+        desabilitado: e.id === etapaAtualId,
+        aoEscolher: () => {
+          setEtapaId(e.id);
+          void negocio.aoMoverEtapa(e.id);
+        },
+      }))}
+    />
+  ) : null;
+  const score = venda?.lead_id ? (
+    <ScoreDaOportunidade
+      pipelineId={venda.pipeline_id ?? dadosDoLead?.negocio.pipeline_id}
+      etapaId={etapaAtualId}
+      ganho={Boolean(etapaDoFunil?.ganho)}
+      perdido={Boolean(etapaDoFunil?.perdido) || oportunidadePerdida}
+    />
+  ) : null;
+  const motivoDaPerda = oportunidadePerdida ? (
+    <p className="text-sm" data-testid="motivo-da-perda">
+      <span className="text-xs font-medium text-muted-foreground">{t("Motivo da perda")}: </span>
+      {dadosDoLead?.sistema.motivo_da_perda?.trim() || t("Não informado")}
+    </p>
+  ) : null;
+  const seletorDeResponsavel = (
+    <SeletorEmPopup
+      rotulo={t("Responsável pela oportunidade")}
+      valor={responsavel}
+      opcoes={equipe.map((p) => ({ id: p.id, rotulo: p.nome }))}
+      rotuloVazio={t("Sem responsável")}
+      aoEscolher={(id) => {
+        setResponsavel(id);
+        aoTrocarResponsavel?.(id);
+      }}
+    />
+  );
+  const proximoPassoEditavel = (
+    <>
+      <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+        <input
+          value={proximoPasso}
+          maxLength={300}
+          onChange={(e) => setProximoPasso(e.target.value)}
+          // Escreveu a ação: confirma a data (a atual já vem escolhida).
+          onBlur={() => {
+            if (proximoPasso.trim() !== passoGravado.current.texto) {
+              setConfirmandoPasso(proximoPasso.trim());
+            }
+          }}
+          placeholder={t("Ex.: Ligar na terça com a proposta")}
+          aria-label={t("Próximos passos")}
+          className={CAMPO}
+        />
+        <CampoDeData
+          valor={proximoPassoEm}
+          aoMudar={(v) => {
+            passoConfirmado.current = true;
+            setProximoPassoEm(v);
+          }}
+          rotulo={t("Próxima ação em")}
+          className="w-full"
+        />
+      </div>
+      {venda?.lead_id && proximoPasso.trim() ? (
+        <button
+          type="button"
+          disabled={virandoTarefa}
+          onClick={() => void virarTarefa()}
+          className="mt-2 text-sm font-medium text-primary hover:underline disabled:opacity-50"
+        >
+          {t("Transformar em tarefa")}
+        </button>
+      ) : null}
+    </>
+  );
+  const compromissos = venda?.lead_id ? (
+    <CompromissosDaOportunidade
+      contactId={venda.contact_id}
+      leadId={venda.lead_id}
+      vendeu={["comprometida", "concluida", "recorrencia_ativa", "recorrencia_encerrada"].includes(
+        statusAtual,
+      )}
+    />
+  ) : null;
+  const previsaoEditavel = (
+    <CampoDeData
+      valor={previsao}
+      aoMudar={setPrevisao}
+      rotulo={t("Previsão de fechamento")}
+      className="w-full"
+    />
+  );
+  const produtosDaVenda = (
+    <Fase titulo={ehVenda ? t("Produtos e ticket médio") : t("Produtos e serviços")} cor="orange">
+      {itens.map((it, i) => (
+        <div
+          key={i}
+          className={cn(
+            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2",
+            !valorNoPagamento && "sm:grid-cols-[1fr_9rem_auto]",
+          )}
+        >
+          <SeletorEmPopup
+            className={valorNoPagamento ? undefined : "col-span-2 sm:col-span-1"}
+            rotulo={`${t("Produto")} ${i + 1}`}
+            valor={it.produtoId}
+            opcoes={produtos.map((p) => ({ id: p.id, rotulo: p.nome }))}
+            placeholder={t("Escolha o produto cadastrado")}
+            aoEscolher={(novo) => {
+              const p = produtos.find((x) => x.id === novo);
+              setItens((l) =>
+                l.map((x, k) =>
+                  k === i
+                    ? {
+                        ...x,
+                        produtoId: novo,
+                        // O preço de tabela entra de partida; pode mudar (desconto, negociação).
+                        valor:
+                          x.valor === "" && p && p.valor > 0
+                            ? textoDe(Math.round(p.valor * 100))
+                            : x.valor,
+                      }
+                    : x,
+                ),
+              );
+            }}
+          />
+          {/* Um produto só: o valor dele é o do lançamento, no bloco Pagamento. */}
+          {valorNoPagamento ? null : (
+            <CampoDeMoeda
+              valor={it.valor}
+              aoMudar={(v) => setItens((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)))}
+              ariaLabel={`${t("Valor")} ${i + 1}`}
+              className={CAMPO}
+            />
+          )}
+          <button
+            type="button"
+            aria-label={t("Tirar item")}
+            disabled={itens.length === 1}
+            onClick={() => setItens((l) => l.filter((_, k) => k !== i))}
+            className="grid h-9 w-9 grid-cols-1 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg disabled:opacity-30"
+          >
+            <Trash size={14} aria-hidden />
+          </button>
+        </div>
+      ))}
+      {produtos.length === 0 ? (
+        <p className="rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning-fg">
+          {t(
+            "Nenhum produto cadastrado ainda. Cadastre em Marketing › Produtos e ofertas: toda oportunidade é de um produto do catálogo.",
+          )}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setItens((l) => [...l, { produtoId: "", valor: "" }])}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
+        >
+          <Plus size={14} weight="bold" aria-hidden />
+          {t("Vendeu mais alguma coisa?")}
+        </button>
+        {ehVenda && itensValidos.length > 1 ? (
+          <p className="text-sm text-muted-foreground">
+            {t("Ticket médio por produto")}:{" "}
+            <strong className="tabular-nums">
+              {reais(Math.round(total / itensValidos.length))}
+            </strong>
+          </p>
+        ) : null}
+        <p className="text-sm">
+          {recorrente && parcelas.length > 0 ? t("Total (soma das parcelas)") : t("Total")}:{" "}
+          <strong className="tabular-nums">
+            {reais(
+              recorrente && parcelas.length > 0
+                ? parcelas.reduce((a2, p) => a2 + centavos(p.valor), 0)
+                : total,
+            )}
+          </strong>
+        </p>
+      </div>
+    </Fase>
+  );
+  const statusDaOportunidade = venda?.lead_id ? (
+    <div className="grid gap-1">
+      <span className="text-sm text-muted-foreground">{t("Status da oportunidade")}</span>
+      <SeletorEmPopup
+        rotulo={t("Status da oportunidade")}
+        valor={statusAtual}
+        opcoes={STATUS_DA_VENDA.map((st) => ({
+          id: st,
+          rotulo: rotuloDoStatus(t, st),
+          cor: COR_DO_STATUS[st],
+        }))}
+        aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
+      />
+      <span className="text-sm text-muted-foreground">
+        {embutir
+          ? t("Ao mudar o status, ele é salvo na hora.")
+          : t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
+      </span>
+    </div>
+  ) : null;
+  const pagamentoDaVenda = (
+    <Fase titulo={t("Pagamento")} cor="green">
+      <div className="fi-raiz fi-stack" style={{ gap: 14 }} data-testid="lancamento-da-venda">
+        <Field
+          label={recorrente ? "Valor por mês" : "Valor da venda"}
+          hint={!recorrente && itens.length > 1 ? "É a soma dos produtos acima." : undefined}
+        >
+          <ValorInput
+            value={recorrente ? centavos(valorRascunho ?? valorMensal) : total}
+            onChange={mudarValor}
+            readOnly={!recorrente && itens.length > 1}
+            disabled={recorrente && !recorrenciaAtiva}
+            onBlur={() => {
+              if (recorrente && comPrazo && valorRascunho !== null)
+                aplicarContrato(mesesDoContrato);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || !recorrente) return;
+              e.preventDefault();
+              if (comPrazo) aplicarContrato(mesesDoContrato);
+              else aplicarRecorrencia();
+            }}
+          />
+        </Field>
+
+        <div className="fi-row fi-row--between">
+          <span className="fi-label">É um contrato (paga todo mês)</span>
+          <Switch
+            checked={recorrente}
+            onChange={mudarContrato}
+            label="É um contrato (paga todo mês)"
+          />
+        </div>
+        {confirmandoSemContrato ? (
+          <div
+            role="alert"
+            className="grid gap-2 rounded-xl bg-warning-bg p-3 text-sm text-warning-fg"
+          >
+            <p>
+              Deixar de ser contrato tira as parcelas previstas dos próximos meses, aqui e nas
+              Finanças. As já recebidas ficam.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="fi-btn fi-btn--secondary"
+                onClick={() => setConfirmandoSemContrato(false)}
+              >
+                Manter o contrato
+              </button>
+              <button type="button" className="fi-btn fi-btn--danger" onClick={tirarContrato}>
+                Tirar o contrato
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {recorrente ? (
+          <div
+            className={`grid gap-3 rounded-xl border border-l-4 px-3 py-3 text-sm ${
+              recorrenciaAtiva
+                ? "border-l-emerald-500 bg-emerald-500/5"
+                : "border-l-slate-400 bg-secondary/50"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">
+                {recorrenciaAtiva ? "Contrato ativo" : "Contrato encerrado"}
+              </span>
+              {recorrenciaAtiva ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Encerra: o histórico recebido fica; as parcelas ainda previstas saem.
+                    setRecorrenciaAtiva(false);
+                    setParcelas((l) => l.filter((p) => p.recebida));
+                  }}
+                  className="min-h-11 rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-sm font-medium text-red-700! hover:bg-red-500/20 dark:text-red-300!"
+                >
+                  Encerrar contrato
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setRecorrenciaAtiva(true)}
+                  className="min-h-11 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
+                >
+                  Reativar contrato
+                </button>
+              )}
+            </div>
+            {recorrenciaAtiva ? (
+              <Segmented
+                block
+                value={comPrazo ? "com" : "sem"}
+                onChange={(v) => setComPrazo(v === "com")}
+                options={[
+                  { value: "com", label: "Com prazo" },
+                  { value: "sem", label: "Sem prazo" },
+                ]}
+              />
+            ) : null}
+            <p className="text-sm text-muted-foreground">
+              {recorrenciaAtiva
+                ? comPrazo
+                  ? "Todas as parcelas do prazo são criadas agora como previstas e já aparecem nas Finanças."
+                  : "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera do vencimento."
+                : "As parcelas já recebidas ficam no histórico. Nenhuma parcela nova é criada nem cobrada."}
+            </p>
+            {recorrenciaAtiva && comPrazo ? (
+              <PrazoDoContrato
+                texto={mesesTexto}
+                aoDigitar={setMesesTexto}
+                aoAplicar={aplicarContrato}
+                escolhido={mesesDoContrato}
+                parcelas={parcelas.map((p) => ({ ...p, cents: centavos(p.valor) }))}
+              />
+            ) : null}
+            {recorrenciaAtiva && !comPrazo ? (
+              <>
+                <div className="grid gap-2">
+                  <label className="grid gap-1">
+                    <span className="text-sm text-muted-foreground">
+                      {t("Manter quantos meses de previsão à frente")}
+                    </span>
+                    <SeletorEmPopup
+                      rotulo={t("Meses à frente")}
+                      valor={String(mesesRascunho)}
+                      opcoes={Array.from({ length: 12 }, (_, k) => k + 1).map((n) => ({
+                        id: String(n),
+                        rotulo: n === 1 ? t("1 mês (a próxima parcela)") : `${n} ${t("meses")}`,
+                      }))}
+                      aoEscolher={(v) => setMesesRascunho(Number(v))}
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  onClick={aplicarRecorrencia}
+                  className="min-h-11 w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white! hover:bg-emerald-700 sm:w-fit"
+                >
+                  {t("Aplicar e gerar as parcelas")}
+                </button>
+                {mesesRascunho !== mesesAFrente || valorRascunho !== null ? (
+                  <p className="text-sm text-amber-700 dark:text-amber-300">
+                    {t(
+                      "Mudou os meses ou o valor? Clique em Aplicar para ver as parcelas e a previsão.",
+                    )}
+                  </p>
+                ) : null}
+                <p className="rounded-lg bg-background/70 px-3 py-2 text-sm">
+                  <strong className="tabular-nums">{reais(previstoCents)}</strong> {t("a receber")}{" "}
+                  ({abertasCont} {abertasCont === 1 ? t("parcela") : t("parcelas")}) ·{" "}
+                  {t("já recebido")}{" "}
+                  <strong className="tabular-nums">{reais(recebidoCents)}</strong>
+                </p>
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <Segmented
+              block
+              value={emParcelas ? "parcelado" : "avista"}
+              onChange={(v) => {
+                setParcelado(v === "parcelado");
+                dividirEm(v === "parcelado" ? Math.max(2, Number(qtd) || 2) : 1);
+              }}
+              options={[
+                { value: "avista", label: "À vista" },
+                { value: "parcelado", label: "Parcelado" },
+              ]}
+            />
+            {emParcelas ? (
+              <Field label="Número de parcelas" hint="De 2 a 120">
+                <Input
+                  inputMode="numeric"
+                  value={qtd}
+                  onChange={(e) => setQtd(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  onBlur={() => dividirEm(Math.max(2, Number(qtd) || 2))}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    dividirEm(Math.max(2, Number(qtd) || 2));
+                  }}
+                />
+              </Field>
+            ) : null}
+          </>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="fi-field">
+            <span className="fi-label">{rotuloDaData}</span>
+            <CampoDeData
+              valor={
+                umaVez && parcelas[0]
+                  ? ((pago ? parcelas[0].paid_on : null) ?? parcelas[0].due_on)
+                  : primeiro
+              }
+              aoMudar={mudarData}
+              rotulo={rotuloDaData}
+              className="h-11 w-full"
+            />
+          </div>
+          <div className="fi-field">
+            <span className="fi-label">{t("Forma de pagamento")}</span>
+            <SeletorDaFormaDePagamento valor={forma} aoEscolher={setForma} className="h-11" />
+            {resumoDaTaxa ? <span className="fi-hint">{resumoDaTaxa}</span> : null}
+          </div>
+        </div>
+
+        {umaVez ? (
+          <div className="fi-field">
+            <span className="fi-label">Situação</span>
+            <Segmented
+              block
+              value={semParcela ? "interesse" : pago ? "pago" : "previsto"}
+              onChange={mudarSituacao}
+              options={[
+                { value: "pago", label: "Pago" },
+                { value: "previsto", label: "Previsto" },
+                ...(pago ? [] : [{ value: "interesse" as const, label: "Possível" }]),
+              ]}
+            />
+            {semParcela && statusAtual !== "cancelada" ? (
+              <span className="fi-hint">
+                Possível venda, ainda não fechou: nada vai para as Finanças. Quando fechar, escolha
+                Previsto ou Pago.
+              </span>
+            ) : null}
+          </div>
+        ) : parcelas.length > 0 ? (
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full min-w-max text-sm max-sm:[&_:is(td,th):first-child]:pl-2 max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
+              <thead className="bg-secondary/60 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium">#</th>
+                  <th className="px-3 py-2 text-left font-medium">{t("Vence em")}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("Valor")}</th>
+                  <th className="px-3 py-2 text-center font-medium">{t("Recebida")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parcelas.map((p, i) => (
+                  <tr key={i} className="border-t">
+                    <td className="px-3 py-1 tabular-nums">{i + 1}</td>
+                    <td className="px-2 py-1">
+                      <CampoDeData
+                        valor={p.due_on}
+                        rotulo={`${t("Vencimento da parcela")} ${i + 1}`}
+                        aoMudar={(dia) => {
+                          editouParcelaRef.current = true;
+                          setParcelas((l) =>
+                            l.map((x, k) => (k === i ? { ...x, due_on: dia } : x)),
+                          );
+                        }}
+                        className="h-11 max-sm:px-2 sm:h-9 max-sm:[&_svg]:hidden!"
+                      />
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      <CampoDeMoeda
+                        valor={p.valor}
+                        ariaLabel={`${t("Valor da parcela")} ${i + 1}`}
+                        aoMudar={(v) => {
+                          editouParcelaRef.current = true;
+                          setParcelas((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            aplicarValorDaParcela(i);
+                          }
+                        }}
+                        onBlur={() => aplicarValorDaParcela(i)}
+                        className="fi-input w-28! px-2! text-right tabular-nums sm:w-32!"
+                      />
+                    </td>
+                    <td className="px-3 py-1 text-center">
+                      <CirculoDeRecebida
+                        className="mx-auto size-6"
+                        marcado={p.recebida}
+                        rotulo={`${t("Parcela recebida")} ${i + 1}`}
+                        aoMudar={(v) => marcarParcelaNoFormulario(i, v)}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {recorrente
+              ? "As parcelas aparecem aqui, cada uma com o vencimento e a marca de recebida."
+              : "Informe o valor para as parcelas aparecerem aqui."}
+          </p>
+        )}
+        {!recorrente && parcelas.length > 0 && Math.abs(diferenca) > 1 ? (
+          <p role="alert" className="rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+            {t("A soma das parcelas difere do total em")} {reais(Math.abs(diferenca))}.{" "}
+            {t("As parcelas serão ajustadas ao total ao salvar.")}
+          </p>
+        ) : null}
+
+        <Field label="Anotação (opcional)">
+          <Textarea
+            rows={2}
+            autoAjuste
+            maxLength={2000}
+            value={notas}
+            onChange={(e) => setNotas(e.target.value)}
+            placeholder="Ex.: o que foi combinado sobre o pagamento"
+          />
+        </Field>
+
+        {venda && podeVerFinancas ? (
+          <a
+            href={`/app/financas/clientes?cliente=${venda.contact_id}`}
+            className="fi-btn fi-btn--secondary fi-btn--block"
+          >
+            Ver este cliente nas Finanças
+          </a>
+        ) : null}
+        {ehVenda || embutir ? null : statusDaOportunidade}
+      </div>
+    </Fase>
+  );
+  const numerosDaVenda = (
+    <div className="grid grid-cols-3 gap-2 text-center" data-testid="numeros-da-oportunidade">
+      {[
+        [t("Valor pago"), reais(recebidoCents)],
+        [t("Em interesse"), reais(parcelas.length === 0 ? total : 0)],
+        [t("Valor previsto"), reais(previstoCents)],
+      ].map(([r, v]) => (
+        <div key={r} className="rounded-2xl border border-border bg-card/50 px-2 py-3">
+          <div className="text-[11px] text-muted-foreground">{r}</div>
+          <div className="text-sm font-semibold tabular-nums sm:text-base">{v}</div>
+        </div>
+      ))}
+    </div>
+  );
+  const origemEditavel = (
+    <>
+      {origemAtual ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "De onde veio esta oportunidade. É isto que leva o valor para a análise de landing pages e criativos.",
+            )}
+          </p>
+          <OrigemEmCascata
+            valor={origemAtual}
+            aoMudar={setOrigemEditada}
+            campanhas={opcoesDeOrigem.data?.campanhas ?? []}
+            posicionamentos={opcoesDeOrigem.data?.posicionamentos ?? []}
+            fontes={opcoesDeOrigem.data?.fontes ?? []}
+            carregando={opcoesDeOrigem.isLoading}
+          />
+        </>
+      ) : (
+        <div className="h-16 animate-pulse rounded-lg bg-secondary" />
+      )}
+    </>
+  );
+  const camposDoFunilEditaveis =
+    negocio?.camposDoFunil && negocio.camposDoFunil.length > 0 ? (
+      <CustomFieldsEditor
+        fields={negocio.camposDoFunil}
+        value={camposDoNegocio}
+        onChange={setCamposDoNegocio}
+        mode="lead"
+      />
+    ) : null;
+  const datasDaVenda = venda ? (
+    <dl className="grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:col-span-2 sm:grid-cols-3">
+      <div>
+        <dt className="uppercase">{t("Criada em")}</dt>
+        <dd className="text-sm text-foreground">
+          {venda.created_at ? venda.created_at.slice(0, 10).split("-").reverse().join("/") : "—"}
+        </dd>
+      </div>
+      <div>
+        <dt className="uppercase">{t("Fechada em")}</dt>
+        <dd className="text-sm text-foreground">
+          {venda.closed_on ? venda.closed_on.slice(0, 10).split("-").reverse().join("/") : "—"}
+        </dd>
+      </div>
+      <div>
+        <dt className="uppercase">{t("Último pagamento")}</dt>
+        <dd className="text-sm text-foreground">
+          {venda.paid_on ? venda.paid_on.slice(0, 10).split("-").reverse().join("/") : "—"}
+        </dd>
+      </div>
+    </dl>
+  ) : null;
+  const situacaoDoSalvar = (
+    <span className="self-center text-xs text-muted-foreground" aria-live="polite">
+      {auto === "salvando"
+        ? t("Salvando…")
+        : auto === "salvo"
+          ? t("Salvo automaticamente")
+          : auto === "erro"
+            ? t("Não consegui salvar a última alteração")
+            : ""}
+    </span>
+  );
+  const avisos = (
+    <>
+      {faltaParaPago.length > 0 ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        >
+          {t(mensagemDaFalta(faltaParaPago))}
+        </p>
+      ) : null}
+      {erro ? (
+        <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm">
+          {erro}
+        </p>
+      ) : null}
+    </>
+  );
+
+  if (embutir) {
+    return (
+      <>
+        {portais}
+        {embutir({
+          titulo: tituloEditavel,
+          funil: venda?.funil ?? null,
+          etapa: seletorDeEtapa,
+          score,
+          motivoDaPerda,
+          responsavel: seletorDeResponsavel,
+          proximoPasso: proximoPassoEditavel,
+          compromissos,
+          previsao: previsaoEditavel,
+          lembrete: (
+            <div className="grid gap-3">
+              {camposDoLembrete}
+              {lembreteAtivo || tarefaDoLembrete ? (
+                <button
+                  type="button"
+                  disabled={lembreteAtivo && !lembreteDia}
+                  onClick={() => void gravarAgora(gravarLembrete, t("Lembrete salvo"))}
+                  className="h-11 w-fit rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                >
+                  {t("Salvar lembrete")}
+                </button>
+              ) : null}
+            </div>
+          ),
+          comentarios: (
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              aria-label={t("Comentários rápidos")}
+              placeholder={t("Escrever um comentário…")}
+              className={cn(CAMPO, "h-auto min-h-24 py-2.5 text-base sm:text-sm")}
+            />
+          ),
+          produtos: produtosDaVenda,
+          pagamento: pagamentoDaVenda,
+          numeros: numerosDaVenda,
+          status: statusDaOportunidade,
+          origem: (
+            <div className="grid gap-3">
+              {origemEditavel}
+              {origemMudou ? (
+                <button
+                  type="button"
+                  onClick={() => void gravarAgora(gravarOrigem, t("Origem salva"))}
+                  className="h-11 w-fit rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                >
+                  {t("Salvar origem")}
+                </button>
+              ) : null}
+            </div>
+          ),
+          camposDoFunil: camposDoFunilEditaveis,
+          datas: datasDaVenda,
+          avisos,
+          situacao: situacaoDoSalvar,
+          gravarPendente,
+          marcarPerdida: () => setPerdendo(true),
+          apagar: () => {
+            if (
+              window.confirm(
+                t("Apagar este negócio? O cliente continua, e os totais dele serão recalculados."),
+              )
+            )
+              void apagarOportunidade();
+          },
+        })}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {portais}
       <Dialog open onOpenChange={(a) => !a && fechar()}>
         <DialogContent
           // Venda/oportunidade existente abre só para ler: sem foco no título, que levantaria o teclado.
@@ -1177,14 +2060,7 @@ export function DialogoDaVenda({
                   (venda ? nomeDaVenda(venda) || t("Editar oportunidade") : t("Nova oportunidade"))}
               </DialogTitle>
               {/* O título, editável em cima — o MESMO da oportunidade e da venda (muda um, muda o outro). */}
-              <TituloDaOportunidade
-                valor={nomeDaVendaTexto}
-                aoMudar={setNomeDaVendaTexto}
-                aoSair={() => void gravarTitulo()}
-                placeholder={
-                  nomePadrao || (venda ? t("Título da oportunidade") : t("Nova oportunidade"))
-                }
-              />
+              {tituloEditavel}
             </div>
           ) : (
             <>
@@ -1210,42 +2086,7 @@ export function DialogoDaVenda({
                     </button>
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-80 space-y-3 p-3">
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={lembreteAtivo}
-                        onChange={(e) => setLembreteAtivo(e.target.checked)}
-                      />
-                      {t("Ativar um lembrete para esta oportunidade")}
-                    </label>
-                    {lembreteAtivo ? (
-                      <div className="grid gap-3">
-                        <div className="grid gap-1">
-                          <span className="text-xs text-muted-foreground">{t("Data")}</span>
-                          <CampoDeData
-                            valor={lembreteDia}
-                            aoMudar={setLembreteDia}
-                            rotulo={t("Data do lembrete")}
-                            limpavel={false}
-                            className="w-full"
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <span className="text-xs text-muted-foreground">{t("Hora")}</span>
-                          <SeletorDeHora
-                            rotulo={t("Hora")}
-                            valor={lembreteHora}
-                            aoMudar={setLembreteHora}
-                            className="w-full justify-between"
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {t(
-                            "Vira uma tarefa com este dia e hora, ligada ao lead — ela aparece em Tarefas e avisa na hora.",
-                          )}
-                        </p>
-                      </div>
-                    ) : null}
+                    {camposDoLembrete}
                   </PopoverContent>
                 </Popover>
                 {venda ? (
@@ -1269,14 +2110,7 @@ export function DialogoDaVenda({
                 ) : null}
               </div>
               {/* 1 · o título (Cliente + Produto): o MESMO da oportunidade e da venda. */}
-              <TituloDaOportunidade
-                valor={nomeDaVendaTexto}
-                aoMudar={setNomeDaVendaTexto}
-                aoSair={() => void gravarTitulo()}
-                placeholder={
-                  nomePadrao || (venda ? t("Título da oportunidade") : t("Nova oportunidade"))
-                }
-              />
+              {tituloEditavel}
             </>
           )}
           <DialogDescription className={ehVenda ? "text-sm text-muted-foreground" : "sr-only"}>
@@ -1405,115 +2239,28 @@ export function DialogoDaVenda({
                       <Funnel size={14} aria-hidden />
                       {venda?.funil ?? "—"}
                     </span>
-                    {negocio ? (
-                      <MenuDeOpcoes
-                        alinhar="start"
-                        gatilho={
-                          <Tag
-                            data-testid="etapa-da-oportunidade"
-                            hex={hexDaEtapaTag(etapaDoFunil)}
-                            editavel
-                          >
-                            {negocio.etapas.find((e) => e.id === etapaAtualId)?.nome ??
-                              t("Escolher etapa")}
-                          </Tag>
-                        }
-                        opcoes={negocio.etapas.map((e) => ({
-                          id: e.id,
-                          rotulo: e.nome,
-                          hex: e.cor ? hexDaCor(e.cor) : null,
-                          desabilitado: e.id === etapaAtualId,
-                          aoEscolher: () => {
-                            setEtapaId(e.id);
-                            void negocio.aoMoverEtapa(e.id);
-                          },
-                        }))}
-                      />
-                    ) : null}
+                    {seletorDeEtapa}
                   </div>
                 ) : null}
-                {venda?.lead_id ? (
-                  <ScoreDaOportunidade
-                    pipelineId={venda.pipeline_id ?? dadosDoLead?.negocio.pipeline_id}
-                    etapaId={etapaAtualId}
-                    ganho={Boolean(etapaDoFunil?.ganho)}
-                    perdido={Boolean(etapaDoFunil?.perdido) || oportunidadePerdida}
-                  />
-                ) : null}
-                {oportunidadePerdida ? (
-                  <p className="text-sm" data-testid="motivo-da-perda">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {t("Motivo da perda")}:{" "}
-                    </span>
-                    {dadosDoLead?.sistema.motivo_da_perda?.trim() || t("Não informado")}
-                  </p>
-                ) : null}
+                {score}
+                {motivoDaPerda}
               </Fase>
 
               {/* 4 · o responsável. */}
               <Fase titulo={t("Responsável")} cor="purple">
-                <SeletorEmPopup
-                  rotulo={t("Responsável pela oportunidade")}
-                  valor={responsavel}
-                  opcoes={equipe.map((p) => ({ id: p.id, rotulo: p.nome }))}
-                  rotuloVazio={t("Sem responsável")}
-                  aoEscolher={setResponsavel}
-                />
+                {seletorDeResponsavel}
               </Fase>
 
               {/* 4b · próximos passos e a data (entre o responsável e os compromissos). */}
               <Fase titulo={t("Próximos passos")} cor="purple">
-                <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-                  <input
-                    value={proximoPasso}
-                    maxLength={300}
-                    onChange={(e) => setProximoPasso(e.target.value)}
-                    // Escreveu a ação: confirma a data (a atual já vem escolhida).
-                    onBlur={() => {
-                      if (proximoPasso.trim() !== (venda?.proxima_acao ?? "").trim()) {
-                        setConfirmandoPasso(proximoPasso.trim());
-                      }
-                    }}
-                    placeholder={t("Ex.: Ligar na terça com a proposta")}
-                    aria-label={t("Próximos passos")}
-                    className={CAMPO}
-                  />
-                  <CampoDeData
-                    valor={proximoPassoEm}
-                    aoMudar={(v) => {
-                      passoConfirmado.current = true;
-                      setProximoPassoEm(v);
-                    }}
-                    rotulo={t("Próxima ação em")}
-                    className="w-full"
-                  />
-                </div>
-                {venda?.lead_id && proximoPasso.trim() ? (
-                  <button
-                    type="button"
-                    disabled={virandoTarefa}
-                    onClick={() => void virarTarefa()}
-                    className="mt-2 text-sm font-medium text-primary hover:underline disabled:opacity-50"
-                  >
-                    {t("Transformar em tarefa")}
-                  </button>
-                ) : null}
+                {proximoPassoEditavel}
               </Fase>
 
               {/* 5 e 6 · compromissos e tarefas, como no Início; o que nasce aqui já leva cliente e oportunidade. */}
               {venda?.lead_id ? (
                 <>
                   <Fase titulo={t("Compromissos")} cor="blue">
-                    <CompromissosDaOportunidade
-                      contactId={venda.contact_id}
-                      leadId={venda.lead_id}
-                      vendeu={[
-                        "comprometida",
-                        "concluida",
-                        "recorrencia_ativa",
-                        "recorrencia_encerrada",
-                      ].includes(statusAtual)}
-                    />
+                    {compromissos}
                   </Fase>
                   <Fase titulo={t("Tarefas")} cor="yellow">
                     <TarefasDaOportunidade contactId={venda.contact_id} leadId={venda.lead_id} />
@@ -1523,488 +2270,19 @@ export function DialogoDaVenda({
 
               {/* 7 · previsão de fechamento (a venda — produtos, serviços e pagamento — vem logo abaixo). */}
               <Fase titulo={t("Previsão de fechamento")} cor="purple">
-                <CampoDeData
-                  valor={previsao}
-                  aoMudar={setPrevisao}
-                  rotulo={t("Previsão de fechamento")}
-                  className="w-full"
-                />
+                {previsaoEditavel}
               </Fase>
             </>
           )}
 
-          <Fase
-            titulo={ehVenda ? t("Produtos e ticket médio") : t("Produtos e serviços")}
-            cor="orange"
-          >
-            {itens.map((it, i) => (
-              <div
-                key={i}
-                className={cn(
-                  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2",
-                  !valorNoPagamento && "sm:grid-cols-[1fr_9rem_auto]",
-                )}
-              >
-                <SeletorEmPopup
-                  className={valorNoPagamento ? undefined : "col-span-2 sm:col-span-1"}
-                  rotulo={`${t("Produto")} ${i + 1}`}
-                  valor={it.produtoId}
-                  opcoes={produtos.map((p) => ({ id: p.id, rotulo: p.nome }))}
-                  placeholder={t("Escolha o produto cadastrado")}
-                  aoEscolher={(novo) => {
-                    const p = produtos.find((x) => x.id === novo);
-                    setItens((l) =>
-                      l.map((x, k) =>
-                        k === i
-                          ? {
-                              ...x,
-                              produtoId: novo,
-                              // O preço de tabela entra de partida; pode mudar (desconto, negociação).
-                              valor:
-                                x.valor === "" && p && p.valor > 0
-                                  ? textoDe(Math.round(p.valor * 100))
-                                  : x.valor,
-                            }
-                          : x,
-                      ),
-                    );
-                  }}
-                />
-                {/* Um produto só: o valor dele é o do lançamento, no bloco Pagamento. */}
-                {valorNoPagamento ? null : (
-                  <CampoDeMoeda
-                    valor={it.valor}
-                    aoMudar={(v) =>
-                      setItens((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)))
-                    }
-                    ariaLabel={`${t("Valor")} ${i + 1}`}
-                    className={CAMPO}
-                  />
-                )}
-                <button
-                  type="button"
-                  aria-label={t("Tirar item")}
-                  disabled={itens.length === 1}
-                  onClick={() => setItens((l) => l.filter((_, k) => k !== i))}
-                  className="grid h-9 w-9 grid-cols-1 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg disabled:opacity-30"
-                >
-                  <Trash size={14} aria-hidden />
-                </button>
-              </div>
-            ))}
-            {produtos.length === 0 ? (
-              <p className="rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning-fg">
-                {t(
-                  "Nenhum produto cadastrado ainda. Cadastre em Marketing › Produtos e ofertas: toda oportunidade é de um produto do catálogo.",
-                )}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setItens((l) => [...l, { produtoId: "", valor: "" }])}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
-              >
-                <Plus size={14} weight="bold" aria-hidden />
-                {t("Vendeu mais alguma coisa?")}
-              </button>
-              {ehVenda && itensValidos.length > 1 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("Ticket médio por produto")}:{" "}
-                  <strong className="tabular-nums">
-                    {reais(Math.round(total / itensValidos.length))}
-                  </strong>
-                </p>
-              ) : null}
-              <p className="text-sm">
-                {recorrente && parcelas.length > 0 ? t("Total (soma das parcelas)") : t("Total")}:{" "}
-                <strong className="tabular-nums">
-                  {reais(
-                    recorrente && parcelas.length > 0
-                      ? parcelas.reduce((a2, p) => a2 + centavos(p.valor), 0)
-                      : total,
-                  )}
-                </strong>
-              </p>
-            </div>
-          </Fase>
+          {produtosDaVenda}
 
           {/* O mesmo formulário de uma entrada nas Finanças: valor, contrato ou não, data, situação,
               forma e anotação. Cada parcela daqui é um lançamento de entrada lá. */}
-          <Fase titulo={t("Pagamento")} cor="green">
-            <div className="fi-raiz fi-stack" style={{ gap: 14 }} data-testid="lancamento-da-venda">
-              <Field
-                label={recorrente ? "Valor por mês" : "Valor da venda"}
-                hint={!recorrente && itens.length > 1 ? "É a soma dos produtos acima." : undefined}
-              >
-                <ValorInput
-                  value={recorrente ? centavos(valorRascunho ?? valorMensal) : total}
-                  onChange={mudarValor}
-                  readOnly={!recorrente && itens.length > 1}
-                  disabled={recorrente && !recorrenciaAtiva}
-                  onBlur={() => {
-                    if (recorrente && comPrazo && valorRascunho !== null)
-                      aplicarContrato(mesesDoContrato);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || !recorrente) return;
-                    e.preventDefault();
-                    if (comPrazo) aplicarContrato(mesesDoContrato);
-                    else aplicarRecorrencia();
-                  }}
-                />
-              </Field>
-
-              <div className="fi-row fi-row--between">
-                <span className="fi-label">É um contrato (paga todo mês)</span>
-                <Switch
-                  checked={recorrente}
-                  onChange={mudarContrato}
-                  label="É um contrato (paga todo mês)"
-                />
-              </div>
-              {confirmandoSemContrato ? (
-                <div
-                  role="alert"
-                  className="grid gap-2 rounded-xl bg-warning-bg p-3 text-sm text-warning-fg"
-                >
-                  <p>
-                    Deixar de ser contrato tira as parcelas previstas dos próximos meses, aqui e nas
-                    Finanças. As já recebidas ficam.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="fi-btn fi-btn--secondary"
-                      onClick={() => setConfirmandoSemContrato(false)}
-                    >
-                      Manter o contrato
-                    </button>
-                    <button type="button" className="fi-btn fi-btn--danger" onClick={tirarContrato}>
-                      Tirar o contrato
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              {recorrente ? (
-                <div
-                  className={`grid gap-3 rounded-xl border border-l-4 px-3 py-3 text-sm ${
-                    recorrenciaAtiva
-                      ? "border-l-emerald-500 bg-emerald-500/5"
-                      : "border-l-slate-400 bg-secondary/50"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">
-                      {recorrenciaAtiva ? "Contrato ativo" : "Contrato encerrado"}
-                    </span>
-                    {recorrenciaAtiva ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // Encerra: o histórico recebido fica; as parcelas ainda previstas saem.
-                          setRecorrenciaAtiva(false);
-                          setParcelas((l) => l.filter((p) => p.recebida));
-                        }}
-                        className="min-h-11 rounded-lg border border-red-500/50 bg-red-500/10 px-3 text-sm font-medium text-red-700! hover:bg-red-500/20 dark:text-red-300!"
-                      >
-                        Encerrar contrato
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setRecorrenciaAtiva(true)}
-                        className="min-h-11 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
-                      >
-                        Reativar contrato
-                      </button>
-                    )}
-                  </div>
-                  {recorrenciaAtiva ? (
-                    <Segmented
-                      block
-                      value={comPrazo ? "com" : "sem"}
-                      onChange={(v) => setComPrazo(v === "com")}
-                      options={[
-                        { value: "com", label: "Com prazo" },
-                        { value: "sem", label: "Sem prazo" },
-                      ]}
-                    />
-                  ) : null}
-                  <p className="text-sm text-muted-foreground">
-                    {recorrenciaAtiva
-                      ? comPrazo
-                        ? "Todas as parcelas do prazo são criadas agora como previstas e já aparecem nas Finanças."
-                        : "Todo mês o sistema cria a próxima parcela como prevista e avisa na véspera do vencimento."
-                      : "As parcelas já recebidas ficam no histórico. Nenhuma parcela nova é criada nem cobrada."}
-                  </p>
-                  {recorrenciaAtiva && comPrazo ? (
-                    <PrazoDoContrato
-                      texto={mesesTexto}
-                      aoDigitar={setMesesTexto}
-                      aoAplicar={aplicarContrato}
-                      escolhido={mesesDoContrato}
-                      parcelas={parcelas.map((p) => ({ ...p, cents: centavos(p.valor) }))}
-                    />
-                  ) : null}
-                  {recorrenciaAtiva && !comPrazo ? (
-                    <>
-                      <div className="grid gap-2">
-                        <label className="grid gap-1">
-                          <span className="text-sm text-muted-foreground">
-                            {t("Manter quantos meses de previsão à frente")}
-                          </span>
-                          <SeletorEmPopup
-                            rotulo={t("Meses à frente")}
-                            valor={String(mesesRascunho)}
-                            opcoes={Array.from({ length: 12 }, (_, k) => k + 1).map((n) => ({
-                              id: String(n),
-                              rotulo:
-                                n === 1 ? t("1 mês (a próxima parcela)") : `${n} ${t("meses")}`,
-                            }))}
-                            aoEscolher={(v) => setMesesRascunho(Number(v))}
-                          />
-                        </label>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={aplicarRecorrencia}
-                        className="min-h-11 w-full rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white! hover:bg-emerald-700 sm:w-fit"
-                      >
-                        {t("Aplicar e gerar as parcelas")}
-                      </button>
-                      {mesesRascunho !== mesesAFrente || valorRascunho !== null ? (
-                        <p className="text-sm text-amber-700 dark:text-amber-300">
-                          {t(
-                            "Mudou os meses ou o valor? Clique em Aplicar para ver as parcelas e a previsão.",
-                          )}
-                        </p>
-                      ) : null}
-                      <p className="rounded-lg bg-background/70 px-3 py-2 text-sm">
-                        <strong className="tabular-nums">{reais(previstoCents)}</strong>{" "}
-                        {t("a receber")} ({abertasCont}{" "}
-                        {abertasCont === 1 ? t("parcela") : t("parcelas")}) · {t("já recebido")}{" "}
-                        <strong className="tabular-nums">{reais(recebidoCents)}</strong>
-                      </p>
-                    </>
-                  ) : null}
-                </div>
-              ) : (
-                <>
-                  <Segmented
-                    block
-                    value={emParcelas ? "parcelado" : "avista"}
-                    onChange={(v) => {
-                      setParcelado(v === "parcelado");
-                      dividirEm(v === "parcelado" ? Math.max(2, Number(qtd) || 2) : 1);
-                    }}
-                    options={[
-                      { value: "avista", label: "À vista" },
-                      { value: "parcelado", label: "Parcelado" },
-                    ]}
-                  />
-                  {emParcelas ? (
-                    <Field label="Número de parcelas" hint="De 2 a 120">
-                      <Input
-                        inputMode="numeric"
-                        value={qtd}
-                        onChange={(e) => setQtd(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                        onBlur={() => dividirEm(Math.max(2, Number(qtd) || 2))}
-                        onKeyDown={(e) => {
-                          if (e.key !== "Enter") return;
-                          e.preventDefault();
-                          dividirEm(Math.max(2, Number(qtd) || 2));
-                        }}
-                      />
-                    </Field>
-                  ) : null}
-                </>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="fi-field">
-                  <span className="fi-label">{rotuloDaData}</span>
-                  <CampoDeData
-                    valor={
-                      umaVez && parcelas[0]
-                        ? ((pago ? parcelas[0].paid_on : null) ?? parcelas[0].due_on)
-                        : primeiro
-                    }
-                    aoMudar={mudarData}
-                    rotulo={rotuloDaData}
-                    className="h-11 w-full"
-                  />
-                </div>
-                <div className="fi-field">
-                  <span className="fi-label">{t("Forma de pagamento")}</span>
-                  <SeletorDaFormaDePagamento
-                    valor={forma}
-                    aoEscolher={setForma}
-                    className="h-11"
-                  />
-                  {resumoDaTaxa ? <span className="fi-hint">{resumoDaTaxa}</span> : null}
-                </div>
-              </div>
-
-              {umaVez ? (
-                <div className="fi-field">
-                  <span className="fi-label">Situação</span>
-                  <Segmented
-                    block
-                    value={semParcela ? "interesse" : pago ? "pago" : "previsto"}
-                    onChange={mudarSituacao}
-                    options={[
-                      { value: "pago", label: "Pago" },
-                      { value: "previsto", label: "Previsto" },
-                      ...(pago ? [] : [{ value: "interesse" as const, label: "Possível" }]),
-                    ]}
-                  />
-                  {semParcela && statusAtual !== "cancelada" ? (
-                    <span className="fi-hint">
-                      Possível venda, ainda não fechou: nada vai para as Finanças. Quando fechar, escolha Previsto ou
-                      Pago.
-                    </span>
-                  ) : null}
-                </div>
-              ) : parcelas.length > 0 ? (
-                <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full min-w-max text-sm max-sm:[&_td]:px-1 max-sm:[&_th]:px-1 max-sm:[&_:is(td,th):first-child]:pl-2">
-                    <thead className="bg-secondary/60 text-xs text-muted-foreground">
-                      <tr>
-                        <th className="px-3 py-2 text-left font-medium">#</th>
-                        <th className="px-3 py-2 text-left font-medium">{t("Vence em")}</th>
-                        <th className="px-3 py-2 text-right font-medium">{t("Valor")}</th>
-                        <th className="px-3 py-2 text-center font-medium">{t("Recebida")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parcelas.map((p, i) => (
-                        <tr key={i} className="border-t">
-                          <td className="px-3 py-1 tabular-nums">{i + 1}</td>
-                          <td className="px-2 py-1">
-                            <CampoDeData
-                              valor={p.due_on}
-                              rotulo={`${t("Vencimento da parcela")} ${i + 1}`}
-                              aoMudar={(dia) => {
-                                editouParcelaRef.current = true;
-                                setParcelas((l) =>
-                                  l.map((x, k) => (k === i ? { ...x, due_on: dia } : x)),
-                                );
-                              }}
-                              className="h-11 max-sm:px-2 max-sm:[&_svg]:hidden! sm:h-9"
-                            />
-                          </td>
-                          <td className="px-2 py-1 text-right">
-                            <CampoDeMoeda
-                              valor={p.valor}
-                              ariaLabel={`${t("Valor da parcela")} ${i + 1}`}
-                              aoMudar={(v) => {
-                                editouParcelaRef.current = true;
-                                setParcelas((l) =>
-                                  l.map((x, k) => (k === i ? { ...x, valor: v } : x)),
-                                );
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  aplicarValorDaParcela(i);
-                                }
-                              }}
-                              onBlur={() => aplicarValorDaParcela(i)}
-                              className="fi-input w-28! px-2! text-right tabular-nums sm:w-32!"
-                            />
-                          </td>
-                          <td className="px-3 py-1 text-center">
-                            <CirculoDeRecebida
-                              className="mx-auto size-6"
-                              marcado={p.recebida}
-                              rotulo={`${t("Parcela recebida")} ${i + 1}`}
-                              aoMudar={(v) => marcarParcelaNoFormulario(i, v)}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {recorrente
-                    ? "As parcelas aparecem aqui, cada uma com o vencimento e a marca de recebida."
-                    : "Informe o valor para as parcelas aparecerem aqui."}
-                </p>
-              )}
-              {!recorrente && parcelas.length > 0 && Math.abs(diferenca) > 1 ? (
-                <p
-                  role="alert"
-                  className="rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-fg"
-                >
-                  {t("A soma das parcelas difere do total em")} {reais(Math.abs(diferenca))}.{" "}
-                  {t("As parcelas serão ajustadas ao total ao salvar.")}
-                </p>
-              ) : null}
-
-              <Field label="Anotação (opcional)">
-                <Textarea
-                  rows={2}
-                  autoAjuste
-                  maxLength={2000}
-                  value={notas}
-                  onChange={(e) => setNotas(e.target.value)}
-                  placeholder="Ex.: o que foi combinado sobre o pagamento"
-                />
-              </Field>
-
-              {venda && podeVerFinancas ? (
-                <a
-                  href={`/app/financas/clientes?cliente=${venda.contact_id}`}
-                  className="fi-btn fi-btn--secondary fi-btn--block"
-                >
-                  Ver este cliente nas Finanças
-                </a>
-              ) : null}
-              {!ehVenda && venda && venda.lead_id ? (
-                <div className="grid gap-1">
-                  <span className="text-sm text-muted-foreground">
-                    {t("Status da oportunidade")}
-                  </span>
-                  <SeletorEmPopup
-                    rotulo={t("Status da oportunidade")}
-                    valor={statusAtual}
-                    opcoes={STATUS_DA_VENDA.map((st) => ({
-                      id: st,
-                      rotulo: rotuloDoStatus(t, st),
-                      cor: COR_DO_STATUS[st],
-                    }))}
-                    aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    {t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </Fase>
+          {pagamentoDaVenda}
 
           {/* 7 · números principais da venda. */}
-          {ehVenda ? null : (
-            <div
-              className="grid grid-cols-3 gap-2 text-center"
-              data-testid="numeros-da-oportunidade"
-            >
-              {[
-                [t("Valor pago"), reais(recebidoCents)],
-                [t("Em interesse"), reais(parcelas.length === 0 ? total : 0)],
-                [t("Valor previsto"), reais(previstoCents)],
-              ].map(([r, v]) => (
-                <div key={r} className="rounded-2xl border border-border bg-card/50 px-2 py-3">
-                  <div className="text-[11px] text-muted-foreground">{r}</div>
-                  <div className="text-sm font-semibold tabular-nums sm:text-base">{v}</div>
-                </div>
-              ))}
-            </div>
-          )}
+          {ehVenda ? null : numerosDaVenda}
 
           {ehVenda ? (
             venda?.lead_id ? (
@@ -2037,75 +2315,19 @@ export function DialogoDaVenda({
               {/* 11 · origem, em toggle. */}
               {leadDaVenda ? (
                 <BlocoRecolhivel titulo={t("Origem")}>
-                  <div className="grid gap-3 p-4 pt-0">
-                    {origemAtual ? (
-                      <>
-                        <p className="text-xs text-muted-foreground">
-                          {t(
-                            "De onde veio esta oportunidade. É isto que leva o valor para a análise de landing pages e criativos.",
-                          )}
-                        </p>
-                        <OrigemEmCascata
-                          valor={origemAtual}
-                          aoMudar={setOrigemEditada}
-                          campanhas={opcoesDeOrigem.data?.campanhas ?? []}
-                          posicionamentos={opcoesDeOrigem.data?.posicionamentos ?? []}
-                          fontes={opcoesDeOrigem.data?.fontes ?? []}
-                          carregando={opcoesDeOrigem.isLoading}
-                        />
-                      </>
-                    ) : (
-                      <div className="h-16 animate-pulse rounded-lg bg-secondary" />
-                    )}
-                  </div>
+                  <div className="grid gap-3 p-4 pt-0">{origemEditavel}</div>
                 </BlocoRecolhivel>
               ) : null}
 
               {negocio?.camposDoFunil && negocio.camposDoFunil.length > 0 ? (
                 <BlocoRecolhivel titulo={t("Campos do funil")}>
-                  <div className="p-4 pt-0">
-                    <CustomFieldsEditor
-                      fields={negocio.camposDoFunil}
-                      value={camposDoNegocio}
-                      onChange={setCamposDoNegocio}
-                      mode="lead"
-                    />
-                  </div>
+                  <div className="p-4 pt-0">{camposDoFunilEditaveis}</div>
                 </BlocoRecolhivel>
               ) : null}
 
               <BlocoRecolhivel titulo={t("Detalhes da oportunidade")}>
                 <div className="p-4 pt-0">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {venda ? (
-                      <dl className="grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:col-span-2 sm:grid-cols-3">
-                        <div>
-                          <dt className="uppercase">{t("Criada em")}</dt>
-                          <dd className="text-sm text-foreground">
-                            {venda.created_at
-                              ? venda.created_at.slice(0, 10).split("-").reverse().join("/")
-                              : "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="uppercase">{t("Fechada em")}</dt>
-                          <dd className="text-sm text-foreground">
-                            {venda.closed_on
-                              ? venda.closed_on.slice(0, 10).split("-").reverse().join("/")
-                              : "—"}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="uppercase">{t("Último pagamento")}</dt>
-                          <dd className="text-sm text-foreground">
-                            {venda.paid_on
-                              ? venda.paid_on.slice(0, 10).split("-").reverse().join("/")
-                              : "—"}
-                          </dd>
-                        </div>
-                      </dl>
-                    ) : null}
-                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">{datasDaVenda}</div>
                 </div>
               </BlocoRecolhivel>
 
@@ -2116,33 +2338,10 @@ export function DialogoDaVenda({
             </>
           )}
 
-          {faltaParaPago.length > 0 ? (
-            <p
-              role="alert"
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
-            >
-              {t(mensagemDaFalta(faltaParaPago))}
-            </p>
-          ) : null}
-          {erro ? (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm"
-            >
-              {erro}
-            </p>
-          ) : null}
+          {avisos}
 
           <div className="flex flex-wrap justify-between gap-2 pt-1">
-            <span className="self-center text-xs text-muted-foreground" aria-live="polite">
-              {auto === "salvando"
-                ? t("Salvando…")
-                : auto === "salvo"
-                  ? t("Salvo automaticamente")
-                  : auto === "erro"
-                    ? t("Não consegui salvar a última alteração")
-                    : ""}
-            </span>
+            {situacaoDoSalvar}
             <div className="flex gap-2">
               <button
                 type="button"

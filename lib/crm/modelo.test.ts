@@ -58,6 +58,16 @@ describe("modelo de CRM da empresa", () => {
     ).toBe(false);
   });
 
+  it("a lista única nasce desligada e só o true escrito liga", () => {
+    expect(MODELO_PADRAO.lista_unica).toBe(false);
+    for (const v of [undefined, null, "true", 1, false])
+      expect(lerModeloDeCrm({ crm_modelo: { tipo: "completo", lista_unica: v } }).lista_unica).toBe(
+        false,
+      );
+    expect(lerModeloDeCrm({ crm_modelo: { lista_unica: true } }).lista_unica).toBe(true);
+    expect(modeloDeCrmSchema.parse({ tipo: "completo" }).lista_unica).toBe(false);
+  });
+
   it("prospecção é só do completo; sumidos, só do simples", () => {
     expect(recursosDoTipo("simples").some((r) => r.id === "prospeccao")).toBe(false);
     expect(recursosDoTipo("completo").some((r) => r.id === "sumidos")).toBe(false);

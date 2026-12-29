@@ -379,6 +379,7 @@ export function TarefasDaOportunidade({
   podeEditar = true,
   semBotao = false,
   abrirCriacao = 0,
+  leadDaNova,
 }: {
   contactId: string | null;
   /** Sem oportunidade: as tarefas do cliente todo (e a nova nasce só com o cliente). */
@@ -388,6 +389,8 @@ export function TarefasDaOportunidade({
   semBotao?: boolean;
   /** Sobe a cada pedido externo de "nova tarefa" (abre o formulário). */
   abrirCriacao?: number;
+  /** Com a lista do cliente todo: a oportunidade em que a tarefa NOVA nasce. */
+  leadDaNova?: string | null;
 }) {
   const t = useT();
   const { user, activeOrg } = useAuth();
@@ -428,7 +431,7 @@ export function TarefasDaOportunidade({
       apiClient.post("/api/v1/tasks", {
         title: titulo.trim(),
         due_date: dia ? new Date(`${dia}T09:00:00`).toISOString() : null,
-        lead_id: leadId ?? null,
+        lead_id: leadId ?? leadDaNova ?? null,
         contact_id: contactId,
         priority: "medium",
       }),

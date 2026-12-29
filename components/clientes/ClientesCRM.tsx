@@ -8,6 +8,7 @@ import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import { useEffect, useMemo, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -22,7 +23,14 @@ import {
 import { RegistrarAcaoEmMassaDialog } from "@/components/clientes/RegistrarAcaoEmMassaDialog";
 import { AbrirConversaDoLead } from "@/components/kanban/AbrirConversaDoLead";
 import { coolingLabel } from "@/lib/kanban/card-state";
-import { MODELOS_DAS_OPORTUNIDADES, MODELOS_DOS_CLIENTES } from "@/lib/clientes/modelos-de-visao";
+import {
+  MODELOS_DA_LISTA_UNICA,
+  MODELOS_DAS_OPORTUNIDADES,
+  MODELOS_DOS_CLIENTES,
+} from "@/lib/clientes/modelos-de-visao";
+import { criarNegocio } from "@/lib/clientes/criar-negocio";
+import { idsPedidosPeloFiltro, negocioAtual, negociosEmOrdem } from "@/lib/clientes/negocio-atual";
+import { FichaUnica, type AbaDaFicha } from "@/components/clientes/FichaUnica";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
 import { useCadenciaAtiva } from "@/hooks/marketing/useCadenciaAtiva";
 import { rotuloDaCadencia } from "@/lib/cadencia/hoje";
@@ -70,7 +78,11 @@ import { BASE_DA_COR } from "@/lib/motor/cores";
 import { proximaOrdenacao } from "@/lib/motor/ordenar-por-coluna";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import { AcoesEmMassaDeClientes } from "@/components/clientes/AcoesEmMassaDeClientes";
-import { TabelaDoMotor, type ColunaDoMotor } from "@/components/motor/TabelaDoMotor";
+import {
+  TabelaDoMotor,
+  type ColunaDoMotor,
+  type LinhaFilha,
+} from "@/components/motor/TabelaDoMotor";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useRotuloDaForma } from "@/hooks/financeiro/useTaxasDePagamento";
 import { ComentariosEmMassaDialog } from "@/components/clientes/ComentariosEmMassaDialog";
@@ -274,6 +286,29 @@ const SO_DE_CLIENTES: ReadonlySet<string> = new Set([
   "ultimo-pagamento",
   "proximo-pagamento",
 ]);
+/**
+ * Lista única: colunas que dizem a MESMA coisa que outra (a pessoa e a oportunidade dividem a linha).
+ * Cliente = Nome, Tags do cliente = Tags e o Gestor virou o Responsável.
+ */
+const REPETIDAS_NA_UNICA: ReadonlySet<string> = new Set(["cliente", "op-tags", "dono"]);
+/** Lista única: o que aparece de fábrica, nesta ordem. */
+const COLUNAS_DO_DIA: readonly string[] = [
+  "nome",
+  "etapa",
+  "op-valor",
+  "proxima-acao",
+  "proxima-acao-em",
+  "campanha",
+  "responsavel",
+  "telefone",
+  "whatsapp",
+  "inbox",
+  "produtos",
+  "tentativas",
+  "radar",
+  "ciclo",
+  "ltv",
+];
 const TIPOS_DO_CRM = ["tabela", "kanban"] as const;
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -287,8 +322,12 @@ const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 export function ClientesCRM({
   modo = "clientes",
 }: {
-  /** `oportunidades`: os negócios por funil (quadro por padrão), com as próprias visualizações. */
-  modo?: "clientes" | "oportunidades";
+  /**
+   * `oportunidades`: os negócios por funil (quadro por padrão), com as próprias visualizações.
+   * `unica`: a LISTA ÚNICA — uma linha por pessoa, já com o negócio atual dela (etapa, valor, próxima
+   * ação, campanha), as filas do dia e a prospecção. Abrir leva à Ficha única.
+   */
+  modo?: "clientes" | "oportunidades" | "unica";
 } = {}) {
   const t = useT();
   const tag = useTagDeIdioma();
@@ -301,7 +340,10 @@ export function ClientesCRM({
 
   const rotuloDaFormaDe = useRotuloDaForma();
   const ehOportunidades = modo === "oportunidades";
-  const tela = ehOportunidades ? "oportunidades" : "clientes";
+  const ehUnica = modo === "unica";
+  /** As linhas trazem UM negócio cada (dá para trabalhar a lista: filas, funis, prospecção). */
+  const comNegocio = ehOportunidades || ehUnica;
+  const tela = ehOportunidades ? "oportunidades" : ehUnica ? "clientes-unica" : "clientes";
   // `?funil=` aceita um id, vários separados por vírgula, ou "todos"/nada (= todos). Com UM só, a tela
   // se comporta como o funil aberto; com vários, a lista mostra a soma dos funis marcados.
   const idsEscolhidos = (parametros.get("funil") ?? "")
@@ -344,11 +386,20 @@ export function ClientesCRM({
   useEffect(() => setConfigDaProspeccao(carregarConfigDaProspeccao()), []);
   /** A próxima ação foi escrita: pede a confirmação da data (a atual já vem escolhida). */
   const [confirmandoAcao, setConfirmandoAcao] = useState<{
-    leadId: string;
+    /** Nulo = o cliente ainda não tem negócio aberto: ele nasce ao confirmar. */
+    leadId: string | null;
     contactId: string;
     texto: string;
     dataAtual: string | null;
   } | null>(null);
+  /** Lista única: a ficha aberta (o cliente, o negócio e a aba em que ela começa). */
+  const [ficha, setFicha] = useState<{
+    contactId: string;
+    negocioId: string | null;
+    aba: AbaDaFicha;
+  } | null>(null);
+  /** Lista única: as pessoas com os outros negócios abertos embaixo da linha ("+1"). */
+  const [desdobradas, setDesdobradas] = useState<ReadonlySet<string>>(new Set());
   /** Editar os comentários das oportunidades selecionadas (texto inicial = o que foi colado). */
   const [comentariosEmMassa, setComentariosEmMassa] = useState<string | null>(null);
   /** O lead em que se registra uma ação rápida (ligação, mensagem…) direto da tabela. */
@@ -364,12 +415,12 @@ export function ClientesCRM({
     modo: "oportunidade" | "venda";
   } | null>(null);
   /** O número do topo que está "aberto": a lista mostra só quem compõe aquele número. */
-  const cadenciaDeHoje = useCadenciaDeHoje(modo === "oportunidades");
-  const cadenciaAtiva = useCadenciaAtiva(modo === "oportunidades");
+  const cadenciaDeHoje = useCadenciaDeHoje(comNegocio);
+  const cadenciaAtiva = useCadenciaAtiva(comNegocio);
   /** `?cadencia=ativa` (todos em cadência) ou `?cadencia=2` (os que estão no passo 2). */
   const cadenciaFiltro = parametros.get("cadencia");
   // O olho: esconde os números e os funis para sobrar tela para a lista.
-  const paineis = usePaineisDoCrm(ehOportunidades ? "oportunidades" : "clientes");
+  const paineis = usePaineisDoCrm(tela);
   const { recursos } = useModeloDeCrm();
   const [destaque, setDestaque] = useState<
     | null
@@ -388,11 +439,13 @@ export function ClientesCRM({
   /** O status do ciclo de vida que filtra a lista (clique de novo para soltar). */
   const [cicloFiltro, setCicloFiltro] = useState<(typeof CICLOS_DE_VIDA)[number] | null>(null);
 
-  const chaveDaConsulta = ["clientes", funilEscolhido] as const;
+  // Lista única: a ficha e o "+1" precisam de TODOS os negócios da pessoa; o funil filtra aqui na tela.
+  const funilDaConsulta = ehUnica ? TODOS : funilEscolhido;
+  const chaveDaConsulta = ["clientes", funilDaConsulta] as const;
   const consulta = useQuery({
     queryKey: chaveDaConsulta,
     queryFn: async () =>
-      (await apiClient.get<{ data: Dados }>(`/api/v1/clientes?funil=${funilEscolhido}`)).data,
+      (await apiClient.get<{ data: Dados }>(`/api/v1/clientes?funil=${funilDaConsulta}`)).data,
     staleTime: 10_000,
   });
   const dados = consulta.data;
@@ -567,6 +620,28 @@ export function ClientesCRM({
           })),
       );
     }
+    if (ehUnica) {
+      // Uma linha por PESSOA, com o negócio que o filtro de campanha ou de funil pede (ou o atual).
+      const campanhas = idsPedidosPeloFiltro(preferencias.filtros, "campanha");
+      const funis = idsPedidosPeloFiltro(preferencias.filtros, "funis");
+      const pedido = (p: ParticipacaoDoCliente) =>
+        (campanhas.size === 0 || (p.campanha_id !== null && campanhas.has(p.campanha_id))) &&
+        (funis.size === 0 || funis.has(p.funil_id));
+      return base.flatMap((c) => {
+        const daBarra = c.participacoes.filter(
+          (p) => (!funilAtual || p.funil_id === funilAtual.id) && funilPermitido(p.funil_id),
+        );
+        // Com funil escolhido no alto, quem nunca passou por ele fica de fora.
+        if ((funilAtual || multiplosFunis) && daBarra.length === 0) return [];
+        return [
+          {
+            ...c,
+            participacao: negocioAtual(daBarra, pedido),
+            chave: c.contact_id,
+          },
+        ];
+      });
+    }
     return base.map((c) => {
       const doFunil =
         funilAtual === null
@@ -577,7 +652,7 @@ export function ClientesCRM({
       return { ...c, participacao: doFunil, chave: c.contact_id };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dados, funilAtual, ehOportunidades, parametros]);
+  }, [dados, funilAtual, modo, parametros, preferencias.filtros]);
 
   /** Uma participação por funil, na mesma ordem nas colunas Funis e Etapa (uma linha por funil). */
   const porFunil = (l: Linha): ParticipacaoDoCliente[] => {
@@ -624,12 +699,19 @@ export function ClientesCRM({
     }
     return { pago, comprometido, aReceber: Math.max(0, comprometido - pago), interesse };
   };
+  function abrirFicha(l: Linha, negocioId: string | null = null, aba: AbaDaFicha = "atendimento") {
+    setFicha({ contactId: l.contact_id, negocioId, aba });
+  }
   /** Abre o popup da venda (carrega a venda inteira: itens, parcelas, origem…). */
   async function abrirVenda(
     l: Linha,
     vendaId: string,
     modo: "oportunidade" | "venda" = "oportunidade",
   ) {
+    if (ehUnica) {
+      abrirFicha(l, vendaId, modo === "venda" ? "vendas" : "atendimento");
+      return;
+    }
     try {
       const r = await apiClient.get<{ data: { vendas: Venda[] } }>(
         `/api/v1/vendas?contato=${l.contact_id}`,
@@ -689,7 +771,12 @@ export function ClientesCRM({
   const itensDaLinha = (
     l: Linha,
   ): Array<{ venda: VendaAtivaDoCliente | null; p: ParticipacaoDoCliente }> => {
-    const base = l.participacao ? l.participacoes : l.participacoes;
+    if (ehUnica) {
+      const p = l.participacao;
+      if (!p) return [];
+      return [{ venda: l.vendas_ativas.find((v) => v.lead_id === p.lead_id) ?? null, p }];
+    }
+    const base = l.participacoes;
     const porVenda = vendasVisiveis(l)
       .map((v) => ({ venda: v, p: base.find((x) => x.lead_id === v.lead_id) ?? null }))
       .sort((x, y) => (x.p?.criado_em ?? "").localeCompare(y.p?.criado_em ?? ""));
@@ -794,6 +881,23 @@ export function ClientesCRM({
       }),
     );
   };
+  const responsavelUnico = (l: Linha) => l.participacao?.responsavel_id ?? l.dono_user_id;
+  const trocarResponsavelUnico = (l: Linha, id: string | null) => {
+    const p = l.participacao;
+    const comAPessoa = l.participacoes.length <= 1;
+    if (comAPessoa) otimista((c) => ({ ...c, dono_user_id: id }), l.contact_id);
+    if (p) otimistaNegocio(l.contact_id, p.lead_id, (x) => ({ ...x, responsavel_id: id }));
+    return executar(async () => {
+      if (p) await apiClient.patch(`/api/v1/leads/${p.lead_id}`, { owner_user_id: id });
+      if (comAPessoa) {
+        await apiClient.post("/api/v1/clientes/lote", {
+          action: "dono",
+          contact_ids: [l.contact_id],
+          user_id: id,
+        });
+      }
+    });
+  };
   const salvarOrigem = (
     l: Linha,
     p: ParticipacaoDoCliente,
@@ -819,8 +923,52 @@ export function ClientesCRM({
       showApiError(e);
     }
   };
+  /**
+   * Lista única: grava algo do negócio de quem ainda não tem um aberto. O negócio nasce sozinho, no
+   * funil escolhido no alto (ou no último do cliente, ou no padrão), já com o responsável da pessoa.
+   */
+  const comNegocioNovo = (l: Linha, gravar: (leadId: string) => Promise<unknown>) =>
+    executar(async () => {
+      const id = await criarNegocio({
+        contactId: l.contact_id,
+        nome: l.nome,
+        responsavelId: l.participacao?.responsavel_id ?? l.dono_user_id,
+        funilId: funilAtual?.id ?? null,
+      });
+      await gravar(id);
+      toast.success(t("Negócio novo aberto para este cliente"));
+    });
+  /** O funil em que um negócio novo entraria: o escolhido no alto, o último do cliente ou o padrão. */
+  const funilDoNegocioNovo = (l: Linha) =>
+    funilAtual?.id ??
+    l.participacao?.funil_id ??
+    (dados?.funis.find((f) => f.is_default) ?? dados?.funis[0])?.id ??
+    null;
+  const abrirNegocioNaEtapa = (l: Linha, etapaId: string) => {
+    const etapa = etapasPorId.get(etapaId);
+    if (!etapa) return;
+    void executar(async () => {
+      await criarNegocio({
+        contactId: l.contact_id,
+        nome: l.nome,
+        responsavelId: l.participacao?.responsavel_id ?? l.dono_user_id,
+        etapa: { id: etapa.id, funilId: etapa.pipeline_id },
+      });
+      toast.success(t("Negócio novo aberto para este cliente"));
+    });
+  };
+  /** Etapa de quem está em andamento (nem ganho, nem perda, nem desqualificado). */
+  const emAndamento = (id: string) => {
+    const e = etapasPorId.get(id);
+    return Boolean(e) && !e!.is_won && !e!.is_lost && e!.qualification !== "disqualified";
+  };
   /** Muda a etapa de uma oportunidade (tabela ou quadro) respeitando perda, desqualificação e ganho. */
   const escolherEtapa = (l: Linha, p: ParticipacaoDoCliente, id: string) => {
+    // Quem já comprou e voltou: a compra fica como está e nasce um negócio novo na etapa escolhida.
+    if (ehUnica && p.status === "won" && emAndamento(id)) {
+      abrirNegocioNaEtapa(l, id);
+      return;
+    }
     // Etapa de perda pede o motivo (o mesmo diálogo de antes).
     if (etapasPorId.get(id)?.is_lost) {
       setPerdendo({ leadId: p.lead_id, funilId: p.funil_id });
@@ -952,12 +1100,41 @@ export function ClientesCRM({
                 aoSalvar={(nome) => void salvarContato(l, { name: nome }, { nome })}
               />
             </div>
-            <Link
-              href={`/app/contacts/${l.contact_id}`}
-              className="inline-flex h-7 shrink-0 items-center rounded-md border bg-card px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:bg-secondary hover:text-foreground"
-            >
-              {t("Abrir")}
-            </Link>
+            {ehUnica && l.participacoes.length > 1 ? (
+              <button
+                type="button"
+                aria-expanded={desdobradas.has(l.chave)}
+                title={t("Ver os outros negócios deste cliente")}
+                onClick={() =>
+                  setDesdobradas((atual) => {
+                    const novo = new Set(atual);
+                    if (!novo.delete(l.chave)) novo.add(l.chave);
+                    return novo;
+                  })
+                }
+                className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2 text-xs font-semibold tabular-nums hover:bg-secondary ${
+                  desdobradas.has(l.chave) ? "border-primary bg-primary/10" : "bg-card"
+                }`}
+              >
+                +{l.participacoes.length - 1}
+              </button>
+            ) : null}
+            {ehUnica ? (
+              <button
+                type="button"
+                onClick={() => abrirFicha(l, l.participacao?.lead_id ?? null)}
+                className="inline-flex h-7 shrink-0 items-center rounded-md border bg-card px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:bg-secondary hover:text-foreground"
+              >
+                {t("Abrir")}
+              </button>
+            ) : (
+              <Link
+                href={`/app/contacts/${l.contact_id}`}
+                className="inline-flex h-7 shrink-0 items-center rounded-md border bg-card px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase hover:bg-secondary hover:text-foreground"
+              >
+                {t("Abrir")}
+              </Link>
+            )}
           </div>
         ),
     },
@@ -978,7 +1155,7 @@ export function ClientesCRM({
     },
     {
       id: "funis",
-      titulo: t("Funis"),
+      titulo: ehUnica ? t("Funil") : t("Funis"),
       icone: <Rows size={14} aria-hidden />,
       largura: 230,
       celula: (l) => {
@@ -1039,6 +1216,21 @@ export function ClientesCRM({
         : undefined,
       celula: (l) => {
         const lista = partes(l);
+        // Lista única, sem negócio: escolher a etapa já começa um.
+        const funilNovo = ehUnica && lista.length === 0 ? funilDoNegocioNovo(l) : null;
+        if (funilNovo) {
+          return (
+            <SeletorDeOpcao
+              opcoes={etapasDoFunil(funilNovo).filter((e) => emAndamento(e.id))}
+              valorId={undefined}
+              podeEditar={podeEditar}
+              rotulo={t("Etapa no funil")}
+              aoEscolher={(id) => abrirNegocioNaEtapa(l, id)}
+            >
+              <span className="block px-2 text-sm text-muted-foreground">{t("Sem negócio")}</span>
+            </SeletorDeOpcao>
+          );
+        }
         if (lista.length === 0) return semValor;
         return empilhado(
           lista.map((p) => {
@@ -1146,6 +1338,18 @@ export function ClientesCRM({
       largura: 190,
       celula: (l) => {
         const alvo = alvoDaLinha(l);
+        // Lista única: UM responsável. Com um negócio só (ou nenhum), a pessoa e o negócio andam juntos.
+        if (ehUnica) {
+          return (
+            <CelulaDePessoa
+              membros={membros}
+              valorId={responsavelUnico(l)}
+              podeEditar={podeEditar}
+              rotulo={t("Responsável")}
+              aoEscolher={(id) => void trocarResponsavelUnico(l, id)}
+            />
+          );
+        }
         if (!alvo) {
           return (
             <span className="block truncate px-2 text-sm text-muted-foreground">
@@ -1469,6 +1673,27 @@ export function ClientesCRM({
       padrao: ehOportunidades,
       celula: (l) => {
         const p = l.participacao;
+        // Lista única, sem negócio aberto: escrever a próxima ação começa um.
+        if (ehUnica && p?.status !== "open") {
+          return (
+            <CelulaDeTexto
+              valor=""
+              rotulo={t("Próxima ação")}
+              vazioRotulo={t("Sem próxima ação")}
+              podeEditar={podeEditar}
+              aoSalvar={(texto) => {
+                const nova = texto.trim();
+                if (!nova) return;
+                setConfirmandoAcao({
+                  leadId: null,
+                  contactId: l.contact_id,
+                  texto: nova,
+                  dataAtual: null,
+                });
+              }}
+            />
+          );
+        }
         if (!p) return semValor;
         return (
           <CelulaDeTexto
@@ -1511,6 +1736,22 @@ export function ClientesCRM({
         : undefined,
       celula: (l) => {
         const p = l.participacao;
+        if (ehUnica && p?.status !== "open") {
+          return (
+            <CelulaDeDia
+              valor={null}
+              tag={tag}
+              podeEditar={podeEditar}
+              rotulo={t("Próxima ação em")}
+              aoSalvar={(v) => {
+                if (!v) return;
+                void comNegocioNovo(l, (id) =>
+                  apiClient.put(`/api/v1/leads/${id}/proxima-acao`, { proxima_acao_em: v }),
+                );
+              }}
+            />
+          );
+        }
         if (!p) return semValor;
         const atrasada = p.status === "open" && p.proxima_acao_em && p.proxima_acao_em < hojeIso;
         return (
@@ -1901,7 +2142,7 @@ export function ClientesCRM({
       icone: <TextAa size={14} aria-hidden />,
       largura: 170,
       colar:
-        podeEditar && ehOportunidades
+        podeEditar && comNegocio
           ? (l, source) => {
               const alvo = alvoDaLinha(l);
               const novo = source.trim();
@@ -1911,7 +2152,7 @@ export function ClientesCRM({
           : undefined,
       celula: (l) => {
         // Na aba Clientes a origem é a do CADASTRO do lead (não a de uma oportunidade dele).
-        if (!ehOportunidades) {
+        if (!comNegocio) {
           return (
             <span className="block truncate px-2 text-sm">
               {l.origem_do_cliente.fonte ?? l.origem ?? "—"}
@@ -2046,7 +2287,9 @@ export function ClientesCRM({
       icone: <TextAa size={14} aria-hidden />,
       largura: 320,
       celula: (l) => {
-        const lista = itensDaLinha(l).filter((i) => i.venda);
+        const lista: Array<{ venda: VendaAtivaDoCliente | null }> = ehUnica
+          ? vendasVisiveis(l).map((venda) => ({ venda }))
+          : itensDaLinha(l).filter((i) => i.venda);
         if (lista.length === 0) return semValor;
         return empilhado(
           lista.map(({ venda }) => (
@@ -2081,7 +2324,9 @@ export function ClientesCRM({
       icone: <Kanban size={14} aria-hidden />,
       largura: 190,
       celula: (l) =>
-        l.oportunidades_abertas > 0 ? (
+        ehUnica ? (
+          <span className="block px-2 text-sm tabular-nums">{l.oportunidades_abertas}</span>
+        ) : l.oportunidades_abertas > 0 ? (
           <Link
             href={`/app/contacts/${l.contact_id}?aba=oportunidades`}
             title={t("Ver as oportunidades deste cliente")}
@@ -2189,7 +2434,7 @@ export function ClientesCRM({
       icone: <TextAa size={14} aria-hidden />,
       largura: 220,
       celula: (l) => {
-        if (!ehOportunidades) {
+        if (!ehOportunidades && !(ehUnica && l.participacao)) {
           return (
             <span className="block truncate px-2 text-sm">
               {l.origem_do_cliente.anuncio ?? "—"}
@@ -2221,7 +2466,7 @@ export function ClientesCRM({
       icone: <TextAa size={14} aria-hidden />,
       largura: 220,
       celula: (l) => {
-        if (!ehOportunidades) {
+        if (!ehOportunidades && !(ehUnica && l.participacao)) {
           return (
             <span className="block truncate px-2 text-sm">{l.origem_do_cliente.pagina ?? "—"}</span>
           );
@@ -2256,6 +2501,32 @@ export function ClientesCRM({
       ),
     },
   ];
+  if (ehUnica) {
+    todasAsColunas.push(
+      {
+        id: "op-valor",
+        titulo: t("Valor do negócio"),
+        icone: <TextAa size={14} aria-hidden />,
+        largura: 150,
+        celula: (l) => (
+          <span className="block px-2 text-sm font-medium tabular-nums">
+            {l.participacao?.valor_cents ? moeda(l.participacao.valor_cents) : "—"}
+          </span>
+        ),
+      },
+      {
+        id: "op-titulo",
+        titulo: t("Nome do negócio"),
+        icone: <TextAa size={14} aria-hidden />,
+        largura: 240,
+        celula: (l) => (
+          <span className="block truncate px-2 text-sm" title={l.participacao?.titulo}>
+            {l.participacao?.titulo || "—"}
+          </span>
+        ),
+      },
+    );
+  }
   // Sem o Inbox no plano, a coluna dele sai; a do WhatsApp continua.
   const colunas = temInbox ? todasAsColunas : todasAsColunas.filter((c) => c.id !== "inbox");
   const todosOsCampos: Array<
@@ -2515,7 +2786,7 @@ export function ClientesCRM({
       id: "origem",
       titulo: t("Origem"),
       tipo: "texto",
-      valorDe: (l) => (ehOportunidades ? l.origem : (l.origem_do_cliente.fonte ?? l.origem)),
+      valorDe: (l) => (comNegocio ? l.origem : (l.origem_do_cliente.fonte ?? l.origem)),
     },
     {
       id: "oportunidades-abertas",
@@ -2641,6 +2912,36 @@ export function ClientesCRM({
         .map((n) => ({ id: n, rotulo: n })),
     },
   ];
+  if (ehUnica) {
+    todosOsCampos.push(
+      {
+        id: "responsavel",
+        titulo: t("Responsável"),
+        tipo: "opcao",
+        valorDe: (l) => responsavelUnico(l) ?? undefined,
+        opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome, cor: "gray" as CorDaOpcao })),
+        rotuloDoValor: (v) => nomeDoMembro(v) ?? v,
+      },
+      {
+        id: "proxima-acao",
+        titulo: t("Próxima ação"),
+        tipo: "texto",
+        valorDe: (l) => l.participacao?.proxima_acao ?? "",
+      },
+      {
+        id: "op-valor",
+        titulo: t("Valor do negócio"),
+        tipo: "numero",
+        valorDe: (l) => (l.participacao?.valor_cents ?? 0) / 100,
+      },
+      {
+        id: "op-titulo",
+        titulo: t("Nome do negócio"),
+        tipo: "texto",
+        valorDe: (l) => l.participacao?.titulo ?? "",
+      },
+    );
+  }
   // ── Campos personalizados ───────────────────────────────────────────────────────
   // Todo campo que algum lead tem (idade, faturamento…) vira uma propriedade: aparece no menu de
   // colunas, no filtro, na ordem e no agrupamento. Ficam escondidas até alguém ligar.
@@ -2698,14 +2999,17 @@ export function ClientesCRM({
     })),
   );
 
+  const ehDestaTela = (id: string) =>
+    ehUnica
+      ? !REPETIDAS_NA_UNICA.has(id)
+      : ehOportunidades
+        ? !SO_DE_CLIENTES.has(id) && !FORA_DE_OPORTUNIDADES.has(id)
+        : !SO_DE_OPORTUNIDADES.has(id);
   // Etapa e situação são de UM funil: na lista "Todos" não há uma só etapa por lead.
   const campos = todosOsCampos
     // Em Oportunidades cada linha É uma oportunidade, então a etapa sempre faz sentido.
-    .filter(
-      (c) => ehOportunidades || funilAtual !== null || (c.id !== "etapa" && c.id !== "status"),
-    )
-    .filter((c) => (ehOportunidades ? !SO_DE_CLIENTES.has(c.id) : !SO_DE_OPORTUNIDADES.has(c.id)))
-    .filter((c) => !(ehOportunidades && FORA_DE_OPORTUNIDADES.has(c.id)));
+    .filter((c) => comNegocio || funilAtual !== null || (c.id !== "etapa" && c.id !== "status"))
+    .filter((c) => ehDestaTela(c.id));
 
   const camposDaBarra: CampoDaBarra[] = campos.map((c) => ({
     id: c.id,
@@ -2715,9 +3019,14 @@ export function ClientesCRM({
   }));
 
   // Cada aba mostra só o que é dela: Clientes, o que é da pessoa; Oportunidades, o do negócio.
-  const colunasDaVisao = colunas
-    .filter((c) => (ehOportunidades ? !SO_DE_CLIENTES.has(c.id) : !SO_DE_OPORTUNIDADES.has(c.id)))
-    .filter((c) => !(ehOportunidades && FORA_DE_OPORTUNIDADES.has(c.id)));
+  const daTela = colunas.filter((c) => ehDestaTela(c.id));
+  // Lista única: as do dia a dia à vista e na frente; todas as outras a um clique, no menu.
+  const colunasDaVisao = ehUnica
+    ? [
+        ...COLUNAS_DO_DIA.flatMap((id) => daTela.filter((c) => c.id === id)),
+        ...daTela.filter((c) => !COLUNAS_DO_DIA.includes(c.id)),
+      ].map((c) => ({ ...c, padrao: COLUNAS_DO_DIA.includes(c.id) }))
+    : daTela;
   // A linha de totais do fim da tabela: somas e contagens do que está na tela.
   const somaDe = (linhas: readonly Linha[], f: (l: Linha) => number) =>
     linhas.reduce((s2, l) => s2 + f(l), 0);
@@ -2783,7 +3092,7 @@ export function ClientesCRM({
   // vendas: um lead com três vendas conta uma vez).
   const leadsComVenda = alvos.filter((l) => vendasDoLead(l) > 0).length;
   const taxa = alvos.length > 0 ? Math.round((leadsComVenda / alvos.length) * 100) : 0;
-  const seteDias = agora - (ehOportunidades ? 3 : 7) * 86_400_000;
+  const seteDias = agora - (comNegocio ? 3 : 7) * 86_400_000;
   /** Lead com negócio aberto e sem atividade há mais de 7 dias. */
   const estaSemContato = (l: Linha) =>
     (l.participacao ? [l.participacao] : l.participacoes).some(
@@ -2994,10 +3303,14 @@ export function ClientesCRM({
   );
   // Aba Oportunidades: os quatro números do topo.
   const numerosDeOportunidades: typeof numeros = [
-    { id: "todos", rotulo: t("Total de oportunidades"), valor: String(alvos.length) },
+    {
+      id: "todos",
+      rotulo: ehUnica ? t("Total de clientes") : t("Total de oportunidades"),
+      valor: String(alvos.length),
+    },
     {
       id: "abertas",
-      rotulo: t("Oportunidades abertas"),
+      rotulo: ehUnica ? t("Em negociação") : t("Oportunidades abertas"),
       valor: String(alvos.filter(emAbertoDeVerdade).length),
       detalhe: t("Fora de Comprou, Não comprou e Desqualificado"),
     },
@@ -3066,7 +3379,7 @@ export function ClientesCRM({
       porFunil: e.porFunil ?? {},
     })),
   }));
-  const ehQuadroDeOportunidades = ehOportunidades && vista === "quadro";
+  const ehQuadroDeOportunidades = comNegocio && vista === "quadro";
   const ordemDaBase = ["todos", "mql", "faturamento", "abertos", "compraram"];
   numerosDaBase.sort((x, y) => ordemDaBase.indexOf(x.id) - ordemDaBase.indexOf(y.id));
   const contagemDoCiclo = CICLOS_DE_VIDA.map((c) => ({
@@ -3074,6 +3387,11 @@ export function ClientesCRM({
     n: linhas.filter((l) => l.ciclo_de_vida === c).length,
   }));
 
+  const modelos = ehUnica
+    ? MODELOS_DA_LISTA_UNICA
+    : ehOportunidades
+      ? MODELOS_DAS_OPORTUNIDADES
+      : MODELOS_DOS_CLIENTES;
   const abasPorId = new Map([
     [ID_DA_PADRAO, { id: ID_DA_PADRAO, nome: nomeDaPadrao, tipo: tipoDaPadrao }],
     ...visoes.map((v) => [v.id, { id: v.id, nome: v.name, tipo: v.type }] as const),
@@ -3082,6 +3400,77 @@ export function ClientesCRM({
     const aba = abasPorId.get(a.id);
     return aba ? [aba] : [];
   });
+
+  /** Lista única: os outros negócios da pessoa, embaixo da linha dela (o "+1" aberto). */
+  const outrosNegocios = (l: Linha): LinhaFilha[] | null => {
+    if (!desdobradas.has(l.chave)) return null;
+    return negociosEmOrdem(l.participacoes)
+      .filter((p) => p.lead_id !== l.participacao?.lead_id)
+      .map((p) => {
+        const filha: Linha = {
+          ...l,
+          participacao: p,
+          chave: p.lead_id,
+          // O pago e o previsto da linha de baixo são os do negócio dela.
+          vendas_ativas: l.vendas_ativas.filter((v) => v.lead_id === p.lead_id),
+        };
+        const etapa = etapasPorId.get(p.etapa_id);
+        const abrir = () => abrirFicha(l, p.lead_id);
+        return {
+          id: p.lead_id,
+          aoClicar: abrir,
+          celulas: {
+            nome: (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  abrir();
+                }}
+                className="block w-full truncate py-1.5 pr-2 pl-6 text-left text-sm text-muted-foreground hover:underline"
+              >
+                ↳ {p.titulo || funisPorId.get(p.funil_id)?.name || t("Negócio")}
+              </button>
+            ),
+            etapa: (
+              <span className="block px-2">
+                <Etiqueta ponto cor={corDaEtapa(etapa)}>
+                  {etapa?.name ?? "—"}
+                </Etiqueta>
+              </span>
+            ),
+            ...Object.fromEntries(
+              ["op-valor", "op-titulo", "produtos", "tentativas", "radar", "pago", "previsto"].map(
+                (id) => [id, colunas.find((c) => c.id === id)?.celula(filha)],
+              ),
+            ),
+            funis: (
+              <span className="block truncate px-2 text-sm">
+                {funisPorId.get(p.funil_id)?.name ?? "—"}
+              </span>
+            ),
+            "proxima-acao": (
+              <span className="block truncate px-2 text-sm">{p.proxima_acao || "—"}</span>
+            ),
+            "proxima-acao-em": (
+              <span className="block px-2 text-sm">{dia(p.proxima_acao_em) || "—"}</span>
+            ),
+            campanha: (
+              <span className="block truncate px-2 text-sm">
+                {(p.campanha_id ? campanhasPorId.get(p.campanha_id) : null) ??
+                  funisPorId.get(p.funil_id)?.name ??
+                  "—"}
+              </span>
+            ),
+            responsavel: (
+              <span className="block truncate px-2 text-sm">
+                {nomeDoMembro(p.responsavel_id) ?? "—"}
+              </span>
+            ),
+          },
+        };
+      });
+  };
 
   /** As oportunidades abertas da lista atual (filtros e ordem), para o modo prospecção. */
   const itensDaProspeccao: LeadDaProspeccao[] = resultado.linhas.flatMap((l) => {
@@ -3146,7 +3535,7 @@ export function ClientesCRM({
   // Ctrl+V com oportunidades selecionadas (e sem estar digitando): cola nos comentários, como na
   // planilha. Várias linhas na quantidade certa vão uma para cada oportunidade.
   useEffect(() => {
-    if (!ehOportunidades || !podeEditar) return;
+    if (!comNegocio || !podeEditar) return;
     const aoColar = (e: ClipboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       if (
@@ -3163,7 +3552,7 @@ export function ClientesCRM({
     };
     document.addEventListener("paste", aoColar);
     return () => document.removeEventListener("paste", aoColar);
-  }, [ehOportunidades, podeEditar, selecionadas]);
+  }, [comNegocio, podeEditar, selecionadas]);
 
   /** Excluir só a oportunidade (o cliente fica). Com pagamento recebido o servidor recusa. */
   async function excluirOportunidades() {
@@ -3202,10 +3591,15 @@ export function ClientesCRM({
     barra.atualizar((p) => ({ ...p, funis: mudar(p.funis ?? {}) }));
   }
 
+  // A ficha acompanha a lista: some se o cliente for excluído, atualiza se um dado dele mudar.
+  const fichaDoCliente = ficha
+    ? (dados?.clientes.find((c) => c.contact_id === ficha.contactId) ?? null)
+    : null;
+
   // Com o olho fechado, o filtro que mora num painel escondido continua à vista numa linha só.
   const filtroEscondido = paineis.visiveis
     ? null
-    : ehOportunidades
+    : comNegocio
       ? [
           idsEscolhidos.length > 0
             ? funisNaOrdem
@@ -3233,7 +3627,9 @@ export function ClientesCRM({
             <p className="text-sm text-muted-foreground">
               {ehOportunidades
                 ? t("Os negócios de cada funil, em quadro ou lista.")
-                : t("Todos os seus leads, em cada funil, num só lugar.")}
+                : ehUnica
+                  ? t("Uma linha por cliente, já com a etapa e a próxima ação dele.")
+                  : t("Todos os seus leads, em cada funil, num só lugar.")}
             </p>
           ) : null}
         </div>
@@ -3257,7 +3653,7 @@ export function ClientesCRM({
                   className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary"
                 >
                   <Plus size={14} weight="bold" aria-hidden />
-                  {t("Novo lead")}
+                  {ehUnica ? t("Novo cliente") : t("Novo lead")}
                 </button>
                 {recursos.importar ? (
                   <button
@@ -3266,7 +3662,7 @@ export function ClientesCRM({
                     className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium hover:bg-secondary"
                   >
                     <UploadSimple size={14} weight="bold" aria-hidden />
-                    {t("Importar leads")}
+                    {ehUnica ? t("Importar clientes") : t("Importar leads")}
                   </button>
                 ) : null}
               </>
@@ -3289,10 +3685,10 @@ export function ClientesCRM({
         <section
           aria-label={t("Resumo")}
           className={`grid grid-cols-2 gap-px overflow-hidden rounded-[22px] border bg-border sm:grid-cols-3 ${
-            ehOportunidades ? "xl:grid-cols-4" : "xl:grid-cols-5"
+            comNegocio ? "xl:grid-cols-4" : "xl:grid-cols-5"
           } max-sm:flex max-sm:[scrollbar-width:none] max-sm:gap-2 max-sm:overflow-x-auto max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:[&::-webkit-scrollbar]:hidden`}
         >
-          {(ehOportunidades ? numerosDeOportunidades : numerosDaBase).map((n) => {
+          {(comNegocio ? numerosDeOportunidades : numerosDaBase).map((n) => {
             const clicavel = n.id !== "todos" && n.id !== "ponderada";
             const ativo = clicavel && destaque === n.id;
             return (
@@ -3330,7 +3726,7 @@ export function ClientesCRM({
         </section>
       ) : null}
 
-      {ehOportunidades ? (
+      {comNegocio ? (
         <div className="flex items-center gap-2 max-sm:[scrollbar-width:none] max-sm:overflow-x-auto sm:flex-wrap max-sm:[&::-webkit-scrollbar]:hidden">
           <OlhoDosPaineis
             visiveis={paineis.visiveis}
@@ -3340,9 +3736,9 @@ export function ClientesCRM({
           {dados?.pode_editar ? (
             <button
               type="button"
-              onClick={() => setNovaOportunidade(true)}
-              aria-label={t("Nova oportunidade")}
-              title={t("Nova oportunidade")}
+              onClick={() => (ehUnica ? setNovoLeadAberto(true) : setNovaOportunidade(true))}
+              aria-label={ehUnica ? t("Novo cliente") : t("Nova oportunidade")}
+              title={ehUnica ? t("Novo cliente") : t("Nova oportunidade")}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-card hover:bg-secondary sm:hidden"
             >
               <Plus size={16} weight="bold" aria-hidden />
@@ -3421,7 +3817,7 @@ export function ClientesCRM({
         </div>
       ) : null}
 
-      {ehOportunidades ? null : (
+      {comNegocio ? null : (
         <div className="flex items-center gap-2 sm:hidden">
           <OlhoDosPaineis visiveis={paineis.visiveis} aoAlternar={paineis.alternar} />
           {dados?.pode_editar ? (
@@ -3456,7 +3852,7 @@ export function ClientesCRM({
             type="button"
             className="font-medium text-primary hover:underline"
             onClick={() => {
-              if (!ehOportunidades) return setCicloFiltro(null);
+              if (!comNegocio) return setCicloFiltro(null);
               setEtapasFiltro(null);
               ir({ funil: TODOS });
             }}
@@ -3466,7 +3862,7 @@ export function ClientesCRM({
         </p>
       ) : null}
 
-      {ehOportunidades || !paineis.visiveis ? null : (
+      {comNegocio || !paineis.visiveis ? null : (
         <section
           aria-label={t("Ciclo de vida")}
           className="rounded-[22px] border bg-card px-4 py-3 max-sm:px-3 max-sm:py-2"
@@ -3540,13 +3936,25 @@ export function ClientesCRM({
           aoConfirmar={(data) => {
             const c = confirmandoAcao;
             setConfirmandoAcao(null);
-            otimistaNegocio(c.contactId, c.leadId, (x) => ({
+            const leadId = c.leadId;
+            if (!leadId) {
+              const l = linhas.find((x) => x.contact_id === c.contactId);
+              if (!l) return;
+              void comNegocioNovo(l, (id) =>
+                apiClient.put(`/api/v1/leads/${id}/proxima-acao`, {
+                  proxima_acao: c.texto,
+                  proxima_acao_em: data,
+                }),
+              );
+              return;
+            }
+            otimistaNegocio(c.contactId, leadId, (x) => ({
               ...x,
               proxima_acao: c.texto,
               proxima_acao_em: data,
             }));
             void executar(() =>
-              apiClient.put(`/api/v1/leads/${c.leadId}/proxima-acao`, {
+              apiClient.put(`/api/v1/leads/${leadId}/proxima-acao`, {
                 proxima_acao: c.texto,
                 proxima_acao_em: data,
               }),
@@ -3587,6 +3995,7 @@ export function ClientesCRM({
             setProspectando(false);
             setPerdendo({ leadId: i.leadId, funilId: i.funilId });
           }}
+          fichaUnica={ehUnica}
           aoAbrirOportunidade={(i) => {
             const linha = resultado.linhas.find((x) => x.participacao?.lead_id === i.leadId);
             setProspectando(false);
@@ -3610,6 +4019,25 @@ export function ClientesCRM({
           contatoIds={[acaoDoContato]}
           aoFechar={() => setAcaoDoContato(null)}
           aoConcluir={() => void queryClient.invalidateQueries({ queryKey: ["clientes"] })}
+        />
+      ) : null}
+
+      {fichaDoCliente && ficha ? (
+        <FichaUnica
+          key={ficha.contactId}
+          cliente={fichaDoCliente}
+          negocioInicial={ficha.negocioId}
+          abaInicial={ficha.aba}
+          radarDe={(leadId) => {
+            const balde = radarPorLead ? (radarPorLead.get(leadId) ?? "em_dia") : null;
+            return balde ? { rotulo: ROTULO_DO_RADAR[balde], cor: COR_DO_RADAR[balde] } : null;
+          }}
+          cadenciaDe={(leadId) => {
+            const c = cadenciaAtiva.porLead.get(leadId);
+            return c ? rotuloDaCadencia(c) : null;
+          }}
+          nomeDaCampanha={(id) => (id ? (campanhasPorId.get(id) ?? "") : "")}
+          aoFechar={() => setFicha(null)}
         />
       ) : null}
 
@@ -3686,7 +4114,7 @@ export function ClientesCRM({
         </p>
       ) : null}
 
-      {ehOportunidades && paineis.visiveis ? (
+      {comNegocio && paineis.visiveis ? (
         <SeletorDeFunis
           funis={funisNaOrdem}
           arquivados={arquivados}
@@ -3718,7 +4146,7 @@ export function ClientesCRM({
       ) : null}
 
       {/* Os desenhos das etapas só aparecem com UM funil escolhido, e abrem em toggle. */}
-      {ehOportunidades && paineis.visiveis && funilAtual ? (
+      {comNegocio && paineis.visiveis && funilAtual ? (
         <QuadroDeEtapas
           grupos={gruposDeEtapas}
           escolhidas={etapasFiltro ? new Set(etapasFiltro) : null}
@@ -3773,11 +4201,9 @@ export function ClientesCRM({
                   (v) => v && ir({ aba: v.id }),
                 )
               }
-              modelos={ehOportunidades ? MODELOS_DAS_OPORTUNIDADES : MODELOS_DOS_CLIENTES}
+              modelos={modelos}
               aoCriarModelo={(id) => {
-                const modelo = (
-                  ehOportunidades ? MODELOS_DAS_OPORTUNIDADES : MODELOS_DOS_CLIENTES
-                ).find((m) => m.id === id);
+                const modelo = modelos.find((m) => m.id === id);
                 if (!modelo) return;
                 // Já existe uma aba com o nome do modelo? Abre essa em vez de duplicar.
                 const existente = visoes.find((v) => v.name === modelo.nome);
@@ -3790,7 +4216,7 @@ export function ClientesCRM({
               }}
               aoConfigurar={() => setConfigurando(true)}
               direita={
-                vista === "quadro" && !ehOportunidades ? undefined : (
+                vista === "quadro" && !comNegocio ? undefined : (
                   <>
                     <BuscaEmLupa
                       valor={busca}
@@ -3816,7 +4242,7 @@ export function ClientesCRM({
             {ehOportunidades ? null : <JanelaDoAtivo podeEditar={dados?.pode_gerir === true} />}
           </div>
 
-          {vista === "quadro" && !ehOportunidades ? (
+          {vista === "quadro" && !comNegocio ? (
             <QuadroDoCiclo clientes={resultado.linhas} />
           ) : (
             <>
@@ -3896,6 +4322,7 @@ export function ClientesCRM({
                   aoRedimensionarColuna={(id, largura) =>
                     atualizar((p) => ({ ...p, larguras: { ...p.larguras, [id]: largura } }))
                   }
+                  filhasDe={ehUnica ? outrosNegocios : undefined}
                   aoReordenar={() => undefined}
                   podeReordenar={false}
                   rotuloDaTabela={t("Leads")}
@@ -3925,7 +4352,7 @@ export function ClientesCRM({
                   }
                 />
               )}
-              {podeEditar && ehOportunidades && selecionadas.size > 0 ? (
+              {podeEditar && comNegocio && selecionadasNaOrdem.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setComentariosEmMassa("")}
