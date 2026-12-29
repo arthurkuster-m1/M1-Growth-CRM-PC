@@ -59,6 +59,8 @@ export function respostaEmTexto(p: PerguntaDaFase0, r: RespostaDaFase0 | undefin
       return (v as ProdutoDaFase0[]).map((x) => produtoEmTexto(x)).join("\n");
     // É a montagem do plano, e não uma resposta: aparece no próprio plano.
     case "plano":
+    // As conversas têm seção própria no dossiê.
+    case "validacao":
       return null;
     default:
       return String(v);

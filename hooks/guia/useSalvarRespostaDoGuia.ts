@@ -11,6 +11,7 @@ import {
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { perguntaPorId } from "@/lib/guia/onboarding";
 import type { PlanoEditado } from "@/lib/guia/plano-editado";
+import { limparValidacao, validacaoDasRespostas, type Validacao } from "@/lib/guia/validacao";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 
 /**
@@ -104,5 +105,39 @@ export function useSalvarPlanoDoGuia() {
           }),
       },
     );
+  };
+}
+
+/**
+ * Muda as conversas de validação, com desfazer. Lê de novo antes de gravar: duas pessoas registrando ao mesmo
+ * tempo não apagam uma a conversa da outra. Devolve se salvou, para a janela só fechar quando deu certo.
+ */
+export function useSalvarValidacaoDoGuia() {
+  const salvarMut = useSalvarRespostas();
+  const qc = useQueryClient();
+  return async function mudar(
+    mudanca: (v: Validacao) => Validacao,
+    aviso: string,
+  ): Promise<boolean> {
+    try {
+      await qc.refetchQueries(
+        { queryKey: CHAVE_DA_TRILHA, type: "active" },
+        { throwOnError: true },
+      );
+      const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.respostas ?? {};
+      const novo = limparValidacao(mudanca(validacaoDasRespostas(antes)));
+      await salvarMut.mutateAsync({ K39: novo ? { valor: novo } : null });
+      registrarDesfazer({
+        rotulo: "Conversas de validação",
+        desfazer: () => salvarMut.mutateAsync({ K39: antes.K39 ?? null }),
+      });
+      toast.success(aviso, {
+        action: { label: "Desfazer", onClick: () => void desfazerUltimo() },
+      });
+      return true;
+    } catch {
+      toast.error("Não foi possível salvar. Confira a internet e tente de novo.");
+      return false;
+    }
   };
 }

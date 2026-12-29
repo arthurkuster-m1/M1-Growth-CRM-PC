@@ -13,6 +13,7 @@ import { oQueFalta, type TrilhaParaDossie } from "./o-que-falta";
 import type { RespostasDaFase0 } from "./onboarding";
 import type { Diagnostico, Leitura, PerfilGravado } from "./tipos";
 import { FASES } from "./tipos";
+import { validacaoDasRespostas, validacaoEmMarkdown } from "./validacao";
 
 export type TamanhoDoDossie = "completo" | "resumido";
 
@@ -73,7 +74,7 @@ export interface DadosDoDossie {
   aprendizados: Leitura<AprendizadoParaDossie[]>;
   /** O Raio-X do cliente (respostas da Fase 0, com o que foi corrigido à mão), se houver. */
   raioX?: readonly CampoDoRaioX[];
-  /** As respostas das perguntas iniciais, inteiras (só no dossiê completo). */
+  /** As respostas das perguntas iniciais: inteiras só no completo; as conversas de validação, nos dois. */
   respostas?: RespostasDaFase0;
   /** O complemento de mercado e nicho (estudo "mercado"), com a etiqueta de quem o escreveu. */
   complementoDeMercado?: { texto: string; etiqueta: string };
@@ -91,10 +92,10 @@ export interface Dossie {
 
 const LIMITES: Record<
   TamanhoDoDossie,
-  { textoPorPagina: number; campanhas: number; criativos: number }
+  { textoPorPagina: number; campanhas: number; criativos: number; frases: number }
 > = {
-  completo: { textoPorPagina: 4000, campanhas: 15, criativos: 12 },
-  resumido: { textoPorPagina: 700, campanhas: 5, criativos: 5 },
+  completo: { textoPorPagina: 4000, campanhas: 15, criativos: 12, frases: 40 },
+  resumido: { textoPorPagina: 700, campanhas: 5, criativos: 5, frases: 6 },
 };
 
 export const MAXIMO_DA_PERGUNTA = 500;
@@ -341,7 +342,12 @@ export function montarDossie(
     "## 4. Estratégia (páginas publicadas)",
     secaoDeLeitura(d.paginas, (l) => paginas(l, lim.textoPorPagina, false)),
     "## 5. Ofertas",
-    secaoDeLeitura(d.paginas, (l) => paginas(l, lim.textoPorPagina, true)),
+    [
+      secaoDeLeitura(d.paginas, (l) => paginas(l, lim.textoPorPagina, true)),
+      validacaoEmMarkdown(validacaoDasRespostas(d.respostas ?? {}), lim.frases),
+    ]
+      .filter((x): x is string => x !== null)
+      .join("\n\n"),
     "## 6. Campanhas",
     secaoDeLeitura(d.campanhas, (l) => campanhas(l, lim.campanhas)),
     "## 7. Criativos",

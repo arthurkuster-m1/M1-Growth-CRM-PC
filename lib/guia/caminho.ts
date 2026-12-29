@@ -1376,9 +1376,8 @@ function montarTarefas(
       grupo: "oferta",
       titulo: "Conversar com 10 pessoas e oferecer",
       porque: "Só quem paga valida.",
-      como: "Anote as palavras exatas da pessoa, a objeção e se comprou.",
+      como: "Logo depois de cada conversa, registre em Conversas de validação, no topo desta etapa: a frase da pessoa, a objeção e se comprou.",
       quem: "cliente",
-      onde: CLIENTES,
     });
     add("05", {
       etapa: 3,
