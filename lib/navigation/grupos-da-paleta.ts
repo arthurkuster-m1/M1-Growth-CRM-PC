@@ -5,7 +5,7 @@ import type { NavGroupId } from "@/lib/navigation/catalogo";
  *
  * O catálogo agrupa por responsabilidade técnica (`NavGroupId`): Início, Tarefas e Finanças moram em
  * "atendimento", o CRM e as Automações em grupos próprios. O menu lateral desenha outra coisa —
- * Início e Tarefas soltos, Atendimento com Inbox, Agenda, CRM e Automações, e Agentes de IA,
+ * Início e Tarefas soltos, Atendimento com Inbox, Agenda e CRM, e Automações, Agentes de IA,
  * Conexões e Financeiro como entradas à parte. A busca é a mesma navegação por outra porta, e uma
  * tela não pode estar num grupo na busca e em outro no menu: aqui só se traduz.
  */
@@ -14,6 +14,7 @@ export type GrupoDaPaleta =
   | "marketing"
   | "atendimento"
   | "conteudo"
+  | "automacoes"
   | "ia"
   | "conexoes"
   | "financeiro"
@@ -24,6 +25,7 @@ export const GRUPOS_DA_PALETA: ReadonlyArray<{ id: GrupoDaPaleta; label: string 
   { id: "marketing", label: "Marketing" },
   { id: "atendimento", label: "Atendimento" },
   { id: "conteudo", label: "Produção de conteúdo" },
+  { id: "automacoes", label: "Automações" },
   { id: "ia", label: "Agentes de IA" },
   { id: "conexoes", label: "Conexões" },
   { id: "financeiro", label: "Financeiro" },
@@ -47,7 +49,7 @@ const ORDEM_NO_MENU: readonly string[] = [
 export function grupoDaPaleta(d: { href: string; group: NavGroupId }): GrupoDaPaleta {
   if (d.href === "/app/inicio" || d.href === "/app/tarefas") return "geral";
   if (d.href.startsWith("/app/financas")) return "financeiro";
-  if (d.href === "/app/automacoes") return "atendimento";
+  if (d.href === "/app/automacoes") return "automacoes";
   switch (d.group) {
     case "marketing":
       return "marketing";

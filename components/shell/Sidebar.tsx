@@ -15,6 +15,7 @@ import {
   CaretLeft,
   CaretRight,
   CurrencyDollar,
+  FlowArrow,
   Gear,
   House,
   Inbox,
@@ -259,15 +260,15 @@ export function SidebarContent({
   // 1280x768, ele caía fora da dobra mesmo em telas de 1080px.
   // O CRM não é mais um grupo: a página CRM (Clientes) vem solta, logo abaixo de Início,
   // e o que sobrou do grupo só é alcançado pelo ⌘K.
-  // Três grupos com submenu: Marketing (sem Automações), Atendimento (Inbox, Agenda, CRM e Automações juntos) e
+  // Três grupos com submenu: Marketing (sem Automações), Atendimento (Inbox, Agenda e CRM) e
   // Produção de conteúdo.
-  // Os demais destinos — Agentes de IA, Conexões e Anotações — levam direto à página, sem
+  // Os demais destinos — Automações, Agentes de IA, Conexões e Anotações — levam direto à página, sem
   // submenu (a mesma linha dos grupos, sem a seta).
   // O plano Essencial tem menu próprio: seis portas soltas, sem grupo nem submenu.
   const essencial = activeOrg?.plano === "essencial";
   const itemDe = (href: string) => todos.flatMap(({ items }) => items).find((i) => i.href === href);
   const marketing = todos.find((g) => g.group.id === "marketing");
-  const itensDeAtendimento = ["/app/inbox", "/app/agenda", "/app/clientes", "/app/automacoes"]
+  const itensDeAtendimento = ["/app/inbox", "/app/agenda", "/app/clientes"]
     .map(itemDe)
     .filter((i): i is NonNullable<typeof i> => Boolean(i));
   const conteudo = todos.find((g) => g.group.id === "conteudo");
@@ -504,6 +505,9 @@ export function SidebarContent({
                 {itemDe("/app/guia") ? paginaSolta("/app/guia", t("Guia"), Signpost) : null}
                 {paginaSolta("/app/tarefas", t("Tarefas"), ListChecks)}
                 {grupos.map(desenharGrupo)}
+                {itemDe("/app/automacoes")
+                  ? paginaSolta("/app/automacoes", t("Automações"), FlowArrow)
+                  : null}
                 {temIA || IA_SUSPENSA
                   ? paginaSolta(
                       "/app/ai",

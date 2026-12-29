@@ -86,6 +86,7 @@ describe("menu principal", () => {
       "Marketing",
       "Atendimento",
       "Produção de conteúdo",
+      "Automações",
       "Agentes de IA",
       "Conexões",
       "Financeiro",
@@ -96,7 +97,7 @@ describe("menu principal", () => {
   it("a permissão tira a porta inteira: agente não vê Financeiro, Guia nem Conexões", () => {
     comoPapel("agent");
     render(<Sidebar collapsed={false} />);
-    for (const nome of ["Financeiro", "Guia", "Conexões"])
+    for (const nome of ["Financeiro", "Guia", "Conexões", "Automações"])
       expect(within(principal()).queryByText(nome)).toBeNull();
     abrir("Atendimento");
     expect(nomes(submenu("Atendimento")!)).toContain("Inbox");
@@ -178,8 +179,8 @@ describe("submenu do grupo", () => {
     abrir("Marketing");
     abrir("Atendimento");
     expect(submenu("Marketing")).toBeNull();
-    // Automações mora em Atendimento, não em Marketing.
-    expect(nomes(submenu("Atendimento")!)).toEqual(["Inbox", "Agenda", "CRM", "Automações"]);
+    // Automações é página própria do menu principal, fora dos grupos.
+    expect(nomes(submenu("Atendimento")!)).toEqual(["Inbox", "Agenda", "CRM"]);
   });
 
   it("numa página de grupo já nasce aberto, com a página marcada", () => {
