@@ -32,12 +32,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const aberto = await abrir((await params).slug);
   if (!aberto) return { title: "Página não encontrada" };
   const { empresa, site, visual } = aberto;
+  const demonstracao = empresa.settings?.demonstracao === true;
   const description = site.frase || `Serviços, contato e agendamento de ${empresa.nome}.`;
   return {
     title: { absolute: empresa.nome },
     description,
     // Ao contrário do resto do produto, o site da empresa é para ser achado no Google.
-    robots: { index: true, follow: true },
+    // A empresa de demonstração, não: ela é inventada.
+    robots: demonstracao ? { index: false, follow: false } : { index: true, follow: true },
     openGraph: {
       title: empresa.nome,
       description,
