@@ -76,6 +76,18 @@ describe("o que cada plano abre", () => {
     expect(planoPermite("completo", "/api/v1/agenda/google/connect")).toBe(true);
   });
 
+  it("o WhatsApp do Essencial conecta o número, e só isso", () => {
+    const raiz = "/api/v1/channel-sessions";
+    for (const p of ["", "/1", "/1/qr", "/1/pairing-code", "/1/reconnect", "/1/ai-access"]) {
+      expect(planoPermite("essencial", raiz + p), p).toBe(true);
+    }
+    for (const p of ["/disabled", "/1/disabled", "/1/groups", "/1/acervo"]) {
+      expect(planoPermite("essencial", raiz + p), p).toBe(false);
+      expect(planoPermite("completo", raiz + p), p).toBe(true);
+    }
+    expect(planoPermite("essencial", "/app/connections")).toBe(false);
+  });
+
   it("valor ausente ou estranho vale Completo", () => {
     expect([undefined, null, "", "premium", "essencial"].map(lerPlano)).toEqual([
       "completo",

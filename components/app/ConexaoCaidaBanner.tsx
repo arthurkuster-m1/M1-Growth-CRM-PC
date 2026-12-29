@@ -30,6 +30,7 @@
 import Link from "next/link";
 
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
 import type { ConexaoCaida } from "@/lib/channels/health";
@@ -43,6 +44,7 @@ import type { ConexaoCaida } from "@/lib/channels/health";
 export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
   const t = useT();
   const { user, activeOrg } = useAuth();
+  const temConexoes = usePlanoAbre("/app/connections");
   if (caidas.length === 0) return null;
 
   const podeAbrirConexoes = (user.is_platform_admin && !user.support)
@@ -76,7 +78,7 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
         </span>
       </div>
       {podeAbrirConexoes ? <Link
-        href="/app/connections"
+        href={temConexoes ? "/app/connections" : "/app/agenda?configurar=mensagens"}
         className="rounded-md border border-red-400 bg-white/70 px-3 py-1 font-medium text-red-950 hover:bg-white dark:border-red-700 dark:bg-red-900/40 dark:text-red-50 dark:hover:bg-red-900/70"
       >
         {precisaEscanear ? t("Escanear o QR") : t("Ver conexões")}

@@ -635,6 +635,9 @@ export const AUDIT_ACTIONS = [
   "agenda.profissional_removido",
   // Abrir ou fechar a página pública (`/agendar/<empresa>`) muda quem consegue marcar.
   "agenda.pagina_publica_alterada",
+  // Mensagens automáticas ao cliente (aviso de horário marcado e lembrete): ligar, desligar, texto.
+  "agenda.mensagens_alteradas",
+  "agenda.aviso_da_marcacao_enviado",
   // O site de uma página da empresa: textos trocados, colocado ou tirado do ar.
   "org.site_alterado",
   // A cobrança de um caso parado. Audita a RODADA que avisou, não cada caso:

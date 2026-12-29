@@ -129,6 +129,7 @@ import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { moldeDoDegrau } from "@/lib/agenda/lembretes";
+import { semNomeVazio } from "@/lib/agenda/mensagens";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { OrgNaoOperanteError, STATUS_OPERANTE, ehOperante, statusDaOrgEmbutida } from "@/lib/organizacao/operante";
 
@@ -240,6 +241,8 @@ export function montarLembrete(input: {
   tipoNome?: string | null;
   /** O link da reunião online (Meet/vídeo), para `{{link}}`. Nulo = ainda não existe. */
   link?: string | null;
+  /** Nome da organização, para `{{empresa}}`. */
+  empresa?: string | null;
 }): string {
   const idioma = input.idioma ?? IDIOMA_PADRAO;
   const t = (texto: string) => traduzir(texto, idioma);
@@ -268,12 +271,16 @@ export function montarLembrete(input: {
     hora,
     endereco: input.local?.trim() ?? "",
     link: input.link?.trim() ?? "",
+    empresa: input.empresa?.trim() ?? "",
     meet: input.link?.trim() ?? "",
     quando: `${dia} ${t("às")} ${hora}`,
   };
 
   const molde = input.molde?.trim();
-  if (molde) return aplicarMoldeDoLembrete(molde, pecas);
+  if (molde) {
+    const texto = aplicarMoldeDoLembrete(molde, pecas);
+    return nome ? texto : semNomeVazio(texto);
+  }
 
   // Cada `t()` cobre só a parte FIXA da frase: nome, título, data e endereço
   // são dado do tenant e nunca passam por tradução.
@@ -513,13 +520,14 @@ async function handle(req: NextRequest): Promise<Response> {
   // `!inner` no tipo: só interessa compromisso cujo TIPO pede lembrete. O corte
   // por `starts_at` usa a maior antecedência possível — o corte fino, que depende
   // do `reminder_minutes_before` de cada linha, é `estaNaHora` logo abaixo.
-  const { data, error } = await admin
+  const horariosAVencer = (status: "confirmed" | "pending") =>
+    admin
     .from("calendar_appointments")
     .select(
       "id, organization_id, contact_id, title, starts_at, created_at, starts_at_marked_at, location_details, meeting_url, meeting_state, reminder_sent_offsets_minutes, reminder_sent_at, " +
         "calendar_event_types!inner(name, reminder_enabled, reminder_minutes_before, reminder_extra_offsets_minutes, reminder_template_name, reminder_body, reminder_bodies, location_details), organizations:organization_id!inner(status)",
     )
-    .eq("status", "confirmed")
+    .eq("status", status)
     // Org parada sai no banco, ANTES do `limit`: filtrar só em memória a deixaria
     // ocupar a janela da varredura enquanto a org segue parada.
     .eq("organizations.status", STATUS_OPERANTE)
@@ -540,6 +548,8 @@ async function handle(req: NextRequest): Promise<Response> {
     .order("starts_at", { ascending: true })
     .limit(LIMITE_DA_VARREDURA);
 
+  const { data, error } = await horariosAVencer("confirmed");
+
   if (error) {
     logger.error("[agenda-reminder] consulta falhou", { error: error.message, requestId });
     return fail("internal_error", "Falha ao buscar compromissos.", 500, { requestId });
@@ -552,6 +562,26 @@ async function handle(req: NextRequest): Promise<Response> {
   // na URL — ela cortaria em `max_rows` sem aviso.
 
   const linhas = (data ?? []) as unknown as CompromissoAVencer[];
+  // No plano Essencial o horário nasce "Marcado" (`pending`) e é o lembrete que pede a confirmação.
+  // Consulta à parte: no Completo, `pending` é pedido que a equipe ainda não aceitou, e não pode
+  // receber lembrete nem ocupar o teto da varredura. Falhar aqui (a coluna do plano pode ainda não
+  // existir) não segura os lembretes de cima.
+  const { data: marcados, error: erroDosMarcados } = await horariosAVencer("pending").eq(
+    "organizations.plano",
+    "essencial",
+  );
+  if (erroDosMarcados) {
+    logger.warn("[agenda-reminder] horários marcados do Essencial não lidos", {
+      error: erroDosMarcados.message,
+      requestId,
+    });
+  } else {
+    // O horário que mudou de situação entre as duas leituras vem nas duas: vale uma vez.
+    const vistos = new Set(linhas.map((l) => l.id));
+    for (const l of (marcados ?? []) as unknown as CompromissoAVencer[]) {
+      if (!vistos.has(l.id)) linhas.push(l);
+    }
+  }
   let enviados = 0;
   let pulados = 0;
   const motivos: Record<string, number> = {};
@@ -562,12 +592,12 @@ async function handle(req: NextRequest): Promise<Response> {
 
   // Uma consulta por organização na rodada, não por compromisso: o fuso entra
   // em `degrausPendentes`, antes de qualquer outra leitura da linha.
-  const organizacoes = new Map<string, { timezone: string | null; locale: string | null } | null>();
+  const organizacoes = new Map<string, { display_name?: string | null; timezone: string | null; locale: string | null } | null>();
   const organizacaoDe = async (id: string) => {
     if (!organizacoes.has(id)) {
       const { data: o } = await admin
         .from("organizations")
-        .select("timezone, locale")
+        .select("display_name, timezone, locale")
         .eq("id", id)
         .maybeSingle();
       organizacoes.set(id, o ?? null);
@@ -675,6 +705,7 @@ async function handle(req: NextRequest): Promise<Response> {
       idioma: normalizarIdioma(organizacao?.locale),
       molde,
       tipoNome: tipo.name,
+      empresa: organizacao?.display_name,
       link: linha.meeting_state === "ready" ? (linha.meeting_url ?? null) : null,
     });
 

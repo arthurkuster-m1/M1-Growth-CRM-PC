@@ -37,6 +37,7 @@ import {
   mensagemDeBoasVindas,
   mensagemParaVoltar,
   novosContatos,
+  pedidoDoCliente,
 } from "@/lib/inicio/essencial";
 import { tarefasDoDia } from "@/lib/inicio/tarefas-do-dia";
 import { linkDoWhatsapp } from "@/lib/leads/mensagem-de-prospeccao";
@@ -471,6 +472,7 @@ function LinhaDaAgenda({
   const status = statusDoCompromisso({ status: a.situacao as "pending" }, false, true);
   const quem = a.quemSeraAtendido || a.titulo;
   const ocupado = confirmar.isPending || resultado.isPending;
+  const pedido = pedidoDoCliente(a);
   return (
     <li
       className={cn(
@@ -490,6 +492,9 @@ function LinhaDaAgenda({
           <span className="block text-sm break-words text-muted-foreground">
             {[a.tipo, profissional].filter(Boolean).join(" · ")}
           </span>
+          {pedido ? (
+            <span className="block text-sm font-semibold text-warning-fg">{pedido}</span>
+          ) : null}
         </span>
         <Tag cor={status.cor} className="shrink-0">
           {status.rotulo}

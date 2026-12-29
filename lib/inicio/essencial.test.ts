@@ -10,6 +10,7 @@ import {
   faltaAtender,
   mensagemParaVoltar,
   novosContatos,
+  pedidoDoCliente,
 } from "./essencial";
 
 const FUSO = "America/Sao_Paulo";
@@ -126,4 +127,18 @@ it("a mensagem usa o primeiro nome, e não chama ninguém pelo telefone", () => 
   expect(mensagemParaVoltar("Ana Souza", "Barbearia Exemplo")).toContain("Oi, Ana!");
   expect(mensagemParaVoltar("+55 11 90000-0000", "Barbearia Exemplo")).toMatch(/^Oi! Aqui/);
   expect(mensagemParaVoltar("Sem nome", "Barbearia Exemplo")).toMatch(/^Oi! Aqui/);
+});
+
+describe("o pedido que veio na resposta do lembrete", () => {
+  it("aparece só enquanto o horário está de pé", () => {
+    expect(pedidoDoCliente({ situacao: "pending", respostaDoCliente: "reschedule" })).toBe(
+      "O cliente quer remarcar",
+    );
+    expect(pedidoDoCliente({ situacao: "confirmed", respostaDoCliente: "cancel" })).toBe(
+      "O cliente quer cancelar",
+    );
+    expect(pedidoDoCliente({ situacao: "cancelled", respostaDoCliente: "cancel" })).toBeNull();
+    expect(pedidoDoCliente({ situacao: "confirmed", respostaDoCliente: "confirmed" })).toBeNull();
+    expect(pedidoDoCliente({ situacao: "pending" })).toBeNull();
+  });
 });

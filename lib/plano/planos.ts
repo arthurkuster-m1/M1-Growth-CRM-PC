@@ -79,6 +79,8 @@ const APIS: readonly string[] = [
   "attendants",
   "audit",
   "auth",
+  // Conectar o WhatsApp da empresa por QR Code: é por ele que saem o aviso e o lembrete.
+  "channel-sessions",
   "clientes",
   "contact-tags",
   "contacts",
@@ -126,6 +128,10 @@ const SO_NO_COMPLETO: readonly string[] = [
   "/app/settings/tenant/whatsapp",
 ];
 
+/** Dentro de um número conectado: grupos, acervo e pausa são do Completo. */
+const NUMERO_SO_NO_COMPLETO =
+  /^\/api\/v1\/channel-sessions\/(?:[^/]+\/)?(?:acervo|disabled|groups)(?:\/|$)/;
+
 const dentro = (caminho: string, raiz: string) =>
   caminho === raiz || caminho.startsWith(`${raiz}/`);
 
@@ -136,6 +142,7 @@ const dentro = (caminho: string, raiz: string) =>
 export function planoPermite(plano: Plano, caminho: string): boolean {
   if (plano === "completo") return true;
   if (SO_NO_COMPLETO.some((raiz) => dentro(caminho, raiz))) return false;
+  if (NUMERO_SO_NO_COMPLETO.test(caminho)) return false;
   if (dentro(caminho, "/app")) {
     return (
       caminho === "/app" ||

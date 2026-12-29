@@ -92,3 +92,13 @@ export function mensagemParaVoltar(nome: string, empresa: string): string {
 export function mensagemDeBoasVindas(nome: string, empresa: string): string {
   return `${saudacao(nome)} Aqui é da ${empresa}. Tudo bem? Posso ajudar você a marcar um horário?`;
 }
+
+/** O que o cliente pediu ao responder o lembrete, enquanto o horário ainda está de pé. */
+export function pedidoDoCliente(
+  a: Pick<Agendamento, "situacao" | "respostaDoCliente">,
+): string | null {
+  if (a.situacao !== "pending" && a.situacao !== "confirmed") return null;
+  if (a.respostaDoCliente === "reschedule") return "O cliente quer remarcar";
+  if (a.respostaDoCliente === "cancel") return "O cliente quer cancelar";
+  return null;
+}
