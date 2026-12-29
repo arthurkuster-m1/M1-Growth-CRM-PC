@@ -13,9 +13,11 @@ export function direcaoDoGesto(dx: number, dy: number): -1 | 0 | 1 {
   return dx < 0 ? 1 : -1;
 }
 
-/** O gesto não começa em quem já usa o toque para outra coisa: cartão que se arrasta, campos, botões. */
+/** O gesto não começa em quem já usa o toque para outra coisa: cartão que se arrasta, campos e faixas que rolam de lado (`data-sem-gesto`). */
 export function gestoPodeComecarEm(alvo: EventTarget | null): boolean {
   const el = alvo instanceof Element ? alvo : null;
   if (!el) return true;
-  return !el.closest('[data-testid^="agendamento-"], input, textarea, select, [role="dialog"]');
+  return !el.closest(
+    '[data-testid^="agendamento-"], input, textarea, select, [role="dialog"], [data-sem-gesto]',
+  );
 }

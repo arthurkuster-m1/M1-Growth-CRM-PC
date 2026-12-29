@@ -51,10 +51,12 @@ const BOTAO_ABRIR =
 export function EmpresasDoModoAgencia({
   selecionados = [],
   aoNovaEmpresa,
+  aoDemonstracao,
 }: {
   /** Os ids marcados no seletor de empresas do Modo agência; vazio = todas. */
   selecionados?: readonly string[];
   aoNovaEmpresa?: () => void;
+  aoDemonstracao?: () => void;
 }) {
   const t = useT();
   const tag = useTagDeIdioma();
@@ -215,6 +217,11 @@ export function EmpresasDoModoAgencia({
             atalhos={atalhos}
             max={max}
           />
+          {aoDemonstracao ? (
+            <Button size="sm" variant="outline" onClick={aoDemonstracao}>
+              {t("Empresa de demonstração")}
+            </Button>
+          ) : null}
           {aoNovaEmpresa ? (
             <Button size="sm" onClick={aoNovaEmpresa}>
               <Plus size={16} aria-hidden />

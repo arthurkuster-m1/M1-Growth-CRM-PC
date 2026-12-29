@@ -12,6 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { BellRinging } from "@/lib/ui/icons";
 
+import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useOpcoesDeResultado, useAcoesDoCompromisso } from "./AcoesDoCompromisso";
 import type { Agendamento } from "./tipos";
 
@@ -48,6 +49,7 @@ export function AvisoDeReuniaoEncerrada({
   const router = useRouter();
   const { resultado } = useAcoesDoCompromisso();
   const opcoes = useOpcoesDeResultado();
+  const { essencial } = usePalavrasDaAgenda();
   const simples = useModeloDeCrm().tipo === "simples";
   const [agora, setAgora] = React.useState(() => Date.now());
   const [escondidos, setEscondidos] = React.useState<string[]>([]);
@@ -92,7 +94,8 @@ export function AvisoDeReuniaoEncerrada({
       ).data,
   });
   const sumiu =
-    detalhe.isError || (detalhe.data ? !["confirmed", "pending"].includes(detalhe.data.status) : false);
+    detalhe.isError ||
+    (detalhe.data ? !["confirmed", "pending"].includes(detalhe.data.status) : false);
 
   // Compromisso que sumiu (excluído, cancelado, já respondido): descarta e passa para o próximo.
   const idDoPendente = pendente?.id;
@@ -120,15 +123,20 @@ export function AvisoDeReuniaoEncerrada({
             <BellRinging size={22} weight="fill" aria-hidden />
           </span>
           <div>
-            <DialogTitle className="text-base">{t("Sua reunião terminou")}</DialogTitle>
+            <DialogTitle className="text-base">
+              {essencial ? t("O atendimento terminou") : t("Sua reunião terminou")}
+            </DialogTitle>
             <DialogDescription className="text-sm">
-              {t("Como foi?")}
+              {essencial ? t("O cliente veio?") : t("Como foi?")}
             </DialogDescription>
           </div>
         </div>
         <div className="rounded-2xl bg-secondary/60 px-4 py-3 text-sm" data-testid="dados-do-aviso">
           <div className="font-medium">
-            {(simples ? null : detalhe.data?.oportunidade_titulo) ?? detalhe.data?.cliente?.nome ?? pendente.quemSeraAtendido ?? pendente.titulo}
+            {(simples ? null : detalhe.data?.oportunidade_titulo) ??
+              detalhe.data?.cliente?.nome ??
+              pendente.quemSeraAtendido ??
+              pendente.titulo}
           </div>
           {detalhe.data ? (
             <div className="text-xs text-muted-foreground first-letter:uppercase">
@@ -159,7 +167,9 @@ export function AvisoDeReuniaoEncerrada({
                 disabled={resultado.isPending}
                 data-testid={`aviso-resultado-${o.id}`}
                 className="w-full rounded-2xl border border-border px-4 py-3 text-left transition-colors hover:border-primary/50 hover:bg-primary/5"
-                onClick={() => resultado.mutate({ id: pendente.id, opcao: o.id }, { onSuccess: esconder })}
+                onClick={() =>
+                  resultado.mutate({ id: pendente.id, opcao: o.id }, { onSuccess: esconder })
+                }
               >
                 <span className="block text-sm font-medium">{t(o.rotulo)}</span>
                 <span className="block text-xs text-text-muted">{t(o.dica)}</span>

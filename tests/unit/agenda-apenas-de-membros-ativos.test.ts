@@ -114,7 +114,11 @@ describe("apenasDeMembrosAtivos", () => {
 
     const passaram = await apenasDeMembrosAtivos(admin(), [calendario(ORG_A, ANA, "cal-1")]);
 
-    expect(consultas.length, "a função não consultou o banco — o filtro estaria decidindo no escuro").toBe(1);
+    // A outra consulta, em `organizations`, é a do plano (o Google é só do Completo).
+    expect(
+      consultas.filter((c) => c.tabela === "user_organizations").length,
+      "a função não consultou o banco — o filtro estaria decidindo no escuro",
+    ).toBe(1);
     expect(consultas[0]?.tabela).toBe("user_organizations");
     expect(consultas[0]?.colunas).toContain("revoked_at");
     expect(

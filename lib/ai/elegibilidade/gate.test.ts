@@ -14,6 +14,7 @@ const DIA = 24 * 60 * 60 * 1000;
 
 const base: EstadoDeElegibilidade = {
   orgStatus: "active",
+  planoSemIa: false,
   canalDesativado: false,
   modo: "open",
   forceHuman: false,
@@ -59,13 +60,22 @@ describe("decidirElegibilidade — gate 'open' (comportamento de hoje)", () => {
 
   it("bot silenciado até o futuro bloqueia; silêncio no passado não", () => {
     expect(
-      decidirElegibilidade({ ...base, modo: "open", botSilencedUntil: new Date(AGORA.getTime() + DIA) }).permite,
+      decidirElegibilidade({
+        ...base,
+        modo: "open",
+        botSilencedUntil: new Date(AGORA.getTime() + DIA),
+      }).permite,
     ).toBe(false);
     expect(
-      decidirElegibilidade({ ...base, modo: "open", botSilencedUntil: new Date(AGORA.getTime() - DIA) }).permite,
+      decidirElegibilidade({
+        ...base,
+        modo: "open",
+        botSilencedUntil: new Date(AGORA.getTime() - DIA),
+      }).permite,
     ).toBe(true);
     expect(
-      decidirElegibilidade({ ...base, modo: "open", botSilencedUntil: Number.POSITIVE_INFINITY }).permite,
+      decidirElegibilidade({ ...base, modo: "open", botSilencedUntil: Number.POSITIVE_INFINITY })
+        .permite,
     ).toBe(false);
   });
 });
@@ -192,7 +202,11 @@ describe("decidirElegibilidade — organização não operante vence tudo", () =
         assigneeKind: "user",
         aiAuthorizedAt: AGORA,
       });
-      expect(d).toEqual({ permite: false, motivo: "org_nao_operante", bloqueioPorAllowlist: false });
+      expect(d).toEqual({
+        permite: false,
+        motivo: "org_nao_operante",
+        bloqueioPorAllowlist: false,
+      });
     },
   );
 
@@ -284,5 +298,31 @@ describe("montarEstadoDeElegibilidade — a org viaja", () => {
       ttlMs: DIA,
     });
     expect(decidirElegibilidade(ligado).motivo).toBe("canal_desativado");
+  });
+});
+
+describe("decidirElegibilidade — plano sem agente de IA", () => {
+  const crua = {
+    orgStatus: "active",
+    aiGate: "open",
+    forceHuman: false,
+    assigneeKind: null,
+    botSilencedUntil: null,
+    aiAuthorizedAt: AGORA,
+    agora: AGORA,
+    ttlMs: DIA,
+  };
+
+  it("no Essencial o agente não responde, nem com o número aberto", () => {
+    const d = decidirElegibilidade(montarEstadoDeElegibilidade({ ...crua, plano: "essencial" }));
+    expect(d).toEqual({ permite: false, motivo: "plano_sem_ia", bloqueioPorAllowlist: true });
+  });
+
+  it("no Completo, ou sem a coluna do plano no banco, nada muda", () => {
+    for (const plano of ["completo", null, undefined]) {
+      expect(decidirElegibilidade(montarEstadoDeElegibilidade({ ...crua, plano })).permite).toBe(
+        true,
+      );
+    }
   });
 });

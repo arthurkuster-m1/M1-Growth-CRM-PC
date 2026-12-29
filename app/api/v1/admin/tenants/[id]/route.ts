@@ -12,6 +12,8 @@ import {
 } from "@/lib/auth/requirePlatformAdmin";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { normalizarHex } from "@/lib/branding/rampa";
+import { lerPlano } from "@/lib/plano/planos";
+import { esquecerPlano } from "@/lib/plano/servidor";
 import { updateTenantSchema } from "@/lib/schemas/tenant-update";
 import { comModeloDeCrm, lerModeloDeCrm } from "@/lib/crm/modelo";
 
@@ -72,6 +74,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (orgError || !org) {
     return fail("not_found", "Tenant not found", 404, { requestId });
   }
+
+  // Leitura à parte: a coluna (migration 0745) pode ainda não existir no banco, e aí a ficha abre
+  // igual, com `plano: null`.
+  const { data: linhaDoPlano } = await admin
+    .from("organizations")
+    .select("plano")
+    .eq("id", id)
+    .maybeSingle();
+  org.plano = linhaDoPlano ? lerPlano(linhaDoPlano.plano) : null;
 
   // Run counts in parallel — service role, all cross-tenant reads are intentional
   const [
@@ -296,8 +307,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .select("id, slug, display_name")
       .maybeSingle();
     if (error) {
-      return fail("internal_error", "Não foi possível salvar a empresa", 500, { requestId });
+      const semColuna = error.code === "PGRST204" || error.code === "42703";
+      return semColuna && parsed.data.plano
+        ? fail(
+            "migration_pendente",
+            "Falta aplicar no banco a atualização dos planos (migration 0745).",
+            503,
+            { requestId },
+          )
+        : fail("internal_error", "Não foi possível salvar a empresa", 500, { requestId });
     }
+    if (parsed.data.plano) esquecerPlano(id);
     updated = data;
   } else {
     const { data } = await admin
@@ -342,9 +362,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     resourceId: id,
     requestId,
     // Só os NOMES dos campos: valores (CNPJ, e-mail do DPO) não entram na trilha.
+    // O plano é a exceção: precisa dar para saber quando a empresa mudou, e para qual.
     metadata: {
       tenant_slug: updated.slug,
       fields_changed: Object.keys(parsed.data),
+      ...(parsed.data.plano ? { plano: parsed.data.plano } : {}),
       ...(crmModelo ? { crm_tipo: crmModelo.tipo } : {}),
     },
   });

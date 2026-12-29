@@ -16,6 +16,7 @@ import { RegistrarVenda } from "@/components/crm-simples/RegistrarVenda";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useClientesSimples } from "@/hooks/crm/useClientesSimples";
 import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import {
@@ -229,7 +230,9 @@ function LinhaDoCliente({
 }) {
   const { recursos, dias_para_sumido: diasParaSumido } = useModeloDeCrm();
   const sumido = recursos.sumidos && situacaoDoCliente(c, hoje, diasParaSumido) === "sumido";
-  const conversa = c.conversa_id ? `/app/inbox?id=${c.conversa_id}` : linkDoWhatsapp(c.telefone);
+  const temInbox = usePlanoAbre("/app/inbox");
+  const conversa =
+    temInbox && c.conversa_id ? `/app/inbox?id=${c.conversa_id}` : linkDoWhatsapp(c.telefone);
   const contato = c.ultimo_contato
     ? `Falou com você ${haQuantoTempo(c.ultimo_contato.slice(0, 10), hoje)}`
     : c.ja_chamamos

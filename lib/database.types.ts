@@ -8270,6 +8270,7 @@ export type Database = {
           media_retention_enforced: boolean
           onboarded_at: string | null
           onboarding_state: Json
+          plano: string
           privacy_policy_url: string | null
           rate_limit_rps: number
           redacted_at: string | null
@@ -8298,6 +8299,7 @@ export type Database = {
           media_retention_enforced?: boolean
           onboarded_at?: string | null
           onboarding_state?: Json
+          plano?: string
           privacy_policy_url?: string | null
           rate_limit_rps?: number
           redacted_at?: string | null
@@ -8326,6 +8328,7 @@ export type Database = {
           media_retention_enforced?: boolean
           onboarded_at?: string | null
           onboarding_state?: Json
+          plano?: string
           privacy_policy_url?: string | null
           rate_limit_rps?: number
           redacted_at?: string | null
@@ -10797,6 +10800,7 @@ export type Database = {
         }[]
       }
       fn_org_operante: { Args: { p_org: string }; Returns: boolean }
+      fn_plano_da_sessao: { Args: { p_org: string | null }; Returns: string | null }
       fn_podar_fila_de_jobs: {
         Args: { p_limite?: number; p_retencao_dias?: number }
         Returns: number

@@ -63568,3 +63568,122 @@ end $$;
 revoke execute on function public.fn_eventos_de_clientes_so_do_servidor() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+-- ---- migration 0745 ----
+alter table public.organizations
+  add column if not exists plano text not null default 'completo';
+
+alter table public.organizations drop constraint if exists organizations_plano_check;
+alter table public.organizations add constraint organizations_plano_check
+  check (plano in ('essencial', 'completo'));
+
+comment on column public.organizations.plano is
+  'O plano contratado: essencial (Início, Agenda, Clientes, Kanban e Meu site) ou completo (tudo). As regras moram em lib/plano/planos.ts. Trocar não apaga nada.';
+
+-- O plano da empresa que a SESSÃO está usando, para o porteiro das páginas (proxy.ts). A escolha da
+-- empresa segue lib/auth/server.ts: o acompanhamento da agência vence; depois a empresa pedida (só
+-- se a pessoa for dela); sem isso, a primeira que opera.
+create or replace function public.fn_plano_da_sessao(p_org uuid)
+returns text language sql stable security definer set search_path = public as $f$
+  select o.plano
+    from public.organizations o
+   where o.id = coalesce(
+     (select (s ->> 'organization_id')::uuid
+        from (select public.fn_support_context() as s) c
+       where s ->> 'status' = 'active'),
+     (select uo.organization_id
+        from public.user_organizations uo
+        join public.organizations x on x.id = uo.organization_id
+       where uo.user_id = auth.uid() and uo.revoked_at is null
+       order by (uo.organization_id is not distinct from p_org) desc,
+                (x.status = 'active') desc,
+                uo.accepted_at asc nulls first,
+                uo.organization_id
+       limit 1)
+   );
+$f$;
+revoke all on function public.fn_plano_da_sessao(uuid) from public, anon;
+grant execute on function public.fn_plano_da_sessao(uuid) to authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+-- ---- migration 0746 ----
+
+-- ============================================================================
+-- 0746 — AGENDA SEM DOIS CLIENTES NO MESMO HORÁRIO
+--
+-- Até aqui a sobreposição era conferida só por LEITURA, no app: duas pessoas marcando ao mesmo tempo
+-- passavam as duas na conferência. O índice da 0182 só pega o mesmo instante exato de início.
+-- Vale só para empresa no plano ESSENCIAL (0745): no Completo o encaixe segue como a 0182 decidiu.
+--
+-- Por que gatilho com trava, e não `exclude using gist`: a constraint exige `btree_gist` e recusaria
+-- ser criada onde já existe sobreposição antiga (inclusive a que veio do Google). O gatilho olha só o
+-- que está sendo gravado agora.
+--
+-- Passa sem conferir: o que o Google manda (a agenda de lá é um fato, não um pedido) e o que não muda
+-- horário, profissional nem ocupação (anotar, registrar presença de algo que já passou).
+-- ============================================================================
+create or replace function public.fn_agenda_sem_sobreposicao()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.owner_user_id is null or new.status not in ('pending', 'confirmed') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.source = 'google_sync' then return new; end if;
+  else
+    if new.starts_at = old.starts_at
+       and new.ends_at = old.ends_at
+       and new.owner_user_id is not distinct from old.owner_user_id
+       and old.status in ('pending', 'confirmed', 'completed') then
+      return new;
+    end if;
+    -- Mudança trazida pela sincronização do Google: só ela troca a projeção de base.
+    if new.google_base_projection is distinct from old.google_base_projection then
+      return new;
+    end if;
+  end if;
+
+  -- Só no plano Essencial. No Completo o encaixe por cima continua possível (decisão da 0182).
+  if not exists (
+    select 1 from public.organizations o
+     where o.id = new.organization_id and o.plano = 'essencial'
+  ) then
+    return new;
+  end if;
+
+  -- Uma gravação por vez na agenda desta pessoa. A consulta abaixo, sendo outro comando, já enxerga o
+  -- que a gravação anterior confirmou.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'agenda:' || new.organization_id::text || ':' || new.owner_user_id::text, 0));
+
+  if exists (
+    select 1
+      from public.calendar_appointments a
+     where a.organization_id = new.organization_id
+       and a.owner_user_id = new.owner_user_id
+       and a.id <> new.id
+       and a.status in ('pending', 'confirmed', 'completed')
+       and a.starts_at < new.ends_at
+       and a.ends_at > new.starts_at
+  ) then
+    raise exception 'agenda_horario_ocupado' using errcode = '23P01';
+  end if;
+  return new;
+end $$;
+
+revoke execute on function public.fn_agenda_sem_sobreposicao() from public, anon, authenticated;
+
+drop trigger if exists trg_agenda_sem_sobreposicao on public.calendar_appointments;
+create trigger trg_agenda_sem_sobreposicao
+  before insert or update of starts_at, ends_at, owner_user_id, status
+  on public.calendar_appointments
+  for each row execute function public.fn_agenda_sem_sobreposicao();
+
+notify pgrst, 'reload schema';

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { usePermission } from "@/hooks/auth/AuthProvider";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { apiClient } from "@/lib/api/client";
 
 /**
@@ -16,13 +17,14 @@ import { apiClient } from "@/lib/api/client";
  */
 export function useAutomaticoAtivo() {
   const podeConsultar = usePermission("ai.automatico.view");
+  // Plano sem agente de IA: a resposta é "não há", sem perguntar ao servidor.
+  const temAgente = usePlanoAbre("/api/v1/ai/automatico-ativo");
   return useQuery({
-    enabled: podeConsultar,
-    queryKey: ["ai", "automatico-ativo"],
+    enabled: podeConsultar && temAgente,
+    initialData: temAgente ? undefined : false,
+    queryKey: ["ai", "automatico-ativo", temAgente],
     queryFn: async () => {
-      const r = await apiClient.get<{ data: { ativo: boolean } }>(
-        "/api/v1/ai/automatico-ativo",
-      );
+      const r = await apiClient.get<{ data: { ativo: boolean } }>("/api/v1/ai/automatico-ativo");
       return r.data.ativo;
     },
     staleTime: 5 * 60_000,

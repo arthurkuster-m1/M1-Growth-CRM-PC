@@ -26,6 +26,10 @@ export interface ClienteSimples {
   /** A empresa já mandou mensagem (mesmo sem resposta). */
   ja_chamamos: boolean;
   conversa_id: string | null;
+  /** O próximo horário marcado na Agenda (ISO); `null` = nenhum. */
+  proximo_horario: string | null;
+  /** Bloqueado, ou disse que não quer receber mensagens da empresa. */
+  nao_chamar: boolean;
 }
 
 export const FILTROS_DE_CLIENTES = [

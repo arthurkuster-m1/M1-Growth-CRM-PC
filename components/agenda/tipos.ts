@@ -81,6 +81,8 @@ export type Agendamento = {
   situacao: SituacaoDoAgendamento;
   /** A oportunidade da reunião (a primeira ligada), quando a lista a traz. */
   leadId?: string;
+  /** O que o cliente respondeu ao lembrete no WhatsApp. */
+  respostaDoCliente?: "confirmed" | "reschedule" | "cancel";
 };
 
 /** Um horário oferecido pelo painel de marcação. */

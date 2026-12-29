@@ -22,6 +22,7 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
     activeOrg: { orgId: "o1", role: "agent" },
   }),
   useActiveOrg: () => ({ orgId: "o1", role: "agent" }),
+  useActiveOrgSeguro: () => ({ orgId: "o1", role: "agent" }),
 }));
 
 const ID = "11111111-1111-4111-8111-111111111111";

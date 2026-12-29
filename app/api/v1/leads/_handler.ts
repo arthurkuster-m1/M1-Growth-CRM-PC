@@ -275,6 +275,9 @@ function actorAuditPayload(actor: Actor): {
   // linha ele seria auditado como agente de IA, e o audit passaria a afirmar que
   // uma integração é um agente — a única coisa que o audit não pode fazer é
   // mentir sobre quem agiu.
+  if (actor.type === "public_page") {
+    return { actorUserId: null, metadataActor: { actor_type: "public_page" } };
+  }
   if (actor.type === "api_token") {
     return {
       actorUserId: null,

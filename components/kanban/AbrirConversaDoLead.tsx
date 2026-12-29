@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { ConversarNoWhatsApp } from "@/components/plano/ConversarNoWhatsApp";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowRight, ChatCircle } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -65,6 +67,7 @@ export function AbrirConversaDoLead({ contactId, phone, variante = "card" }: Pro
   const router = useRouter();
   const qc = useQueryClient();
   const [abrindo, setAbrindo] = useState(false);
+  const temInbox = usePlanoAbre("/app/inbox");
 
   const telefone = phone?.trim() ?? "";
   // Rede de segurança: quem monta (ConversaSlot, ConversaNoDossie) já checou
@@ -77,6 +80,8 @@ export function AbrirConversaDoLead({ contactId, phone, variante = "card" }: Pro
   const semTelefone = t("Sem telefone no contato: cadastre um telefone para abrir a conversa.");
 
   if (!temAlvo) return null;
+  // Sem o Inbox no plano, a conversa é no WhatsApp da própria pessoa.
+  if (!temInbox) return <ConversarNoWhatsApp telefone={telefone} variante={variante} />;
 
   async function abrir() {
     if (!podeAbrir || abrindo) return;

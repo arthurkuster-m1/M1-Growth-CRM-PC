@@ -1,3 +1,4 @@
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { googleTransport } from "@/lib/agenda/google/transport";
@@ -44,7 +45,14 @@ export async function moverEventoParaOutroResponsavel(
       const token = await tokenForConnection(admin, org, a.google_connection_id);
       const g = googleTransport(token);
       const remoto = await g.get(a.google_calendar_id, a.google_event_id);
-      if (remoto) await g.write(a.google_calendar_id, a.google_event_id, "DELETE", undefined, remoto.etag ?? null);
+      if (remoto)
+        await g.write(
+          a.google_calendar_id,
+          a.google_event_id,
+          "DELETE",
+          undefined,
+          remoto.etag ?? null,
+        );
     } catch {
       removido = false;
     }
@@ -59,7 +67,7 @@ export async function moverEventoParaOutroResponsavel(
     })
     .eq("organization_id", org)
     .eq("id", a.id);
-  if (error) throw new Error(error.message);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
 
   const { data: conexao } = await admin
     .from("calendar_connections")
@@ -70,6 +78,8 @@ export async function moverEventoParaOutroResponsavel(
     .eq("provider", "google_calendar")
     .limit(1);
   if (!conexao?.length) return "so_no_app";
+  // No plano Essencial a conexão fica guardada, mas nada novo vai ao Google.
+  if ((await planoDaOrganizacao(admin, org)) === "essencial") return "so_no_app";
   // Marca como "ainda não foi ao Google": se a criação agora falhar, a rotina de ida tenta de novo.
   if (tinhaEvento)
     await admin

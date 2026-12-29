@@ -1,4 +1,5 @@
 "use client";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { apiClient } from "@/lib/api/client";
@@ -239,7 +240,8 @@ export function useVoiceCallSession(remoteAudioRef: RefObject<HTMLAudioElement |
    * telefone não precisa de painel de chamada, e um banner tocando para quem o
    * botão "Atender" vai recusar com 403 é uma promessa falsa.
    */
-  const podeLigar = usePermission("voice.call");
+  const vozNoPlano = usePlanoAbre("/api/v1/voice");
+  const podeLigar = usePermission("voice.call") && vozNoPlano;
   const orgId = podeLigar ? activeOrg?.orgId : undefined;
 
   const [call, setCall] = useState<VoiceCallRow | null>(null);

@@ -34,6 +34,8 @@ import { loadAuthUser, mfaEmDivida, orgAtivaSemPortao } from "@/lib/auth/server"
 import { ROLE_RANK, type ActiveOrg, type AuthUser, type Role } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { STATUS_OPERANTE, ehOperante } from "@/lib/organizacao/operante";
+import { CODIGO_PLANO, MENSAGEM_DO_PLANO } from "@/lib/plano/planos";
+import { planoBarraEstePedido } from "@/lib/plano/portao";
 import { sessaoDoPainelPublico } from "@/lib/dashboards/painel-publico";
 import { createClient } from "@/lib/supabase/server";
 
@@ -75,6 +77,11 @@ function orgSuspensa(user: AuthUser, requestId?: string): NextResponse<ApiError>
   });
 }
 
+/** A área pedida não faz parte do plano da empresa (`lib/plano/planos.ts`). */
+function foraDoPlano(requestId?: string): NextResponse<ApiError> {
+  return fail(CODIGO_PLANO, MENSAGEM_DO_PLANO, 403, { requestId });
+}
+
 export type OrgDaApi =
   { ok: true; org: ActiveOrg | null } | { ok: false; response: NextResponse<ApiError> };
 
@@ -92,6 +99,9 @@ export async function orgAtivaDaApi(user: AuthUser | null, requestId?: string): 
   const org = user ? await orgAtivaSemPortao(user) : null;
   if (user && org && !ehOperante(org.org_status)) {
     return { ok: false, response: orgSuspensa(user, requestId) };
+  }
+  if (user && org && (await planoBarraEstePedido(org.orgId))) {
+    return { ok: false, response: foraDoPlano(requestId) };
   }
   return { ok: true, org };
 }
@@ -227,6 +237,9 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
   // parada, nem pelas mãos do dono da instalação.
   if (!permiteOrgSuspensa && !ehOperante(org.org_status)) {
     return { ok: false, response: orgSuspensa(user, requestId) };
+  }
+  if (await planoBarraEstePedido(org.orgId)) {
+    return { ok: false, response: foraDoPlano(requestId) };
   }
 
   if (user.is_platform_admin && !user.support && allowPlatformAdmin !== false) {

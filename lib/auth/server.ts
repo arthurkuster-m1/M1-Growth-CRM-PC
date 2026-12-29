@@ -1,6 +1,11 @@
 import { clienteDoPedido } from "@/lib/agencia/cliente-do-pedido";
 import { cache } from "react";
-import { combinarInterfaces } from "@/lib/navigation/interface";
+import {
+  combinarInterfaces,
+  INTERFACE_DO_ESSENCIAL,
+  lerInterface,
+} from "@/lib/navigation/interface";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 /**
  * Server-side auth helpers — load AuthUser, resolve active org, gate routes.
  *
@@ -276,6 +281,7 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
       // portas da instalação, o vínculo escolhe menos dentro dele. Até aqui o
       // vínculo decidia sozinho, então a escolha da empresa não existia.
       interface_settings: combinarInterfaces(empresa?.interface_settings, row.interface_settings),
+      interface_do_vinculo: lerInterface(row.interface_settings).settings,
       locale: org?.locale ?? null,
       timezone: org?.timezone ?? null,
       currency: org?.currency ?? null,
@@ -344,8 +350,14 @@ export const orgAtivaSemPortao = cache(async (authUser: AuthUser): Promise<Activ
       .select("timezone, currency, country")
       .eq("id", authUser.support.organization_id)
       .maybeSingle();
+    const planoDoSuporte = await planoDaOrganizacao(
+      createAdminClient(),
+      authUser.support.organization_id,
+    );
     return {
       orgId: authUser.support.organization_id,
+      plano: planoDoSuporte,
+      ...(planoDoSuporte === "essencial" ? { interface_settings: INTERFACE_DO_ESSENCIAL } : {}),
       name: authUser.support.name,
       role: authUser.support.access_mode === "full" ? "admin" : "viewer",
       timezone: orgDoSuporte?.timezone ?? null,
@@ -366,11 +378,18 @@ export const orgAtivaSemPortao = cache(async (authUser: AuthUser): Promise<Activ
     doPedido ?? store.get(ACTIVE_ORG_COOKIE)?.value,
   );
   if (!ativo) return null;
+  const plano = await planoDaOrganizacao(createAdminClient(), ativo.organization_id);
   return {
     orgId: ativo.organization_id,
+    plano,
     name: ativo.organization_name,
     role: ativo.role,
-    interface_settings: ativo.interface_settings,
+    // No Essencial, quem escolhe o universo de portas é o PLANO (as áreas marcadas para a empresa
+    // ficam guardadas e voltam a valer no Completo). A escolha da pessoa continua valendo dentro dele.
+    interface_settings:
+      plano === "essencial"
+        ? combinarInterfaces(INTERFACE_DO_ESSENCIAL, ativo.interface_do_vinculo)
+        : ativo.interface_settings,
     timezone: ativo.timezone ?? null,
     currency: ativo.currency ?? null,
     country: ativo.country ?? null,

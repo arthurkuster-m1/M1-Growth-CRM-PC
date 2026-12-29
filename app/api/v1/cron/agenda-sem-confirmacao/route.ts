@@ -12,6 +12,7 @@ import { HORAS_PARA_AVISAR_SEM_CONFIRMACAO } from "@/lib/agenda/resposta-de-conf
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
+import { empresasNoEssencial } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { criarTarefaInterna } from "@/lib/tarefas/criar-tarefa";
 
@@ -83,6 +84,12 @@ async function executar(req: NextRequest) {
       data: { avisados: 0, motivo: "indisponivel", chegando: chegando.emitidos },
     });
   }
+  // No Essencial o "Marcado" sem confirmação já aparece na tela inicial: uma tarefa por cliente que
+  // não respondeu encheria o dia de um negócio pequeno.
+  const essenciais = await empresasNoEssencial(
+    admin,
+    (data ?? []).map((a) => a.organization_id as string),
+  );
   let avisados = 0;
   for (const a of (
     (data ?? []) as Array<{
@@ -96,7 +103,7 @@ async function executar(req: NextRequest) {
       event_type_id: string | null;
     }>
   ).filter((x) => {
-    if (paradas.has(x.organization_id)) return false;
+    if (paradas.has(x.organization_id) || essenciais.has(x.organization_id)) return false;
     const temFluxo = x.event_type_id && horasPorTipo.has(x.event_type_id);
     // Sem fluxo antigo e com automação de «Horário chegando», quem decide é a automação.
     if (!temFluxo && chegando.comAutomacao.has(x.organization_id)) return false;

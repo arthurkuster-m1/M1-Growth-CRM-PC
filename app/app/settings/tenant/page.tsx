@@ -119,7 +119,9 @@ export default async function TenantSettingsPage() {
           }}
         />
       )}
-      {row && <InterfaceDaEmpresaForm initial={row.interface_settings} role={activeOrg.role} />}
+      {row && activeOrg.plano !== "essencial" && (
+        <InterfaceDaEmpresaForm initial={row.interface_settings} role={activeOrg.role} />
+      )}
       {row && <ZonaDePerigoDaOrganizacao displayName={row.display_name} />}
     </div>
   );

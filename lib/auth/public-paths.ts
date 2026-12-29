@@ -79,6 +79,13 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/p\/[A-Za-z0-9_-]{32,64}(\/[a-z0-9-]{1,64}|\/img\/[0-9a-f-]{36}\.(?:png|jpg))?$/,
   // Os DADOS do dashboard pelo link sem login (somente GET, lista fechada de rotas dentro do handler).
   /^\/p\/[A-Za-z0-9_-]{32,64}\/dados\/[a-z0-9/-]{1,80}$/,
+  // A PÁGINA DE AGENDAMENTO da empresa (plano Essencial): o cliente marca sem login. A empresa sai do
+  // endereço e é resolvida NO SERVIDOR (`lib/agenda/pagina-publica-servidor.ts`), que responde 404 a
+  // empresa inexistente, suspensa, em outro plano ou com a página desligada. Só estas duas rotas.
+  /^\/agendar\/[a-z0-9-]{1,64}$/i,
+  // O SITE de uma página da empresa: mesmo crivo no servidor, 404 enquanto estiver fora do ar.
+  /^\/site\/[a-z0-9-]{1,64}$/i,
+  /^\/api\/v1\/agendar\/[a-z0-9-]{1,64}\/(horarios|marcar)$/i,
   /^\/api\/internal\//,
   /^\/api\/mcp(\/.*)?$/,
   // GET /api/v1/contacts aceita SESSÃO ou Bearer `dsk_...` (api_tokens) — a

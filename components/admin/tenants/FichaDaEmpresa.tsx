@@ -14,6 +14,7 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { TenantCounts, TenantOrganization } from "@/hooks/useTenantDetail";
 import { useUpdateTenant, type EdicaoDaEmpresa } from "@/hooks/useUpdateTenant";
+import { EscolhaDoPlano } from "@/components/admin/tenants/EscolhaDoPlano";
 import { lerModeloDeCrm } from "@/lib/crm/modelo";
 import { TipoDeCrm } from "@/components/admin/tenants/TipoDeCrm";
 import { AreasDeTrabalho } from "@/components/admin/tenants/AreasDeTrabalho";
@@ -42,7 +43,7 @@ const FUSOS_BASE = [
 ];
 
 export type ParteDaFicha =
-  "identificacao" | "volumes" | "regiao" | "lgpd" | "ia" | "marca" | "areas" | "crm";
+  "identificacao" | "volumes" | "regiao" | "lgpd" | "ia" | "marca" | "areas" | "plano" | "crm";
 export const PARTES_DA_FICHA: readonly ParteDaFicha[] = [
   "identificacao",
   "volumes",
@@ -51,6 +52,7 @@ export const PARTES_DA_FICHA: readonly ParteDaFicha[] = [
   "ia",
   "marca",
   "areas",
+  "plano",
 ];
 
 type Salvar = (patch: EdicaoDaEmpresa, anterior: EdicaoDaEmpresa, rotulo: string) => void;
@@ -344,6 +346,15 @@ export function FichaDaEmpresa({
               <span className="ml-2 text-xs text-text-muted">{org.suspended_reason}</span>
             ) : null}
           </Linha>
+        </SecaoDaFicha>
+      ) : null}
+
+      {partes.includes("plano") ? (
+        <SecaoDaFicha id="empresa-plano" titulo={t("Plano")}>
+          <EscolhaDoPlano
+            plano={org.plano ?? null}
+            onSalvar={(novo, anterior) => salvar({ plano: novo }, { plano: anterior }, t("Plano"))}
+          />
         </SecaoDaFicha>
       ) : null}
 

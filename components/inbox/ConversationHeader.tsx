@@ -112,6 +112,8 @@ export function ConversationHeader({
   // "Existe automático nesta org?" — sem isto o selo afirmava que o robô estava
   // atendendo em instalação que nunca configurou agente nenhum.
   const automaticoDaOrg = useAutomaticoAtivo();
+  // O plano Essencial não tem agente de IA nem chamada de voz.
+  const temAgente = activeOrg?.plano !== "essencial";
   const [reassignOpen, setReassignOpen] = useState(false);
   const [confirmFecharOpen, setConfirmFecharOpen] = useState(false);
   const [confirmArquivarOpen, setConfirmArquivarOpen] = useState(false);
@@ -188,7 +190,8 @@ export function ConversationHeader({
    * ninguém pediu para reabrir. Oferecer uma ação que não deveria acontecer é
    * pior que não oferecer nenhuma.
    */
-  const podeDevolver = travaVigente;
+  // Plano sem atendimento automático não tem a quem devolver.
+  const podeDevolver = travaVigente && temAgente;
   /**
    * PAUSAR só aparece quando pausar é um gesto DIFERENTE de assumir.
    *
@@ -262,7 +265,7 @@ export function ConversationHeader({
           </Badge>
           {/* O aviso pertence à operação automática. O testid é contrato:
               `escalacao-ciclo.spec.ts` o clica. */}
-          {motivo !== null && (
+          {temAgente && motivo !== null && (
             <Badge
               variant="outline"
               className="h-4 max-w-full truncate px-1.5 text-[10px]"
@@ -285,7 +288,11 @@ export function ConversationHeader({
             disabled={claim.isPending}
             // O rótulo NÃO muda (é contrato: `inbox-header-nao-trava` e o dicionário de espanhol o
             // citam). Assumir também para o atendimento automático: o botão diz as duas coisas.
-            title={t("Você passa a responder esta conversa e o atendimento automático para aqui.")}
+            title={
+              temAgente
+                ? t("Você passa a responder esta conversa e o atendimento automático para aqui.")
+                : t("Você passa a responder esta conversa.")
+            }
             onClick={() =>
               claim.mutate({
                 conversation_id: conversation.id,
@@ -332,7 +339,7 @@ export function ConversationHeader({
                 </button>
               )}
               {/* A chamada usa o telefone da ficha. Grupos não representam uma pessoa para ligar. */}
-              {!conversation.is_group && c?.id && (
+              {temAgente && !conversation.is_group && c?.id && (
                 <DialButton contactId={c.id} hasPhone={!!c.phone_number} />
               )}
               {/* Videochamada (#2440): sem JITSI_SERVER_URL este botão não renderiza. */}

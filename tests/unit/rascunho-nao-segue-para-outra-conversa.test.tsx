@@ -26,7 +26,13 @@ const { ORG, CONV_A, CONV_B, DRAFT, linha } = vi.hoisted(() => {
     contact_id: `${id.slice(0, -2)}c1`,
     status: "open",
     tags: [],
-    contacts: { id: `${id.slice(0, -2)}c1`, display_name: id, name: null, phone_number: "+5511900000000", tags: [] },
+    contacts: {
+      id: `${id.slice(0, -2)}c1`,
+      display_name: id,
+      name: null,
+      phone_number: "+5511900000000",
+      tags: [],
+    },
   });
   return { ORG, CONV_A, CONV_B, DRAFT, linha };
 });
@@ -45,7 +51,9 @@ vi.mock("@/lib/api/client", () => ({ apiClient: { get: (url: string) => get(url)
 // e o composer não desmonta entre uma e outra. Com a lista vazia, a busca por id
 // desmontaria o composer no meio da troca e o caso passaria sem a correção.
 const LISTA = { data: { pages: [{ data: [linha(CONV_A), linha(CONV_B)] }] }, realtimeStatus: "ok" };
-vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({ useConversationsRealtime: () => LISTA }));
+vi.mock("@/hooks/inbox/useConversationsRealtime", () => ({
+  useConversationsRealtime: () => LISTA,
+}));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 vi.mock("@/lib/supabase/browser", () => ({
   prepareRealtimeAuthentication: vi.fn().mockResolvedValue(undefined),
@@ -62,6 +70,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({ user: { id: "u-1", role: "admin" }, activeOrg: { orgId: ORG } }),
   usePermission: () => true,
+  useActiveOrgSeguro: () => null,
 }));
 vi.mock("@/hooks/inbox/useMarkAsRead", () => ({ useMarkAsRead: () => undefined }));
 vi.mock("@/hooks/inbox/useClaimConversation", () => ({
@@ -94,7 +103,11 @@ vi.mock("@/components/inbox/Composer", async () => {
   }) {
     const [texto] = useState(initialDraft);
     return (
-      <div data-testid="composer" data-conversa={conversationId} data-faixa={rascunho ? "sim" : "nao"}>
+      <div
+        data-testid="composer"
+        data-conversa={conversationId}
+        data-faixa={rascunho ? "sim" : "nao"}
+      >
         {texto}
       </div>
     );
@@ -103,7 +116,9 @@ vi.mock("@/components/inbox/Composer", async () => {
 });
 vi.mock("@/components/inbox/ConversationHeader", () => ({ ConversationHeader: () => null }));
 vi.mock("@/components/inbox/RetentionNotice", () => ({ RetentionNotice: () => null }));
-vi.mock("@/components/inbox/InboxKeyboardShortcuts", () => ({ InboxKeyboardShortcuts: () => null }));
+vi.mock("@/components/inbox/InboxKeyboardShortcuts", () => ({
+  InboxKeyboardShortcuts: () => null,
+}));
 vi.mock("@/components/inbox/ShortcutsHelpDialog", () => ({ ShortcutsHelpDialog: () => null }));
 vi.mock("@/components/inbox/JanelaFechadaAviso", () => ({ JanelaFechadaAviso: () => null }));
 
@@ -113,7 +128,13 @@ import type { AvisoDeRascunho } from "@/lib/inbox/rascunho-sugerido";
 const TEXTO = "Oi Maria, seu boleto venceu hoje.";
 const rascunho: AvisoDeRascunho = {
   conversationId: CONV_A,
-  leitura: { estado: "sugerido", draftId: DRAFT, conversationId: CONV_A, texto: TEXTO, origem: "erp" },
+  leitura: {
+    estado: "sugerido",
+    draftId: DRAFT,
+    conversationId: CONV_A,
+    texto: TEXTO,
+    origem: "erp",
+  },
 };
 
 describe("rascunho sugerido ao trocar de conversa", () => {
@@ -131,12 +152,16 @@ describe("rascunho sugerido ao trocar de conversa", () => {
 
     // Controle positivo: sem ele, um composer que nunca recebesse o texto
     // deixaria o caso de baixo verde por não medir nada.
-    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A));
+    await waitFor(() =>
+      expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A),
+    );
     expect(screen.getByTestId("composer")).toHaveTextContent(TEXTO);
     expect(screen.getByTestId("composer")).toHaveAttribute("data-faixa", "sim");
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir B" }));
-    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_B));
+    await waitFor(() =>
+      expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_B),
+    );
     expect(screen.getByTestId("composer")).toBeEmptyDOMElement();
     expect(screen.getByTestId("composer")).not.toHaveTextContent(TEXTO);
     expect(screen.getByTestId("composer")).toHaveAttribute("data-faixa", "nao");
@@ -145,7 +170,9 @@ describe("rascunho sugerido ao trocar de conversa", () => {
     // Voltar para A dentro da inbox não ressuscita o texto: o rascunho foi
     // descartado ao sair, e só o link (que o servidor relê) o traz de novo.
     fireEvent.click(screen.getByRole("button", { name: "Abrir A" }));
-    await waitFor(() => expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A));
+    await waitFor(() =>
+      expect(screen.getByTestId("composer")).toHaveAttribute("data-conversa", CONV_A),
+    );
     expect(screen.getByTestId("composer")).not.toHaveTextContent(TEXTO);
     expect(screen.getByTestId("composer")).toHaveAttribute("data-faixa", "nao");
   });

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import type { MouseEvent } from "react";
 
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import { useT } from "@/hooks/i18n/useT";
 import { ChatCircle } from "@/lib/ui/icons";
 import type { Lead } from "@/lib/types/leads";
@@ -48,8 +49,9 @@ export function ConversaSlot({
   phone?: string | null;
 }) {
   const t = useT();
+  const temInbox = usePlanoAbre("/app/inbox");
   if (conversa === undefined) return null;
-  if (conversa === null) {
+  if (conversa === null || !temInbox) {
     // A guarda de alvo fica AQUI, antes de montar: montar o botão sem contato
     // nem telefone desenharia (e custaria router + query client) uma linha que
     // não tem o que dizer.
