@@ -22,9 +22,11 @@ vi.mock("@/hooks/financeiro/useTaxasDePagamento", () => ({
   useRotuloDaForma: () => (f: string) => f,
   useTaxasDePagamento: () => ({ data: [] }),
 }));
-vi.mock("@/components/vendas/AbrirOportunidade", () => ({
-  AbrirOportunidade: ({ leadId }: { leadId: string }) => <p>venda {leadId}</p>,
+const vendas = vi.hoisted(() => ({
+  pedirNovaVenda: vi.fn(),
+  pedirPagamentoDaOportunidade: vi.fn(),
 }));
+vi.mock("@/lib/vendas-cliente", () => vendas);
 vi.mock("./EditarLancamento", () => ({ EditarLancamento: () => null }));
 vi.mock("./GerirParcela", () => ({
   GerirParcela: ({ l }: { l: { id: string } | null }) => (l ? <p>parcela {l.id}</p> : null),
@@ -127,8 +129,10 @@ describe("Finanças › Clientes", () => {
     ]);
     fireEvent.click(within(filhas()[1]!).getByRole("button", { name: /Parcela 2 de 2/ }));
     expect(screen.getByText("parcela a2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir a venda" }));
-    expect(screen.getByText("venda v1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Editar a venda" }));
+    expect(vendas.pedirPagamentoDaOportunidade).toHaveBeenCalledWith("v1");
+    fireEvent.click(screen.getByRole("button", { name: "Nova venda para este cliente" }));
+    expect(vendas.pedirNovaVenda).toHaveBeenCalledWith({ cliente: { id: "ana", nome: "Ana" } });
   });
 
   it("a aba de mensalidades mostra só quem tem mensalidade", async () => {

@@ -19,11 +19,6 @@ import { CelulaDeCaixa } from "@/components/motor/CelulaDeCaixa";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import { TabelaDoMotor, type ColunaDoMotor } from "@/components/motor/TabelaDoMotor";
-import {
-  DialogoDaVenda,
-  type ClienteOpcao,
-  type DadosDaVenda,
-} from "@/components/vendas/DialogoDaVenda";
 import { SeletorDaFormaDePagamento } from "@/components/vendas/SeletorDaFormaDePagamento";
 import { useRotuloDaForma } from "@/hooks/financeiro/useTaxasDePagamento";
 import { useT } from "@/hooks/i18n/useT";
@@ -39,6 +34,7 @@ import { LoseLeadDialog } from "@/components/kanban/LoseLeadDialog";
 import { CirculoDeRecebida } from "@/components/vendas/CirculoDeRecebida";
 import { recebeuNoMes, recorteDoMes, resumoDaVenda } from "@/lib/vendas-tabela";
 import { apiClient } from "@/lib/api/client";
+import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { aplicarConsulta, type CampoConsultavel } from "@/lib/motor/consulta";
 import { proximaOrdenacao } from "@/lib/motor/ordenar-por-coluna";
@@ -237,8 +233,6 @@ export function VendasCRM() {
   const [destaque, setDestaque] = useState<
     null | "recebido" | "areceber" | "interesse" | "fechadas"
   >(null);
-  // A venda aberta pelo título: só a página da venda (a oportunidade se abre em Oportunidades).
-  const [vendaAberta, setVendaAberta] = useState<Venda | null>(null);
   const [cancelando, setCancelando] = useState<Venda | null>(null);
   const [mes, setMes] = useState(() => new Date().toISOString().slice(0, 7));
 
@@ -250,21 +244,6 @@ export function VendasCRM() {
   });
 
   const recarregar = () => queryClient.invalidateQueries({ queryKey: ["vendas"] });
-  const salvar = useMutation({
-    mutationFn: async (v: DadosDaVenda) => {
-      const { id, contact_id, ...resto } = v;
-      return id
-        ? apiClient.patch(`/api/v1/vendas/${id}`, resto)
-        : apiClient.post("/api/v1/vendas", { contact_id, currency: "BRL", ...resto });
-    },
-    onSuccess: recarregar,
-    onError: showApiError,
-  });
-  const apagar = useMutation({
-    mutationFn: (id: string) => apiClient.delete(`/api/v1/vendas/${id}`),
-    onSuccess: recarregar,
-    onError: showApiError,
-  });
   const mudarStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: StatusDaVenda }) =>
       apiClient.patch(`/api/v1/vendas/${id}`, { status }),
@@ -390,7 +369,7 @@ export function VendasCRM() {
       celula: (v) => (
         <button
           type="button"
-          onClick={() => setVendaAberta(v)}
+          onClick={() => pedirPagamentoDaOportunidade(v.id)}
           title={t("Abrir a venda")}
           className="block w-full min-w-0 px-2 text-left hover:underline"
         >
@@ -1190,30 +1169,6 @@ export function VendasCRM() {
         }
       />
 
-      {vendaAberta ? (
-        <DialogoDaVenda
-          key={vendaAberta.id}
-          modo="venda"
-          venda={vendaAberta}
-          contatoInicial={{
-            contact_id: vendaAberta.contact_id,
-            nome: vendaAberta.cliente?.nome ?? "",
-          }}
-          clientes={[]}
-          aoFechar={() => setVendaAberta(null)}
-          aoSalvar={async (v: DadosDaVenda) => {
-            try {
-              const { id, contact_id: _contato, ...resto } = v;
-              await apiClient.patch(`/api/v1/vendas/${id ?? vendaAberta.id}`, resto);
-              await queryClient.invalidateQueries();
-              return true;
-            } catch (e) {
-              showApiError(e);
-              return false;
-            }
-          }}
-        />
-      ) : null}
       {cancelando && cancelando.pipeline_id ? (
         <LoseLeadDialog
           open

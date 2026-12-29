@@ -50,8 +50,21 @@ import { CobrancasDaMeta } from "./MetaCobrancas";
 import { LancamentoItem } from "./LancamentoItem";
 import { descreverFatura } from "./comuns";
 import { EditarLancamento } from "./EditarLancamento";
+import { AlternarFaturas, FaturasDasVendas } from "./FaturasDasVendas";
 
+/** A pagar (`?ver=cartoes`) ou a receber (`?ver=vendas`). Sem cartão, abre no que tem: as vendas. */
 export function Faturas() {
+  const [params] = useSearchParams();
+  const { contas } = useFinancas();
+  const ver =
+    params.get("ver") ??
+    (contas.some((c) => c.tipo === "cartao" && c.ativa) || params.get("cartao")
+      ? "cartoes"
+      : "vendas");
+  return ver === "vendas" ? <FaturasDasVendas /> : <FaturasDosCartoes />;
+}
+
+function FaturasDosCartoes() {
   const { contas, conta, categoria } = useFinancas();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -139,6 +152,7 @@ export function Faturas() {
         <div className="fi-capa">
           <h1 className="t-display">Faturas</h1>
         </div>
+        <AlternarFaturas ver="cartoes" />
         <Card>
           <EmptyState
             icon={<CreditCard size={30} />}
@@ -228,7 +242,13 @@ export function Faturas() {
   return (
     <Page wide>
       <div className="titulo-com-seletor fi-capa">
-        <h1 className="t-display">Faturas</h1>
+        <div className="min-w-0">
+          <h1 className="t-display">Faturas</h1>
+          <p className="t-body-sm" data-testid="datas-fatura">
+            <strong>{descreverFatura(mes, cartao.dia_fechamento, cartao.dia_vencimento)}</strong> ·
+            a fatura leva o nome do mês em que é paga
+          </p>
+        </div>
         <div
           className="fi-row fi-row--wrap seletores-topo"
           style={{ alignItems: "flex-end" }}
@@ -246,14 +266,7 @@ export function Faturas() {
           </Field>
         </div>
       </div>
-      <p
-        className="t-body-sm"
-        style={{ textAlign: "center", margin: 0 }}
-        data-testid="datas-fatura"
-      >
-        <strong>{descreverFatura(mes, cartao.dia_fechamento, cartao.dia_vencimento)}</strong>
-        <span className="t-muted"> · a fatura leva o nome do mês em que é paga</span>
-      </p>
+      <AlternarFaturas ver="cartoes" />
 
       <CobrancasDaMeta />
 

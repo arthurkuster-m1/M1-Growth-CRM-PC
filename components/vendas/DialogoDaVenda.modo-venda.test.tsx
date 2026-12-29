@@ -21,8 +21,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
-  useAuth: () => ({ user: { is_platform_admin: false }, activeOrg: { orgId: "org-1", role: "admin" } }),
+  useAuth: () => ({
+    user: { is_platform_admin: false },
+    activeOrg: { orgId: "org-1", role: "admin" },
+  }),
   useActiveOrgSeguro: () => null,
+  useAuthOpcional: () => null,
   usePermission: () => true,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
@@ -70,8 +74,8 @@ describe("página da venda × página da oportunidade", () => {
   it("modo venda: título, status, produtos, pagamento e anotações — e nada da oportunidade", () => {
     abrir("venda");
     expect(screen.getByLabelText("Título da oportunidade")).toBeTruthy();
-    expect(screen.getByText("Status da venda")).toBeTruthy();
-    expect(screen.getByText("Produtos e ticket médio")).toBeTruthy();
+    expect(screen.getByText("Quem vendeu")).toBeTruthy();
+    expect(screen.getByText("O que foi vendido")).toBeTruthy();
     expect(screen.getByText("Pagamento")).toBeTruthy();
     expect(screen.getByText("Anotações da oportunidade")).toBeTruthy();
     // o que é da oportunidade não aparece

@@ -29,10 +29,16 @@ export function GerirParcela({
   l,
   aoFechar,
   aoAbrirVenda,
+  aoGravar,
+  aoAjustar,
 }: {
   l: LinhaDeParcela | null;
   aoFechar: () => void;
   aoAbrirVenda: (vendaId: string) => void;
+  /** Para as telas cuja lista não se atualiza sozinha. */
+  aoGravar?: () => void;
+  /** Leva à conta, à categoria e à anotação do lançamento. */
+  aoAjustar?: () => void;
 }) {
   return (
     <Sheet open={!!l} onClose={aoFechar} title={l?.venda.cliente ?? "Parcela"}>
@@ -42,6 +48,8 @@ export function GerirParcela({
           l={l}
           aoFechar={aoFechar}
           aoAbrirVenda={aoAbrirVenda}
+          aoGravar={aoGravar}
+          aoAjustar={aoAjustar}
         />
       )}
     </Sheet>
@@ -52,10 +60,14 @@ function Conteudo({
   l,
   aoFechar,
   aoAbrirVenda,
+  aoGravar,
+  aoAjustar,
 }: {
   l: LinhaDeParcela;
   aoFechar: () => void;
   aoAbrirVenda: (vendaId: string) => void;
+  aoGravar?: () => void;
+  aoAjustar?: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -77,6 +89,7 @@ function Conteudo({
       // A mesma parcela aparece na venda, nos Lançamentos e no aviso da Central.
       await qc.invalidateQueries();
       toast(feito);
+      aoGravar?.();
       aoFechar();
     } catch (e) {
       setErro((e as Error).message);
@@ -212,8 +225,13 @@ function Conteudo({
         </Button>
       ) : null}
       <Button block variant="secondary" onClick={() => aoAbrirVenda(l.venda.id)}>
-        Abrir a venda
+        Editar a venda inteira
       </Button>
+      {aoAjustar ? (
+        <Button block variant="ghost" onClick={aoAjustar}>
+          Ajustar conta e categoria
+        </Button>
+      ) : null}
     </div>
   );
 }

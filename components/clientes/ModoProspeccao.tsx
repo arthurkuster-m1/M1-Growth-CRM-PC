@@ -6,9 +6,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { AgendarNaProspeccao } from "@/components/clientes/AgendarNaProspeccao";
 import { BotaoWhatsApp } from "@/components/clientes/BotaoWhatsApp";
 import { useAbordagensDasCampanhas } from "@/components/clientes/ConfigDaProspeccaoDialog";
+import { ComentarioRapido } from "@/components/clientes/ComentarioRapido";
 import { ConfirmarDataDaProximaAcao } from "@/components/clientes/ConfirmarDataDaProximaAcao";
+import { CampoInline } from "@/components/contacts/ficha/CampoInline";
+import { telefoneE164 } from "@/components/leads/FichaDoLead";
 import { CampoDeData } from "@/components/motor/CalendarioDePeriodo";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { SeletorDeOpcao, type OpcaoDoSeletor } from "@/components/motor/SeletorDeOpcao";
@@ -22,6 +26,7 @@ import {
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoMeio } from "@/components/marketing/campanhas/rotulos";
+import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { atrasoEmDias, type PassoDeHoje } from "@/lib/cadencia/hoje";
 import { aplicarResultadoRapido } from "@/lib/leads/aplicar-resultado-rapido";
 import type { ConfigDaProspeccao } from "@/lib/leads/config-de-prospeccao";
@@ -31,7 +36,15 @@ import {
   type ResultadoDaProspeccao,
 } from "@/lib/leads/config-de-prospeccao";
 import { somarDiasUteis } from "@/lib/leads/resultados-rapidos";
-import { InstagramLogo, Phone } from "@/lib/ui/icons";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarPlus,
+  CaretDown,
+  Check,
+  InstagramLogo,
+  Phone,
+} from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface LeadDaProspeccao {
@@ -45,6 +58,7 @@ export interface LeadDaProspeccao {
   nome: string;
   titulo: string;
   telefone: string | null;
+  email: string | null;
   instagram: string | null;
   conversaId: string | null;
   produto: string;
@@ -71,10 +85,13 @@ const MEIO_DO_TIPO = {
  * resultado da ligação registra na linha do tempo (quem atendeu precisa dizer o que foi
  * conversado) e a tela FICA no mesmo lead, para definir a próxima ação antes de seguir.
  *
- * Atalhos: 1–6 resultado · → ou N próximo · ← ou P anterior.
+ * No alto, sempre: status, telefone, e-mail e o comentário de uma linha. Embaixo, fixa, a barra
+ * verde de Voltar e Avançar.
+ *
+ * Atalhos: 1–9 resultado · → ou N próximo · ← ou P anterior.
  */
 export function ModoProspeccao({
-  itens,
+  itens: itensDaLista,
   config,
   etapasDe,
   aoMoverEtapa,
@@ -99,6 +116,10 @@ export function ModoProspeccao({
   const t = useT();
   const temInbox = usePlanoAbre("/app/inbox");
   const qc = useQueryClient();
+  // A ordem é a de quando a sessão começou: registrar um resultado tira o lead da fila "Ligar
+  // hoje", mas não pode trocar o lead que está na tela.
+  const [aoComecar] = useState(itensDaLista);
+  const itens = aoComecar.map((i) => itensDaLista.find((x) => x.chave === i.chave) ?? i);
   const [idx, setIdx] = useState(0);
   const [salvos, setSalvos] = useState<Record<string, Partial<LeadDaProspeccao>>>({});
   const base = itens[idx];
@@ -109,6 +130,7 @@ export function ModoProspeccao({
   const [resultadoDoRetorno, setResultadoDoRetorno] = useState<Resultado | null>(null);
   const [dataDoRetorno, setDataDoRetorno] = useState(somarDiasUteis(hojeIso(), 1));
   const [ocupado, setOcupado] = useState(false);
+  const [agendando, setAgendando] = useState<Resultado | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [pedindo, setPedindo] = useState<{ r: Resultado; data?: string } | null>(null);
   const [textoDoResultado, setTextoDoResultado] = useState("");
@@ -201,6 +223,10 @@ export function ModoProspeccao({
   }
 
   function iniciar(r: Resultado, data?: string) {
+    if (r.agenda && !data) {
+      setAgendando(r);
+      return;
+    }
     if (r.pedeData && !data) {
       setResultadoDoRetorno(r);
       setRetornoAberto(true);
@@ -228,7 +254,7 @@ export function ModoProspeccao({
         )
       )
         return;
-      if (pedindo || confirmando !== null) return;
+      if (pedindo || agendando || confirmando !== null) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const n = Number(e.key);
       if (n >= 1 && n <= resultadosAtivos.length) {
@@ -245,6 +271,24 @@ export function ModoProspeccao({
     document.addEventListener("keydown", aoTecla);
     return () => document.removeEventListener("keydown", aoTecla);
   });
+
+  /** Telefone e e-mail do cliente, no próprio lugar. */
+  async function gravarContato(
+    patch: { phone_number: string } | { email: string },
+    naTela: Partial<LeadDaProspeccao>,
+  ) {
+    if (!item) return false;
+    try {
+      await apiClient.patch(`/api/v1/contacts/${item.contactId}`, patch);
+      setSalvos((o) => ({ ...o, [item.chave]: { ...o[item.chave], ...naTela } }));
+      await qc.invalidateQueries({ queryKey: ["clientes"] });
+      void qc.invalidateQueries({ queryKey: ["contact", item.contactId] });
+      return true;
+    } catch (e) {
+      showApiError(e);
+      return false;
+    }
+  }
 
   async function salvarComentarios() {
     if (!item || comentarios.trim() === item.comentarios.trim()) return;
@@ -273,7 +317,10 @@ export function ModoProspeccao({
 
   const digitos = (item.telefone ?? "").replace(/\D/g, "");
   const botao =
-    "h-9 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-50";
+    "h-11 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-secondary disabled:opacity-50 sm:h-10";
+  const verde =
+    "inline-flex h-12 min-w-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40";
+  const ultimo = idx >= itens.length - 1;
   const etapas = etapasDe(item.funilId);
   const etapaAtual = etapas.find((e) => e.id === (salvos[item.chave]?.etapaId ?? item.etapaId));
   const insta = item.instagram && /^https?:\/\//i.test(item.instagram) ? item.instagram : null;
@@ -281,269 +328,295 @@ export function ModoProspeccao({
   return (
     <>
       <Dialog open onOpenChange={(a) => !a && aoFechar()}>
-        <DialogContent className="max-h-[92vh] max-w-3xl gap-4 overflow-y-auto p-5 sm:rounded-2xl">
-          <div className="grid gap-2 pr-8">
-            <p className="text-sm font-semibold whitespace-nowrap">
-              {t("Modo prospecção")} · {idx + 1} {t("de")} {itens.length}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={anterior}
-                disabled={idx === 0}
-                className={cn(botao, "whitespace-nowrap")}
-              >
-                ← {t("Anterior")}
-              </button>
-              <button
-                type="button"
-                onClick={proximo}
-                disabled={idx >= itens.length - 1}
-                className={cn(botao, "whitespace-nowrap")}
-              >
-                {t("Próximo")} →
-              </button>
-            </div>
-          </div>
-
-          <section className="grid gap-3 rounded-2xl border p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <DialogTitle className="text-lg font-semibold break-words">
-                  {item.titulo}
-                </DialogTitle>
-                <DialogDescription className="text-sm break-words">
-                  {item.funilNome} · {item.nome}
-                </DialogDescription>
-              </div>
-              {etapas.length > 0 ? (
-                <div className="w-48 shrink-0">
-                  <SeletorDeOpcao
-                    opcoes={etapas}
-                    valorId={etapaAtual?.id}
-                    podeEditar
-                    rotulo={t("Etapa no funil")}
-                    aoEscolher={(id) => {
-                      if (id === etapaAtual?.id) return;
-                      setSalvos((o) => ({ ...o, [item.chave]: { ...o[item.chave], etapaId: id } }));
-                      aoMoverEtapa(item, id);
-                    }}
-                  >
-                    <Etiqueta ponto cor={etapaAtual?.cor ?? "gray"}>
-                      {etapaAtual?.rotulo ?? "—"}
-                    </Etiqueta>
-                  </SeletorDeOpcao>
+        <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl p-0">
+          <p className="border-b px-4 py-3 pr-12 text-sm font-semibold sm:px-5">
+            {t("Modo prospecção")} · {idx + 1} {t("de")} {itens.length}
+          </p>
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto p-3 sm:gap-4 sm:p-5">
+            <section className="grid gap-3 rounded-2xl border bg-card p-3 sm:p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-semibold break-words">
+                    {item.titulo}
+                  </DialogTitle>
+                  <DialogDescription className="text-sm break-words">
+                    {item.funilNome} · {item.nome}
+                  </DialogDescription>
                 </div>
-              ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {p.telefone && item.telefone ? (
-                <span className="inline-flex h-10 items-center rounded-xl bg-secondary px-3 text-sm font-semibold tabular-nums">
-                  {item.telefone}
-                </span>
-              ) : null}
-              {p.ligar && item.telefone ? (
-                <a
-                  href={`tel:${item.telefone}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
-                >
-                  <Phone size={16} aria-hidden />
-                  {t("Ligar")}
-                </a>
-              ) : null}
-              {p.whatsapp && digitos ? (
-                <BotaoWhatsApp
-                  telefone={item.telefone}
-                  dados={{
-                    nome: item.nome,
-                    produto: item.produto,
-                    campanha: item.campanha,
-                    responsavel: item.responsavel,
-                  }}
-                  className="mx-0"
-                />
-              ) : null}
-              {p.instagram && insta ? (
-                <a
-                  href={insta}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(botao, "inline-flex items-center gap-1.5")}
-                >
-                  <InstagramLogo size={14} aria-hidden />
-                  Instagram
-                </a>
-              ) : null}
-              {p.inbox && temInbox && item.conversaId ? (
-                <Link
-                  href={`/app/inbox?id=${item.conversaId}`}
-                  className={botao + " inline-flex items-center"}
-                >
-                  {t("Abrir no Inbox")}
-                </Link>
-              ) : null}
-              {p.ficha && !fichaUnica ? (
-                <Link
-                  href={`/app/contacts/${item.contactId}`}
-                  className={botao + " inline-flex items-center"}
-                >
-                  {t("Ficha do lead")}
-                </Link>
-              ) : null}
-              <button type="button" onClick={() => aoAbrirOportunidade(item)} className={botao}>
-                {fichaUnica ? t("Abrir ficha") : t("Abrir oportunidade")}
-              </button>
-            </div>
-            {p.tentativas || (p.melhorHorario && melhor.data) ? (
-              <p className="text-xs text-muted-foreground">
-                {p.tentativas
-                  ? item.tentativas === 0
-                    ? t("Nenhuma tentativa de ligação ainda.")
-                    : `${item.tentativas} ${item.tentativas === 1 ? t("tentativa") : t("tentativas")}`
-                  : ""}
-                {p.melhorHorario && melhor.data
-                  ? ` · ${t("melhor horário para ligar:")} ${melhor.data.faixa} (${melhor.data.base} ${t("sinais")})`
-                  : ""}
-              </p>
-            ) : null}
-          </section>
-
-          {passoDaCadencia ? (
-            <section className="grid gap-1 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
-              <p className="font-semibold">
-                {t("Cadência")} · {t("passo")} {passoDaCadencia.passo} {t("de")}{" "}
-                {passoDaCadencia.total}
-                {" · "}
-                {rotuloDoMeio(t, passoDaCadencia.medium)}
-                {atrasoDaCadencia > 0 ? (
-                  <span className="ml-2 font-normal text-error-fg">
-                    {atrasoDaCadencia}{" "}
-                    {atrasoDaCadencia === 1 ? t("dia de atraso") : t("dias de atraso")}
-                  </span>
-                ) : null}
-              </p>
-              {passoDaCadencia.nota ? (
-                <p className="text-muted-foreground">{passoDaCadencia.nota}</p>
-              ) : null}
-              {passoDaCadencia.abordagem ? (
-                <details>
-                  <summary className="cursor-pointer font-medium">
-                    {t("Abordagem do passo")}: {passoDaCadencia.abordagem.name}
-                  </summary>
-                  <div className="mt-2 grid gap-2">
-                    {passoDaCadencia.abordagem.hook ? (
-                      <p>
-                        <strong>{t("Gancho:")}</strong> {passoDaCadencia.abordagem.hook}
-                      </p>
-                    ) : null}
-                    {passoDaCadencia.abordagem.script ? (
-                      <p className="whitespace-pre-wrap">
-                        {aplicarVariaveis(passoDaCadencia.abordagem.script, {
-                          nome: item.nome,
-                          produto: item.produto,
-                          campanha: item.campanha,
-                          responsavel: item.responsavel,
-                        })}
-                      </p>
-                    ) : null}
+                {etapas.length > 0 ? (
+                  <div className="grid w-full shrink-0 gap-1 sm:w-60 [&>button]:min-h-11 [&>button]:rounded-xl [&>button]:border [&>button]:px-3">
+                    <span className="text-sm text-muted-foreground">{t("Status")}</span>
+                    <SeletorDeOpcao
+                      opcoes={etapas}
+                      valorId={etapaAtual?.id}
+                      podeEditar
+                      rotulo={t("Status (etapa no funil)")}
+                      aoEscolher={(id) => {
+                        if (id === etapaAtual?.id) return;
+                        setSalvos((o) => ({
+                          ...o,
+                          [item.chave]: { ...o[item.chave], etapaId: id },
+                        }));
+                        aoMoverEtapa(item, id);
+                      }}
+                    >
+                      <Etiqueta ponto cor={etapaAtual?.cor ?? "gray"}>
+                        {etapaAtual?.rotulo ?? "—"}
+                      </Etiqueta>
+                      <CaretDown size={14} aria-hidden className="ml-auto text-muted-foreground" />
+                    </SeletorDeOpcao>
                   </div>
-                </details>
-              ) : null}
-            </section>
-          ) : null}
-
-          {abordagem ? (
-            <details className="rounded-2xl border px-4 py-2">
-              <summary className="cursor-pointer text-sm font-semibold">
-                {t("Abordagem")}: {abordagem.name}
-              </summary>
-              <div className="mt-2 grid gap-2 pb-2 text-sm">
-                {abordagem.hook ? (
-                  <p>
-                    <strong>{t("Gancho:")}</strong> {abordagem.hook}
-                  </p>
                 ) : null}
-                {abordagem.script ? (
-                  <p className="whitespace-pre-wrap">
-                    {aplicarVariaveis(abordagem.script, {
+              </div>
+
+              <div key={item.chave} className="grid gap-2 sm:grid-cols-2">
+                <div className="grid min-h-16 min-w-0 content-center rounded-xl border px-3 py-1.5">
+                  <span className="text-sm text-muted-foreground">{t("Telefone")}</span>
+                  <CampoInline
+                    valor={item.telefone ? phoneForDisplay(item.telefone) : ""}
+                    placeholder={t("Adicionar telefone")}
+                    rotulo={t("Telefone")}
+                    type="tel"
+                    inputMode="tel"
+                    classeDoTexto="text-base font-semibold tabular-nums"
+                    aoSalvar={(novo) => {
+                      const fone = telefoneE164(novo);
+                      return fone
+                        ? gravarContato({ phone_number: fone }, { telefone: fone })
+                        : false;
+                    }}
+                  />
+                </div>
+                <div className="grid min-h-16 min-w-0 content-center rounded-xl border px-3 py-1.5">
+                  <span className="text-sm text-muted-foreground">{t("E-mail")}</span>
+                  <CampoInline
+                    valor={item.email ?? ""}
+                    placeholder={t("Adicionar e-mail")}
+                    rotulo={t("E-mail")}
+                    type="email"
+                    inputMode="email"
+                    classeDoTexto="text-base break-all"
+                    aoSalvar={(novo) =>
+                      novo ? gravarContato({ email: novo }, { email: novo }) : false
+                    }
+                  />
+                </div>
+              </div>
+
+              <ComentarioRapido
+                valor={comentarios}
+                aoMudar={setComentarios}
+                aoSair={() => void salvarComentarios()}
+              />
+
+              <div className="flex flex-wrap items-center gap-2">
+                {p.ligar && item.telefone ? (
+                  <a
+                    href={`tel:${item.telefone}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground sm:h-10"
+                  >
+                    <Phone size={16} aria-hidden />
+                    {t("Ligar")}
+                  </a>
+                ) : null}
+                {p.whatsapp && digitos ? (
+                  <BotaoWhatsApp
+                    telefone={item.telefone}
+                    dados={{
                       nome: item.nome,
                       produto: item.produto,
                       campanha: item.campanha,
                       responsavel: item.responsavel,
-                    })}
-                  </p>
-                ) : null}
-                {abordagem.follow_up ? (
-                  <p className="whitespace-pre-wrap text-muted-foreground">
-                    <strong>{t("Follow-up:")}</strong> {abordagem.follow_up}
-                  </p>
-                ) : null}
-              </div>
-            </details>
-          ) : null}
-
-          <section className="grid gap-2 rounded-2xl border p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                {t("Resultado")}
-              </p>
-              {registrado[item.chave] ? (
-                <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-700 dark:text-green-300">
-                  {t("Registrado")}: {registrado[item.chave]} — {t("defina a próxima ação abaixo")}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {resultadosAtivos.map((r, i) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  disabled={ocupado}
-                  onClick={() => iniciar(r)}
-                  className={cn(botao, r.perde && "text-error-fg")}
-                >
-                  <kbd className="mr-1.5 rounded-md border px-1 text-[10px] text-muted-foreground">
-                    {i + 1}
-                  </kbd>
-                  {t(r.rotulo)}
-                </button>
-              ))}
-            </div>
-            {retornoAberto ? (
-              <div className="flex flex-wrap items-end gap-2 rounded-xl bg-secondary/50 p-3">
-                <div className="grid gap-1">
-                  <span className="text-xs text-muted-foreground">
-                    {t("Retornar a ligação em")}
-                  </span>
-                  <CampoDeData
-                    valor={dataDoRetorno}
-                    aoMudar={setDataDoRetorno}
-                    rotulo={t("Data do retorno")}
-                    limpavel={false}
+                    }}
+                    className="mx-0"
                   />
-                </div>
-                <button
-                  type="button"
-                  disabled={ocupado || !dataDoRetorno}
-                  onClick={() => {
-                    const r = resultadoDoRetorno;
-                    setRetornoAberto(false);
-                    if (r) iniciar(r, dataDoRetorno);
-                  }}
-                  className="h-9 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-                >
-                  {t("Continuar")}
+                ) : null}
+                {p.instagram && insta ? (
+                  <a
+                    href={insta}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(botao, "inline-flex items-center gap-1.5")}
+                  >
+                    <InstagramLogo size={14} aria-hidden />
+                    Instagram
+                  </a>
+                ) : null}
+                {p.inbox && temInbox && item.conversaId ? (
+                  <Link
+                    href={`/app/inbox?id=${item.conversaId}`}
+                    className={botao + " inline-flex items-center"}
+                  >
+                    {t("Abrir no Inbox")}
+                  </Link>
+                ) : null}
+                {p.ficha && !fichaUnica ? (
+                  <Link
+                    href={`/app/contacts/${item.contactId}`}
+                    className={botao + " inline-flex items-center"}
+                  >
+                    {t("Ficha do lead")}
+                  </Link>
+                ) : null}
+                <button type="button" onClick={() => aoAbrirOportunidade(item)} className={botao}>
+                  {fichaUnica ? t("Abrir ficha") : t("Abrir oportunidade")}
                 </button>
               </div>
-            ) : null}
-          </section>
+              {p.tentativas || (p.melhorHorario && melhor.data) ? (
+                <p className="text-sm text-muted-foreground">
+                  {p.tentativas
+                    ? item.tentativas === 0
+                      ? t("Nenhuma tentativa de ligação ainda.")
+                      : `${item.tentativas} ${item.tentativas === 1 ? t("tentativa") : t("tentativas")}`
+                    : ""}
+                  {p.melhorHorario && melhor.data
+                    ? ` · ${t("melhor horário para ligar:")} ${melhor.data.faixa} (${melhor.data.base} ${t("sinais")})`
+                    : ""}
+                </p>
+              ) : null}
+            </section>
 
-          {p.proximaAcao || p.comentarios ? (
-            <section className="grid gap-3 rounded-2xl border p-4">
-              {p.proximaAcao ? (
+            {passoDaCadencia ? (
+              <section className="grid gap-1 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+                <p className="font-semibold">
+                  {t("Cadência")} · {t("passo")} {passoDaCadencia.passo} {t("de")}{" "}
+                  {passoDaCadencia.total}
+                  {" · "}
+                  {rotuloDoMeio(t, passoDaCadencia.medium)}
+                  {atrasoDaCadencia > 0 ? (
+                    <span className="ml-2 font-normal text-error-fg">
+                      {atrasoDaCadencia}{" "}
+                      {atrasoDaCadencia === 1 ? t("dia de atraso") : t("dias de atraso")}
+                    </span>
+                  ) : null}
+                </p>
+                {passoDaCadencia.nota ? (
+                  <p className="text-muted-foreground">{passoDaCadencia.nota}</p>
+                ) : null}
+                {passoDaCadencia.abordagem ? (
+                  <details>
+                    <summary className="cursor-pointer font-medium">
+                      {t("Abordagem do passo")}: {passoDaCadencia.abordagem.name}
+                    </summary>
+                    <div className="mt-2 grid gap-2">
+                      {passoDaCadencia.abordagem.hook ? (
+                        <p>
+                          <strong>{t("Gancho:")}</strong> {passoDaCadencia.abordagem.hook}
+                        </p>
+                      ) : null}
+                      {passoDaCadencia.abordagem.script ? (
+                        <p className="whitespace-pre-wrap">
+                          {aplicarVariaveis(passoDaCadencia.abordagem.script, {
+                            nome: item.nome,
+                            produto: item.produto,
+                            campanha: item.campanha,
+                            responsavel: item.responsavel,
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
+                  </details>
+                ) : null}
+              </section>
+            ) : null}
+
+            {abordagem ? (
+              <details className="rounded-2xl border bg-card px-4 py-2">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  {t("Abordagem")}: {abordagem.name}
+                </summary>
+                <div className="mt-2 grid gap-2 pb-2 text-sm">
+                  {abordagem.hook ? (
+                    <p>
+                      <strong>{t("Gancho:")}</strong> {abordagem.hook}
+                    </p>
+                  ) : null}
+                  {abordagem.script ? (
+                    <p className="whitespace-pre-wrap">
+                      {aplicarVariaveis(abordagem.script, {
+                        nome: item.nome,
+                        produto: item.produto,
+                        campanha: item.campanha,
+                        responsavel: item.responsavel,
+                      })}
+                    </p>
+                  ) : null}
+                  {abordagem.follow_up ? (
+                    <p className="whitespace-pre-wrap text-muted-foreground">
+                      <strong>{t("Follow-up:")}</strong> {abordagem.follow_up}
+                    </p>
+                  ) : null}
+                </div>
+              </details>
+            ) : null}
+
+            <section className="grid gap-2 rounded-2xl border bg-card p-3 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {t("Resultado")}
+                </p>
+                {registrado[item.chave] ? (
+                  <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-700 dark:text-green-300">
+                    {t("Registrado")}: {registrado[item.chave]}
+                    {item.proximaAcao ? "" : ` — ${t("defina a próxima ação abaixo")}`}
+                  </span>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                {resultadosAtivos.map((r, i) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => iniciar(r)}
+                    className={cn(
+                      botao,
+                      "inline-flex items-center max-sm:h-auto max-sm:min-h-11 max-sm:py-1.5 max-sm:text-left",
+                      r.perde && "text-error-fg",
+                      r.agenda && "border-primary bg-primary/10 text-primary hover:bg-primary/20",
+                    )}
+                  >
+                    <kbd className="mr-1.5 rounded-md border px-1 text-[10px] text-muted-foreground">
+                      {i + 1}
+                    </kbd>
+                    {r.agenda ? <CalendarPlus size={16} aria-hidden className="mr-1.5" /> : null}
+                    {t(r.rotulo)}
+                  </button>
+                ))}
+              </div>
+              {retornoAberto ? (
+                <div className="flex flex-wrap items-end gap-2 rounded-xl bg-secondary/50 p-3">
+                  <div className="grid gap-1">
+                    <span className="text-xs text-muted-foreground">
+                      {t("Retornar a ligação em")}
+                    </span>
+                    <CampoDeData
+                      valor={dataDoRetorno}
+                      aoMudar={setDataDoRetorno}
+                      rotulo={t("Data do retorno")}
+                      limpavel={false}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={ocupado || !dataDoRetorno}
+                    onClick={() => {
+                      const r = resultadoDoRetorno;
+                      setRetornoAberto(false);
+                      if (r) iniciar(r, dataDoRetorno);
+                    }}
+                    className="h-9 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                  >
+                    {t("Continuar")}
+                  </button>
+                </div>
+              ) : null}
+            </section>
+
+            {p.proximaAcao ? (
+              <section className="grid gap-3 rounded-2xl border bg-card p-3 sm:p-4">
                 <label className="grid gap-1">
                   <span className="text-xs text-muted-foreground">{t("Próxima ação")}</span>
                   <input
@@ -555,7 +628,7 @@ export function ModoProspeccao({
                       if (passo.trim() !== item.proximaAcao.trim()) setConfirmando(passo.trim());
                     }}
                     placeholder={t("Ex.: Ligar na terça com a proposta")}
-                    className="h-10 w-full rounded-xl border bg-card px-3 text-sm outline-hidden focus:border-primary/60"
+                    className="h-11 w-full rounded-xl border bg-card px-3 text-base outline-hidden focus:border-primary/60 sm:text-sm"
                   />
                   <span className="text-xs text-muted-foreground">
                     {item.proximaAcaoEm
@@ -563,24 +636,43 @@ export function ModoProspeccao({
                       : t("Sem data marcada.")}
                   </span>
                 </label>
-              ) : null}
-              {p.comentarios ? (
-                <label className="grid gap-1">
-                  <span className="text-xs text-muted-foreground">{t("Comentários")}</span>
-                  <textarea
-                    rows={4}
-                    value={comentarios}
-                    onChange={(e) => setComentarios(e.target.value)}
-                    onBlur={() => void salvarComentarios()}
-                    placeholder={t("Anotações rápidas sobre esta oportunidade…")}
-                    className="w-full rounded-xl border bg-card px-3 py-2 text-sm outline-hidden focus:border-primary/60"
-                  />
-                </label>
-              ) : null}
-            </section>
-          ) : null}
+              </section>
+            ) : null}
+          </div>
+
+          <div
+            data-testid="barra-da-prospeccao"
+            className="grid shrink-0 grid-cols-2 gap-2 border-t bg-card p-3 sm:gap-3 sm:px-5"
+          >
+            <button type="button" onClick={anterior} disabled={idx === 0} className={verde}>
+              <ArrowLeft size={18} weight="bold" aria-hidden />
+              {t("Voltar")}
+            </button>
+            <button type="button" onClick={ultimo ? aoFechar : proximo} className={verde}>
+              {ultimo ? t("Concluir") : t("Avançar")}
+              {ultimo ? (
+                <Check size={18} weight="bold" aria-hidden />
+              ) : (
+                <ArrowRight size={18} weight="bold" aria-hidden />
+              )}
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
+
+      {agendando ? (
+        <AgendarNaProspeccao
+          contactId={item.contactId}
+          leadId={item.leadId}
+          conversationId={item.conversaId}
+          aoFechar={() => setAgendando(null)}
+          aoMarcar={(dia) => {
+            const r = agendando;
+            setAgendando(null);
+            void registrar(r, dia, "");
+          }}
+        />
+      ) : null}
 
       {pedindo ? (
         <Dialog open onOpenChange={(a) => !a && setPedindo(null)}>

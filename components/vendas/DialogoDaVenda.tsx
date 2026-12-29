@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiClient } from "@/lib/api/client";
-import { ehComprouSemPagamento } from "@/lib/vendas-cliente";
+import { ehComprouSemPagamento, pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { MAXIMO_DE_MESES, parcelasDoContrato } from "@/lib/vendas-contrato";
@@ -24,8 +24,10 @@ import { useCatalogoDeProdutos } from "@/hooks/vendas/useCatalogoDeProdutos";
 import { centavosDaMoeda, textoDaMoeda } from "@/lib/moeda-digitada";
 import { Field, Input, Segmented, Switch, Textarea, ValorInput } from "@/components/financas/kit";
 import { CampoDeMoeda } from "@/components/ui/CampoDeMoeda";
-import { useAuth } from "@/hooks/auth/AuthProvider";
-import { roleAtLeast } from "@/lib/auth/types";
+import { usePodeVerFinancas } from "@/hooks/auth/usePodeVerFinancas";
+import { ComentarioRapido } from "@/components/clientes/ComentarioRapido";
+import { ResumoDaVenda } from "@/components/vendas/ResumoDaVenda";
+import { parcelasVivas } from "@/lib/crm/venda-simples";
 import { SeletorDaFormaDePagamento } from "@/components/vendas/SeletorDaFormaDePagamento";
 import { useTaxasDePagamento } from "@/hooks/financeiro/useTaxasDePagamento";
 import { taxaDoRecebimento } from "@/lib/financeiro/taxas";
@@ -53,8 +55,6 @@ import { corDaEtapa as corDaEtapaDoFunil, hexDaCor } from "@/lib/funil/cores-da-
 import { faltaParaPagar, mensagemDaFalta } from "@/lib/vendas-pagamento";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import {
-  ROTULO_DO_STATUS_DA_VENDA,
-  STATUS_DA_VENDA,
   type StatusDaVenda,
   nomeDaVenda,
   ajustarParcelasAoTotal,
@@ -64,15 +64,6 @@ import {
   type ParcelaDaVenda,
   type Venda,
 } from "@/lib/vendas";
-
-const COR_DO_STATUS: Record<StatusDaVenda, CorDaOpcao> = {
-  interesse: "purple",
-  comprometida: "orange",
-  concluida: "green",
-  recorrencia_ativa: "blue",
-  recorrencia_encerrada: "brown",
-  cancelada: "gray",
-};
 
 const CAMPO =
   "h-10 w-full rounded-xl border bg-card px-3 text-sm outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20 disabled:opacity-60";
@@ -86,20 +77,21 @@ export interface ClienteOpcao {
 export interface DadosDaVenda {
   id?: string;
   contact_id: string;
-  status: "interesse" | "comprometida" | "concluida" | "recorrencia_ativa" | "cancelada";
-  itens: Array<{ product_id: string; quantity: number; amount_cents: number }>;
-  pagamentos: Array<{
+  // Status, itens e pagamento só vão de quem os mudou: a oportunidade não mexe no dinheiro.
+  status?: "interesse" | "comprometida" | "concluida" | "recorrencia_ativa" | "cancelada";
+  itens?: Array<{ product_id: string; quantity: number; amount_cents: number }>;
+  pagamentos?: Array<{
     number: number;
     due_on: string;
     paid_on: string | null;
     amount_cents: number;
     status: "prevista" | "recebida";
   }>;
-  payment_method: string;
-  is_recurring: boolean;
-  recurrence_active: boolean;
-  reference: string;
-  notes: string;
+  payment_method?: string;
+  is_recurring?: boolean;
+  recurrence_active?: boolean;
+  reference?: string;
+  notes?: string;
   /** Previsão de fechamento e descrição: campos da venda (o card do funil). */
   expected_close_date?: string | null;
   description?: string;
@@ -136,11 +128,6 @@ const BARRAS = {
   pink: "border-l-pink-500",
 } as const;
 
-/** Uma fase do popup: cartão com a barra colorida na lateral e o título. */
-function rotuloDoStatus(t: (s: string) => string, st: StatusDaVenda): string {
-  return t(ROTULO_DO_STATUS_DA_VENDA[st]);
-}
-
 /** Os blocos da oportunidade, já ligados ao mesmo formulário (e à mesma gravação automática). */
 export interface PartesDaOportunidade {
   titulo: ReactNode;
@@ -155,9 +142,9 @@ export interface PartesDaOportunidade {
   lembrete: ReactNode;
   comentarios: ReactNode;
   produtos: ReactNode;
-  pagamento: ReactNode;
+  /** Como está a venda, com os botões de lançar e de editar (o dinheiro se gere no Financeiro). */
+  venda: ReactNode;
   numeros: ReactNode;
-  status: ReactNode;
   origem: ReactNode;
   camposDoFunil: ReactNode;
   datas: ReactNode;
@@ -194,11 +181,15 @@ export function Fase({
   );
 }
 
+const agoraEmMs = () => Date.now();
+
 /**
- * A VENDA, do jeito que acontece: um ou mais produtos, a forma de pagamento e as parcelas — cada
- * uma com a data e o valor, marcada como recebida quando cai na conta. O dinheiro só conta no
- * mês em que entra, não o valor cheio. Serve para registrar uma venda nova, editar e, quando o
- * lead é movido para Ganho, para FINALIZAR a venda com os valores reais.
+ * A OPORTUNIDADE e, em `modo="venda"`, a EDIÇÃO DA VENDA (produtos, forma de pagamento e parcelas).
+ *
+ * O dinheiro só se muda em `modo="venda"`, e só no botão Salvar. Na oportunidade ele aparece num
+ * resumo (`ResumoDaVenda`): lançar é na "Nova venda" (`RegistrarVenda`) e gerir é no Financeiro.
+ * Por isso a oportunidade nunca manda parcelas para o servidor: um formulário aberto há tempo
+ * apagaria o que foi dado baixa por lá.
  */
 export function DialogoDaVenda({
   venda,
@@ -215,7 +206,6 @@ export function DialogoDaVenda({
   abrirComStatus,
   embutir,
   aoTrocarResponsavel,
-  aoFaltarPagamento,
 }: {
   /**
    * FICHA ÚNICA: em vez do pop-up, devolve os blocos soltos para quem os distribui nas abas. O
@@ -225,12 +215,10 @@ export function DialogoDaVenda({
   embutir?: (partes: PartesDaOportunidade) => ReactNode;
   /** Avisa quem abriu que o responsável mudou (a gravação daqui continua sozinha). */
   aoTrocarResponsavel?: (id: string) => void;
-  /** Tentaram marcar Comprou sem pagamento: quem embute leva a pessoa até o pagamento. */
-  aoFaltarPagamento?: () => void;
   /**
-   * "venda" é a PÁGINA DA VENDA: só o título (o mesmo da oportunidade), o status, os produtos, o
+   * "venda" é a EDIÇÃO DA VENDA: só o título (o mesmo da oportunidade), quem vendeu, os produtos, o
    * pagamento e as anotações — tudo o que é da oportunidade (funil, cliente, origem, previsão…) fica
-   * na página dela. Os campos que as duas páginas têm (título, status, anotações) são o MESMO dado.
+   * na página dela. Os campos que as duas páginas têm (título, anotações) são o MESMO dado.
    */
   modo?: "oportunidade" | "venda";
   /** Abre já escolhendo este status (ex.: "Pago" pelo compromisso; "Cancelado" pede o motivo). */
@@ -264,6 +252,7 @@ export function DialogoDaVenda({
   aoApagar?: () => Promise<void>;
 }) {
   const t = useT();
+  const ehVenda = modo === "venda";
   const [busca, setBusca] = useState("");
   const [funilNovo, setFunilNovo] = useState(funilInicial ?? funis?.[0]?.id ?? "");
   const [contato, setContato] = useState(venda?.contact_id ?? contatoInicial?.contact_id ?? "");
@@ -397,16 +386,18 @@ export function DialogoDaVenda({
       } else {
         await apiClient.post(`/api/v1/leads/${leadDaVenda}/move`, {
           stage_id: novaEtapaId,
-          position_in_stage: Date.now(),
+          position_in_stage: agoraEmMs(),
           expected_updated_at: d.sistema.atualizado_em,
         });
       }
       await recarregarTudo();
     } catch (e) {
-      // Comprou sem pagamento: o aviso diz o que falta, e a etapa volta à que está gravada.
+      // Comprou sem pagamento: abre a venda para lançar, e a etapa volta à que está gravada.
       setEtapaId("");
-      showApiError(e);
-      if (ehComprouSemPagamento(e)) aoFaltarPagamento?.();
+      if (ehComprouSemPagamento(e)) {
+        await gravarPendente();
+        pedirPagamentoDaOportunidade(leadDaVenda, undefined, embutir ? aoFechar : undefined);
+      } else showApiError(e);
     }
   }
   const negocio: typeof negocioProp =
@@ -474,6 +465,17 @@ export function DialogoDaVenda({
         recebida: p.status === "recebida",
         paid_on: p.paid_on,
       }));
+    // Uma parcela só, aberta já como paga (ou de volta a prevista): vem marcada, à espera do Salvar.
+    if (existentes.length === 1 && !venda?.is_recurring) {
+      const pago = abrirComStatus === "concluida";
+      if (pago || abrirComStatus === "comprometida") {
+        return existentes.map((p) => ({
+          ...p,
+          recebida: pago,
+          paid_on: pago ? (p.paid_on ?? hoje()) : null,
+        }));
+      }
+    }
     // Venda marcada como concluída sem parcelas: uma parcela única, já recebida hoje.
     if (existentes.length === 0 && venda?.status === "concluida") {
       return [
@@ -513,7 +515,9 @@ export function DialogoDaVenda({
   const [pagoAoGerar, setPagoAoGerar] = useState(false);
   // Oportunidade ainda sem parcela é só interesse: abrir ou editar outro campo não cria dinheiro
   // previsto nas Finanças. Vira venda quando se escolhe Previsto, Pago, parcelas ou contrato.
-  const [soInteresse, setSoInteresse] = useState(Boolean(venda) && parcelas.length === 0);
+  const [soInteresse, setSoInteresse] = useState(
+    !ehVenda || (Boolean(venda) && parcelas.length === 0),
+  );
   const [confirmandoSemContrato, setConfirmandoSemContrato] = useState(false);
   const [primeiro, setPrimeiro] = useState(venda?.expected_on ?? hoje());
   const [salvando, setSalvando] = useState(false);
@@ -550,13 +554,11 @@ export function DialogoDaVenda({
   const emParcelas = !recorrente && (parcelado || parcelas.length > 1);
   const umaVez = !recorrente && !emParcelas;
   /** Um produto só, sem contrato: o valor se digita uma vez, no bloco Pagamento. */
-  const valorNoPagamento = itens.length === 1 && !recorrente;
+  const valorNoPagamento = ehVenda && itens.length === 1 && !recorrente;
   const semParcela = soInteresse && parcelas.length === 0;
   const pago = parcelas[0] ? parcelas[0].recebida : pagoAoGerar;
   const rotuloDaData = umaVez ? (pago ? "Recebido em" : "Vence em") : "Primeira parcela em";
-  const { user, activeOrg } = useAuth();
-  const podeVerFinancas =
-    (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "manager");
+  const podeVerFinancas = usePodeVerFinancas();
   const taxasDePagamento = useTaxasDePagamento();
   // O que a taxa da forma escolhida custa nesta venda, e quanto sobra líquido.
   const resumoDaTaxa = (() => {
@@ -827,37 +829,28 @@ export function DialogoDaVenda({
     );
   }
 
-  // O status da oportunidade vem das parcelas; aqui dá para mudá-lo (cancelar e encerrar pedem o
-  // motivo, e o que já foi pago continua no faturamento).
+  // O status da venda vem das parcelas. Cancelar pede o motivo, e o que já foi pago continua no
+  // faturamento. Aberta já para isso (pelo compromisso), a pergunta aparece na hora.
   const statusAtual: StatusDaVenda = venda?.status ?? "interesse";
-  const [cancelandoStatus, setCancelandoStatus] = useState(false);
-  async function mudarStatusDaOportunidade(novo: StatusDaVenda) {
-    if (!venda || novo === statusAtual) return;
-    if (novo === "cancelada" || novo === "recorrencia_encerrada") {
-      setCancelandoStatus(true);
-      return;
-    }
-    try {
-      if (embutir) await gravarPendente();
-      await apiClient.patch(`/api/v1/vendas/${venda.id}`, { status: novo });
-      await queryClient.invalidateQueries();
-      aoFechar();
-    } catch (e) {
-      showApiError(e);
-    }
-  }
+  const [cancelandoStatus, setCancelandoStatus] = useState(
+    Boolean(venda) &&
+      (abrirComStatus === "cancelada" || abrirComStatus === "recorrencia_encerrada"),
+  );
 
-  // Aberta já com um status pedido (pelo compromisso): cancelar e encerrar pedem o motivo aqui; os
-  // demais só abrem a página para registrar o pagamento.
-  useEffect(() => {
-    if (abrirComStatus === "cancelada" || abrirComStatus === "recorrencia_encerrada") {
-      void mudarStatusDaOportunidade(abrirComStatus);
-    }
-    // Uma vez, na abertura.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const ehVenda = modo === "venda";
+  // A oportunidade aberta em pop-up mostra a venda como está AGORA (lançada ou paga por cima dela).
+  const consultaDaVenda = useQuery({
+    queryKey: ["venda-da-oportunidade", venda?.id],
+    enabled: Boolean(venda) && !ehVenda && !embutir,
+    initialData: venda,
+    staleTime: 10_000,
+    queryFn: async () =>
+      (await apiClient.get<{ data: { vendas?: Venda[] } }>(`/api/v1/vendas?lead=${venda!.id}`)).data
+        .vendas?.[0] ?? null,
+  });
+  const vendaAtual = ehVenda || embutir ? venda : (consultaDaVenda.data ?? venda);
+  const parcelasDaVenda = vendaAtual ? parcelasVivas(vendaAtual) : [];
+  /** Já é venda: na oportunidade, os produtos dela só se mudam em "Editar a venda". */
+  const vendaFechada = parcelasDaVenda.length > 0 || vendaAtual?.status === "concluida";
   const etapaDoFunil = (dadosDoLead?.negocio.etapas ?? []).find((e) => e.id === etapaAtualId);
   const oportunidadePerdida = dadosDoLead?.negocio.status === "lost";
   const hexDaEtapaTag = (e?: {
@@ -872,18 +865,19 @@ export function DialogoDaVenda({
   const itensValidos = itens.filter((i) => i.produtoId !== "");
   // Pago exige produto, responsável e forma de pagamento (o servidor também recusa).
   const parcelasDaTela = parcelas.length === 0 || total <= 0 ? parcelas : parcelasAjustadas();
-  const faltaParaPago = parcelasDaTela.some((p) => p.recebida)
-    ? faltaParaPagar({
-        itens: itensValidos.length,
-        responsavelId: responsavel,
-        forma: parcelasDaTela.length > 0 ? forma : "",
-      })
-    : [];
+  const faltaParaPago =
+    ehVenda && parcelasDaTela.some((p) => p.recebida)
+      ? faltaParaPagar({
+          itens: itensValidos.length,
+          responsavelId: responsavel,
+          forma: parcelasDaTela.length > 0 ? forma : "",
+        })
+      : [];
   const valido =
     contato !== "" &&
-    itensValidos.length > 0 &&
+    (itensValidos.length > 0 || (Boolean(venda) && !ehVenda)) &&
     faltaParaPago.length === 0 &&
-    (parcelas.length === 0 || total > 0) &&
+    (!ehVenda || parcelas.length === 0 || total > 0) &&
     (!lembreteAtivo || lembreteDia !== "");
 
   /**
@@ -936,8 +930,35 @@ export function DialogoDaVenda({
     }
   }
 
+  /** Os campos da oportunidade, como estão na tela. O dinheiro não entra (ver `montarDados`). */
+  function camposDaTela(): Partial<DadosDaVenda> {
+    return {
+      // Sem produto escolhido, ou já vendida: os itens gravados ficam como estão.
+      ...(itensValidos.length === 0 || (!ehVenda && vendaFechada) ? {} : { itens: itensDaTela() }),
+      reference: referencia.trim(),
+      notes: notas.trim(),
+      expected_close_date: previsao || null,
+      name: nomeDaVendaTexto.trim(),
+    };
+  }
+  const itensDaTela = () =>
+    itensValidos.map((i) => ({
+      product_id: i.produtoId,
+      quantity: 1,
+      amount_cents: centavos(i.valor),
+    }));
+
   /** Tudo o que a venda leva para o servidor, como está na tela. */
   function montarDados(): DadosDaVenda {
+    if (!ehVenda) {
+      return {
+        contact_id: contato,
+        status: "interesse",
+        ...camposDaTela(),
+        ...(responsavel ? { responsavel_id: responsavel } : {}),
+        ...(funilNovo ? { pipeline_id: funilNovo } : {}),
+      };
+    }
     const base = parcelasAjustadas();
     const todasRecebidas = base.length > 0 && base.every((p) => p.recebida);
     const pagos = base;
@@ -952,11 +973,7 @@ export function DialogoDaVenda({
               ? "recorrencia_ativa"
               : "concluida"
             : "comprometida",
-      itens: itensValidos.map((i) => ({
-        product_id: i.produtoId,
-        quantity: 1,
-        amount_cents: centavos(i.valor),
-      })),
+      itens: itensDaTela(),
       pagamentos: pagos.map((p, k) => ({
         number: k + 1,
         due_on: p.due_on,
@@ -985,7 +1002,7 @@ export function DialogoDaVenda({
   const [nomeGravado, setNomeGravado] = useState((venda?.name ?? "").trim());
   async function gravarTitulo() {
     const novo = nomeDaVendaTexto.trim();
-    if (!venda || novo === nomeGravado) return;
+    if (!venda || ehVenda || novo === nomeGravado) return;
     try {
       await apiClient.patch(`/api/v1/vendas/${venda.id}`, { name: novo });
       setNomeGravado(novo);
@@ -997,11 +1014,12 @@ export function DialogoDaVenda({
   }
 
   // ── Gravar sozinho ─────────────────────────────────────────────────────────────
-  // Numa oportunidade/venda que já existe, cada mudança (produto, forma de pagamento, parcela,
-  // responsável, previsão, notas, próximo passo, campos do funil) grava ~1s depois, sem apertar
-  // "Salvar". O botão continua (e fecha o painel). Venda nova só nasce no botão.
+  // Numa oportunidade que já existe, cada mudança (produto, responsável, previsão, notas, próximo
+  // passo, campos do funil) grava ~1s depois, sem apertar "Salvar". O botão continua (e fecha o
+  // painel). Vai só o campo que mudou: o resto pode ter sido alterado por fora, com a tela aberta.
+  // A venda (dinheiro) e a oportunidade nova só gravam no botão.
   const [auto, setAuto] = useState<"ocioso" | "salvando" | "salvo" | "erro">("ocioso");
-  const ultimoGravado = useRef<string | null>(null);
+  const ultimoGravado = useRef<Partial<DadosDaVenda> | null>(null);
   const passoGravado = useRef({
     texto: (venda?.proxima_acao ?? "").trim(),
     em: venda?.proxima_acao_em ?? null,
@@ -1013,36 +1031,29 @@ export function DialogoDaVenda({
   const responsavelGravado = useRef(responsavelInicial);
   const apagada = useRef(false);
 
+  /** Os campos diferentes dos últimos gravados. */
+  function oQueMudou(): Partial<DadosDaVenda> {
+    const antes = ultimoGravado.current ?? {};
+    const mudou = Object.fromEntries(
+      Object.entries(camposDaTela()).filter(
+        ([campo, valor]) =>
+          JSON.stringify(valor) !== JSON.stringify(antes[campo as keyof DadosDaVenda]),
+      ),
+    ) as Partial<DadosDaVenda>;
+    // O comentário já traz a descrição antiga junto: gravado, ela sai do campo dela.
+    return mudou.notes !== undefined && venda?.description ? { ...mudou, description: "" } : mudou;
+  }
+
   async function gravarSozinho() {
     temporizador.current = null;
     if (!venda || salvando || apagada.current) return;
-    const { id: _id, contact_id: _contato, responsavel_id: _resp, ...tudo } = montarDados();
-    // Ainda sem produto não há venda para gravar, mas o nome, a nota e a previsão são só da
-    // oportunidade: esses vão.
-    const semProduto = itensValidos.length === 0;
-    const resto = semProduto
-      ? {
-          name: tudo.name,
-          notes: tudo.notes,
-          description: tudo.description,
-          reference: tudo.reference,
-          expected_close_date: tudo.expected_close_date,
-        }
-      : tudo;
-    const chave = JSON.stringify(resto);
     if (ultimoGravado.current === null) {
-      ultimoGravado.current = chave;
+      ultimoGravado.current = camposDaTela();
       camposGravados.current = JSON.stringify(camposEditados);
       return;
     }
-    // Faltando o que a venda exige (ex.: pago sem forma de pagamento), o aviso aparece e a venda não
-    // grava. O próximo passo, o responsável e os campos do funil não dependem disso.
-    const podeGravarVenda =
-      semProduto ||
-      (faltaParaPago.length === 0 &&
-        (parcelas.length === 0 || total > 0) &&
-        (Boolean(embutir) || !lembreteAtivo || lembreteDia !== ""));
-    const vendaMudou = podeGravarVenda && chave !== ultimoGravado.current;
+    const mudou = oQueMudou();
+    const vendaMudou = Object.keys(mudou).length > 0;
     const responsavelMudou = responsavel !== responsavelGravado.current;
     const passoMudou =
       passoConfirmado.current &&
@@ -1055,10 +1066,10 @@ export function DialogoDaVenda({
     try {
       if (vendaMudou || responsavelMudou) {
         await apiClient.patch(`/api/v1/vendas/${venda.id}`, {
-          ...(vendaMudou ? resto : {}),
+          ...mudou,
           ...(responsavelMudou ? { responsavel_id: responsavel || null } : {}),
         });
-        if (vendaMudou) ultimoGravado.current = chave;
+        ultimoGravado.current = { ...ultimoGravado.current, ...mudou };
         responsavelGravado.current = responsavel;
       }
       if (passoMudou && venda.lead_id) {
@@ -1085,25 +1096,17 @@ export function DialogoDaVenda({
   });
   const assinaturaDaTela = JSON.stringify([
     itens,
-    parcelas,
-    forma,
     responsavel,
     previsao,
     nomeDaVendaTexto,
     notas,
     referencia,
-    recorrente,
-    recorrenciaAtiva,
-    mesesRascunho,
-    mesesAFrente,
-    comPrazo,
-    mesesDoContrato,
     proximoPassoEm,
     proximoPasso,
     camposEditados,
   ]);
   useEffect(() => {
-    if (!venda) return;
+    if (!venda || ehVenda) return;
     // A primeira passada só fotografa o estado de abertura.
     const t0 = setTimeout(
       () => void gravarSozinhoRef.current(),
@@ -1111,7 +1114,7 @@ export function DialogoDaVenda({
     );
     temporizador.current = t0;
     return () => clearTimeout(t0);
-  }, [assinaturaDaTela, venda]);
+  }, [assinaturaDaTela, venda, ehVenda]);
   /** Grava já o que ainda esperava a pausa da digitação. */
   async function gravarPendente() {
     if (!temporizador.current) return;
@@ -1186,11 +1189,36 @@ export function DialogoDaVenda({
   async function salvar() {
     setSalvando(true);
     setErro(null);
-    // As parcelas vão como estão na tela; o status da venda é derivado delas no servidor.
-    const salvou = await aoSalvar(montarDados());
+    // As parcelas vão como estão na tela; o status da venda é derivado delas no servidor. Da
+    // oportunidade que já existe vai só o que mudou.
+    if (temporizador.current) clearTimeout(temporizador.current);
+    temporizador.current = null;
+    const mudou =
+      venda && !ehVenda
+        ? {
+            ...oQueMudou(),
+            ...(responsavel !== responsavelGravado.current
+              ? { responsavel_id: responsavel || null }
+              : {}),
+          }
+        : null;
+    const salvou =
+      mudou === null
+        ? await aoSalvar(montarDados())
+        : Object.keys(mudou).length === 0 ||
+          (await aoSalvar({ id: venda!.id, contact_id: contato, ...mudou }));
     if (salvou === false) {
       setSalvando(false);
-      setErro(t("Não consegui salvar a oportunidade. Confira os campos e tente de novo."));
+      setErro(
+        ehVenda
+          ? t("Não consegui salvar a venda. Confira os campos e tente de novo.")
+          : t("Não consegui salvar a oportunidade. Confira os campos e tente de novo."),
+      );
+      return;
+    }
+    if (ehVenda) {
+      setSalvando(false);
+      aoFechar();
       return;
     }
     try {
@@ -1430,118 +1458,112 @@ export function DialogoDaVenda({
       className="w-full"
     />
   );
-  const produtosDaVenda = (
-    <Fase titulo={ehVenda ? t("Produtos e ticket médio") : t("Produtos e serviços")} cor="orange">
-      {itens.map((it, i) => (
-        <div
-          key={i}
-          className={cn(
-            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2",
-            !valorNoPagamento && "sm:grid-cols-[1fr_9rem_auto]",
-          )}
-        >
-          <SeletorEmPopup
-            className={valorNoPagamento ? undefined : "col-span-2 sm:col-span-1"}
-            rotulo={`${t("Produto")} ${i + 1}`}
-            valor={it.produtoId}
-            opcoes={produtos.map((p) => ({ id: p.id, rotulo: p.nome }))}
-            placeholder={t("Escolha o produto cadastrado")}
-            aoEscolher={(novo) => {
-              const p = produtos.find((x) => x.id === novo);
-              setItens((l) =>
-                l.map((x, k) =>
-                  k === i
-                    ? {
-                        ...x,
-                        produtoId: novo,
-                        // O preço de tabela entra de partida; pode mudar (desconto, negociação).
-                        valor:
-                          x.valor === "" && p && p.valor > 0
-                            ? textoDe(Math.round(p.valor * 100))
-                            : x.valor,
-                      }
-                    : x,
-                ),
-              );
-            }}
-          />
-          {/* Um produto só: o valor dele é o do lançamento, no bloco Pagamento. */}
-          {valorNoPagamento ? null : (
-            <CampoDeMoeda
-              valor={it.valor}
-              aoMudar={(v) => setItens((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)))}
-              ariaLabel={`${t("Valor")} ${i + 1}`}
-              className={CAMPO}
-            />
-          )}
-          <button
-            type="button"
-            aria-label={t("Tirar item")}
-            disabled={itens.length === 1}
-            onClick={() => setItens((l) => l.filter((_, k) => k !== i))}
-            className="grid h-9 w-9 grid-cols-1 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg disabled:opacity-30"
+  const produtosDaVenda =
+    !ehVenda && vendaFechada && vendaAtual ? (
+      <Fase titulo={t("Produtos e serviços")} cor="orange">
+        <ul className="grid gap-1 text-sm">
+          {(vendaAtual.itens ?? []).map((i, k) => (
+            <li key={i.id ?? k} className="flex justify-between gap-3">
+              <span className="min-w-0 break-words">{i.product_name}</span>
+              <strong className="shrink-0 tabular-nums">{reais(i.amount_cents)}</strong>
+            </li>
+          ))}
+        </ul>
+      </Fase>
+    ) : (
+      <Fase titulo={ehVenda ? t("O que foi vendido") : t("Produtos e serviços")} cor="orange">
+        {itens.map((it, i) => (
+          <div
+            key={i}
+            className={cn(
+              "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2",
+              !valorNoPagamento && "sm:grid-cols-[1fr_9rem_auto]",
+            )}
           >
-            <Trash size={14} aria-hidden />
-          </button>
-        </div>
-      ))}
-      {produtos.length === 0 ? (
-        <p className="rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning-fg">
-          {t(
-            "Nenhum produto cadastrado ainda. Cadastre em Marketing › Produtos e ofertas: toda oportunidade é de um produto do catálogo.",
-          )}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setItens((l) => [...l, { produtoId: "", valor: "" }])}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
-        >
-          <Plus size={14} weight="bold" aria-hidden />
-          {t("Vendeu mais alguma coisa?")}
-        </button>
-        {ehVenda && itensValidos.length > 1 ? (
-          <p className="text-sm text-muted-foreground">
-            {t("Ticket médio por produto")}:{" "}
-            <strong className="tabular-nums">
-              {reais(Math.round(total / itensValidos.length))}
-            </strong>
+            <SeletorEmPopup
+              className={valorNoPagamento ? undefined : "col-span-2 sm:col-span-1"}
+              rotulo={`${t("Produto")} ${i + 1}`}
+              valor={it.produtoId}
+              opcoes={produtos.map((p) => ({ id: p.id, rotulo: p.nome }))}
+              placeholder={t("Escolha o produto cadastrado")}
+              aoEscolher={(novo) => {
+                const p = produtos.find((x) => x.id === novo);
+                setItens((l) =>
+                  l.map((x, k) =>
+                    k === i
+                      ? {
+                          ...x,
+                          produtoId: novo,
+                          // O preço de tabela entra de partida; pode mudar (desconto, negociação).
+                          valor:
+                            x.valor === "" && p && p.valor > 0
+                              ? textoDe(Math.round(p.valor * 100))
+                              : x.valor,
+                        }
+                      : x,
+                  ),
+                );
+              }}
+            />
+            {/* Um produto só: o valor dele é o do lançamento, no bloco Pagamento. */}
+            {valorNoPagamento ? null : (
+              <CampoDeMoeda
+                valor={it.valor}
+                aoMudar={(v) =>
+                  setItens((l) => l.map((x, k) => (k === i ? { ...x, valor: v } : x)))
+                }
+                ariaLabel={`${t("Valor")} ${i + 1}`}
+                className={CAMPO}
+              />
+            )}
+            <button
+              type="button"
+              aria-label={t("Tirar item")}
+              disabled={itens.length === 1}
+              onClick={() => setItens((l) => l.filter((_, k) => k !== i))}
+              className="grid h-9 w-9 grid-cols-1 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg disabled:opacity-30"
+            >
+              <Trash size={14} aria-hidden />
+            </button>
+          </div>
+        ))}
+        {produtos.length === 0 ? (
+          <p className="rounded-lg bg-warning-bg px-3 py-2 text-xs text-warning-fg">
+            {t(
+              "Nenhum produto cadastrado ainda. Cadastre em Marketing › Produtos e ofertas: toda oportunidade é de um produto do catálogo.",
+            )}
           </p>
         ) : null}
-        <p className="text-sm">
-          {recorrente && parcelas.length > 0 ? t("Total (soma das parcelas)") : t("Total")}:{" "}
-          <strong className="tabular-nums">
-            {reais(
-              recorrente && parcelas.length > 0
-                ? parcelas.reduce((a2, p) => a2 + centavos(p.valor), 0)
-                : total,
-            )}
-          </strong>
-        </p>
-      </div>
-    </Fase>
-  );
-  const statusDaOportunidade = venda?.lead_id ? (
-    <div className="grid gap-1">
-      <span className="text-sm text-muted-foreground">{t("Status da oportunidade")}</span>
-      <SeletorEmPopup
-        rotulo={t("Status da oportunidade")}
-        valor={statusAtual}
-        opcoes={STATUS_DA_VENDA.map((st) => ({
-          id: st,
-          rotulo: rotuloDoStatus(t, st),
-          cor: COR_DO_STATUS[st],
-        }))}
-        aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
-      />
-      <span className="text-sm text-muted-foreground">
-        {embutir
-          ? t("Ao mudar o status, ele é salvo na hora.")
-          : t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
-      </span>
-    </div>
-  ) : null;
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setItens((l) => [...l, { produtoId: "", valor: "" }])}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-secondary"
+          >
+            <Plus size={14} weight="bold" aria-hidden />
+            {t("Vendeu mais alguma coisa?")}
+          </button>
+          {ehVenda && itensValidos.length > 1 ? (
+            <p className="text-sm text-muted-foreground">
+              {t("Ticket médio por produto")}:{" "}
+              <strong className="tabular-nums">
+                {reais(Math.round(total / itensValidos.length))}
+              </strong>
+            </p>
+          ) : null}
+          <p className="text-sm">
+            {recorrente && parcelas.length > 0 ? t("Total (soma das parcelas)") : t("Total")}:{" "}
+            <strong className="tabular-nums">
+              {reais(
+                recorrente && parcelas.length > 0
+                  ? parcelas.reduce((a2, p) => a2 + centavos(p.valor), 0)
+                  : total,
+              )}
+            </strong>
+          </p>
+        </div>
+      </Fase>
+    );
   const pagamentoDaVenda = (
     <Fase titulo={t("Pagamento")} cor="green">
       <div className="fi-raiz fi-stack" style={{ gap: 14 }} data-testid="lancamento-da-venda">
@@ -1764,7 +1786,7 @@ export function DialogoDaVenda({
               options={[
                 { value: "pago", label: "Pago" },
                 { value: "previsto", label: "Previsto" },
-                ...(pago ? [] : [{ value: "interesse" as const, label: "Possível" }]),
+                ...(semParcela ? [{ value: "interesse" as const, label: "Possível" }] : []),
               ]}
             />
             {semParcela && statusAtual !== "cancelada" ? (
@@ -1866,16 +1888,26 @@ export function DialogoDaVenda({
             Ver este cliente nas Finanças
           </a>
         ) : null}
-        {ehVenda || embutir ? null : statusDaOportunidade}
       </div>
     </Fase>
   );
+  const resumoDaVenda = (
+    <ResumoDaVenda
+      venda={vendaAtual}
+      parcelas={parcelasDaVenda}
+      antesDeAbrir={gravarPendente}
+      // Na Ficha única, "fechar" recarrega; no pop-up, a consulta acima já traz a venda nova.
+      aoMudar={embutir ? aoFechar : () => undefined}
+    />
+  );
+  const somaDas = (status: ParcelaDaVenda["status"]) =>
+    parcelasDaVenda.filter((p) => p.status === status).reduce((s, p) => s + p.amount_cents, 0);
   const numerosDaVenda = (
     <div className="grid grid-cols-3 gap-2 text-center" data-testid="numeros-da-oportunidade">
       {[
-        [t("Valor pago"), reais(recebidoCents)],
-        [t("Em interesse"), reais(parcelas.length === 0 ? total : 0)],
-        [t("Valor previsto"), reais(previstoCents)],
+        [t("Valor pago"), reais(somaDas("recebida"))],
+        [t("Em interesse"), reais(vendaFechada ? 0 : total)],
+        [t("Valor previsto"), reais(somaDas("prevista"))],
       ].map(([r, v]) => (
         <div key={r} className="rounded-2xl border border-border bg-card/50 px-2 py-3">
           <div className="text-[11px] text-muted-foreground">{r}</div>
@@ -1971,6 +2003,8 @@ export function DialogoDaVenda({
     return (
       <>
         {portais}
+        {/* As partes só leem o rascunho guardado dentro dos cliques, nunca enquanto desenham. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {embutir({
           titulo: tituloEditavel,
           funil: venda?.funil ?? null,
@@ -1997,20 +2031,15 @@ export function DialogoDaVenda({
             </div>
           ),
           comentarios: (
-            <textarea
-              rows={3}
-              maxLength={2000}
-              value={notas}
-              onChange={(e) => setNotas(e.target.value)}
-              aria-label={t("Comentários rápidos")}
-              placeholder={t("Escrever um comentário…")}
-              className={cn(CAMPO, "h-auto min-h-24 py-2.5 text-base sm:text-sm")}
+            <ComentarioRapido
+              valor={notas}
+              aoMudar={setNotas}
+              aoSair={() => void gravarPendente()}
             />
           ),
           produtos: produtosDaVenda,
-          pagamento: pagamentoDaVenda,
+          venda: resumoDaVenda,
           numeros: numerosDaVenda,
-          status: statusDaOportunidade,
           origem: (
             <div className="grid gap-3">
               {origemEditavel}
@@ -2117,33 +2146,14 @@ export function DialogoDaVenda({
             {titulo
               ? titulo
               : ehVenda
-                ? t("A venda desta oportunidade: produtos, pagamento e anotações.")
-                : t(
-                    "Informe os produtos, o valor real e como o cliente vai pagar. Só entra no mês o que de fato cair na conta.",
-                  )}
+                ? t("Mude o que precisar e toque em Salvar. O Financeiro acompanha.")
+                : t("Os produtos de interesse e o andamento desta oportunidade.")}
           </DialogDescription>
 
           {ehVenda ? (
             <>
-              {/* 1 e 2 · o título (o MESMO da oportunidade) e o status da venda (o MESMO campo do status). */}
-              <Fase titulo={t("Status da venda")} cor="purple">
-                {venda && venda.lead_id ? (
-                  <div className="grid gap-1">
-                    <SeletorEmPopup
-                      rotulo={t("Status da venda")}
-                      valor={statusAtual}
-                      opcoes={STATUS_DA_VENDA.map((st) => ({
-                        id: st,
-                        rotulo: rotuloDoStatus(t, st),
-                        cor: COR_DO_STATUS[st],
-                      }))}
-                      aoEscolher={(id) => void mudarStatusDaOportunidade(id as StatusDaVenda)}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {t("Ao mudar o status, ele é salvo na hora e o painel fecha.")}
-                    </span>
-                  </div>
-                ) : null}
+              <Fase titulo={t("Quem vendeu")} cor="purple">
+                {seletorDeResponsavel}
               </Fase>
             </>
           ) : null}
@@ -2277,9 +2287,9 @@ export function DialogoDaVenda({
 
           {produtosDaVenda}
 
-          {/* O mesmo formulário de uma entrada nas Finanças: valor, contrato ou não, data, situação,
-              forma e anotação. Cada parcela daqui é um lançamento de entrada lá. */}
-          {pagamentoDaVenda}
+          {/* Na venda, o mesmo formulário de uma entrada nas Finanças (cada parcela é um lançamento
+              de entrada lá). Na oportunidade, só como ela está e onde se lança. */}
+          {ehVenda ? pagamentoDaVenda : resumoDaVenda}
 
           {/* 7 · números principais da venda. */}
           {ehVenda ? null : numerosDaVenda}
@@ -2341,20 +2351,30 @@ export function DialogoDaVenda({
           {avisos}
 
           <div className="flex flex-wrap justify-between gap-2 pt-1">
-            {situacaoDoSalvar}
+            {ehVenda && venda?.lead_id && statusAtual !== "cancelada" ? (
+              <button
+                type="button"
+                onClick={() => setCancelandoStatus(true)}
+                className="h-11 rounded-xl px-3 text-sm font-medium text-error-fg hover:bg-error-bg"
+              >
+                {t("Cancelar a venda")}
+              </button>
+            ) : (
+              situacaoDoSalvar
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={fechar}
-                className="h-10 rounded-xl border px-4 text-sm font-medium hover:bg-secondary"
+                className="h-11 rounded-xl border px-4 text-sm font-medium hover:bg-secondary"
               >
-                {t("Cancelar")}
+                {ehVenda ? t("Voltar") : t("Cancelar")}
               </button>
               <button
                 type="button"
                 disabled={!valido || salvando}
                 onClick={() => void salvar()}
-                className="h-10 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
               >
                 {salvando ? t("Salvando…") : ehVenda ? t("Salvar venda") : t("Salvar oportunidade")}
               </button>

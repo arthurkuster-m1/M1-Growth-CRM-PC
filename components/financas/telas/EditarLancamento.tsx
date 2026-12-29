@@ -4,8 +4,10 @@ import { ehCtrlEnter } from "../kit/cx";
 import { useState } from "react";
 import { Link } from "@/components/financas/rota";
 import { dataBR, faturaPadrao, hoje } from "@/lib/financas/formato";
+import { parcelaDoLancamento } from "@/lib/financas/parcela-da-venda";
 import { OpcoesContas, SeletorFatura } from "./comuns";
 import { CampoDoCliente } from "./CampoDoCliente";
+import { ParcelaDoLancamento } from "./ParcelaDoLancamento";
 import { CriarCategoriaSheet } from "./FormCategoria";
 import {
   Button,
@@ -38,10 +40,28 @@ export function EditarLancamento({
   onClose: () => void;
   onMudou: () => void;
 }) {
-  return (
-    <Sheet open={!!l} onClose={onClose} title="Editar lançamento">
-      {l && <Formulario key={l.id} l={l} onClose={onClose} onMudou={onMudou} />}
+  // De uma venda: abre a parcela (receber, mudar, cancelar). Conta e categoria ficam a um toque.
+  const [ajustando, setAjustando] = useState<string | null>(null);
+  const parcela = l ? parcelaDoLancamento(l) : null;
+  const fechar = () => {
+    setAjustando(null);
+    onClose();
+  };
+  const formulario = (
+    <Sheet open={!!l} onClose={fechar} title="Editar lançamento">
+      {l && <Formulario key={l.id} l={l} onClose={fechar} onMudou={onMudou} />}
     </Sheet>
+  );
+  if (!l || !parcela || ajustando === l.id) return formulario;
+  return (
+    <ParcelaDoLancamento
+      key={l.id}
+      parcela={parcela}
+      aoFechar={fechar}
+      aoMudar={onMudou}
+      aoAjustar={() => setAjustando(l.id)}
+      senao={formulario}
+    />
   );
 }
 
@@ -59,8 +79,7 @@ function Formulario({
   const [data, setData] = useState(l.data);
   // Entrada que veio de uma venda (ou cobrança da Meta): valor, data e situação são da origem; aqui só se ajusta conta, categoria e anotação.
   const bloqueado = l.origem === "venda" || l.origem === "meta";
-  // "venda:<parcela>[:<produto>]": leva à parcela, na área de Clientes.
-  const parcela = l.origem === "venda" ? l.ref_externa?.split(":")[1] : undefined;
+  const parcela = parcelaDoLancamento(l);
   const [status, setStatus] = useState<StatusLancamento>(l.status);
   const [nota, setNota] = useState(l.nota ?? "");
   const [cat, setCat] = useState(l.category_id);

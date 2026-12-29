@@ -41,6 +41,7 @@ import {
   TextAa,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { pedirNovaVenda } from "@/lib/vendas-cliente";
 
 import {
   Dia,
@@ -387,7 +388,7 @@ export function TabelaDeClientes({
                   onClick={() => aoAbrirVenda(venda.id)}
                   className="min-h-11 rounded-xl border bg-card px-3 text-sm font-medium hover:bg-secondary md:min-h-9"
                 >
-                  Abrir a venda
+                  Editar a venda
                 </button>
               )}
             </div>
@@ -398,13 +399,22 @@ export function TabelaDeClientes({
       {
         id: `nova:${c.contact_id}`,
         faixa: (
-          <Link
-            to={`/financas/lancar?tipo=entrada&cliente=${c.contact_id}`}
-            className="flex min-h-11 items-center gap-2 pl-4 text-sm text-muted-foreground hover:text-foreground md:min-h-10 md:pl-12"
-          >
-            <Plus size={14} aria-hidden />
-            Lançar entrada deste cliente
-          </Link>
+          <div className="flex flex-wrap gap-x-5 pl-4 text-sm md:pl-12">
+            <button
+              type="button"
+              onClick={() => pedirNovaVenda({ cliente: { id: c.contact_id, nome: c.nome } })}
+              className="flex min-h-11 items-center gap-2 font-medium text-primary hover:underline md:min-h-10"
+            >
+              <Plus size={14} aria-hidden />
+              Nova venda para este cliente
+            </button>
+            <Link
+              to={`/financas/lancar?tipo=entrada&cliente=${c.contact_id}`}
+              className="flex min-h-11 items-center text-muted-foreground hover:text-foreground md:min-h-10"
+            >
+              Lançar entrada deste cliente
+            </Link>
+          </div>
         ),
       },
     ];
@@ -521,6 +531,11 @@ export function TabelaDeClientes({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="[&>*]:min-h-11 md:[&>*]:min-h-9">
+                <DropdownMenuItem
+                  onSelect={() => pedirNovaVenda({ cliente: { id: c.contact_id, nome: c.nome } })}
+                >
+                  Nova venda
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => navegar(`/financas/lancar?tipo=entrada&cliente=${c.contact_id}`)}
                 >

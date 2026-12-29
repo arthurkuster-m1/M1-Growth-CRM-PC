@@ -45,6 +45,34 @@ export interface ResultadoDaProspeccao {
   exigeComentario?: boolean;
   /** Encerra a oportunidade como perdida (pede o motivo). */
   perde?: boolean;
+  /** Abre a Agenda para marcar com o cliente; o resultado só se registra depois de marcado. */
+  agenda?: boolean;
+}
+
+/** O botão "Fazer agendamento", igual em todos os tipos de prospecção. */
+const agendamento = (respondeu: "Atendeu" | "Respondeu"): ResultadoDaProspeccao => ({
+  id: "agendamento",
+  rotulo: "Fazer agendamento",
+  ativo: true,
+  resultado: `${respondeu} — reunião agendada`,
+  proximo: "Reunião marcada na agenda",
+  agenda: true,
+});
+
+/** Põe o "Fazer agendamento" antes do "Pediu retorno" (ou no fim), sem repetir. */
+function comAgendamento(
+  lista: readonly ResultadoDaProspeccao[],
+  tipo: TipoDeProspeccao,
+): ResultadoDaProspeccao[] {
+  if (lista.some((r) => r.agenda)) return [...lista];
+  const i = lista.findIndex((r) => r.id === "retornar");
+  const nova = [...lista];
+  nova.splice(
+    i >= 0 ? i : lista.length,
+    0,
+    agendamento(tipo === "ligacao" || tipo === "outro" ? "Atendeu" : "Respondeu"),
+  );
+  return nova;
 }
 
 export interface ConfigDaProspeccao {
@@ -81,6 +109,10 @@ const dosPadroes = (): ResultadoDaProspeccao[] =>
 
 /** Os resultados de partida de cada tipo (o usuário muda à vontade na configuração). */
 export function resultadosPadraoDoTipo(tipo: TipoDeProspeccao): ResultadoDaProspeccao[] {
+  return comAgendamento(semAgendamento(tipo), tipo);
+}
+
+function semAgendamento(tipo: TipoDeProspeccao): ResultadoDaProspeccao[] {
   if (tipo === "whatsapp") {
     return [
       { id: "sem_resposta", rotulo: "Sem resposta", ativo: true, proximo: "Chamar de novo no WhatsApp", diasUteis: 1 },
@@ -125,6 +157,8 @@ export const CONFIG_PADRAO_DA_PROSPECCAO: ConfigDaProspeccao = {
 };
 
 const CHAVE = "m1.prospeccao.config.v1";
+/** 2 = já ganhou o "Fazer agendamento" (quem o apagou depois disso fica sem ele). */
+const VERSAO = 2;
 
 export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
   try {
@@ -145,6 +179,11 @@ export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
         // Versão anterior: só ligava e desligava os seis botões fixos.
         resultadosPorTipo[tipo] = resultadosPorTipo[tipo].map((r) => ({ ...r, ativo: antigo[r.id] !== false }));
       }
+    }
+    // Quem já tinha a lista guardada ganha, uma vez só, o "Fazer agendamento".
+    if (((o as { versao?: number }).versao ?? 1) < VERSAO) {
+      for (const tipo of TIPOS_DE_PROSPECCAO)
+        resultadosPorTipo[tipo] = comAgendamento(resultadosPorTipo[tipo], tipo);
     }
     // Quem já tinha a lista guardada ganha o botão do decisor (a Prospecção conta decisores).
     for (const tipo of TIPOS_DE_PROSPECCAO) {
@@ -172,7 +211,7 @@ export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
 
 export function salvarConfigDaProspeccao(c: ConfigDaProspeccao): void {
   try {
-    window.localStorage.setItem(CHAVE, JSON.stringify(c));
+    window.localStorage.setItem(CHAVE, JSON.stringify({ ...c, versao: VERSAO }));
   } catch {
     /* o navegador pode bloquear: a escolha vale só nesta sessão */
   }

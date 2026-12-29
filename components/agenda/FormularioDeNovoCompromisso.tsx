@@ -40,6 +40,8 @@ export type ContextoDeMarcacao = {
     responsavel_id: string | null;
   }>;
   responsavel_padrao: { user_id: string; origem: "oportunidade" | "cliente" } | null;
+  /** O e-mail da ficha do cliente: é para ele que vai o convite do Google. */
+  cliente_email?: string | null;
 };
 
 export type PessoaDaEquipe = { user_id: string; role: string; full_name: string | null };
@@ -90,7 +92,8 @@ export function FormularioDeNovoCompromisso({
 }: {
   inicial: PedidoDeNovoCompromisso;
   usuarioId: string;
-  aoCriar: (id: string) => void;
+  /** O dia vem em AAAA-MM-DD, no fuso da empresa. */
+  aoCriar: (id: string, dia: string) => void;
   aoCancelar: () => void;
 }) {
   const t = useT();
@@ -105,6 +108,8 @@ export function FormularioDeNovoCompromisso({
   const [responsavelTocado, setResponsavelTocado] = React.useState(false);
   const [caiuParaQualquer, setCaiuParaQualquer] = React.useState(false);
   const [notas, setNotas] = React.useState("");
+  // `null` = ainda não mexeu: vale o e-mail da ficha do cliente.
+  const [emailEscrito, setEmailEscrito] = React.useState<string | null>(null);
 
   // CRM simples: o compromisso é do cliente; não existe oportunidade para escolher.
   const simples = useModeloDeCrm().tipo === "simples";
@@ -182,9 +187,20 @@ export function FormularioDeNovoCompromisso({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtrando, responsavelId, responsavelTocado, caiuParaQualquer, livres.data]);
 
+  const emailDaFicha = ctx?.cliente_email ?? "";
+  const email = (emailEscrito ?? emailDaFicha).trim();
+  const emailMudou = email !== "" && email.toLowerCase() !== emailDaFicha.trim().toLowerCase();
+  const emailInvalido = email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const fuso = ctx?.fuso ?? "America/Sao_Paulo";
+
   const criar = useMutation({
-    mutationFn: async () =>
-      apiClient.post<{ data: { id: string } }>("/api/v1/agenda/agendamentos", {
+    mutationFn: async () => {
+      // O convite vai para o e-mail da ficha: o e-mail novo entra lá antes de marcar.
+      if (contactId && emailMudou) {
+        await apiClient.patch(`/api/v1/contacts/${contactId}`, { email });
+        void qc.invalidateQueries({ queryKey: ["contact", contactId] });
+      }
+      return apiClient.post<{ data: { id: string } }>("/api/v1/agenda/agendamentos", {
         event_type_id: tipo!.id,
         starts_at: quando!,
         owner_user_id: qualquer ? undefined : responsavelId || undefined,
@@ -193,20 +209,24 @@ export function FormularioDeNovoCompromisso({
         lead_id: leadId || undefined,
         conversation_id: conversationId || undefined,
         notes: notas.trim() || undefined,
-      }),
+      });
+    },
     onSuccess: (r) => {
       toast.success(palavras.essencial ? t("Horário marcado.") : t("Compromisso criado."));
       void qc.invalidateQueries({ queryKey: ["agenda"] });
-      aoCriar(r.data.id);
+      aoCriar(
+        r.data.id,
+        new Intl.DateTimeFormat("en-CA", { timeZone: fuso }).format(new Date(quando!)),
+      );
     },
     onError: showApiError,
   });
 
-  const fuso = ctx?.fuso ?? "America/Sao_Paulo";
   const pronto = Boolean(
     tipo &&
     quando &&
     responsavelId &&
+    !emailInvalido &&
     !escolhidoOcupado &&
     !(qualquer && livres.isSuccess && !quemVaiAtender),
   );
@@ -239,11 +259,42 @@ export function FormularioDeNovoCompromisso({
               setContactId(c);
               setConversationId(v);
               setLeadId("");
+              setEmailEscrito(null);
               setResponsavelTocado(false);
               setCaiuParaQualquer(false);
             }}
           />
         </div>
+
+        {contactId ? (
+          <label className="grid gap-1 sm:col-span-2">
+            <span className="text-sm font-medium">{t("E-mail do cliente")}</span>
+            <input
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              maxLength={200}
+              value={emailEscrito ?? emailDaFicha}
+              onChange={(e) => setEmailEscrito(e.target.value)}
+              placeholder={t("nome@email.com")}
+              aria-invalid={emailInvalido}
+              className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20 sm:text-sm"
+            />
+            <span className={emailInvalido ? "text-sm text-error-fg" : "text-sm text-text-muted"}>
+              {emailInvalido
+                ? t("Confira o e-mail: parece incompleto.")
+                : !email
+                  ? t("Com o e-mail, o cliente recebe o convite do Google Agenda.")
+                  : responsavelId && !qualquer && semGoogle(responsavelId)
+                    ? t(
+                        "O convite não vai sair: quem atende ainda não conectou o Google. Conecte em Agenda › Configurar.",
+                      )
+                    : t(
+                        "O convite do Google Agenda vai para este e-mail, que fica salvo na ficha.",
+                      )}
+            </span>
+          </label>
+        ) : null}
 
         {simples ? null : (
           <div className="grid gap-1">

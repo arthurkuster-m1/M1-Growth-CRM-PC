@@ -29,13 +29,7 @@ import { blocosDoModelo } from "@/lib/agenda/modelos-de-atendimento";
 import { EditorDoCompromisso } from "./EditorDoCompromisso";
 import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { useRouter } from "next/navigation";
-import {
-  ROTULO_DO_STATUS_DA_VENDA,
-  STATUS_DA_VENDA,
-  nomeDaVenda,
-  type StatusDaVenda,
-  type Venda,
-} from "@/lib/vendas";
+import { ROTULO_DO_STATUS_DA_VENDA, STATUS_DA_VENDA, nomeDaVenda, type Venda } from "@/lib/vendas";
 
 import { AtalhosDaOportunidade } from "./AtalhosDaOportunidade";
 import { LoseLeadDialog } from "@/components/kanban/LoseLeadDialog";
@@ -228,9 +222,6 @@ function PaginaExistente({
   const t = useT();
   const tag = useTagDeIdioma();
   const qc = useQueryClient();
-  const [editandoVenda, setEditandoVenda] = React.useState<false | { status?: StatusDaVenda }>(
-    false,
-  );
   const [abrindoOportunidade, setAbrindoOportunidade] = React.useState(false);
 
   const consulta = useQuery({
@@ -276,6 +267,7 @@ function PaginaExistente({
   // Cancelar pede o MOTIVO (é o que a equipe lê ao ver o horário vago): o status "Cancelado" do
   // seletor abre esta janelinha em vez de gravar direto.
   const [cancelando, setCancelando] = React.useState(false);
+  const [abertaEm] = React.useState(() => Date.now());
   const [motivoDoCancelamento, setMotivoDoCancelamento] = React.useState("");
   const cancelar = useMutation({
     mutationFn: async () =>
@@ -381,15 +373,6 @@ function PaginaExistente({
     },
     onError: showApiError,
   });
-  const mudarVenda = useMutation({
-    mutationFn: async (status: StatusDaVenda) =>
-      apiClient.patch(`/api/v1/vendas/${a?.lead_id}`, { status }),
-    onSuccess: () => {
-      toast.success(t("Venda atualizada."));
-      recarregar();
-    },
-    onError: showApiError,
-  });
   const temInbox = usePlanoAbre("/app/inbox");
   async function abrirNoInbox() {
     const telefone = a?.cliente?.telefone?.trim();
@@ -483,7 +466,7 @@ function PaginaExistente({
   const cfg =
     (a?.tipo && modelosDosTipos.data?.[a.tipo.id]) ||
     padraoDoModelo(modeloDoAtendimento(a?.tipo ?? null));
-  const comecou = a ? Date.parse(a.starts_at) <= Date.now() : false;
+  const comecou = a ? Date.parse(a.starts_at) <= abertaEm : false;
   const encerrado = a ? ["cancelled", "completed", "no_show"].includes(a.status) : false;
   const link = a?.meeting?.url ?? null;
   const parcelas = (venda?.parcelas ?? []).filter((p) => p.status !== "cancelada");
@@ -940,7 +923,9 @@ function PaginaExistente({
                         data-testid="abrir-venda"
                         aria-label={t("Abrir a venda")}
                         title={t("Abrir a venda")}
-                        onClick={() => setEditandoVenda({})}
+                        onClick={() =>
+                          pedirPagamentoDaOportunidade(venda.id, undefined, recarregar)
+                        }
                         className="grid size-8 place-items-center rounded-lg border border-border hover:bg-secondary"
                       >
                         <ArrowSquareOut size={14} aria-hidden />
@@ -965,19 +950,14 @@ function PaginaExistente({
                               {t(ROTULO_DO_STATUS_DA_VENDA[venda.status] ?? venda.status)}
                             </Tag>
                           }
-                          // O MESMO campo e as MESMAS opções da página da venda. Pago, Cancelado e
-                          // Recorrência encerrada abrem a página da venda (pagamento ou motivo); os
-                          // demais gravam na hora.
-                          opcoes={STATUS_DA_VENDA.map((novo) => ({
+                          // Paga, prevista, contrato ou cancelada: abre a venda (nova ou para editar)
+                          // já na escolha feita, e quem confirma é o botão dela.
+                          opcoes={STATUS_DA_VENDA.filter((x) => x !== "interesse").map((novo) => ({
                             id: novo,
                             rotulo: t(ROTULO_DO_STATUS_DA_VENDA[novo]),
-                            desabilitado: mudarVenda.isPending || venda.status === novo,
+                            desabilitado: venda.status === novo,
                             aoEscolher: () =>
-                              novo === "concluida" ||
-                              novo === "cancelada" ||
-                              novo === "recorrencia_encerrada"
-                                ? setEditandoVenda({ status: novo })
-                                : mudarVenda.mutate(novo),
+                              pedirPagamentoDaOportunidade(venda.id, novo, recarregar),
                           }))}
                         />
                       ) : (
@@ -1032,7 +1012,9 @@ function PaginaExistente({
                             size="sm"
                             variant="outline"
                             className="rounded-xl"
-                            onClick={() => setEditandoVenda({})}
+                            onClick={() =>
+                              pedirPagamentoDaOportunidade(venda.id, undefined, recarregar)
+                            }
                           >
                             {t("Editar venda e parcelas")}
                           </Button>
@@ -1164,30 +1146,6 @@ function PaginaExistente({
             </div>
           </DialogContent>
         </Dialog>
-
-        {editandoVenda && venda ? (
-          <DialogoDaVenda
-            key={venda.id}
-            modo="venda"
-            abrirComStatus={editandoVenda.status}
-            venda={venda}
-            contatoInicial={{ contact_id: venda.contact_id, nome: venda.cliente?.nome ?? "" }}
-            clientes={[]}
-            aoFechar={() => setEditandoVenda(false)}
-            aoSalvar={async (v: DadosDaVenda) => {
-              try {
-                const { id: vid, contact_id: _c, ...resto } = v;
-                await apiClient.patch(`/api/v1/vendas/${vid ?? venda.id}`, resto);
-                await qc.invalidateQueries();
-                setEditandoVenda(false);
-                return true;
-              } catch (e) {
-                showApiError(e);
-                return false;
-              }
-            }}
-          />
-        ) : null}
       </DialogContent>
     </Dialog>
   );

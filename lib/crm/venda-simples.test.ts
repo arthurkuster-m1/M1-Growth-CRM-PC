@@ -53,6 +53,23 @@ describe("venda do CRM simples", () => {
       },
     ]);
   });
+  it("todo mês: o valor é o de cada mês e o contrato nasce com todas as parcelas", () => {
+    const f = form({ modo: "mensal", vencimento: HOJE, meses: 3 });
+    const p = pagamentosDaVenda(f);
+    expect(p.map((x) => [x.due_on, x.amount_cents, x.status])).toEqual([
+      ["2026-12-28", 5000, "recebida"],
+      ["2027-01-28", 5000, "prevista"],
+      ["2027-02-28", 5000, "prevista"],
+    ]);
+    const corpo = corpoDaVenda(f, p);
+    expect(corpo).toMatchObject({ is_recurring: true, recurrence_months: 3 });
+    expect(novaVendaSchema.safeParse({ ...corpo, contact_id: ID }).success).toBe(true);
+  });
+  it("todo mês sem prazo: nasce só a próxima parcela (e a paga, se houver)", () => {
+    const f = { modo: "mensal" as const, vencimento: HOJE, meses: null };
+    expect(pagamentosDaVenda(form({ ...f, entradaPaga: true }))).toHaveLength(2);
+    expect(pagamentosDaVenda(form({ ...f, entradaPaga: false }))).toHaveLength(1);
+  });
   it("parcelado soma o total e só a entrada nasce paga", () => {
     const p = pagamentosDaVenda(
       form({
