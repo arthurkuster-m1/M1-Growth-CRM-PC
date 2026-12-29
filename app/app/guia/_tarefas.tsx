@@ -55,6 +55,7 @@ import {
 } from "@/lib/guia/trilha-calculos";
 import { limparPlano, planoDasRespostas, type PlanoEditado } from "@/lib/guia/plano-editado";
 import { organizarSemana, type ProjetoDaSemana } from "@/lib/guia/semana";
+import { validacaoDasRespostas } from "@/lib/guia/validacao";
 import { ROTULO_DO_RITMO, previsaoDaFase, tarefaParaCriar } from "@/lib/guia/trilha-tarefas";
 import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import { deCampoLocal } from "@/lib/motor/datas-do-campo";
@@ -90,6 +91,7 @@ import { mudancaDeStatus, useDadosDasTarefas } from "./_tarefa-celulas";
 import { InfoDaTarefa, QUEM, rotuloDoPrazo } from "./_tarefa-info";
 import { ListaDeTarefas, type LinhaDoGuia } from "./_tarefa-lista";
 import { PopupDaTarefa } from "./_tarefa-popup";
+import { ConversasDeValidacao } from "./_validacao";
 
 type Cor = keyof typeof BASE_DA_COR;
 type Vista = "agora" | FaseDaTrilha;
@@ -121,6 +123,8 @@ const VISUAL_DO_PROJETO: Readonly<Record<string, { icone: typeof Target; cor: Co
   medir: { icone: Wallet, cor: "gray" },
   fase: { icone: ClipboardText, cor: "gray" },
 };
+/** A etapa "Validar a oferta" do Caminho: é nela que moram as conversas de validação. */
+const ETAPA_DE_VALIDAR = "oferta";
 /** A etapa que a pessoa criou não tem visual próprio. */
 const visualDe = (p: ProjetoDaSemana) =>
   VISUAL_DO_PROJETO[p.id] ?? { icone: Lightning, cor: "yellow" as const };
@@ -227,6 +231,25 @@ export function TarefasDoGuia({
   // Na semana, o prazo sugerido segue a ordem das etapas.
   for (const p of semana ? [semana.foco, ...semana.depois] : [])
     for (const i of p?.itens ?? []) porId.set(i.id, i);
+  const validacao = validacaoDasRespostas(trilha.respostas);
+  const naValidacao = caminho?.foco === "validar";
+  const conversas =
+    naValidacao || validacao.conversas.length > 0 ? (
+      <ConversasDeValidacao
+        validacao={validacao}
+        podeEditar={trilha.disponivel}
+        aoSeguir={
+          naValidacao && aoSalvarPlano
+            ? () => aoSalvarPlano(limparPlano({ ...plano, foco: { id: "leads" } }))
+            : undefined
+        }
+      />
+    ) : null;
+  /** Passada a validação, a etapa some do plano, mas o que se aprendeu continua à mão. */
+  const conversasSoltas =
+    validacao.conversas.length > 0 &&
+    semana !== null &&
+    ![semana.foco, ...semana.depois, ...semana.prontos].some((p) => p?.id === ETAPA_DE_VALIDAR);
   // O que saiu da lista principal da fase fica recolhido no fim, com o motivo.
   const recolhidas = vista === "agora" ? [] : daVista.filter((i) => i.recolhida !== null);
   const areas =
@@ -576,6 +599,7 @@ export function TarefasDoGuia({
         <ASemana
           semana={semana}
           lista={lista}
+          topo={(id) => (id === ETAPA_DE_VALIDAR ? conversas : null)}
           mexidas={mexidas}
           aoAlternar={(chave, aberta) => setMexidas((m) => ({ ...m, [chave]: !aberta }))}
           aoEditar={trilha.disponivel && aoSalvarPlano ? setEditandoPlano : undefined}
@@ -613,6 +637,20 @@ export function TarefasDoGuia({
             </Recolhivel>
           );
         })}
+        {conversasSoltas ? (
+          <Recolhivel
+            nome="Conversas de validação"
+            nota="O que as pessoas disseram quando ouviram a oferta."
+            visual={VISUAL_DO_PROJETO[ETAPA_DE_VALIDAR]!}
+            contagem={String(validacao.conversas.length)}
+            aberta={mexidas["agora-conversas"] ?? false}
+            aoAlternar={() =>
+              setMexidas((m) => ({ ...m, "agora-conversas": !(m["agora-conversas"] ?? false) }))
+            }
+          >
+            {conversas}
+          </Recolhivel>
+        ) : null}
         {recolhidas.length > 0 ? (
           <Recolhivel
             nome="Fora da lista principal"
@@ -778,6 +816,7 @@ function BotaoDaVista({
 function ASemana({
   semana: s,
   lista,
+  topo,
   mexidas,
   aoAlternar,
   aoEditar,
@@ -785,6 +824,8 @@ function ASemana({
 }: {
   semana: ReturnType<typeof organizarSemana>;
   lista: (rotulo: string, linhas: ItemDoGuia[]) => React.ReactNode;
+  /** O que vai no topo de uma etapa, antes das tarefas. */
+  topo: (etapa: string) => React.ReactNode;
   mexidas: Readonly<Record<string, boolean>>;
   aoAlternar: (chave: string, aberta: boolean) => void;
   /** Abre a janela do plano, já na etapa. */
@@ -818,6 +859,7 @@ function ASemana({
             </button>
           </div>
         ) : null}
+        {topo(p.id)}
         {p.itens.length > 0 ? lista(`Tarefas de ${p.titulo}`, p.itens) : <SemTarefas />}
       </Recolhivel>
     );
@@ -870,6 +912,7 @@ function ASemana({
             </div>
           </div>
           <div className="border-t">
+            {topo(f.id)}
             {f.itens.length > 0 ? lista("Tarefas do foco da semana", f.itens) : <SemTarefas />}
           </div>
         </section>

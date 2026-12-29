@@ -15,6 +15,7 @@
  * seguinte apagaria de vez a resposta de um id que sumiu.
  */
 import { MODELOS_DE_FECHAMENTO, MOTORES, type ModeloDeFechamento, type MotorId } from "./trilha";
+import { limparValidacao } from "./validacao";
 import { limparPlano } from "./plano-editado";
 import { trilhaDaRegularidade, type ContextoDaTrilha } from "./trilha-calculos";
 
@@ -55,7 +56,8 @@ export type TipoDePergunta =
   | "multipla"
   | "sim_nao"
   | "produtos"
-  | "plano";
+  | "plano"
+  | "validacao";
 
 /** O que a resposta faz: molda o app, alimenta o Dossiê, vira tarefa. */
 export type Efeito = "molda" | "dossie" | "tarefa";
@@ -591,6 +593,7 @@ export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K36", "caminho", "dinheiro", "Custo por mês de conteúdo", MOLDA),
   q("K37", "caminho", "dinheiro", "Custo por mês de prospecção ativa", MOLDA),
   q("K38", "caminho", "plano", "O plano editado à mão (foco, etapas e tarefas)", MOLDA),
+  q("K39", "caminho", "validacao", "As conversas de validação da oferta", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */
@@ -669,6 +672,8 @@ export function valorValido(p: PerguntaDaFase0, v: unknown): boolean {
       );
     case "plano":
       return limparPlano(v) !== null;
+    case "validacao":
+      return limparValidacao(v) !== null;
   }
 }
 
@@ -694,18 +699,20 @@ export function limparResposta(
   const valor =
     p.tipo === "plano"
       ? limparPlano(entrada.valor)
-      : p.tipo === "produtos"
-        ? (entrada.valor as ProdutoDaFase0[]).map((x) => ({
-            nome: x.nome.trim(),
-            cobranca: x.cobranca,
-            precoCents: x.precoCents,
-            margem: x.margem,
-            vendasMes: x.vendasMes,
-            chefe: x.chefe,
-          }))
-        : typeof entrada.valor === "string"
-          ? entrada.valor.trim()
-          : entrada.valor;
+      : p.tipo === "validacao"
+        ? limparValidacao(entrada.valor)
+        : p.tipo === "produtos"
+          ? (entrada.valor as ProdutoDaFase0[]).map((x) => ({
+              nome: x.nome.trim(),
+              cobranca: x.cobranca,
+              precoCents: x.precoCents,
+              margem: x.margem,
+              vendasMes: x.vendasMes,
+              chefe: x.chefe,
+            }))
+          : typeof entrada.valor === "string"
+            ? entrada.valor.trim()
+            : entrada.valor;
   return { valor, ...(por ? { por } : {}) };
 }
 
