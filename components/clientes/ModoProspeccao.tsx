@@ -25,7 +25,10 @@ import { atrasoEmDias, type PassoDeHoje } from "@/lib/cadencia/hoje";
 import { aplicarResultadoRapido } from "@/lib/leads/aplicar-resultado-rapido";
 import type { ConfigDaProspeccao } from "@/lib/leads/config-de-prospeccao";
 import { aplicarVariaveis } from "@/lib/leads/mensagem-de-prospeccao";
-import { resultadosAtivosDaConfig, type ResultadoDaProspeccao } from "@/lib/leads/config-de-prospeccao";
+import {
+  resultadosAtivosDaConfig,
+  type ResultadoDaProspeccao,
+} from "@/lib/leads/config-de-prospeccao";
 import { somarDiasUteis } from "@/lib/leads/resultados-rapidos";
 import { InstagramLogo, Phone } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -55,7 +58,12 @@ export interface LeadDaProspeccao {
 
 type Resultado = ResultadoDaProspeccao;
 const hojeIso = () => new Intl.DateTimeFormat("en-CA").format(new Date());
-const MEIO_DO_TIPO = { ligacao: "ligacao", whatsapp: "whatsapp", instagram: "instagram", outro: "" } as const;
+const MEIO_DO_TIPO = {
+  ligacao: "ligacao",
+  whatsapp: "whatsapp",
+  instagram: "instagram",
+  outro: "",
+} as const;
 
 /**
  * O MODO PROSPECÇÃO: o lead da vez numa tela só, sobre a lista que está filtrada na tabela. O
@@ -73,6 +81,7 @@ export function ModoProspeccao({
   aoPerder,
   aoAbrirOportunidade,
   passosDeCadencia,
+  fichaUnica = false,
 }: {
   itens: LeadDaProspeccao[];
   config: ConfigDaProspeccao;
@@ -83,6 +92,8 @@ export function ModoProspeccao({
   aoAbrirOportunidade: (item: LeadDaProspeccao) => void;
   /** O passo de cadência que cada lead tem para hoje (pelo id do lead). */
   passosDeCadencia?: ReadonlyMap<string, PassoDeHoje>;
+  /** Lista única: cliente e negócio moram na mesma ficha, então há um botão só. */
+  fichaUnica?: boolean;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -137,7 +148,8 @@ export function ModoProspeccao({
   const abordagem = (() => {
     if (config.abordagemId === "nenhuma") return null;
     const lista = abordagens.data ?? [];
-    if (config.abordagemId !== "auto") return lista.find((a) => a.id === config.abordagemId) ?? null;
+    if (config.abordagemId !== "auto")
+      return lista.find((a) => a.id === config.abordagemId) ?? null;
     const meio = MEIO_DO_TIPO[config.tipo];
     return lista.find((a) => a.medium === meio) ?? lista[0] ?? null;
   })();
@@ -208,7 +220,12 @@ export function ModoProspeccao({
   useEffect(() => {
     const aoTecla = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
-      if (alvo?.closest("input, textarea, select, [contenteditable='true'], [role='dialog'] [role='dialog']")) return;
+      if (
+        alvo?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'] [role='dialog']",
+        )
+      )
+        return;
       if (pedindo || confirmando !== null) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const n = Number(e.key);
@@ -231,7 +248,10 @@ export function ModoProspeccao({
     if (!item || comentarios.trim() === item.comentarios.trim()) return;
     try {
       await apiClient.patch(`/api/v1/vendas/${item.leadId}`, { notes: comentarios.trim() });
-      setSalvos((o) => ({ ...o, [item.chave]: { ...o[item.chave], comentarios: comentarios.trim() } }));
+      setSalvos((o) => ({
+        ...o,
+        [item.chave]: { ...o[item.chave], comentarios: comentarios.trim() },
+      }));
       await qc.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e) {
       showApiError(e);
@@ -265,7 +285,12 @@ export function ModoProspeccao({
               {t("Modo prospecção")} · {idx + 1} {t("de")} {itens.length}
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={anterior} disabled={idx === 0} className={cn(botao, "whitespace-nowrap")}>
+              <button
+                type="button"
+                onClick={anterior}
+                disabled={idx === 0}
+                className={cn(botao, "whitespace-nowrap")}
+              >
                 ← {t("Anterior")}
               </button>
               <button
@@ -282,7 +307,9 @@ export function ModoProspeccao({
           <section className="grid gap-3 rounded-2xl border p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <DialogTitle className="text-lg font-semibold break-words">{item.titulo}</DialogTitle>
+                <DialogTitle className="text-lg font-semibold break-words">
+                  {item.titulo}
+                </DialogTitle>
                 <DialogDescription className="text-sm break-words">
                   {item.funilNome} · {item.nome}
                 </DialogDescription>
@@ -349,17 +376,23 @@ export function ModoProspeccao({
                 </a>
               ) : null}
               {p.inbox && item.conversaId ? (
-                <Link href={`/app/inbox?id=${item.conversaId}`} className={botao + " inline-flex items-center"}>
+                <Link
+                  href={`/app/inbox?id=${item.conversaId}`}
+                  className={botao + " inline-flex items-center"}
+                >
                   {t("Abrir no Inbox")}
                 </Link>
               ) : null}
-              {p.ficha ? (
-                <Link href={`/app/contacts/${item.contactId}`} className={botao + " inline-flex items-center"}>
+              {p.ficha && !fichaUnica ? (
+                <Link
+                  href={`/app/contacts/${item.contactId}`}
+                  className={botao + " inline-flex items-center"}
+                >
                   {t("Ficha do lead")}
                 </Link>
               ) : null}
               <button type="button" onClick={() => aoAbrirOportunidade(item)} className={botao}>
-                {t("Abrir oportunidade")}
+                {fichaUnica ? t("Abrir ficha") : t("Abrir oportunidade")}
               </button>
             </div>
             {p.tentativas || (p.melhorHorario && melhor.data) ? (
@@ -379,12 +412,14 @@ export function ModoProspeccao({
           {passoDaCadencia ? (
             <section className="grid gap-1 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
               <p className="font-semibold">
-                {t("Cadência")} · {t("passo")} {passoDaCadencia.passo} {t("de")} {passoDaCadencia.total}
+                {t("Cadência")} · {t("passo")} {passoDaCadencia.passo} {t("de")}{" "}
+                {passoDaCadencia.total}
                 {" · "}
                 {rotuloDoMeio(t, passoDaCadencia.medium)}
                 {atrasoDaCadencia > 0 ? (
                   <span className="ml-2 font-normal text-error-fg">
-                    {atrasoDaCadencia} {atrasoDaCadencia === 1 ? t("dia de atraso") : t("dias de atraso")}
+                    {atrasoDaCadencia}{" "}
+                    {atrasoDaCadencia === 1 ? t("dia de atraso") : t("dias de atraso")}
                   </span>
                 ) : null}
               </p>
@@ -468,7 +503,9 @@ export function ModoProspeccao({
                   onClick={() => iniciar(r)}
                   className={cn(botao, r.perde && "text-error-fg")}
                 >
-                  <kbd className="mr-1.5 rounded-md border px-1 text-[10px] text-muted-foreground">{i + 1}</kbd>
+                  <kbd className="mr-1.5 rounded-md border px-1 text-[10px] text-muted-foreground">
+                    {i + 1}
+                  </kbd>
                   {t(r.rotulo)}
                 </button>
               ))}
@@ -476,8 +513,15 @@ export function ModoProspeccao({
             {retornoAberto ? (
               <div className="flex flex-wrap items-end gap-2 rounded-xl bg-secondary/50 p-3">
                 <div className="grid gap-1">
-                  <span className="text-xs text-muted-foreground">{t("Retornar a ligação em")}</span>
-                  <CampoDeData valor={dataDoRetorno} aoMudar={setDataDoRetorno} rotulo={t("Data do retorno")} limpavel={false} />
+                  <span className="text-xs text-muted-foreground">
+                    {t("Retornar a ligação em")}
+                  </span>
+                  <CampoDeData
+                    valor={dataDoRetorno}
+                    aoMudar={setDataDoRetorno}
+                    rotulo={t("Data do retorno")}
+                    limpavel={false}
+                  />
                 </div>
                 <button
                   type="button"
@@ -542,7 +586,8 @@ export function ModoProspeccao({
             <DialogHeader>
               <DialogTitle>{t("O que foi conversado?")}</DialogTitle>
               <DialogDescription>
-                {t(pedindo.r.rotulo)} — {t("registre o que foi alinhado com o lead. É obrigatório.")}
+                {t(pedindo.r.rotulo)} —{" "}
+                {t("registre o que foi alinhado com o lead. É obrigatório.")}
               </DialogDescription>
             </DialogHeader>
             <textarea
@@ -551,7 +596,11 @@ export function ModoProspeccao({
               value={textoDoResultado}
               onChange={(e) => setTextoDoResultado(e.target.value)}
               onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && textoDoResultado.trim().length >= 5) {
+                if (
+                  (e.ctrlKey || e.metaKey) &&
+                  e.key === "Enter" &&
+                  textoDoResultado.trim().length >= 5
+                ) {
                   const { r, data } = pedindo;
                   setPedindo(null);
                   void registrar(r, data, textoDoResultado.trim());

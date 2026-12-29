@@ -1219,6 +1219,8 @@ export function PaginaDoCompromisso({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         data-testid="pagina-do-compromisso"
+        // Com o cliente já escolhido, o foco no primeiro campo abriria a lista de clientes à toa.
+        onOpenAutoFocus={novo.contactId ? (e) => e.preventDefault() : undefined}
         className="max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-3xl grid-cols-[minmax(0,1fr)] gap-0 overflow-x-hidden overflow-y-auto rounded-3xl bg-background p-0 sm:rounded-3xl"
       >
         <DialogTitle className="sr-only">Novo compromisso</DialogTitle>

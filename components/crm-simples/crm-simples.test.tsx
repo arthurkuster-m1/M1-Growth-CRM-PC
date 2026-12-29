@@ -21,6 +21,7 @@ describe("Tipo de CRM (admin master)", () => {
         tipo: "simples",
         recursos: { ...MODELO_PADRAO.recursos, importar: false },
         dias_para_sumido: 30,
+        lista_unica: false,
       },
       MODELO_PADRAO,
     );

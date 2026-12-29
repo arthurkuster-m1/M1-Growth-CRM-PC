@@ -46,3 +46,17 @@ O que pesa para quem usa, medido no código:
 9. **Visual compacto:** linhas mais baixas no computador, uma cor por etapa, números numa faixa única.
 
 Tudo aproveita a escolha por empresa que já existe, então dá para ligar num cliente antes de valer para todos.
+
+## 4. Lista única e Ficha única (29/12/2026, sem migration, desligado por padrão)
+
+Pedido do Arthur: cliente e oportunidade numa coisa só no dia a dia, sem perder nenhuma propriedade; o que for complexo fica em "Avançado". Liga por empresa em Empresas › a empresa › Configurações › Tipo de CRM › **"Lista única de clientes (novo)"** (`crm_modelo.lista_unica`; só `true` liga). Desligar volta às telas de antes; os dados são os mesmos.
+
+**Abas com ela ligada:** Clientes (abre primeiro), Vendas, Avançado (a tela de Oportunidades inteira) e Lixeira. Link antigo `?visao=oportunidades` cai em Avançado.
+
+**Lista (`ClientesCRM modo="unica"`):**
+- Uma linha por pessoa, com o **negócio atual** (`lib/clientes/negocio-atual.ts`): o que casa com o filtro de campanha ou funil; entre os abertos, o da próxima ação mais próxima; sem aberto, o último. O "+1" abre os outros embaixo.
+- Sem negócio aberto, marcar a etapa ou a próxima ação cria um sozinho (`lib/clientes/criar-negocio.ts`). Quem já comprou ganha um negócio novo, e a compra fica como está.
+- Um responsável só: com até um negócio, trocar o responsável troca o do negócio e o da pessoa.
+- Busca sempre `funil=todos` e filtra na tela, para a ficha e o "+1" conhecerem todos os negócios da pessoa.
+
+**Ficha (`components/clientes/FichaUnica.tsx`):** pop-up largo com quatro abas (Atendimento, Vendas, Dados, Histórico) e os botões de ação no alto; o que se usa pouco fica em blocos fechados e no "Mais" (`MenuDaFichaUnica.tsx`). Os campos do negócio são os do `DialogoDaVenda`, que entrega as partes prontas pela prop `embutir`: mesma conta e mesma gravação automática. **Campo novo do negócio entra em `PartesDaOportunidade`**, nunca duplicado na ficha.

@@ -387,3 +387,40 @@ export const MODELOS_DOS_CLIENTES: readonly ModeloDeVisao[] = [
   MODELO_ANALISE_DE_COMPRAS,
   MODELO_ANALISE_DE_ORIGEM,
 ];
+
+/**
+ * LISTA ÚNICA: as colunas da pessoa e do negócio na mesma tabela, sem as repetidas (cliente, tags da
+ * oportunidade e gestor dizem o mesmo que nome, tags e responsável).
+ */
+export const COLUNAS_DA_LISTA_UNICA: readonly string[] = [
+  ...new Set<string>([
+    "nome",
+    "op-valor",
+    "op-titulo",
+    ...COLUNAS_DE_OPORTUNIDADES,
+    ...COLUNAS_DE_CLIENTES,
+  ]),
+].filter((id) => id !== "cliente" && id !== "op-tags" && id !== "dono");
+
+/** O mesmo modelo de uma das telas antigas, com as colunas traduzidas para a lista única. */
+function naListaUnica(modelo: ModeloDeVisao): ModeloDeVisao {
+  const daUnica: Record<string, string> = {
+    cliente: "nome",
+    "op-tags": "tags",
+    dono: "responsavel",
+  };
+  const escolhidas = (modelo.config.ordem ?? [])
+    .filter((id) => modelo.config.visiveis?.[id])
+    .map((id) => daUnica[id] ?? id);
+  return {
+    ...modelo,
+    config: { ...modelo.config, ...colunas([...new Set(escolhidas)], COLUNAS_DA_LISTA_UNICA) },
+  };
+}
+
+/** Os modelos que a lista única oferece no "+": os das duas telas, sem repetir o assunto. */
+export const MODELOS_DA_LISTA_UNICA: readonly ModeloDeVisao[] = [
+  ...MODELOS_DAS_OPORTUNIDADES,
+  MODELO_LISTA_DE_CLIENTES,
+  MODELO_ANALISE_DE_COMPRAS,
+].map(naListaUnica);

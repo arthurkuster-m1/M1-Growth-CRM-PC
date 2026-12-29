@@ -15,7 +15,10 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
 const VISOES = ["oportunidades", "vendas", "clientes", "lixeira"] as const;
-type Visao = (typeof VISOES)[number];
+type Visao = (typeof VISOES)[number] | (typeof VISOES_DA_UNICA)[number];
+
+/** Com a lista única ligada: a tela de Oportunidades mora em "Avançado", e Clientes abre primeiro. */
+const VISOES_DA_UNICA = ["clientes", "vendas", "avancado", "lixeira"] as const;
 
 /**
  * A página CRM: três visões do mesmo negócio, nesta ordem — e abre SEMPRE em Oportunidades.
@@ -24,6 +27,9 @@ type Visao = (typeof VISOES)[number];
  *  - Clientes: as pessoas (o lead é o cliente), com o ciclo de vida.
  *  - Lixeira: os clientes excluídos nos últimos 7 dias (restaurar ou apagar de vez).
  * Cada visão tem as próprias visualizações salvas, filtros e colunas (o motor das Tarefas).
+ *
+ * Empresa com a LISTA ÚNICA ligada (`lista_unica`) vê Clientes primeiro — uma linha por pessoa, já com
+ * o negócio atual — e as Oportunidades completas em "Avançado".
  *
  * Empresa com o CRM SIMPLES (escolha da agência, `lib/crm/modelo.ts`) vê outra página: só clientes
  * e as vendas de cada um.
@@ -39,21 +45,29 @@ function CrmCompleto() {
   const org = useActiveOrg();
   const role = org?.role ?? "viewer";
   const daEquipe = ROLE_RANK[role] >= ROLE_RANK.agent;
-  const { recursos } = useModeloDeCrm();
+  const { recursos, lista_unica: unica } = useModeloDeCrm();
   const podeVerVendas = daEquipe && recursos.vendas;
 
   const pedida = parametros.get("visao");
+  const visoes: readonly Visao[] = unica ? VISOES_DA_UNICA : VISOES;
+  const inicial = visoes[0]!;
+  // Um link antigo para as Oportunidades continua chegando nelas, agora em "Avançado".
+  const alvo = unica && pedida === "oportunidades" ? "avancado" : pedida;
   const visao: Visao =
-    VISOES.find(
-      (v) => v === pedida && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe),
-    ) ?? "oportunidades";
+    visoes.find(
+      (v) => v === alvo && (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe),
+    ) ?? inicial;
 
-  const abas: Array<{ id: Visao; rotulo: string }> = [
-    { id: "oportunidades", rotulo: t("Oportunidades") },
-    ...(podeVerVendas ? [{ id: "vendas" as const, rotulo: t("Vendas") }] : []),
-    { id: "clientes", rotulo: t("Clientes") },
-    ...(daEquipe ? [{ id: "lixeira" as const, rotulo: t("Lixeira") }] : []),
-  ];
+  const rotulos: Record<Visao, string> = {
+    oportunidades: t("Oportunidades"),
+    vendas: t("Vendas"),
+    clientes: t("Clientes"),
+    avancado: t("Avançado"),
+    lixeira: t("Lixeira"),
+  };
+  const abas = visoes
+    .filter((v) => (v !== "vendas" || podeVerVendas) && (v !== "lixeira" || daEquipe))
+    .map((id) => ({ id, rotulo: rotulos[id] }));
 
   return (
     <div className="grid grid-cols-1 gap-4">
@@ -71,7 +85,7 @@ function CrmCompleto() {
             role="tab"
             aria-selected={visao === a.id}
             // Cada visão tem os próprios funis e abas: trocar de visão limpa o resto da URL.
-            href={a.id === "oportunidades" ? caminho : `${caminho}?visao=${a.id}`}
+            href={a.id === inicial ? caminho : `${caminho}?visao=${a.id}`}
             replace
             scroll={false}
             className={cn(
@@ -87,11 +101,16 @@ function CrmCompleto() {
       </nav>
 
       <Suspense fallback={null}>
-        {visao === "oportunidades" ? (
+        {visao === "oportunidades" || visao === "avancado" ? (
           <ClientesCRM key="oportunidades" modo="oportunidades" />
         ) : null}
         {visao === "vendas" ? <VendasCRM key="vendas" /> : null}
-        {visao === "clientes" ? <ClientesCRM key="clientes" modo="clientes" /> : null}
+        {visao === "clientes" ? (
+          <ClientesCRM
+            key={unica ? "clientes-unica" : "clientes"}
+            modo={unica ? "unica" : "clientes"}
+          />
+        ) : null}
         {visao === "lixeira" ? <LixeiraDoCRM key="lixeira" /> : null}
       </Suspense>
     </div>

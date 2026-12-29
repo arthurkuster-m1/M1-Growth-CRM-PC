@@ -36,6 +36,12 @@ export interface ModeloDeCrm {
   recursos: Record<RecursoDoCrm, boolean>;
   /** Modelo simples: sem vir há mais dias que isto, o cliente conta como "sumido". */
   dias_para_sumido: number;
+  /**
+   * Modelo completo: a lista única (uma linha por cliente, já com o negócio atual) e a ficha única.
+   * Ao contrário dos `recursos`, nasce DESLIGADA: troca a tela de abertura do CRM, então só muda
+   * para quem a agência escolheu.
+   */
+  lista_unica: boolean;
 }
 
 export interface DescricaoDoRecurso {
@@ -103,6 +109,7 @@ export const MODELO_PADRAO: ModeloDeCrm = {
     boolean
   >,
   dias_para_sumido: DIAS_PARA_SUMIDO_PADRAO,
+  lista_unica: false,
 };
 
 /** O corpo que a agência envia. Recurso ausente = ligado. */
@@ -111,6 +118,7 @@ export const modeloDeCrmSchema = z
     tipo: z.enum(TIPOS_DE_CRM),
     recursos: z.partialRecord(z.enum(RECURSOS_DO_CRM), z.boolean()).default({}),
     dias_para_sumido: z.number().int().min(7).max(730).default(DIAS_PARA_SUMIDO_PADRAO),
+    lista_unica: z.boolean().default(false),
   })
   .strict();
 export type EntradaDoModeloDeCrm = z.input<typeof modeloDeCrmSchema>;
@@ -121,7 +129,8 @@ function objeto(v: unknown): Record<string, unknown> {
 
 /**
  * `organizations.settings` → o modelo da empresa. Pura; nunca lança (roda no layout de `/app`).
- * Só o `false` escrito desliga um recurso, e só `"simples"` troca o modelo.
+ * Só o `false` escrito desliga um recurso, só `"simples"` troca o modelo e só o `true` escrito liga a
+ * lista única.
  */
 export function lerModeloDeCrm(settings: unknown): ModeloDeCrm {
   const bruto = objeto(objeto(settings).crm_modelo);
@@ -137,6 +146,7 @@ export function lerModeloDeCrm(settings: unknown): ModeloDeCrm {
       typeof dias === "number" && Number.isInteger(dias) && dias >= 7 && dias <= 730
         ? dias
         : DIAS_PARA_SUMIDO_PADRAO,
+    lista_unica: bruto.lista_unica === true,
   };
 }
 

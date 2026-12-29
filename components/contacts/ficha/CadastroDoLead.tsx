@@ -63,6 +63,9 @@ export const rotuloDaChave = (k: string) =>
 const texto = (v: unknown): string =>
   Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Sim" : "Não") : String(v ?? "");
 
+type BlocoDoCadastro = "cadastro" | "origem" | "datas" | "tags";
+const TODOS_OS_BLOCOS: ReadonlyArray<BlocoDoCadastro> = ["cadastro", "origem", "datas", "tags"];
+
 /**
  * O CADASTRO DO LEAD: tudo o que é da PESSOA, num lugar só. Quem edita aqui vale para todos os
  * funis — nada disto é copiado por funil.
@@ -74,6 +77,7 @@ export function CadastroDoLead({
   camposDefinidos,
   clientesLigado,
   podeGerirCategorias = false,
+  blocos = TODOS_OS_BLOCOS,
 }: {
   contact: Contact;
   origem: OrigemLida & { semPosicionamentoDeAnuncio?: boolean };
@@ -83,6 +87,8 @@ export function CadastroDoLead({
   clientesLigado: boolean;
   /** Gerente em diante: muda a categoria das tags e as cores das categorias. */
   podeGerirCategorias?: boolean;
+  /** Só estes blocos (a Ficha única os espalha pelas abas); sem isto, todos. */
+  blocos?: ReadonlyArray<BlocoDoCadastro>;
 }) {
   const t = useT();
   const locale = useLocaleDeData();
@@ -371,214 +377,218 @@ export function CadastroDoLead({
 
   return (
     <div className="grid gap-4">
-      <BlocoDaFicha titulo={t("Cadastro")} cor="blue">
-        {/* Nome, telefone e e-mail se editam no topo da página. */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <dl className="self-end">
-            <CampoLido rotulo={`${t("Nome")} · WhatsApp`} valor={contact.display_name} />
-          </dl>
-          <div className="grid gap-1">
-            <Label className="text-xs">{t("Data de nascimento")}</Label>
-            {/* O Salvar divide a linha com a data: é um dado pequeno, não pede uma linha só para o botão. */}
-            <div className="flex items-center gap-2">
-              <CampoDeData
-                valor={nascimento}
-                aoMudar={setNascimento}
-                rotulo={t("Data de nascimento")}
-                desabilitado={!podeEditar}
-                className="min-w-0 flex-1"
-              />
-              {podeEditar && mudou ? (
-                <Button
-                  size="sm"
-                  className="shrink-0"
-                  disabled={atualizar.isPending}
-                  onClick={() => void salvarContato()}
-                >
-                  {atualizar.isPending ? t("Salvando…") : t("Salvar")}
-                </Button>
-              ) : null}
+      {blocos.includes("cadastro") ? (
+        <BlocoDaFicha titulo={t("Cadastro")} cor="blue">
+          {/* Nome, telefone e e-mail se editam no topo da página. */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <dl className="self-end">
+              <CampoLido rotulo={`${t("Nome")} · WhatsApp`} valor={contact.display_name} />
+            </dl>
+            <div className="grid gap-1">
+              <Label className="text-xs">{t("Data de nascimento")}</Label>
+              {/* O Salvar divide a linha com a data: é um dado pequeno, não pede uma linha só para o botão. */}
+              <div className="flex items-center gap-2">
+                <CampoDeData
+                  valor={nascimento}
+                  aoMudar={setNascimento}
+                  rotulo={t("Data de nascimento")}
+                  desabilitado={!podeEditar}
+                  className="min-w-0 flex-1"
+                />
+                {podeEditar && mudou ? (
+                  <Button
+                    size="sm"
+                    className="shrink-0"
+                    disabled={atualizar.isPending}
+                    onClick={() => void salvarContato()}
+                  >
+                    {atualizar.isPending ? t("Salvando…") : t("Salvar")}
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="mt-4 border-t pt-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {t("Links")}
-          </p>
-          {TIPOS_DE_LINK.some((l) => links[l.id]?.trim()) ? (
-            <ul className="grid gap-2">
-              {TIPOS_DE_LINK.filter((l) => links[l.id]?.trim()).map((l) => (
-                <li key={l.id} className="flex items-center gap-2">
-                  <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground">
-                    {l.rotulo}
-                  </span>
-                  <Input
-                    value={links[l.id as TipoDeLink] ?? ""}
-                    disabled={!podeEditar}
-                    placeholder="https://…"
-                    onChange={(e) => setLinks((a) => ({ ...a, [l.id]: e.target.value }))}
-                    onBlur={() => void salvarLinks()}
-                    className="h-9"
-                  />
-                  {podeEditar ? (
-                    <button
-                      type="button"
-                      aria-label={`${t("Remover")} ${l.rotulo}`}
-                      onClick={() => void removerLink(l.id as TipoDeLink)}
-                      className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg"
-                    >
-                      <Trash size={14} aria-hidden />
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("Nenhum link cadastrado.")}</p>
-          )}
-          {podeEditar ? (
-            novoLink ? (
-              <form
-                className="mt-2 flex flex-wrap items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void adicionarLink();
-                }}
-              >
-                <SeletorEmPopup
-                  rotulo={t("De onde é o link")}
-                  valor={novoLink.tipo}
-                  aoEscolher={(id) => setNovoLink({ ...novoLink, tipo: id as TipoDeLink })}
-                  opcoes={TIPOS_DE_LINK.filter((l) => !links[l.id]?.trim()).map((l) => ({
-                    id: l.id,
-                    rotulo: l.rotulo,
-                  }))}
-                  className="w-48"
-                />
-                <Input
-                  autoFocus
-                  value={novoLink.url}
-                  placeholder="https://…"
-                  onChange={(e) => setNovoLink({ ...novoLink, url: e.target.value })}
-                  className="h-9 min-w-0 flex-1 basis-48"
-                />
-                <Button type="submit" size="sm" disabled={!novoLink.url.trim()}>
-                  {t("Adicionar")}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setNovoLink(null)}>
-                  {t("Cancelar")}
-                </Button>
-              </form>
-            ) : TIPOS_DE_LINK.some((l) => !links[l.id]?.trim()) ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="mt-2"
-                onClick={() =>
-                  setNovoLink({
-                    tipo: (TIPOS_DE_LINK.find((l) => !links[l.id]?.trim())?.id ??
-                      "site") as TipoDeLink,
-                    url: "",
-                  })
-                }
-              >
-                <Plus size={14} weight="bold" aria-hidden className="mr-1" />
-                {t("Adicionar link")}
-              </Button>
-            ) : null
-          ) : null}
-        </div>
-        <OrganizacaoVinculada contactId={contact.id} />
-      </BlocoDaFicha>
-
-      <BlocoDaFicha
-        titulo={t("Origem")}
-        cor="orange"
-        acao={
-          podeEditar && editandoOrigem ? (
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setEditandoOrigem(false);
-                  setOrigemEdit(origemAtual);
-                }}
-              >
-                {t("Cancelar")}
-              </Button>
-              <Button size="sm" onClick={() => setConfirmarOrigem(true)}>
-                {t("Salvar origem")}
-              </Button>
-            </div>
-          ) : null
-        }
-      >
-        {editandoOrigem ? (
-          <OrigemEmCascata
-            valor={origemEdit}
-            aoMudar={setOrigemEdit}
-            campanhas={opcoesDeOrigem.data?.campanhas ?? []}
-            posicionamentos={opcoesDeOrigem.data?.posicionamentos ?? []}
-            fontes={opcoesDeOrigem.data?.fontes ?? []}
-            carregando={opcoesDeOrigem.isLoading}
-          />
-        ) : (
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
-            <CampoLido rotulo={t("Origem")} valor={origem.origem} />
-            <CampoLido rotulo={t("Campanha")} valor={origem.campanha} />
-            <CampoLido rotulo={t("Conjunto")} valor={origem.conjunto} />
-            {/* "Alterar origem" no fim da primeira linha, em vez de uma linha só para ele. */}
+          <div className="mt-4 border-t pt-4">
+            <p className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t("Links")}
+            </p>
+            {TIPOS_DE_LINK.some((l) => links[l.id]?.trim()) ? (
+              <ul className="grid gap-2">
+                {TIPOS_DE_LINK.filter((l) => links[l.id]?.trim()).map((l) => (
+                  <li key={l.id} className="flex items-center gap-2">
+                    <span className="w-28 shrink-0 text-xs font-medium text-muted-foreground">
+                      {l.rotulo}
+                    </span>
+                    <Input
+                      value={links[l.id as TipoDeLink] ?? ""}
+                      disabled={!podeEditar}
+                      placeholder="https://…"
+                      onChange={(e) => setLinks((a) => ({ ...a, [l.id]: e.target.value }))}
+                      onBlur={() => void salvarLinks()}
+                      className="h-9"
+                    />
+                    {podeEditar ? (
+                      <button
+                        type="button"
+                        aria-label={`${t("Remover")} ${l.rotulo}`}
+                        onClick={() => void removerLink(l.id as TipoDeLink)}
+                        className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error-fg"
+                      >
+                        <Trash size={14} aria-hidden />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t("Nenhum link cadastrado.")}</p>
+            )}
             {podeEditar ? (
-              <div className="flex items-start justify-end sm:col-span-2 lg:col-span-1 lg:col-start-4 lg:row-start-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setOrigemEdit(origemAtual);
-                    setEditandoOrigem(true);
+              novoLink ? (
+                <form
+                  className="mt-2 flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void adicionarLink();
                   }}
                 >
-                  {t("Alterar origem")}
+                  <SeletorEmPopup
+                    rotulo={t("De onde é o link")}
+                    valor={novoLink.tipo}
+                    aoEscolher={(id) => setNovoLink({ ...novoLink, tipo: id as TipoDeLink })}
+                    opcoes={TIPOS_DE_LINK.filter((l) => !links[l.id]?.trim()).map((l) => ({
+                      id: l.id,
+                      rotulo: l.rotulo,
+                    }))}
+                    className="w-48"
+                  />
+                  <Input
+                    autoFocus
+                    value={novoLink.url}
+                    placeholder="https://…"
+                    onChange={(e) => setNovoLink({ ...novoLink, url: e.target.value })}
+                    className="h-9 min-w-0 flex-1 basis-48"
+                  />
+                  <Button type="submit" size="sm" disabled={!novoLink.url.trim()}>
+                    {t("Adicionar")}
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setNovoLink(null)}>
+                    {t("Cancelar")}
+                  </Button>
+                </form>
+              ) : TIPOS_DE_LINK.some((l) => !links[l.id]?.trim()) ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  onClick={() =>
+                    setNovoLink({
+                      tipo: (TIPOS_DE_LINK.find((l) => !links[l.id]?.trim())?.id ??
+                        "site") as TipoDeLink,
+                      url: "",
+                    })
+                  }
+                >
+                  <Plus size={14} weight="bold" aria-hidden className="mr-1" />
+                  {t("Adicionar link")}
+                </Button>
+              ) : null
+            ) : null}
+          </div>
+          <OrganizacaoVinculada contactId={contact.id} />
+        </BlocoDaFicha>
+      ) : null}
+
+      {blocos.includes("origem") ? (
+        <BlocoDaFicha
+          titulo={t("Origem")}
+          cor="orange"
+          acao={
+            podeEditar && editandoOrigem ? (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setEditandoOrigem(false);
+                    setOrigemEdit(origemAtual);
+                  }}
+                >
+                  {t("Cancelar")}
+                </Button>
+                <Button size="sm" onClick={() => setConfirmarOrigem(true)}>
+                  {t("Salvar origem")}
                 </Button>
               </div>
-            ) : null}
-            <CampoLido rotulo={t("Anúncio")} valor={origem.anuncio} />
-            <CampoLido rotulo={t("Landing page")} valor={origemAtual.lp} />
-            <CampoLido rotulo={t("Posicionamento")} valor={origem.posicionamento} />
-          </dl>
-        )}
-        {origem.semPosicionamentoDeAnuncio && !editandoOrigem ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("A plataforma não informa o posicionamento de cada clique em anúncio.")}
-          </p>
-        ) : null}
-        <p className="mt-3 text-xs text-muted-foreground">
-          {t("A origem de cada funil (campanha, criativo e página) está na aba Funis.")}
-        </p>
-
-        <div className="mt-4 border-t pt-4">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {t("Rastreamento (UTMs, anúncio, página)")}
-          </h3>
-          {rastros.size === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("Sem dados de rastreamento.")}</p>
+            ) : null
+          }
+        >
+          {editandoOrigem ? (
+            <OrigemEmCascata
+              valor={origemEdit}
+              aoMudar={setOrigemEdit}
+              campanhas={opcoesDeOrigem.data?.campanhas ?? []}
+              posicionamentos={opcoesDeOrigem.data?.posicionamentos ?? []}
+              fontes={opcoesDeOrigem.data?.fontes ?? []}
+              carregando={opcoesDeOrigem.isLoading}
+            />
           ) : (
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {[...rastros.entries()]
-                .filter(([k]) => k !== "origem_manual")
-                .map(([k, v]) => (
-                  <CampoLido
-                    key={k}
-                    rotulo={k === "origem" ? t("Origem (rastreamento)") : rotuloDaChave(k)}
-                    valor={v}
-                  />
-                ))}
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+              <CampoLido rotulo={t("Origem")} valor={origem.origem} />
+              <CampoLido rotulo={t("Campanha")} valor={origem.campanha} />
+              <CampoLido rotulo={t("Conjunto")} valor={origem.conjunto} />
+              {/* "Alterar origem" no fim da primeira linha, em vez de uma linha só para ele. */}
+              {podeEditar ? (
+                <div className="flex items-start justify-end sm:col-span-2 lg:col-span-1 lg:col-start-4 lg:row-start-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setOrigemEdit(origemAtual);
+                      setEditandoOrigem(true);
+                    }}
+                  >
+                    {t("Alterar origem")}
+                  </Button>
+                </div>
+              ) : null}
+              <CampoLido rotulo={t("Anúncio")} valor={origem.anuncio} />
+              <CampoLido rotulo={t("Landing page")} valor={origemAtual.lp} />
+              <CampoLido rotulo={t("Posicionamento")} valor={origem.posicionamento} />
             </dl>
           )}
-        </div>
-      </BlocoDaFicha>
+          {origem.semPosicionamentoDeAnuncio && !editandoOrigem ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t("A plataforma não informa o posicionamento de cada clique em anúncio.")}
+            </p>
+          ) : null}
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t("A origem de cada funil (campanha, criativo e página) está na aba Funis.")}
+          </p>
+
+          <div className="mt-4 border-t pt-4">
+            <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t("Rastreamento (UTMs, anúncio, página)")}
+            </h3>
+            {rastros.size === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("Sem dados de rastreamento.")}</p>
+            ) : (
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {[...rastros.entries()]
+                  .filter(([k]) => k !== "origem_manual")
+                  .map(([k, v]) => (
+                    <CampoLido
+                      key={k}
+                      rotulo={k === "origem" ? t("Origem (rastreamento)") : rotuloDaChave(k)}
+                      valor={v}
+                    />
+                  ))}
+              </dl>
+            )}
+          </div>
+        </BlocoDaFicha>
+      ) : null}
 
       <AlertDialog open={confirmarOrigem} onOpenChange={setConfirmarOrigem}>
         <AlertDialogContent>
@@ -599,38 +609,42 @@ export function CadastroDoLead({
         </AlertDialogContent>
       </AlertDialog>
 
-      <BlocoDaFicha titulo={t("Datas")} cor="yellow">
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <CampoLido rotulo={t("Criado em")} valor={dia(contact.created_at)} />
-          <CampoLido rotulo={t("Entrou no CRM em")} valor={dia(qual.data?.entrou_em, true)} />
-          <CampoLido
-            rotulo={t("Primeira abordagem")}
-            valor={dia(qual.data?.primeira_abordagem, true)}
-          />
-          <CampoLido
-            rotulo={t("Primeira compra")}
-            valor={
-              qual.data?.primeira_compra
-                ? qual.data.primeira_compra.slice(0, 10).split("-").reverse().join("/")
-                : t("Sem compra paga ainda")
-            }
-          />
-          <CampoLido rotulo={t("Última atividade")} valor={dia(contact.last_activity_at, true)} />
-          {clientesLigado && contact.first_service_at ? (
-            <CampoLido rotulo={t("Cliente desde")} valor={dia(contact.first_service_at)} />
-          ) : null}
-          <CampoLido
-            rotulo={t("Ativo até (próxima compra)")}
-            valor={cicloQ.data?.ativo_ate ? dia(cicloQ.data.ativo_ate) : "—"}
-          />
-        </dl>
-      </BlocoDaFicha>
+      {blocos.includes("datas") ? (
+        <BlocoDaFicha titulo={t("Datas")} cor="yellow">
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <CampoLido rotulo={t("Criado em")} valor={dia(contact.created_at)} />
+            <CampoLido rotulo={t("Entrou no CRM em")} valor={dia(qual.data?.entrou_em, true)} />
+            <CampoLido
+              rotulo={t("Primeira abordagem")}
+              valor={dia(qual.data?.primeira_abordagem, true)}
+            />
+            <CampoLido
+              rotulo={t("Primeira compra")}
+              valor={
+                qual.data?.primeira_compra
+                  ? qual.data.primeira_compra.slice(0, 10).split("-").reverse().join("/")
+                  : t("Sem compra paga ainda")
+              }
+            />
+            <CampoLido rotulo={t("Última atividade")} valor={dia(contact.last_activity_at, true)} />
+            {clientesLigado && contact.first_service_at ? (
+              <CampoLido rotulo={t("Cliente desde")} valor={dia(contact.first_service_at)} />
+            ) : null}
+            <CampoLido
+              rotulo={t("Ativo até (próxima compra)")}
+              valor={cicloQ.data?.ativo_ate ? dia(cicloQ.data.ativo_ate) : "—"}
+            />
+          </dl>
+        </BlocoDaFicha>
+      ) : null}
 
-      <TagsDoLead
-        contact={contact}
-        podeEditar={podeEditar}
-        podeGerirCategorias={podeGerirCategorias}
-      />
+      {blocos.includes("tags") ? (
+        <TagsDoLead
+          contact={contact}
+          podeEditar={podeEditar}
+          podeGerirCategorias={podeGerirCategorias}
+        />
+      ) : null}
     </div>
   );
 }
