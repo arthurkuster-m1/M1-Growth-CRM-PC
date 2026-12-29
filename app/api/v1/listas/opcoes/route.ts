@@ -1,4 +1,5 @@
 /** GET /api/v1/listas/opcoes — o que se pode escolher nas regras de uma lista. Gerente em diante. */
+import { foiExcluido } from "@/lib/agenda/tipo-excluido";
 import { ok } from "@/lib/api/wrappers";
 import { falhaDasListas, portaDasListas } from "@/lib/listas/api";
 import { ler, lerNomes } from "@/lib/listas/dados";
@@ -45,7 +46,7 @@ export async function GET(): Promise<Response> {
       tabela("ad_hierarchy_cache", "ad_id, ad_name"),
       tabela("demand_campaign_creatives", "id, name, ad_id, ad_name"),
       tabela("demand_campaign_landing_pages", "id, name"),
-      tabela("calendar_event_types", "id, name"),
+      tabela("calendar_event_types", "id, name, slug"),
       tabela("crm_sale_items", "product_name"),
       tabela("crm_sale_payments", "forma"),
       tabela("crm_listas", "id, nome, tipo"),
@@ -81,7 +82,7 @@ export async function GET(): Promise<Response> {
       criativos: unicos(pares(criativos)),
       landings: unicos(pares(landings)),
       campanhas: unicos([...nomes.campanhas]),
-      tipos: unicos(pares(tipos)),
+      tipos: unicos(pares(tipos.filter((t) => !foiExcluido(t.slug as string | null)))),
       membros: unicos([...nomes.membros]),
       produtos: unicos([...distintos(itens, "product_name"), ...distintos(leads, "nome_da_venda")]),
       formas: distintos(parcelas, "forma"),

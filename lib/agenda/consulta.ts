@@ -374,7 +374,18 @@ export async function horariosLivresDaOrg(
   // Pedir o mês inteiro (que começa antes de hoje) acusava "não verificada" à toa.
   const inicioDaCobertura = new Date(Math.max(params.de.getTime(), params.agora.getTime()));
   let googleCoberturaParcial = true;
-  try { googleCoberturaParcial = Boolean(await googleRpc(supabase, "fn_google_coverage", { p_org: organizationId, p_owner: donoId, p_start: inicioDaCobertura.toISOString(), p_end: params.ate.toISOString() })); } catch { /* leitura incerta não afirma cobertura */ }
+  try {
+    googleCoberturaParcial = Boolean(
+      await googleRpc(supabase, "fn_google_coverage", {
+        p_org: organizationId,
+        p_owner: donoId,
+        p_start: inicioDaCobertura.toISOString(),
+        p_end: params.ate.toISOString(),
+      }),
+    );
+  } catch {
+    /* leitura incerta não afirma cobertura */
+  }
   return {
     ok: true,
     googleCoberturaParcial,
@@ -386,7 +397,6 @@ export async function horariosLivresDaOrg(
     agendaExternaNuncaLida: agendaExternaNuncaLida(conexoesRaw ?? []),
   };
 }
-
 
 /** Uma linha de `fn_agenda_ocupacao_google_do_dono` — as cinco colunas que a função declara, e só elas. */
 interface LinhaDaOcupacaoDoGoogle {
@@ -439,25 +449,27 @@ export async function coletaOQueOcupa(
     .eq("owner_user_id", params.donoId)
     .lt("starts_at", params.ate.toISOString())
     .gt("ends_at", params.de.toISOString());
-  if (params.ignorarAgendamentoId) agendamentos = agendamentos.neq("id", params.ignorarAgendamentoId);
+  if (params.ignorarAgendamentoId)
+    agendamentos = agendamentos.neq("id", params.ignorarAgendamentoId);
 
-  const [{ data: agendaRaw, error: erroAg }, { data: externosRaw, error: erroExt }] = await Promise.all([
-    agendamentos,
-    // `calendar_external_events` NÃO tem `user_id`: o dono vem por
-    // `connection_id → calendar_connections.user_id`, e a situação da conexão
-    // decide se o horário sai com aviso de defasagem.
-    //
-    // ⚠️ POR RPC, e não pelo embed `calendar_connections!inner`: a RLS da conexão
-    // esconde o Google do dono de um Atendente, e a ocupação sumia — da grade E
-    // do encaixe, que é por isso que a leitura mora aqui (issue #879, ver o
-    // cabeçalho). A função confere o pertencimento e devolve só ocupação.
-    supabase.rpc("fn_agenda_ocupacao_google_do_dono", {
-      p_org: organizationId,
-      p_owner: params.donoId,
-      p_de: params.de.toISOString(),
-      p_ate: params.ate.toISOString(),
-    }),
-  ]);
+  const [{ data: agendaRaw, error: erroAg }, { data: externosRaw, error: erroExt }] =
+    await Promise.all([
+      agendamentos,
+      // `calendar_external_events` NÃO tem `user_id`: o dono vem por
+      // `connection_id → calendar_connections.user_id`, e a situação da conexão
+      // decide se o horário sai com aviso de defasagem.
+      //
+      // ⚠️ POR RPC, e não pelo embed `calendar_connections!inner`: a RLS da conexão
+      // esconde o Google do dono de um Atendente, e a ocupação sumia — da grade E
+      // do encaixe, que é por isso que a leitura mora aqui (issue #879, ver o
+      // cabeçalho). A função confere o pertencimento e devolve só ocupação.
+      supabase.rpc("fn_agenda_ocupacao_google_do_dono", {
+        p_org: organizationId,
+        p_owner: params.donoId,
+        p_de: params.de.toISOString(),
+        p_ate: params.ate.toISOString(),
+      }),
+    ]);
 
   const erro = erroAg ?? erroExt;
   if (erro) return { ok: false, erro: erro.message };
@@ -480,7 +492,6 @@ export async function coletaOQueOcupa(
   };
 }
 
-
 // ─────────────────────────────────────────────────────────────────────────────
 // A LISTAGEM — "o que este cliente tem marcado?" e "como está o dia da equipe?"
 //
@@ -498,7 +509,7 @@ export async function coletaOQueOcupa(
 export interface AgendamentoListado {
   meetingState?: string;
   meetingUrl?: string | null;
-  revision?:number;
+  revision?: number;
   id: string;
   titulo: string;
   iniciaEm: string;
@@ -601,7 +612,8 @@ export type ResultadoDaLista =
       // `janela_invalida` e `cursor_invalido` são erro de QUEM CHAMA, como os
       // dois de cima: a janela passou do teto, veio invertida ou incompleta, ou
       // o cursor não é um que esta função emitiu. (issue #1744)
-      codigo: "erro_interno" | "sem_alvo" | "alvo_nao_e_lead" | "janela_invalida" | "cursor_invalido";
+      codigo:
+        "erro_interno" | "sem_alvo" | "alvo_nao_e_lead" | "janela_invalida" | "cursor_invalido";
       motivoParaOperador: string;
       motivoParaCliente: string;
     };
@@ -613,9 +625,7 @@ export type ResultadoDaLista =
  * identificador técnico — ela devolvia `Contato 543134@lid` onde a central
  * devolve `null`, e esse valor ia para a fala do agente sobre o compromisso.
  */
-function contatoDoEmbed(
-  c: ContatoNomeavel | ContatoNomeavel[] | null | undefined,
-): string | null {
+function contatoDoEmbed(c: ContatoNomeavel | ContatoNomeavel[] | null | undefined): string | null {
   return nomeDoContato(Array.isArray(c) ? (c[0] ?? null) : c);
 }
 
@@ -643,7 +653,9 @@ export function codificarCursorDaLista(c: CursorDaLista): string {
 
 export function decodificarCursorDaLista(bruto: string): CursorDaLista | null {
   try {
-    const c = JSON.parse(Buffer.from(bruto, "base64url").toString("utf8")) as Partial<CursorDaLista>;
+    const c = JSON.parse(
+      Buffer.from(bruto, "base64url").toString("utf8"),
+    ) as Partial<CursorDaLista>;
     if (typeof c.inicio !== "string" || typeof c.id !== "string") return null;
     if (Number.isNaN(new Date(c.inicio).getTime())) return null;
     return { inicio: c.inicio, id: c.id };
@@ -728,8 +740,9 @@ export async function listaAgendamentos(
   // a única que pode virar uma varredura de ano inteiro por erro de chamada —
   // por isso o teto é checado AQUI, e não em cada porta: rota e ferramenta MCP
   // chamam esta mesma função, e uma régua por fora daria duas respostas.
-  const veioPeriodo = params.de !== undefined && params.de !== null
-    || params.ate !== undefined && params.ate !== null;
+  const veioPeriodo =
+    (params.de !== undefined && params.de !== null) ||
+    (params.ate !== undefined && params.ate !== null);
   if (veioPeriodo) {
     const de = params.de ? new Date(params.de) : null;
     const ate = params.ate ? new Date(params.ate) : null;
@@ -750,7 +763,8 @@ export async function listaAgendamentos(
       return {
         ok: false,
         codigo: "janela_invalida",
-        motivoParaOperador: "`ate` é anterior (ou igual) a `de`: o período tem de ir do início para o fim.",
+        motivoParaOperador:
+          "`ate` é anterior (ou igual) a `de`: o período tem de ir do início para o fim.",
         motivoParaCliente:
           "O fim do período ficou antes do começo. Pergunte de novo qual intervalo a pessoa quer ver.",
       };
@@ -770,7 +784,11 @@ export async function listaAgendamentos(
   }
 
   const temAlvo = Boolean(
-    params.contactId || params.leadId || params.dia || params.ownerUserId || (params.de && params.ate),
+    params.contactId ||
+    params.leadId ||
+    params.dia ||
+    params.ownerUserId ||
+    (params.de && params.ate),
   );
   if (!temAlvo) {
     // Sem recorte, isto varreria a agenda inteira da organização. Recusa com ensino,
@@ -800,7 +818,8 @@ export async function listaAgendamentos(
         ok: false,
         codigo: "erro_interno",
         motivoParaOperador: error.message,
-        motivoParaCliente: "Não consegui consultar os compromissos agora. Avise que alguém da equipe confirma.",
+        motivoParaCliente:
+          "Não consegui consultar os compromissos agora. Avise que alguém da equipe confirma.",
       };
     }
     idsPorLead = (data ?? []).map((l) => String(l.target_id));
@@ -877,9 +896,7 @@ export async function listaAgendamentos(
           "A leitura parou no meio e eu não consegui continuar de onde parei. Comece de novo do início.",
       };
     }
-    q = q.or(
-      `starts_at.gt.${cursor.inicio},and(starts_at.eq.${cursor.inicio},id.gt.${cursor.id})`,
-    );
+    q = q.or(`starts_at.gt.${cursor.inicio},and(starts_at.eq.${cursor.inicio},id.gt.${cursor.id})`);
   }
   if (params.dia && !(params.de && params.ate)) {
     // ─── O DIA É DA ORGANIZAÇÃO, E NÃO DE UTC (issue #1744) ────────────────
@@ -898,7 +915,9 @@ export async function listaAgendamentos(
     if (janela) {
       q = q.gte("starts_at", janela.de).lt("starts_at", janela.ate);
     } else {
-      q = q.gte("starts_at", `${params.dia}T00:00:00Z`).lt("starts_at", `${params.dia}T23:59:59.999Z`);
+      q = q
+        .gte("starts_at", `${params.dia}T00:00:00Z`)
+        .lt("starts_at", `${params.dia}T23:59:59.999Z`);
     }
   }
   // O período vence o dia quando os dois vêm: quem manda instante está pedindo
@@ -932,7 +951,8 @@ export async function listaAgendamentos(
       ok: false,
       codigo: "erro_interno",
       motivoParaOperador: error.message,
-      motivoParaCliente: "Não consegui consultar os compromissos agora. Avise que alguém da equipe confirma.",
+      motivoParaCliente:
+        "Não consegui consultar os compromissos agora. Avise que alguém da equipe confirma.",
     };
   }
 
@@ -951,7 +971,10 @@ export async function listaAgendamentos(
       .select("lead_id, target_id")
       .eq("organization_id", organizationId)
       .eq("target_kind", "appointment")
-      .in("target_id", pagina.map((l) => String(l.id)));
+      .in(
+        "target_id",
+        pagina.map((l) => String(l.id)),
+      );
     if (erroVinculos) {
       // Vínculo é cortesia: a listagem não pode morrer por ele. Sem mapa, os
       // itens saem com `leadIds` vazio — que é o que a tela da grade já mostra.
@@ -973,16 +996,18 @@ export async function listaAgendamentos(
     agendamentos: pagina.map((l) => {
       // O embed chega objeto ou array conforme o gerador de tipos — o mesmo
       // aviso de `contatoDoEmbed`, aqui de novo porque é o MESMO embed.
-      const tipo = (Array.isArray(l.calendar_event_types)
-        ? (l.calendar_event_types[0] ?? null)
-        : (l.calendar_event_types ?? null)) as { name?: unknown; slug?: unknown } | null;
+      const tipo = (
+        Array.isArray(l.calendar_event_types)
+          ? (l.calendar_event_types[0] ?? null)
+          : (l.calendar_event_types ?? null)
+      ) as { name?: unknown; slug?: unknown } | null;
       const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
       return {
         id: String(l.id),
         titulo: String(l.title),
         meetingState: l.meeting_state,
         meetingUrl: l.meeting_state === "ready" ? l.meeting_url : null,
-        revision:Number(l.revision),
+        revision: Number(l.revision),
         iniciaEm: String(l.starts_at),
         terminaEm: String(l.ends_at),
         fuso: String(l.time_zone),
@@ -996,8 +1021,8 @@ export async function listaAgendamentos(
         // não um precedente copiado de outro arquivo.
         contatoNome: contatoDoEmbed(l.contacts),
         confirmacaoDoCliente:
-          ((l as { client_confirmation?: "confirmed" | "reschedule" | "cancel" | null })
-            .client_confirmation ?? null),
+          (l as { client_confirmation?: "confirmed" | "reschedule" | "cancel" | null })
+            .client_confirmation ?? null,
         tipo: tipo ? { slug: texto(tipo.slug) ?? "", nome: texto(tipo.name) ?? "" } : null,
         local: { tipo: texto(l.location_kind), descricao: texto(l.location_details) },
         leadIds: vinculosPorAlvo?.get(String(l.id)) ?? [],
@@ -1009,7 +1034,6 @@ export async function listaAgendamentos(
         : null,
   };
 }
-
 
 /**
  * O id do tipo a partir do SLUG — a ponte entre o que o modelo sabe e o que o
@@ -1032,7 +1056,6 @@ export async function idDoTipoPorSlug(
     .maybeSingle();
   return data ? { id: String(data.id), nome: String(data.name) } : null;
 }
-
 
 /**
  * O que uma organização OFERECE para marcar.
@@ -1170,9 +1193,8 @@ export async function listaTiposDeAtendimento(
       lembreteDegrausExtras: Array.isArray(t.reminder_extra_offsets_minutes)
         ? t.reminder_extra_offsets_minutes.map(Number)
         : [],
-      lembreteMensagem: t.reminder_body === null || t.reminder_body === undefined
-        ? null
-        : String(t.reminder_body),
+      lembreteMensagem:
+        t.reminder_body === null || t.reminder_body === undefined ? null : String(t.reminder_body),
       lembreteMensagens: lerCorposDoLembrete(t.reminder_bodies),
       precoPadraoCents:
         t.default_price_cents === null || t.default_price_cents === undefined

@@ -61,7 +61,11 @@ export function HorasDaGrade() {
         </div>
       </div>
       {!ehPadrao ? (
-        <Button variant="ghost" className="h-11 w-fit rounded-full" onClick={() => gravar(JANELA_PADRAO)}>
+        <Button
+          variant="ghost"
+          className="h-11 w-fit rounded-full"
+          onClick={() => gravar(JANELA_PADRAO)}
+        >
           {t("Voltar ao padrão (07:00 às 22:00)")}
         </Button>
       ) : null}

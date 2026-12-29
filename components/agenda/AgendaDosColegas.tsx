@@ -34,9 +34,9 @@ const TEXTO_DO_ERRO: Record<ErroAgendaDosColegas, string> = {
   falha: "Não consegui salvar essa mudança agora.",
 };
 
-type Acao = (ligado: boolean) => Promise<
-  { ok: true; ligado: boolean } | { ok: false; erro: ErroAgendaDosColegas }
->;
+type Acao = (
+  ligado: boolean,
+) => Promise<{ ok: true; ligado: boolean } | { ok: false; erro: ErroAgendaDosColegas }>;
 
 function Regra({
   titulo,

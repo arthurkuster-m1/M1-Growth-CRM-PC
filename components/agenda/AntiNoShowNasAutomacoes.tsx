@@ -53,7 +53,9 @@ export function AntiNoShowNasAutomacoes({ podeEditar }: { podeEditar: boolean })
                   className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-secondary/60"
                 >
                   <span className="min-w-0 flex-1 truncate font-medium">{a.nome}</span>
-                  <span className="shrink-0 text-sm">{a.estado === "ligada" ? "Ligada" : "Desligada"}</span>
+                  <span className="shrink-0 text-sm">
+                    {a.estado === "ligada" ? "Ligada" : "Desligada"}
+                  </span>
                 </Link>
               </li>
             ))}

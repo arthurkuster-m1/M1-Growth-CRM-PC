@@ -49,7 +49,12 @@ export function AgendasConectadas() {
   const data = query.data;
   const sources =
     draft?.sources ?? data?.calendars.filter((c) => c.counts_for_conflicts).map((c) => c.id) ?? [];
-  const destination = draft?.destination ?? (data?.calendars.filter((c) => c.is_destination).length === 1 ? data.calendars.find((c) => c.is_destination)?.id : "") ?? "";
+  const destination =
+    draft?.destination ??
+    (data?.calendars.filter((c) => c.is_destination).length === 1
+      ? data.calendars.find((c) => c.is_destination)?.id
+      : "") ??
+    "";
   const start = () =>
     draft ?? {
       sources,

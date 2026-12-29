@@ -221,9 +221,6 @@ export function minutoSobY(entrada: {
 }
 
 /** O começo da célula de meia hora que contém um minuto do dia. */
-export function celulaQueContem(
-  minuto: number,
-  passoMin: number = PASSO_DA_CELULA_MIN,
-): number {
+export function celulaQueContem(minuto: number, passoMin: number = PASSO_DA_CELULA_MIN): number {
   return Math.floor(minuto / passoMin) * passoMin;
 }

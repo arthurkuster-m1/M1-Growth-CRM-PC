@@ -43,7 +43,9 @@ export function ConvidarAtendente() {
       toast.success(
         enviado?.email_dispatched
           ? t("Convite enviado. Quando a pessoa aceitar, adicione ela como atendente.")
-          : t("Convite criado, mas o e-mail não saiu. Peça para a pessoa entrar pelo link em Equipe › Convites."),
+          : t(
+              "Convite criado, mas o e-mail não saiu. Peça para a pessoa entrar pelo link em Equipe › Convites.",
+            ),
       );
       setEmail("");
       setAberto(false);
@@ -55,7 +57,13 @@ export function ConvidarAtendente() {
 
   return (
     <>
-      <Button type="button" variant="outline" className="h-11 gap-2 rounded-full" onClick={() => setAberto(true)} data-testid="adicionar-atendente">
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 gap-2 rounded-full"
+        onClick={() => setAberto(true)}
+        data-testid="adicionar-atendente"
+      >
         <UserPlus size={16} weight="bold" aria-hidden />
         Convidar por e-mail
       </Button>
@@ -91,7 +99,12 @@ export function ConvidarAtendente() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" className="rounded-xl" onClick={() => setAberto(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="rounded-xl"
+                onClick={() => setAberto(false)}
+              >
                 {t("Cancelar")}
               </Button>
               <Button type="submit" className="rounded-xl" disabled={convidar.isPending}>

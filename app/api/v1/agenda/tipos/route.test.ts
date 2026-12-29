@@ -155,7 +155,11 @@ function authOk(role: "manager" | "admin" = "manager"): void {
     idioma: "pt-BR" as const,
     organizations: [{ organization_id: ORG, organization_name: "Org", role }],
   };
-  vi.mocked(requireRole).mockResolvedValue({ ok: true, user, org: { orgId: ORG, name: "Org", role } });
+  vi.mocked(requireRole).mockResolvedValue({
+    ok: true,
+    user,
+    org: { orgId: ORG, name: "Org", role },
+  });
 }
 
 function req(metodo: "POST" | "PATCH", body: unknown) {
@@ -252,7 +256,12 @@ describe("PATCH /api/v1/agenda/tipos — ligar e desligar depois", () => {
     // própria, religar amanhã perderia a escolha de hoje.
     authOk();
     const linhas = [
-      linha({ id: TIPO_DA_ORG, organization_id: ORG, reminder_enabled: true, reminder_minutes_before: 90 }),
+      linha({
+        id: TIPO_DA_ORG,
+        organization_id: ORG,
+        reminder_enabled: true,
+        reminder_minutes_before: 90,
+      }),
     ];
     makeAdmin(linhas);
     const { PATCH } = await import("./route");

@@ -107,7 +107,10 @@ describe("o que o banco pode devolver e NÃO pode passar", () => {
   });
 
   it("janela invertida é recusada", () => {
-    const r = lerJornadaDoBanco({ timezone: "UTC", windows: [{ dow: 1, start: "18:00", end: "09:00" }] });
+    const r = lerJornadaDoBanco({
+      timezone: "UTC",
+      windows: [{ dow: 1, start: "18:00", end: "09:00" }],
+    });
     expect(r.ok).toBe(false);
   });
 
@@ -116,7 +119,11 @@ describe("o que o banco pode devolver e NÃO pode passar", () => {
     // Devolver `[]` sem motivo faz o dono concluir "não tenho horário livre"
     // quando o que ele tem é schedule corrompido — e essa conclusão errada não
     // gera chamado nenhum, então ninguém descobre.
-    for (const ruim of [{ windows: null }, { timezone: "X/Y", windows: [] }, { timezone: "UTC", windows: [{ dow: 9, start: "09:00", end: "10:00" }] }]) {
+    for (const ruim of [
+      { windows: null },
+      { timezone: "X/Y", windows: [] },
+      { timezone: "UTC", windows: [{ dow: 9, start: "09:00", end: "10:00" }] },
+    ]) {
       const r = lerJornadaDoBanco(ruim);
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.motivoParaOperador.length).toBeGreaterThan(0);

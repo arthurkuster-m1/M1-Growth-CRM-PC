@@ -232,7 +232,8 @@ function chavesDaConstante(arquivo: ts.SourceFile, nome: string): string[] {
       );
     }
   });
-  if (achadas === null) throw new Error(`não achei \`const ${nome} = { … }\` — a rota mudou de forma`);
+  if (achadas === null)
+    throw new Error(`não achei \`const ${nome} = { … }\` — a rota mudou de forma`);
   return achadas;
 }
 
@@ -251,7 +252,11 @@ function chavesDaConstante(arquivo: ts.SourceFile, nome: string): string[] {
 function desembrulha(no: ts.Expression): ts.Expression {
   let atual = no;
   for (;;) {
-    if (ts.isAsExpression(atual) || ts.isSatisfiesExpression(atual) || ts.isTypeAssertionExpression(atual)) {
+    if (
+      ts.isAsExpression(atual) ||
+      ts.isSatisfiesExpression(atual) ||
+      ts.isTypeAssertionExpression(atual)
+    ) {
       atual = atual.expression;
       continue;
     }
@@ -327,7 +332,9 @@ function chavesEnviadas(arquivo: ts.SourceFile, metodo: string, caminho: string)
   });
 
   if (!achouChamada) {
-    throw new Error(`não achei \`apiClient.${metodo}("${caminho}", …)\` na tela — a chamada mudou de forma`);
+    throw new Error(
+      `não achei \`apiClient.${metodo}("${caminho}", …)\` na tela — a chamada mudou de forma`,
+    );
   }
   return [...chaves];
 }
@@ -361,13 +368,16 @@ function chavesDoExtend(arquivo: ts.SourceFile, nome: string): string[] {
           ts.isObjectLiteralExpression(dentro.arguments[0]!)
         ) {
           achadas = (dentro.arguments[0] as ts.ObjectLiteralExpression).properties.flatMap((pr) =>
-            pr.name && (ts.isIdentifier(pr.name) || ts.isStringLiteral(pr.name)) ? [pr.name.text] : [],
+            pr.name && (ts.isIdentifier(pr.name) || ts.isStringLiteral(pr.name))
+              ? [pr.name.text]
+              : [],
           );
         }
       });
     }
   });
-  if (achadas === null) throw new Error(`não achei \`const ${nome} = … .extend({ … })\` — a rota mudou de forma`);
+  if (achadas === null)
+    throw new Error(`não achei \`const ${nome} = … .extend({ … })\` — a rota mudou de forma`);
   return achadas;
 }
 
@@ -381,7 +391,9 @@ describe("travessia tela → rota: a tela não manda campo que a rota descarta",
     // Sem isto, um `camposDoTipo` que o leitor não achasse viraria lista vazia e
     // TODA chave da tela apareceria como infratora — ou, na direção contrária,
     // um `chavesEnviadas` vazio faria os casos abaixo passarem sobre nada.
-    expect(camposDoTipo.length, "camposDoTipo veio vazio — o leitor de AST cegou").toBeGreaterThan(5);
+    expect(camposDoTipo.length, "camposDoTipo veio vazio — o leitor de AST cegou").toBeGreaterThan(
+      5,
+    );
     expect(camposDoTipo).toContain("duration_minutes");
     expect(
       camposDoTipo,
@@ -395,7 +407,9 @@ describe("travessia tela → rota: a tela não manda campo que a rota descarta",
     // e o caso abaixo voltaria a reprovar campo que a rota aceita. E a segunda
     // asserção guarda a distinção que o defeito original custou: desativar tem
     // rota própria, então `is_active` não pode entrar pelo PATCH nem por aqui.
-    expect(soNoPatch, "`.extend` do alterarSchema veio vazio — o leitor de AST cegou").toContain("id");
+    expect(soNoPatch, "`.extend` do alterarSchema veio vazio — o leitor de AST cegou").toContain(
+      "id",
+    );
     expect(soNoPatch).not.toContain("is_active");
   });
 

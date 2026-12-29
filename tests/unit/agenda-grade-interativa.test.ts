@@ -59,10 +59,7 @@ const FUSO = "America/Sao_Paulo";
 function publicado(hhmm: string): HorarioPublicado {
   const [h, m] = hhmm.split(":").map(Number);
   const [ano, mes, dia] = DIA.split("-").map(Number);
-  const instante = instanteDe(
-    { ano: ano!, mes: mes!, dia: dia!, hora: h, minuto: m },
-    FUSO,
-  );
+  const instante = instanteDe({ ano: ano!, mes: mes!, dia: dia!, hora: h, minuto: m }, FUSO);
   return { instante: instante.toISOString(), rotulo: hhmm };
 }
 
@@ -73,7 +70,12 @@ function minuto(hhmm: string): number {
 }
 
 describe("horarioNaCelula — a célula oferece, nunca inventa", () => {
-  const publicados = [publicado("09:00"), publicado("09:20"), publicado("09:40"), publicado("14:00")];
+  const publicados = [
+    publicado("09:00"),
+    publicado("09:20"),
+    publicado("09:40"),
+    publicado("14:00"),
+  ];
 
   it("devolve o horário que começa no início da célula", () => {
     expect(horarioNaCelula(publicados, minuto("09:00"), FUSO)?.rotulo).toBe("09:00");
@@ -182,9 +184,7 @@ describe("razaoDoBloco — a frase sai da mesma entrada que apaga o bloco", () =
       "quem atende este tipo ainda não tem horários",
     );
     expect(razaoDoBloco({ ...base, motivo: "erro" })).toBe("não consegui carregar os horários");
-    expect(razaoDoBloco({ ...base, motivo: "sem-vaga" })).toBe(
-      "fora dos horários de atendimento",
-    );
+    expect(razaoDoBloco({ ...base, motivo: "sem-vaga" })).toBe("fora dos horários de atendimento");
   });
 
   it("sem motivo nenhum, a frase ainda diz algo — nunca cai em vazio", () => {

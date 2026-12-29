@@ -37,7 +37,8 @@ export async function atendentesDoTipo(
     .eq("is_active", true)
     .order("priority", { ascending: true });
   let lista = (error ? [] : ((data ?? []) as AtendenteDoTipo[])).slice();
-  if (lista.length === 0 && responsavelPadrao) lista = [{ user_id: responsavelPadrao, priority: 100 }];
+  if (lista.length === 0 && responsavelPadrao)
+    lista = [{ user_id: responsavelPadrao, priority: 100 }];
   if (lista.length === 0) return [];
   // Quem saiu da empresa não atende mais.
   const { data: membros } = await db
@@ -76,7 +77,12 @@ export async function atendentesLivresNoHorario(
     diaAte: Date;
   },
 ): Promise<AtendenteLivre[]> {
-  const equipe = await atendentesDoTipo(db, organizationId, args.eventTypeId, args.responsavelPadrao);
+  const equipe = await atendentesDoTipo(
+    db,
+    organizationId,
+    args.eventTypeId,
+    args.responsavelPadrao,
+  );
   const livres: AtendenteLivre[] = [];
   for (const a of equipe) {
     const r = await horariosLivresDaOrg(db, organizationId, {
@@ -163,12 +169,16 @@ export async function horariosLivresDaEquipe(
     });
 
   const resultados = await Promise.all(
-    equipe.map((a) => horariosLivresDaOrg(db, organizationId, { ...params, ownerUserId: a.user_id })),
+    equipe.map((a) =>
+      horariosLivresDaOrg(db, organizationId, { ...params, ownerUserId: a.user_id }),
+    ),
   );
   const oks = resultados.filter((r): r is Extract<ResultadoDaConsulta, { ok: true }> => r.ok);
   if (oks.length === 0) return resultados[0]!;
   const porInicio = new Map<number, (typeof oks)[number]["slots"][number]>();
-  for (const r of oks) for (const sl of r.slots) if (!porInicio.has(sl.inicio.getTime())) porInicio.set(sl.inicio.getTime(), sl);
+  for (const r of oks)
+    for (const sl of r.slots)
+      if (!porInicio.has(sl.inicio.getTime())) porInicio.set(sl.inicio.getTime(), sl);
   const base = oks[0]!;
   return {
     ...base,

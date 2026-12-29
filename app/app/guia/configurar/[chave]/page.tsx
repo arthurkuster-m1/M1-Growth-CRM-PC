@@ -140,9 +140,7 @@ export default async function ConfigurarNoGuiaPage({
       );
     }
   } else if (config.chave === "agenda") {
-    conteudo = (
-      <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={org} />
-    );
+    conteudo = <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={org} />;
   } else if (config.chave === "conexoes") {
     const wahaKey = process.env.WAHA_API_KEY;
     const wahaConfigured = Boolean(

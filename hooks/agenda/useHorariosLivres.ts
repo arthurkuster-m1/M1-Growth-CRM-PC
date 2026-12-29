@@ -59,14 +59,18 @@ export function useHorariosLivres(filtro: HorariosLivresFiltro | null) {
         ate: filtro!.ate,
       });
       if (filtro!.owner_user_id) qs.set("owner_user_id", filtro!.owner_user_id);
-      if (filtro!.ignorar_agendamento_id) qs.set("ignorar_agendamento_id", filtro!.ignorar_agendamento_id);
+      if (filtro!.ignorar_agendamento_id)
+        qs.set("ignorar_agendamento_id", filtro!.ignorar_agendamento_id);
       try {
         const r = await apiClient.get<{ data: HorariosLivresResposta }>(
           `/api/v1/agenda/horarios-livres?${qs.toString()}`,
         );
         // `ok()` embrulha em `data` — desembrulhar aqui evita que cada tela
         // repita o caminho e erre em uma delas.
-        return (r as unknown as { data: HorariosLivresResposta }).data ?? (r as unknown as HorariosLivresResposta);
+        return (
+          (r as unknown as { data: HorariosLivresResposta }).data ??
+          (r as unknown as HorariosLivresResposta)
+        );
       } catch (err) {
         showApiError(err);
         throw err;

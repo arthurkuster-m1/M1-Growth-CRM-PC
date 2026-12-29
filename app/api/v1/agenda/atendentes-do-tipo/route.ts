@@ -17,25 +17,30 @@ export async function GET() {
   if (!auth.ok) return auth.response;
   const org = auth.org.orgId;
   const db = await createClient();
-  const [{ data: tipos }, { data: linhas, error }, { data: membros }, { data: conexoes }] = await Promise.all([
-    db
-      .from("calendar_event_types")
-      .select("id, name, default_owner_user_id")
-      .eq("organization_id", org)
-      .eq("is_active", true)
-      .order("name"),
-    db
-      .from("calendar_event_type_attendants")
-      .select("event_type_id, user_id, priority, is_active")
-      .eq("organization_id", org),
-    db.from("user_organizations").select("user_id, role").eq("organization_id", org).is("revoked_at", null),
-    db
-      .from("calendar_connections")
-      .select("user_id")
-      .eq("organization_id", org)
-      .eq("status", "healthy")
-      .eq("provider", "google_calendar"),
-  ]);
+  const [{ data: tipos }, { data: linhas, error }, { data: membros }, { data: conexoes }] =
+    await Promise.all([
+      db
+        .from("calendar_event_types")
+        .select("id, name, default_owner_user_id")
+        .eq("organization_id", org)
+        .eq("is_active", true)
+        .order("name"),
+      db
+        .from("calendar_event_type_attendants")
+        .select("event_type_id, user_id, priority, is_active")
+        .eq("organization_id", org),
+      db
+        .from("user_organizations")
+        .select("user_id, role")
+        .eq("organization_id", org)
+        .is("revoked_at", null),
+      db
+        .from("calendar_connections")
+        .select("user_id")
+        .eq("organization_id", org)
+        .eq("status", "healthy")
+        .eq("provider", "google_calendar"),
+    ]);
   return ok(
     {
       // Sem a tabela (migration 0649 ainda não aplicada), a tela mostra só o responsável padrão.
@@ -46,7 +51,10 @@ export async function GET() {
         responsavel_padrao: (t.default_owner_user_id as string | null) ?? null,
       })),
       matriz: error ? [] : (linhas ?? []),
-      membros: (membros ?? []).map((m) => ({ user_id: m.user_id as string, role: m.role as string })),
+      membros: (membros ?? []).map((m) => ({
+        user_id: m.user_id as string,
+        role: m.role as string,
+      })),
       com_google: (conexoes ?? []).map((c) => c.user_id as string),
     },
     { requestId },
@@ -101,9 +109,14 @@ export async function PUT(req: Request) {
     .eq("organization_id", org)
     .eq("event_type_id", body.data.event_type_id);
   if (e1)
-    return fail("internal_error", "Não foi possível salvar. A migration 0649 já foi aplicada?", 500, {
-      requestId,
-    });
+    return fail(
+      "internal_error",
+      "Não foi possível salvar. A migration 0649 já foi aplicada?",
+      500,
+      {
+        requestId,
+      },
+    );
   if (body.data.atendentes.length > 0) {
     const { error: e2 } = await admin.from("calendar_event_type_attendants").insert(
       body.data.atendentes.map((a) => ({
@@ -114,7 +127,8 @@ export async function PUT(req: Request) {
         is_active: a.is_active,
       })),
     );
-    if (e2) return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
+    if (e2)
+      return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
   }
   // O responsável padrão acompanha a lista: apontando para quem não atende mais, a grade mostraria a
   // agenda de outra pessoa.
@@ -125,7 +139,8 @@ export async function PUT(req: Request) {
       .update({ default_owner_user_id: ativos[0] ?? null })
       .eq("organization_id", org)
       .eq("id", body.data.event_type_id);
-    if (e3) return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
+    if (e3)
+      return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
   }
   void audit({
     action: "agenda.appointment_updated",

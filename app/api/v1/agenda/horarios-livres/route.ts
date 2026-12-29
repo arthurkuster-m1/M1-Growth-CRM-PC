@@ -89,9 +89,14 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
   if (ate.getTime() - de.getTime() > MAXIMO_DE_DIAS * 86_400_000) {
-    return fail("validation_failed", t(`O período não pode passar de ${MAXIMO_DE_DIAS} dias.`), 422, {
-      requestId,
-    });
+    return fail(
+      "validation_failed",
+      t(`O período não pode passar de ${MAXIMO_DE_DIAS} dias.`),
+      422,
+      {
+        requestId,
+      },
+    );
   }
 
   const supabase = await createClient();
@@ -213,4 +218,3 @@ export async function GET(req: NextRequest): Promise<Response> {
     { requestId },
   );
 }
-
