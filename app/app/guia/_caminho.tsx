@@ -10,13 +10,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useMedidoNoCrm } from "@/hooks/guia/useCaminhoDoGuia";
-import { useSalvarRespostaDoGuia } from "@/hooks/guia/useSalvarRespostaDoGuia";
+import {
+  useSalvarHipotesesDoGuia,
+  useSalvarRespostaDoGuia,
+} from "@/hooks/guia/useSalvarRespostaDoGuia";
 import type { EntradaDeResposta, RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
 import {
   FASE_DO_FOCO,
   NADA_MEDIDO,
   PADRAO_DAS_HIPOTESES,
   calcularCaminho,
+  ehReal,
   reaisBR,
   type Caminho,
   type DegrauDaPonte,
@@ -27,7 +31,8 @@ import {
   type SituacaoDaFonte,
 } from "@/lib/guia/caminho";
 import { HIPOTESES, perguntaPorId, respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
-import { NOME_DA_FASE } from "@/lib/guia/trilha";
+import { NOME_DA_FASE, type FaseDaTrilha } from "@/lib/guia/trilha";
+import type { PerfilGravado } from "@/lib/guia/tipos";
 import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import {
   ArrowRight,
@@ -47,7 +52,7 @@ import { cn } from "@/lib/utils";
 
 import { PerguntaCompleta } from "./_campo";
 import { CalculadoraDoCaminho } from "./_caminho-calculadora";
-import { TarefasDoCaminho } from "./_caminho-tarefas";
+import { TarefasDoGuia } from "./_tarefas";
 
 type Cor = keyof typeof BASE_DA_COR;
 type Icone = typeof Target;
@@ -81,24 +86,39 @@ const COR_DO_DEGRAU: Record<string, Cor> = {
 const numeroBR = (n: number, casas = 0) =>
   n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 
+/** Para onde "testar com números supostos" leva. */
+const ID_DA_CALCULADORA = "calculadora-do-caminho";
+
 /**
- * A aba CAMINHO do Guia: do estado atual ao desejado. Mostra o foco (com o porquê), a ponte de vendas
- * até a meta, a conta com o que a empresa mede e o que não mede, as fontes a ligar e as tarefas. Toda
- * a lógica mora em `lib/guia/caminho.ts`; aqui só se desenha e se edita.
+ * O CAMINHO, a aba principal do Guia: do estado atual ao desejado. Em cima, o foco (com o porquê) e a
+ * ponte de vendas até a meta; depois, o que fazer (uma lista só, com as fases e as áreas); depois a conta,
+ * as fontes, a calculadora e as hipóteses. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
+ * `calculadora-do-caminho.ts`; aqui só se desenha e se edita.
  */
 export function CaminhoDoGuia({
   trilha,
   erro = false,
+  perfil = null,
+  passosFeitos,
+  onMarcar,
+  faseInicial,
   aoResponder,
 }: {
   trilha: RespostaDaTrilha | null;
   /** A leitura das respostas falhou (sem isto, a tela ficaria carregando para sempre). */
   erro?: boolean;
+  perfil?: PerfilGravado | null;
+  /** Os passos que o app já detectou como prontos. */
+  passosFeitos: ReadonlySet<string>;
+  onMarcar?: (itemId: string, feito: boolean) => void;
+  /** Abre a lista de tarefas já nesta fase (`?fase=2`). */
+  faseInicial?: FaseDaTrilha;
   /** Leva às Perguntas iniciais. */
   aoResponder: () => void;
 }) {
   const medido = useMedidoNoCrm();
   const gravar = useSalvarRespostaDoGuia();
+  const suporNoPlano = useSalvarHipotesesDoGuia();
   const [editando, setEditando] = useState<string | null>(null);
 
   if (!trilha && erro) {
@@ -111,34 +131,61 @@ export function CaminhoDoGuia({
   if (!trilha || medido.isLoading)
     return <div className="h-72 animate-pulse rounded-3xl bg-secondary" aria-busy="true" />;
 
-  if (!trilha.disponivel) {
-    return (
-      <p role="alert" className="rounded-2xl bg-warning-bg px-4 py-3 text-base text-warning-fg">
-        O banco ainda não recebeu a atualização das perguntas iniciais (migration 0708). Peça para
-        aplicá-la na VPS.
-      </p>
-    );
-  }
-
   const respostas = trilha.respostas;
-  if (!Object.values(respostas).some(respondida)) return <SemRespostas aoResponder={aoResponder} />;
+  const respondeu = trilha.disponivel && Object.values(respostas).some(respondida);
+  const caminho = respondeu ? calcularCaminho(respostas, medido.data ?? NADA_MEDIDO) : null;
+  const tarefas = (
+    <TarefasDoGuia
+      caminho={caminho}
+      trilha={trilha}
+      perfil={perfil}
+      passosFeitos={passosFeitos}
+      onMarcar={onMarcar}
+      vistaInicial={faseInicial ?? "agora"}
+    />
+  );
+  if (!caminho)
+    return (
+      <div className="flex flex-col gap-5">
+        {trilha.disponivel ? (
+          <SemRespostas aoResponder={aoResponder} />
+        ) : (
+          <p role="alert" className="rounded-2xl bg-warning-bg px-4 py-3 text-base text-warning-fg">
+            O banco ainda não recebeu a atualização das perguntas iniciais (migration 0708). Peça
+            para aplicá-la na VPS. Até lá, as tarefas ficam só para leitura.
+          </p>
+        )}
+        {tarefas}
+      </div>
+    );
 
-  const caminho = calcularCaminho(respostas, medido.data ?? NADA_MEDIDO);
   const pergunta = editando ? perguntaPorId(editando) : undefined;
   const principal = pergunta?.parteDe ? perguntaPorId(pergunta.parteDe) : pergunta;
   const salvar = (id: string, e: EntradaDeResposta) => gravar(id, e);
+  const n = caminho.numeros;
 
   return (
     <div className="flex flex-col gap-5">
       <OFoco caminho={caminho} aoEditar={setEditando} />
+      {tarefas}
       <AConta caminho={caminho} aoEditar={setEditando} />
       <AsFontes caminho={caminho} aoEditar={setEditando} />
-      <TarefasDoCaminho caminho={caminho} trilha={trilha} />
-      <CalculadoraDoCaminho
-        key={`${caminho.numeros.contatos.valor}-${caminho.numeros.verba.valor}-${caminho.numeros.ticket.valor}-${caminho.conversaoUsada}-${caminho.alvo}`}
-        caminho={caminho}
-        aoUsarVerba={(cents) => salvar("K9", { valor: cents })}
-      />
+      <div id={ID_DA_CALCULADORA} className="scroll-mt-20">
+        <CalculadoraDoCaminho
+          // Mudou um número do plano: a simulação recomeça dele.
+          key={JSON.stringify([
+            n.contatos.valor,
+            n.vendas.valor,
+            n.verba.valor,
+            n.ticket.valor,
+            n.metaMes.valor,
+            caminho.conversaoUsada,
+            caminho.custoUsadoCents,
+          ])}
+          caminho={caminho}
+          aoUsarNoPlano={suporNoPlano}
+        />
+      </div>
       <Hipoteses respostas={respostas} salvar={salvar} />
 
       <Dialog open={!!principal} onOpenChange={(aberto) => !aberto && setEditando(null)}>
@@ -156,7 +203,8 @@ export function CaminhoDoGuia({
           <DialogHeader>
             <DialogTitle className="text-left text-lg">Informar um número</DialogTitle>
             <DialogDescription className="text-left text-base">
-              A resposta vai para as Perguntas iniciais e o caminho se refaz na hora.
+              A resposta vai para as Perguntas iniciais e o caminho se refaz na hora. Se for zero,
+              escreva 0: o caminho também funciona para quem está começando.
             </DialogDescription>
           </DialogHeader>
           {principal ? (
@@ -189,7 +237,7 @@ function SemRespostas({ aoResponder }: { aoResponder: () => void }) {
       </h2>
       <p className="max-w-xl text-base text-muted-foreground">
         O Guia compara onde a empresa está com aonde quer chegar, aponta o gargalo e já separa as
-        tarefas.
+        tarefas. Serve também para quem ainda não vende: responda 0 onde for zero.
       </p>
       <button
         type="button"
@@ -260,7 +308,7 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
         </div>
         <div className="grid content-center border-t p-5 sm:p-8 lg:border-t-0 lg:border-l">
           {c.foco === "validar" ? (
-            <PassosDaValidacao />
+            <PassosDaValidacao depois={c.depois} />
           ) : c.ponte.length > 0 ? (
             <Ponte degraus={c.ponte} alvo={c.alvo!} />
           ) : (
@@ -378,7 +426,7 @@ function LinhaDaPonte({
   );
 }
 
-function PassosDaValidacao() {
+function PassosDaValidacao({ depois }: { depois: Caminho["depois"] }) {
   const passos = [
     ["Oferta em uma frase", "Para quem, que resultado e por quanto."],
     ["Dez conversas", "Com gente que tem o problema de verdade."],
@@ -386,29 +434,38 @@ function PassosDaValidacao() {
     ["Aí sim, anúncio", "Com a oferta provada, a verba rende."],
   ];
   return (
-    <ol className="grid gap-0">
-      {passos.map(([titulo, texto], i) => (
-        <li key={titulo} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4">
-          <span className="flex flex-col items-center">
-            <span
-              className="grid size-10 place-items-center rounded-full text-base font-bold"
-              style={
-                i === passos.length - 1
-                  ? estiloDaEtiqueta("gray")
-                  : { backgroundColor: BASE_DA_COR.purple, color: "#fff" }
-              }
-            >
-              {i + 1}
+    <div className="grid gap-4">
+      <ol className="grid gap-0">
+        {passos.map(([titulo, texto], i) => (
+          <li key={titulo} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4">
+            <span className="flex flex-col items-center">
+              <span
+                className="grid size-10 place-items-center rounded-full text-base font-bold"
+                style={
+                  i === passos.length - 1
+                    ? estiloDaEtiqueta("gray")
+                    : { backgroundColor: BASE_DA_COR.purple, color: "#fff" }
+                }
+              >
+                {i + 1}
+              </span>
+              {i < passos.length - 1 ? <span className="w-0.5 flex-1 bg-border" /> : null}
             </span>
-            {i < passos.length - 1 ? <span className="w-0.5 flex-1 bg-border" /> : null}
-          </span>
-          <span className="pb-6">
-            <span className="block text-lg leading-10 font-semibold">{titulo}</span>
-            <span className="block text-base text-muted-foreground">{texto}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
+            <span className={i < passos.length - 1 ? "pb-6" : undefined}>
+              <span className="block text-lg leading-10 font-semibold">{titulo}</span>
+              <span className="block text-base text-muted-foreground">{texto}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {depois ? (
+        <p className="rounded-2xl bg-secondary px-4 py-3 text-base leading-snug">
+          <b>Depois disso, a meta pede por mês:</b> {numeroBR(depois.vendas)}{" "}
+          {depois.vendas === 1 ? "venda" : "vendas"}, de cerca de {numeroBR(depois.contatos)}{" "}
+          contatos. Só com anúncio, seriam uns {reaisBR(depois.verbaCents)}.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -432,6 +489,12 @@ function SemMeta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: st
         {semMeta ? "Informar a meta" : "Informar o ticket"}
         <ArrowRight size={18} aria-hidden />
       </button>
+      <a
+        href={`#${ID_DA_CALCULADORA}`}
+        className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline"
+      >
+        Ainda não sabem? Teste com números supostos
+      </a>
     </div>
   );
 }
@@ -449,9 +512,16 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
   const n = c.numeros;
   const [verFalta, setVerFalta] = useState(true);
   const receita: Medida =
-    n.vendas.valor !== null && n.ticket.valor
-      ? { valor: Math.round(n.vendas.valor * n.ticket.valor), origem: "calculado" }
+    // Zero venda é zero de faturamento, com ou sem ticket.
+    n.vendas.valor === 0 || (n.vendas.valor !== null && n.ticket.valor)
+      ? {
+          valor: Math.round(n.vendas.valor * (n.ticket.valor ?? 0)),
+          origem: n.vendas.valor > 0 && !ehReal(n.ticket) ? "hipotese" : "calculado",
+        }
       : { valor: null, origem: "falta" };
+  // Sem a medida, aparece o número que a conta está usando, dito como hipótese.
+  const conversao: Medida =
+    n.conversao.valor === null ? { valor: c.conversaoUsada, origem: "hipotese" } : n.conversao;
   const partes: Array<{
     nome: string;
     medida: Medida;
@@ -459,6 +529,7 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
     formato: (v: number) => string;
     pergunta: string | null;
     sinal: string;
+    semMeta?: string;
   }> = [
     {
       nome: "Contatos",
@@ -470,8 +541,10 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
     },
     {
       nome: "Conversão",
-      medida: n.conversao,
-      meta: c.alvo === null ? null : c.conversaoUsada,
+      medida: conversao,
+      // Suposta, ela não tem meta: seria comparar a hipótese com ela mesma.
+      meta: c.alvo === null || conversao.origem === "hipotese" ? null : c.conversaoUsada,
+      semMeta: conversao.origem === "hipotese" ? "Vale até medir" : undefined,
       formato: (v) => `${numeroBR(v, 1)}%`,
       pergunta: "K6",
       sinal: "=",
@@ -487,7 +560,8 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
     {
       nome: "Ticket médio",
       medida: n.ticket,
-      meta: n.ticket.valor,
+      meta: ehReal(n.ticket) ? n.ticket.valor : null,
+      semMeta: "Entra direto na conta",
       formato: reaisBR,
       pergunta: "G6",
       sinal: "=",
@@ -540,14 +614,21 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
           >
             <span className="grid gap-1">
               <span className="text-lg leading-snug font-bold">
-                {falta.length === 1
-                  ? "A empresa não sabe 1 número"
-                  : `A empresa não sabe ${falta.length} números`}
+                {c.foco === "validar"
+                  ? falta.length === 1
+                    ? "Falta combinar 1 número"
+                    : `Falta combinar ${falta.length} números`
+                  : falta.length === 1
+                    ? "A empresa não sabe 1 número"
+                    : `A empresa não sabe ${falta.length} números`}
               </span>
               <span className="text-base text-muted-foreground">
-                {c.usaHipotese
-                  ? `Por isso o plano usa hipótese: ${numeroBR(c.conversaoUsada, 1)}% de conversão e ${reaisBR(c.custoUsadoCents)} por contato. Medindo, vira certeza.`
-                  : "Com eles, dá para provar o que cada melhoria rende."}
+                {c.usaHipotese ? <>{hipotesesEmUso(c)} </> : null}
+                {c.foco === "validar"
+                  ? "Quem ainda não vende não tem o que medir: bastam a meta e o ticket."
+                  : c.usaHipotese
+                    ? "Medindo, vira certeza."
+                    : "Com eles, dá para provar o que cada melhoria rende."}
               </span>
             </span>
             <CaretDown
@@ -585,12 +666,26 @@ function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: str
   );
 }
 
+/** "Por isso o plano usa hipótese: 10% de conversão e R$ 25 por contato." */
+function hipotesesEmUso(c: Caminho): string {
+  const n = c.numeros;
+  const usa = [
+    n.metaMes.origem === "hipotese" ? `meta de ${reaisBR(n.metaMes.valor!)} por mês` : null,
+    n.ticket.origem === "hipotese" ? `ticket de ${reaisBR(n.ticket.valor!)}` : null,
+    n.conversao.valor ? null : `${numeroBR(c.conversaoUsada, 1)}% de conversão`,
+    ehReal(n.custoPorContato) ? null : `${reaisBR(c.custoUsadoCents)} por contato`,
+  ].filter((x): x is string => x !== null);
+  const fim = usa.pop();
+  return `Por enquanto o plano supõe ${usa.length > 0 ? `${usa.join(", ")} e ` : ""}${fim}.`;
+}
+
 function NumeroDaConta({
   nome,
   medida,
   meta,
   formato,
   pergunta,
+  semMeta = "Sem meta ainda",
   aoEditar,
   final,
 }: {
@@ -599,12 +694,14 @@ function NumeroDaConta({
   meta: number | null;
   formato: (v: number) => string;
   pergunta: string | null;
+  semMeta?: string;
   aoEditar: (id: string) => void;
   final: boolean;
 }) {
   const v = medida.valor;
   const pct = v !== null && meta ? Math.min(100, (100 * v) / meta) : 0;
-  const chegou = v !== null && meta !== null && v >= meta;
+  const suposto = medida.origem === "hipotese";
+  const chegou = v !== null && meta !== null && v >= meta && !suposto;
   const miolo = (
     <>
       <span className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
@@ -618,7 +715,13 @@ function NumeroDaConta({
         ) : null}
       </span>
       <span className="text-2xl leading-tight font-bold tracking-tight tabular-nums sm:text-[1.75rem]">
-        {v === null ? <span className="text-warning-fg">Não mede</span> : formato(v)}
+        {v === null ? (
+          <span className="text-warning-fg">Não mede</span>
+        ) : suposto ? (
+          <span className="text-muted-foreground">{formato(v)}</span>
+        ) : (
+          formato(v)
+        )}
       </span>
       <span className="mt-auto grid gap-1.5 pt-1">
         <span className="h-1.5 overflow-hidden rounded-full bg-card">
@@ -629,7 +732,7 @@ function NumeroDaConta({
         </span>
         <span className="text-sm leading-snug">
           {meta === null ? (
-            <span className="text-muted-foreground">Sem meta ainda</span>
+            <span className="text-muted-foreground">{semMeta}</span>
           ) : (
             <>
               Meta <b className="tabular-nums">{formato(meta)}</b>
@@ -638,7 +741,9 @@ function NumeroDaConta({
         </span>
         <span className="text-sm leading-snug text-muted-foreground">
           {medida.origem !== "falta"
-            ? ORIGEM[medida.origem]
+            ? suposto && pergunta
+              ? "Hipótese: toque para informar"
+              : ORIGEM[medida.origem]
             : pergunta
               ? "Toque para informar"
               : "Sai dos outros números"}
@@ -648,14 +753,16 @@ function NumeroDaConta({
   );
   const classe = cn(
     "group flex h-full min-w-0 flex-col gap-1.5 rounded-2xl p-4 text-left",
-    v === null && pergunta ? "border-2 border-dashed border-warning/50" : "bg-secondary",
+    (v === null || suposto) && pergunta
+      ? "border-2 border-dashed border-warning/50"
+      : "bg-secondary",
     final && "bg-accent-soft",
   );
   return pergunta ? (
     <button
       type="button"
       onClick={() => aoEditar(pergunta)}
-      aria-label={`${nome}: ${v === null ? "não medido" : formato(v)}. Alterar`}
+      aria-label={`${nome}: ${v === null ? "não medido" : formato(v)}${suposto ? ", hipótese" : ""}. Alterar`}
       className={cn(classe, "transition-shadow hover:shadow-md")}
     >
       {miolo}
@@ -812,7 +919,9 @@ function Hipoteses({
               respostas={
                 respondida(respostas[p.id])
                   ? respostas
-                  : { ...respostas, [p.id]: { valor: PADRAO_DAS_HIPOTESES[p.id] } }
+                  : p.id in PADRAO_DAS_HIPOTESES
+                    ? { ...respostas, [p.id]: { valor: PADRAO_DAS_HIPOTESES[p.id] } }
+                    : respostas
               }
               salvar={salvar}
             />

@@ -10,7 +10,7 @@ import {
   type RespostaDaTrilha,
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { perguntaPorId } from "@/lib/guia/onboarding";
-import { registrarDesfazer } from "@/lib/motor/desfazer";
+import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 
 /**
  * Salva UMA resposta das perguntas iniciais, com desfazer (Ctrl+Z) e "Tentar de novo" se falhar. É a
@@ -38,6 +38,36 @@ export function useSalvarRespostaDoGuia() {
         onError: () =>
           toast.error("Não foi possível salvar a resposta.", {
             action: { label: "Tentar de novo", onClick: () => salvar(id, entrada, por) },
+          }),
+      },
+    );
+  };
+}
+
+/** Leva os números da calculadora para o plano, todos de uma vez, com um desfazer só. */
+export function useSalvarHipotesesDoGuia() {
+  const salvarMut = useSalvarRespostas();
+  const qc = useQueryClient();
+  return function supor(valores: Record<string, number>) {
+    const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.respostas ?? {};
+    const anteriores = Object.fromEntries(
+      Object.keys(valores).map((id) => [id, antes[id] ?? null]),
+    );
+    salvarMut.mutate(
+      Object.fromEntries(Object.entries(valores).map(([id, valor]) => [id, { valor }])),
+      {
+        onSuccess: () => {
+          registrarDesfazer({
+            rotulo: "Números do plano",
+            desfazer: () => salvarMut.mutateAsync(anteriores),
+          });
+          toast.success("O plano usa estes números agora.", {
+            action: { label: "Desfazer", onClick: () => void desfazerUltimo() },
+          });
+        },
+        onError: () =>
+          toast.error("Não foi possível levar os números para o plano.", {
+            action: { label: "Tentar de novo", onClick: () => supor(valores) },
           }),
       },
     );

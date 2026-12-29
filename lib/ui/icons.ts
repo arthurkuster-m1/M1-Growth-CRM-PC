@@ -211,6 +211,7 @@ export {
   Gift,
   Magnet,
   Handshake,
+  Flask,
   ShareNetwork,
   CurrencyDollar,
   Package,

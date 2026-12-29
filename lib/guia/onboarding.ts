@@ -528,6 +528,8 @@ export const HIPOTESES: readonly PerguntaDaFase0[] = [
   q("X4", "caminho", "dinheiro", "Custo por contato suposto quando a empresa não mede", MOLDA),
   q("X5", "caminho", "percentual", "De 100 conhecidos chamados, quantos viram contato (%)", MOLDA),
   q("X6", "caminho", "percentual", "De 100 abordagens frias, quantas viram contato (%)", MOLDA),
+  q("X7", "caminho", "dinheiro", "Ticket médio suposto, até a empresa informar", MOLDA),
+  q("X8", "caminho", "dinheiro", "Meta de faturamento por mês suposta, até combinar", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */

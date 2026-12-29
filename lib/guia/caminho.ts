@@ -48,7 +48,10 @@ export interface Medida {
   origem: Origem;
 }
 
-/** Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. */
+/**
+ * Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. Ticket (X7) e meta
+ * (X8) não têm padrão: só entram na conta quando a agência os supõe (na calculadora ou nas hipóteses).
+ */
 export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X1: 60_000,
   X2: 20,
@@ -73,14 +76,18 @@ const marcadas = (r: RespostaDaFase0 | undefined): string[] =>
 const simNao = (r: RespostaDaFase0 | undefined): boolean | null =>
   respondida(r) && typeof r?.valor === "boolean" ? r.valor : null;
 
+const positivo = (n: number | null | undefined): number | null => (n && n > 0 ? n : null);
+
 export const hipotese = (respostas: RespostasDaFase0, id: string): number =>
-  numero(respostas[id]) ?? PADRAO_DAS_HIPOTESES[id]!;
+  // Hipótese zerada não é hipótese (dividir por ela quebra a conta); só a verba mínima pode ser zero.
+  (id === "X1" ? numero(respostas[id]) : positivo(numero(respostas[id]))) ??
+  PADRAO_DAS_HIPOTESES[id]!;
 
 const medida = (valor: number | null, origem: Origem): Medida =>
   valor === null ? { valor: null, origem: "falta" } : { valor, origem };
 
 export interface NumerosDaEmpresa {
-  /** Vendas por mês (média dos meses respondidos). */
+  /** Vendas por mês (média dos meses respondidos). Zero é um número: não é "não sabe". */
   vendas: Medida;
   /** Contatos novos por mês. */
   contatos: Medida;
@@ -94,50 +101,82 @@ export interface NumerosDaEmpresa {
   metaMes: Medida;
 }
 
-export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): NumerosDaEmpresa {
-  const meses = [r.G0a, r.G0b, r.G0c].map(numero).filter((v): v is number => v !== null);
-  const vendas =
-    meses.length > 0
-      ? medida(meses.reduce((a, b) => a + b, 0) / meses.length, "respondido")
-      : (carroChefe(r)?.vendasMes ?? null) !== null
-        ? medida(carroChefe(r)!.vendasMes, "respondido")
-        : medida(crm.vendas !== null && crm.vendas > 0 ? crm.vendas : null, "crm");
+/** O negócio ainda é uma ideia: não vender nem receber contato é o esperado, e não falta de medida. */
+const soIdeia = (r: RespostasDaFase0) => opcao(r.C6) === "ideia";
 
-  const convDita = numero(r.K6);
+function vendasPorMes(
+  r: RespostasDaFase0,
+  crm: MedidoNoCrm,
+  ticketReal: number | null,
+): NumerosDaEmpresa["vendas"] {
+  const meses = [r.G0a, r.G0b, r.G0c].map(numero).filter((v): v is number => v !== null);
+  if (meses.length > 0)
+    return medida(meses.reduce((a, b) => a + b, 0) / meses.length, "respondido");
+  const doProduto = carroChefe(r)?.vendasMes ?? null;
+  if (doProduto !== null) return medida(doProduto, "respondido");
+  if (positivo(crm.vendas) !== null) return medida(crm.vendas, "crm");
+  // O faturamento do ano também diz quantas vendas houve; zerado, nem precisa do ticket.
+  const ano = numero(r.K2);
+  if (ano === 0 || soIdeia(r)) return medida(0, "respondido");
+  return medida(ano !== null && ticketReal !== null ? ano / 12 / ticketReal : null, "calculado");
+}
+
+export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): NumerosDaEmpresa {
+  const ticketReal = positivo(ticketDoCarroChefe(r)) ?? positivo(carroChefe(r)?.precoCents);
+  const vendas = vendasPorMes(r, crm, ticketReal);
+
   const contatosDitos = numero(r.K10);
-  const contatosNoCrm = crm.contatos !== null && crm.contatos > 0 ? crm.contatos : null;
+  const contatosNoCrm = positivo(crm.contatos);
+  // Zero por cento só é uma medida se houve contato para converter; com venda, foi engano de digitação.
+  const dita = numero(r.K6);
+  const convDita =
+    dita === 0 && (vendas.valor || !(positivo(contatosDitos) ?? contatosNoCrm)) ? null : dita;
   const base = contatosDitos ?? (convDita === null ? contatosNoCrm : null);
 
   const conversao =
     convDita !== null
       ? medida(convDita, "respondido")
-      : vendas.valor !== null && base !== null && base > 0
-        ? medida(Math.min(100, (100 * vendas.valor) / base), "calculado")
+      : // Mais vendas do que contatos: um dos dois está errado, e a conta não vira "100%".
+        vendas.valor !== null && base !== null && base > 0 && vendas.valor <= base
+        ? medida((100 * vendas.valor) / base, "calculado")
         : medida(null, "falta");
   const contatos =
     contatosDitos !== null
       ? medida(contatosDitos, "respondido")
-      : vendas.valor !== null && convDita !== null && convDita > 0
+      : vendas.valor && convDita !== null && convDita > 0
         ? medida(Math.round((100 * vendas.valor) / convDita), "calculado")
-        : medida(contatosNoCrm, "crm");
+        : contatosNoCrm !== null
+          ? medida(contatosNoCrm, "crm")
+          : soIdeia(r)
+            ? medida(0, "respondido")
+            : // Sem venda e com o CRM zerado, não chega ninguém: é zero, e não falta de medida.
+              medida(vendas.valor === 0 && crm.contatos === 0 ? 0 : null, "crm");
 
-  const cplDito = numero(r.K7);
   const cplNoCrm =
-    crm.gastoCents !== null && crm.gastoCents > 0 && (crm.contatosDeAnuncio ?? 0) > 0
-      ? Math.round(crm.gastoCents / crm.contatosDeAnuncio!)
+    positivo(crm.gastoCents) !== null && (crm.contatosDeAnuncio ?? 0) > 0
+      ? Math.round(crm.gastoCents! / crm.contatosDeAnuncio!)
       : null;
-  const meta90 = numero(r.K5);
+  const cplDito = positivo(numero(r.K7));
+  const meta90 = positivo(numero(r.K5));
   return {
     vendas,
     contatos,
     conversao,
-    ticket: medida(ticketDoCarroChefe(r), "respondido"),
-    custoPorContato:
-      cplDito !== null && cplDito > 0 ? medida(cplDito, "respondido") : medida(cplNoCrm, "crm"),
+    ticket:
+      ticketReal !== null
+        ? medida(ticketReal, "respondido")
+        : medida(positivo(numero(r.X7)), "hipotese"),
+    custoPorContato: cplDito !== null ? medida(cplDito, "respondido") : medida(cplNoCrm, "crm"),
     verba: medida(numero(r.K9), "respondido"),
-    metaMes: medida(meta90 === null ? null : meta90 / 3, "respondido"),
+    metaMes:
+      meta90 !== null
+        ? medida(meta90 / 3, "respondido")
+        : medida(positivo(numero(r.X8)), "hipotese"),
   };
 }
+
+/** O número é da empresa (respondido, calculado ou lido do CRM), e não falta nem é suposição. */
+export const ehReal = (m: Medida): boolean => m.origem !== "falta" && m.origem !== "hipotese";
 
 // ─── o foco ───────────────────────────────────────────────────────────────────────────────────
 
@@ -215,6 +254,11 @@ export interface Caminho {
   fontes: Fonte[];
   /** O dono e os números apontam para lugares diferentes. */
   divergencia: string | null;
+  /** Com a oferta provada, o que a meta vai pedir por mês. Só no foco "validar". */
+  depois: { vendas: number; contatos: number; verbaCents: number } | null;
+  /** A parte da verba que ainda não está rodando, e a que o CRM já vê rodando. */
+  verbaNovaCents: number;
+  gastoAtualCents: number;
   /** Quando nem com tudo ligado a meta fecha: as saídas, com número. */
   naoFecha: { faltam: number; verbaCents: number; conversao: number | null } | null;
   /** Cada cliente custa isto (centavos), e a margem não paga. */
@@ -231,21 +275,23 @@ const umaCasa = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits
 const plural = (n: number, um: string, varios: string) =>
   `${inteiroBR(n)} ${Math.round(n) === 1 ? um : varios}`;
 
-function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa): NumeroQueFalta[] {
+function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa, foco: Foco): NumeroQueFalta[] {
   const falta: NumeroQueFalta[] = [];
   const por = (sem: boolean, x: NumeroQueFalta) => sem && falta.push(x);
-  por(n.metaMes.valor === null || n.metaMes.valor === 0, {
+  por(!ehReal(n.metaMes), {
     pergunta: "K5",
     nome: "Meta de faturamento em 90 dias",
     porque: "Sem destino, não dá para dizer quantas vendas e contatos faltam.",
     como: "Combine com o cliente uma meta de faturamento para os próximos 90 dias.",
   });
-  por(n.ticket.valor === null || n.ticket.valor === 0, {
+  por(!ehReal(n.ticket), {
     pergunta: "G6",
     nome: "Ticket médio",
     porque: "É ele que transforma a meta em número de vendas.",
     como: "Divida o faturamento do último mês pelo número de vendas.",
   });
+  // Quem ainda não vende não tem o que medir: cobrar conversão e custo por contato só atrapalha.
+  if (foco === "validar") return falta;
   por(n.vendas.valor === null, {
     pergunta: "G0c",
     nome: "Vendas no último mês",
@@ -258,7 +304,7 @@ function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa): NumeroQueFa
     porque: "Mostra se o problema é pouca procura ou venda perdida.",
     como: "Deixe todo contato novo entrar no CRM (WhatsApp, formulário e indicação).",
   });
-  por(n.conversao.valor === null, {
+  por(n.conversao.valor === null && n.contatos.valor !== 0, {
     pergunta: "K6",
     nome: "Contatos que viram venda",
     porque: "É o número que mais muda o resultado sem gastar nada a mais.",
@@ -330,7 +376,7 @@ export function calcularCaminho(
   const r = respostas;
   const n = numerosDaEmpresa(r, crm);
   const boa = Math.max(1, hipotese(r, "X2"));
-  const ticket = n.ticket.valor || null;
+  const ticket = n.ticket.valor;
   const alvo =
     n.metaMes.valor && ticket !== null ? Math.max(1, Math.ceil(n.metaMes.valor / ticket)) : null;
   const foco = decidirFoco(r, n, alvo, boa);
@@ -342,12 +388,15 @@ export function calcularCaminho(
       : Math.max(1, hipotese(r, "X3"));
   const consertaVenda = foco === "vendas" || foco === "atendimento";
   const conv = consertaVenda ? Math.max(convHoje, boa) : convHoje;
-  const cpl = n.custoPorContato.valor ?? Math.max(1, hipotese(r, "X4"));
+  const cpl = n.custoPorContato.valor ?? hipotese(r, "X4");
   const verba = n.verba.valor ?? 0;
   const minimo = hipotese(r, "X1");
 
-  const contatosHoje =
-    n.contatos.valor ?? (vendas !== null ? Math.round((100 * vendas) / convHoje) : null);
+  // Sem o número, as vendas dizem quantos contatos chegaram. Zero venda não diz nada: pode chegar gente
+  // e ninguém comprar. E "zero contato" com venda feita é engano: vale a conta.
+  const contatosHoje = vendas
+    ? (positivo(n.contatos.valor) ?? Math.round((100 * vendas) / convHoje))
+    : n.contatos.valor;
   const contatosNecessarios = alvo === null ? null : Math.ceil((100 * alvo) / conv);
   const faltaContatos =
     contatosNecessarios === null ? null : Math.max(0, contatosNecessarios - (contatosHoje ?? 0));
@@ -384,6 +433,7 @@ export function calcularCaminho(
   const dose: Doses = {
     contatosDeAnuncio,
     podeAnunciar,
+    tudoRodando: podeAnunciar && foco === "leads" && contatosDeAnuncio === 0 && verbaNova < verba,
     verba,
     quente,
     fria,
@@ -398,7 +448,7 @@ export function calcularCaminho(
   const custoDoCliente = Math.round((100 * cpl) / conv);
   const margem = carroChefe(r)?.margem ?? null;
   const sobra = ticket !== null && margem !== null ? Math.round((ticket * margem) / 100) : null;
-  const faltaMedir = numerosQueFaltam(r, n);
+  const faltaMedir = numerosQueFaltam(r, n, foco);
 
   const contatosDoPlano =
     (contatosHoje ?? 0) + contatosDeAnuncio + (quente.contatos ?? 0) + (fria.contatos ?? 0);
@@ -416,6 +466,16 @@ export function calcularCaminho(
     conversaoUsada: conv,
     custoUsadoCents: cpl,
     ponte,
+    depois:
+      foco === "validar" && alvo !== null && contatosNecessarios !== null
+        ? {
+            vendas: alvo,
+            contatos: contatosNecessarios,
+            verbaCents: arredondar50(contatosNecessarios * cpl),
+          }
+        : null,
+    verbaNovaCents: podeAnunciar ? verbaNova : 0,
+    gastoAtualCents: crm.gastoCents ?? 0,
     fontes,
     divergencia: divergenciaDe(r, foco, n),
     naoFecha:
@@ -432,13 +492,17 @@ export function calcularCaminho(
         : null,
     faltaMedir,
     usaHipotese:
-      foco !== "validar" && (n.conversao.valor === null || n.custoPorContato.valor === null),
+      [n.ticket, n.metaMes].some((m) => m.origem === "hipotese") ||
+      ((foco !== "validar" || alvo !== null) &&
+        (!n.conversao.valor || n.custoPorContato.valor === null)),
   };
   return { ...semTarefas, tarefas: montarTarefas(r, semTarefas, dose) };
 }
 
 interface Doses {
   contatosDeAnuncio: number;
+  /** O CRM já vê a verba inteira rodando: o anúncio não traz ninguém além de "Hoje". */
+  tudoRodando: boolean;
   podeAnunciar: boolean;
   verba: number;
   quente: { porDia: number; contatos: number | null };
@@ -509,6 +573,9 @@ const NOME_DA_QUEIXA: Record<string, string> = {
 function divergenciaDe(r: RespostasDaFase0, foco: Foco, n: NumerosDaEmpresa): string | null {
   const vendas = n.vendas.valor;
   const [conv, ditos] = [numero(r.K6), numero(r.K10)];
+  if (ditos !== null && vendas !== null && vendas > ditos) {
+    return `As respostas não batem: foram ditas ${plural(vendas, "venda", "vendas")} e só ${plural(ditos, "contato", "contatos")} por mês. Confira com o cliente quantos contatos chegam.`;
+  }
   if (conv !== null && ditos !== null && vendas !== null && ditos > 0) {
     const daria = (ditos * conv) / 100;
     if (Math.abs(daria - vendas) > Math.max(2, vendas * 0.3)) {
@@ -553,7 +620,10 @@ function montarPonte(p: {
     ganho(
       "conversao",
       p.foco === "atendimento" ? "Atender e acompanhar" : "Converter melhor",
-      ((p.contatosHoje ?? 0) * (p.conv - p.convHoje)) / 100,
+      // O que os contatos de hoje dariam com a conversão boa, menos o que já se vende.
+      p.vendas !== null
+        ? ((p.contatosHoje ?? 0) * p.conv) / 100 - p.vendas
+        : ((p.contatosHoje ?? 0) * (p.conv - p.convHoje)) / 100,
     );
   }
   if (p.foco === "leads") {
@@ -575,13 +645,13 @@ function montarFontes(r: RespostasDaFase0, foco: Foco, d: Doses, ticket: number 
   const porDia = d.verba / 30;
   const cobrirTudo =
     leads && d.faltaContatos !== null && d.faltaContatos > d.contatosDeAnuncio
-      ? ` Para o anúncio cobrir a meta sozinho, seriam ${reaisBR(Math.ceil((d.faltaContatos * d.cpl) / 5_000) * 5_000)} por mês.`
+      ? ` Para o anúncio cobrir a meta sozinho, seriam ${d.tudoRodando ? "mais " : ""}${reaisBR(Math.ceil((d.faltaContatos * d.cpl) / 5_000) * 5_000)} por mês.`
       : "";
 
   const anuncios: Fonte = {
     id: "anuncios",
     nome: "Anúncios",
-    situacao: !d.podeAnunciar ? "espera" : cresce ? "ligar" : "manter",
+    situacao: !d.podeAnunciar ? "espera" : cresce && !d.tudoRodando ? "ligar" : "manter",
     dose: d.podeAnunciar
       ? `${reaisBR(porDia)} por dia`
       : foco === "validar"
@@ -593,10 +663,12 @@ function montarFontes(r: RespostasDaFase0, foco: Foco, d: Doses, ticket: number 
         : `Abaixo de ${reaisBR(hipotese(r, "X1"))} por mês o anúncio mal aprende.${cobrirTudo}`
       : !cresce
         ? "Mantenha o que já roda, sem aumentar, até a venda melhorar."
-        : `Uma campanha só, com 3 anúncios: verba pequena dividida não aprende.${cobrirTudo}`,
+        : d.tudoRodando
+          ? `Esta verba já está rodando, e os contatos dela já contam em "Hoje".${cobrirTudo}`
+          : `Uma campanha só, com 3 anúncios: verba pequena dividida não aprende.${cobrirTudo}`,
     contatos: d.podeAnunciar && leads ? d.contatosDeAnuncio : null,
   };
-  if (d.podeAnunciar && cresce && d.verba >= 300_000)
+  if (d.podeAnunciar && cresce && !d.tudoRodando && d.verba >= 300_000)
     anuncios.porque = `Uma campanha principal e uma parte menor para quem já visitou.${cobrirTudo}`;
 
   const ligaQuente = leads ? d.quente.porDia > 0 : foco !== "escala";
@@ -961,12 +1033,16 @@ function montarTarefas(
     add("34", {
       etapa: 2,
       grupo: "anuncios",
-      titulo: leads
-        ? `Subir a campanha com ${reaisBR(d.verba / 30)} por dia`
-        : "Aumentar a verba em degraus de 20%",
-      porque: leads
-        ? `A conta espera cerca de ${plural(d.contatosDeAnuncio, "contato", "contatos")} por mês.`
-        : "Subir de uma vez desregula o que já funciona.",
+      titulo: d.tudoRodando
+        ? "Trocar os anúncios da campanha que já roda"
+        : leads
+          ? `Subir a campanha com ${reaisBR(d.verba / 30)} por dia`
+          : "Aumentar a verba em degraus de 20%",
+      porque: d.tudoRodando
+        ? "A verba combinada já está toda em uso: o ganho vem de anúncio melhor."
+        : leads
+          ? `A conta espera cerca de ${plural(d.contatosDeAnuncio, "contato", "contatos")} por mês.`
+          : "Subir de uma vez desregula o que já funciona.",
       como: leads
         ? "Uma campanha, um conjunto e 3 anúncios. Não mexa por 7 dias."
         : "Um degrau por semana, só enquanto o custo por cliente couber na margem.",
@@ -1288,18 +1364,4 @@ export function jaCriada(
 ): boolean {
   if (!vinculo?.taskId || vinculo.status === "cancelled") return false;
   return !(t.repete && vinculo.status === "done");
-}
-
-// ─── a calculadora ────────────────────────────────────────────────────────────────────────────
-
-export interface EntradaDaCalculadora {
-  contatos: number;
-  /** % */
-  conversao: number;
-  ticketCents: number;
-}
-/** Contatos × conversão × ticket: a matemática inteira. */
-export function projetar(e: EntradaDaCalculadora): { vendas: number; receitaCents: number } {
-  const vendas = (e.contatos * e.conversao) / 100;
-  return { vendas, receitaCents: Math.round(vendas * e.ticketCents) };
 }
