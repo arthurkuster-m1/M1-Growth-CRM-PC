@@ -202,8 +202,8 @@ describe("tarefas geradas pela fase", () => {
     const t = tarefasDaFase(1, base, "2026-12-01", nenhuma);
     const onboarding = t.find((x) => x.acaoId === "F1.ON.03")!; // dia 1 a 1
     expect(onboarding.prazo).toBe("2026-12-01");
-    const crm = t.find((x) => x.acaoId === "F1.VE.04")!; // dias 11 a 14
-    expect(crm.prazo).toBe("2026-12-14");
+    const crm = t.find((x) => x.acaoId === "F1.VE.04")!; // dias 3 a 7
+    expect(crm.prazo).toBe("2026-12-07");
   });
 
   it("o que se repete vira recorrência, sem data fixa", () => {

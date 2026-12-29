@@ -1,7 +1,7 @@
 /**
  * POST /api/v1/guia/caminho/tarefas — cria, em Tarefas, as tarefas do Caminho que a pessoa aprovou. O
  * corpo traz os ids, a data de início e o que a pessoa ajustou em cada tarefa (prazo, responsável,
- * status…): o caminho é RECALCULADO aqui com as respostas gravadas e os números do CRM, e o que não foi
+ * status…), as do app (`CA`) e as que ela escreveu no plano (`EU`): o caminho é RECALCULADO aqui com as respostas gravadas e os números do CRM, e o que não foi
  * ajustado sai dessa conta. Id que o caminho atual
  * não tem é ignorado; tarefa que já existe não se repete. Manager+, org da org ativa, com a guarda do
  * modo somente leitura do suporte e rastro em `audit()` (`guia.caminho_tarefas_criadas`).
@@ -30,7 +30,7 @@ const corpoSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((d) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)), { message: "Data inválida." }),
   tarefas: z
-    .array(z.string().regex(/^F2\.CA\.[0-9]{2}$/))
+    .array(z.string().regex(/^F2\.(CA|EU)\.[0-9]{2}$/))
     .min(1)
     .max(60),
   ajustes: ajustesPorAcaoSchema.optional(),

@@ -10,6 +10,8 @@ import { motivoForaDaLista } from "./fora-da-lista";
 import { voltaEmTexto } from "./lucro";
 import { prazoEmTexto } from "./meta";
 import { contextoDasRespostas, type RespostasDaFase0 } from "./onboarding";
+import { planoDasRespostas } from "./plano-editado";
+import { semanaDaEmpresa } from "./semana";
 import type { Diagnostico, PassoDiagnosticado } from "./tipos";
 import { FASES_DA_TRILHA, NOME_DA_FASE, type AcaoDaTrilha, type MotorId } from "./trilha";
 import {
@@ -232,17 +234,27 @@ function oDinheiro(c: Caminho): string[] {
   ];
 }
 
-function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
+function tarefasDoCaminho(d: Diagnostico, t: TrilhaParaDossie): string | null {
   if (Object.keys(t.respostas).length === 0) return null;
-  const c = calcularCaminho(t.respostas, t.medido ?? NADA_MEDIDO);
-  const abertas = c.tarefas.filter((x) => t.tarefas[x.id]?.status !== "done");
+  const x = semanaDaEmpresa({
+    ...t,
+    passosFeitos: new Set(d.passos.filter((p) => p.estado === "feito").map((p) => p.id)),
+    medido: t.medido ?? NADA_MEDIDO,
+  });
+  const c = x?.caminho ?? calcularCaminho(t.respostas, t.medido ?? NADA_MEDIDO);
+  const etapas = x?.semana.foco ? [x.semana.foco, ...x.semana.depois] : [];
+  const tiradas = new Set(planoDasRespostas(t.respostas).tiradas);
+  const abertas = c.tarefas.filter((x) => t.tarefas[x.id]?.status !== "done" && !tiradas.has(x.id));
   return [
     `### Caminho para a meta`,
     `- **Foco agora:** ${c.titulo}. ${c.motivo}`,
     ...aMeta(c),
     ...oDinheiro(c),
-    ...(c.projetos[0]
-      ? [`- **Ordem dos projetos:** ${c.projetos.map((x) => x.titulo).join(" → ")}`]
+    ...(etapas[0]
+      ? [
+          `- **Etapa desta semana:** ${celula(etapas[0].titulo)}. ${celula(etapas[0].porque)}`,
+          `- **Ordem das etapas:** ${etapas.map((e) => celula(e.titulo)).join(" → ")}`,
+        ]
       : []),
     ...(c.usaHipotese ? ["- Parte das contas usa hipótese, por falta do número da empresa."] : []),
     ...(c.faltaMedir.length > 0
@@ -265,7 +277,7 @@ export function oQueFalta(
   return [
     `### Páginas da Estratégia que faltam\n${paginasQueFaltam(d, publicadas)}`,
     completo && trilha ? acoesAbertas(d, trilha) : null,
-    completo && trilha ? tarefasDoCaminho(trilha) : null,
+    completo && trilha ? tarefasDoCaminho(d, trilha) : null,
   ]
     .filter((x): x is string => x !== null)
     .join("\n\n");

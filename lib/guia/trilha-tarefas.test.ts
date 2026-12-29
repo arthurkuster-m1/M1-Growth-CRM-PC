@@ -20,7 +20,7 @@ describe("a previsão das tarefas da fase", () => {
     expect(funil.prazo).toBe("2026-12-01");
     expect(funil.titulo).toBe("Mapear o funil atual e a estratégia de vendas");
     const crm = p.criar.find((t) => t.acaoId === "F1.VE.04")!;
-    expect(crm.prazo).toBe("2026-12-14");
+    expect(crm.prazo).toBe("2026-12-07");
   });
 
   it("a ação opcional (validar a oferta) não gera tarefa sem ser ligada", () => {

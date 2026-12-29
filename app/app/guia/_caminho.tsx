@@ -12,6 +12,7 @@ import {
 import { useMedidoNoCrm } from "@/hooks/guia/useCaminhoDoGuia";
 import {
   useSalvarHipotesesDoGuia,
+  useSalvarPlanoDoGuia,
   useSalvarRespostaDoGuia,
 } from "@/hooks/guia/useSalvarRespostaDoGuia";
 import type { EntradaDeResposta, RespostaDaTrilha } from "@/hooks/guia/useTrilhaDoGuia";
@@ -27,7 +28,10 @@ import {
 } from "@/lib/guia/caminho";
 import { linhaDoTempo, porqueDoPrazo, tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
 import { HIPOTESES, perguntaPorId, respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
-import { NOME_DA_FASE, type FaseDaTrilha } from "@/lib/guia/trilha";
+import { planoDasRespostas } from "@/lib/guia/plano-editado";
+import { ehDoPreparo } from "@/lib/guia/preparo";
+import { semanaDaEmpresa } from "@/lib/guia/semana";
+import { NOME_DA_FASE, type FaseDaTrilha, type MotorId } from "@/lib/guia/trilha";
 import type { PerfilGravado } from "@/lib/guia/tipos";
 import { BASE_DA_COR, estiloDaEtiqueta } from "@/lib/motor/cores";
 import {
@@ -48,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { PerguntaCompleta } from "./_campo";
 import { ContaDaMeta } from "./_caminho-calculadora";
 import { OQueOCrmMostra } from "./_caminho-crm";
+import { EditarFoco } from "./_editar-plano";
 import { TarefasDoGuia } from "./_tarefas";
 
 type Cor = keyof typeof BASE_DA_COR;
@@ -81,7 +86,7 @@ const ID_DA_CONTA = "conta-da-meta";
 
 /**
  * O CAMINHO, a aba principal do Guia: do estado atual ao desejado. Em cima, o foco (com o porquê) e a
- * ponte de vendas até a meta; depois, o que fazer (o foco da semana, as coisas curtas e as fases); o que o
+ * ponte de vendas até a meta; depois, o que fazer (o foco da semana, as tarefas menores e as fases); o que o
  * CRM mostra; a conta da meta (uma calculadora só) e as taxas das fontes. A lógica mora em
  * `lib/guia/caminho.ts`, `semana.ts`, `lista-unica.ts` e `calculadora-do-caminho.ts`; aqui só se desenha.
  */
@@ -109,7 +114,9 @@ export function CaminhoDoGuia({
   const medido = useMedidoNoCrm();
   const gravar = useSalvarRespostaDoGuia();
   const suporNoPlano = useSalvarHipotesesDoGuia();
+  const salvarPlano = useSalvarPlanoDoGuia();
   const [editando, setEditando] = useState<string | null>(null);
+  const [editandoFoco, setEditandoFoco] = useState(false);
 
   if (!trilha && erro) {
     return (
@@ -132,7 +139,7 @@ export function CaminhoDoGuia({
       passosFeitos={passosFeitos}
       onMarcar={onMarcar}
       vistaInicial={faseInicial ?? "agora"}
-      aoEscolherFoco={(id) => gravar("K30", { valor: id })}
+      aoSalvarPlano={salvarPlano}
     />
   );
   if (!caminho)
@@ -153,9 +160,22 @@ export function CaminhoDoGuia({
   const pergunta = editando ? perguntaPorId(editando) : undefined;
   const principal = pergunta?.parteDe ? perguntaPorId(pergunta.parteDe) : pergunta;
   const salvar = (id: string, e: EntradaDeResposta) => gravar(id, e);
+  const etapa = semanaDaEmpresa({
+    respostas,
+    feitas: trilha.feitas,
+    passosFeitos,
+    tarefas: trilha.tarefas,
+    motores: trilha.motores.map((m) => m.motorId as MotorId),
+    medido: medido.data ?? NADA_MEDIDO,
+  })?.semana.foco;
   return (
     <div className="flex flex-col gap-5">
-      <OFoco caminho={caminho} aoEditar={setEditando} />
+      <OFoco
+        caminho={caminho}
+        antes={etapa && ehDoPreparo(etapa.id) ? etapa.titulo : null}
+        aoEditar={setEditando}
+        aoEditarFoco={() => setEditandoFoco(true)}
+      />
       {tarefas}
       <OQueOCrmMostra caminho={caminho} aoMudarPrazo={(meses) => gravar("K29", { valor: meses })} />
       <div id={ID_DA_CONTA} className="scroll-mt-20">
@@ -167,6 +187,14 @@ export function CaminhoDoGuia({
       </div>
       <Hipoteses respostas={respostas} salvar={salvar} />
 
+      {editandoFoco ? (
+        <EditarFoco
+          caminho={caminho}
+          plano={planoDasRespostas(respostas)}
+          aoSalvar={salvarPlano}
+          aoFechar={() => setEditandoFoco(false)}
+        />
+      ) : null}
       <Dialog open={!!principal} onOpenChange={(aberto) => !aberto && setEditando(null)}>
         <DialogContent
           onOpenAutoFocus={(e) => {
@@ -232,7 +260,18 @@ function SemRespostas({ aoResponder }: { aoResponder: () => void }) {
 
 // ─── o foco e a ponte até a meta ──────────────────────────────────────────────────────────────
 
-function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: string) => void }) {
+function OFoco({
+  caminho: c,
+  antes,
+  aoEditar,
+  aoEditarFoco,
+}: {
+  caminho: Caminho;
+  /** A etapa do preparo que ainda falta: vem antes deste foco. */
+  antes: string | null;
+  aoEditar: (id: string) => void;
+  aoEditarFoco: () => void;
+}) {
   const v = VISUAL_DO_FOCO[c.foco];
   const Icone = v.icone;
   const fase = FASE_DO_FOCO[c.foco];
@@ -253,12 +292,21 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
             >
               <Icone size={26} weight="fill" aria-hidden />
             </span>
-            <span className="grid text-sm leading-tight">
+            <span className="grid flex-1 text-sm leading-tight">
               <span className="font-semibold">Foco agora</span>
               <span className="text-muted-foreground">
                 Fase {fase} · {NOME_DA_FASE[fase]}
               </span>
             </span>
+            <button
+              type="button"
+              aria-label="Editar o foco agora"
+              onClick={aoEditarFoco}
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border bg-card px-4 text-base font-semibold hover:bg-secondary"
+            >
+              <PencilSimple size={18} aria-hidden />
+              Editar
+            </button>
           </div>
           <h2 className="text-3xl leading-[1.08] font-bold tracking-tight text-balance sm:text-4xl">
             {c.titulo}
@@ -266,8 +314,17 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
           <p className="max-w-prose text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-relaxed">
             {c.motivo}
           </p>
+          {antes ? (
+            <p className="flex gap-3 rounded-2xl bg-secondary px-4 py-3 text-base leading-snug">
+              <Target size={20} className="mt-0.5 shrink-0" aria-hidden />
+              <span>
+                <b>Antes disso, nesta semana:</b> {antes.charAt(0).toLowerCase() + antes.slice(1)}.
+              </span>
+            </p>
+          ) : null}
           <ResumoDaMeta caminho={c} />
-          <CaptarAgora caminho={c} />
+          {/* Sem onboarding e sem oferta, ainda não é hora de captar. */}
+          {antes || c.foco === "validar" ? null : <CaptarAgora caminho={c} />}
           {c.divergencia ? <Aviso>{c.divergencia}</Aviso> : null}
           {c.naoFecha ? (
             <Aviso>
@@ -458,9 +515,10 @@ function LinhaDaPonte({
 
 function PassosDaValidacao({ depois }: { depois: Caminho["depois"] }) {
   const passos = [
-    ["Oferta em uma frase", "Para quem, que resultado e por quanto."],
-    ["Dez conversas", "Com gente que tem o problema de verdade."],
-    ["Primeiras vendas", "Quem paga é que valida, não quem elogia."],
+    ["Onboarding", "Informações, acessos e conta de anúncios."],
+    ["Gargalos e estudos", "O problema, o cliente e o mercado."],
+    ["Oferta criada", "Para quem, que resultado, por quanto e quais produtos."],
+    ["Dez conversas", "Quem paga é que valida, não quem elogia."],
     ["Aí sim, anúncio", "Com a oferta provada, a verba rende."],
   ];
   return (

@@ -10,6 +10,8 @@ import { type Caminho, type Fonte, type GrupoDaTarefa, type TarefaDoCaminho } fr
 import { motivoForaDaLista } from "./fora-da-lista";
 import { contextoDasRespostas, respondida, type RespostasDaFase0 } from "./onboarding";
 import { naOrdem } from "./ordem";
+import { ehMinhaTarefa } from "./plano-editado";
+import { etapaDoPreparo, lugarNoPreparo } from "./preparo";
 import {
   ACOES,
   AREAS_DA_FASE,
@@ -65,6 +67,7 @@ const CASA_DO_GRUPO: Record<GrupoDaTarefa, readonly [FaseDaTrilha, AreaDaTrilha]
   parado: [2, "vendas"],
   clientes: [2, "cs"],
   medir: [1, "financeiro"],
+  minha: [2, "vendas"],
 };
 const CASA_PROPRIA: Readonly<Record<string, readonly [FaseDaTrilha, AreaDaTrilha]>> = {
   "F2.CA.07": [2, "vendas"],
@@ -72,7 +75,16 @@ const CASA_PROPRIA: Readonly<Record<string, readonly [FaseDaTrilha, AreaDaTrilha
   "F2.CA.47": [1, "onboarding"],
 };
 
-export const ehDoCaminho = (id: string): boolean => id.startsWith("F2.CA.");
+/** A tarefa da pessoa mora na fase da etapa em que ela a colocou. */
+const CASA_DA_ETAPA: Readonly<Record<string, readonly [FaseDaTrilha, AreaDaTrilha]>> = {
+  onboarding: [1, "onboarding"],
+  estudos: [1, "produto"],
+  "criar-oferta": [1, "produto"],
+  oferta: [1, "produto"],
+};
+
+/** As calculadas para a empresa e as que a pessoa escreveu: nascem pela rota do Caminho. */
+export const ehDoCaminho = (id: string): boolean => id.startsWith("F2.CA.") || ehMinhaTarefa(id);
 
 const MOTOR_DA_FONTE: Record<Fonte["id"], MotorId> = {
   anuncios: "pago",
@@ -113,7 +125,7 @@ export interface ItemDoGuia {
   acao: AcaoDaTrilha | null;
   /** O contrato não cobre (só as do Caminho dizem isso). */
   fora: boolean;
-  /** Por que saiu da lista principal (repetida, ou o app já faz a conta); `null` = está nela. */
+  /** Por que saiu da lista principal (repetida, o app já faz a conta ou a pessoa tirou); `null` = está nela. */
   recolhida: string | null;
 }
 
@@ -127,7 +139,11 @@ export interface PedidoDaLista {
   passosFeitos: ReadonlySet<string>;
   tarefas: Vinculos;
   ordem?: Readonly<Record<string, number>>;
+  /** As que a pessoa tirou do plano. */
+  tiradas?: readonly string[];
 }
+
+export const TIRADA = "Você tirou do plano";
 
 const estadoDaTarefa = (v: Vinculos[string] | undefined): EstadoDaAcao =>
   !v?.taskId
@@ -142,6 +158,10 @@ const temTarefa = (v: Vinculos[string] | undefined) => !!v?.taskId && v.status !
 /** Tudo o que vale para a empresa, sem repetição, na ordem em que se lê. */
 export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
   const { ctx, feitas, passosFeitos, tarefas } = p;
+  // Tirar uma vale para a gêmea dela: a mesma coisa não volta com o outro nome.
+  const tiradas = new Set(p.tiradas);
+  for (const [ca, acao] of Object.entries(MESMA_COISA))
+    if (tiradas.has(ca) || tiradas.has(acao)) tiradas.add(ca).add(acao);
   const estadoDa = (x: AcaoDaTrilha) => estadoDaAcao(x, ctx, feitas, passosFeitos);
   const acoes = new Map(ACOES.filter((x) => acaoVale(x, ctx)).map((x) => [x.id, x]));
 
@@ -167,7 +187,7 @@ export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
   const doCaminho = (t: TarefaDoCaminho, acao: AcaoDaTrilha | null): ItemDoGuia => {
     const [fase, area] = acao
       ? ([acao.fase, acao.area] as const)
-      : (CASA_PROPRIA[t.id] ?? CASA_DO_GRUPO[t.grupo]);
+      : (CASA_PROPRIA[t.id] ?? CASA_DA_ETAPA[t.etapaDoPlano ?? ""] ?? CASA_DO_GRUPO[t.grupo]);
     return {
       id: t.id,
       fase,
@@ -177,7 +197,7 @@ export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
       caminho: t,
       acao,
       fora: !t.contratada,
-      recolhida: null,
+      recolhida: tiradas.has(t.id) ? TIRADA : null,
     };
   };
   const itens = [
@@ -195,8 +215,9 @@ export function listaUnica(p: PedidoDaLista): ItemDoGuia[] {
         caminho: null,
         acao: x,
         fora: false,
-        recolhida:
-          estado === "nao_iniciada" && !temTarefa(tarefas[x.id]) && !feitas.has(x.id)
+        recolhida: tiradas.has(x.id)
+          ? TIRADA
+          : estado === "nao_iniciada" && !temTarefa(tarefas[x.id]) && !feitas.has(x.id)
             ? motivoForaDaLista(x, acoes)
             : null,
       };
@@ -237,8 +258,8 @@ export function faseEmCurso(itens: readonly ItemDoGuia[]): FaseDaTrilha {
 const PROXIMAS = 5;
 
 /**
- * FAZER AGORA: as tarefas que o Caminho calculou, o que já está em andamento e os próximos passos da fase
- * em curso. É um recorte da mesma lista, e não outra lista.
+ * FAZER AGORA: o preparo (onboarding, estudos e oferta), as tarefas que o Caminho calculou, o que já está em
+ * andamento e os próximos passos da fase em curso. É um recorte da mesma lista, e não outra lista.
  */
 export function fazerAgora(
   itens: readonly ItemDoGuia[],
@@ -246,7 +267,13 @@ export function fazerAgora(
 ): ItemDoGuia[] {
   const abertas = new Set(
     itens
-      .filter((i) => !i.caminho && i.recolhida === null && i.estado === "nao_iniciada")
+      .filter(
+        (i) =>
+          !i.caminho &&
+          i.recolhida === null &&
+          i.estado === "nao_iniciada" &&
+          etapaDoPreparo(i.id) === null,
+      )
       .map((i) => i.id),
   );
   const proximas = new Set(
@@ -255,10 +282,15 @@ export function fazerAgora(
       .slice(0, PROXIMAS)
       .map((x) => x.id),
   );
-  // As do Caminho vêm primeiro, na ordem das semanas; a ordem que a pessoa deu vale por cima.
+  // O preparo vem primeiro; depois as do Caminho, na ordem das semanas. A ordem da pessoa vale por cima.
   const semana = new Map(p.caminho?.tarefas.map((t, i) => [t.id, i]));
-  const peso = (i: ItemDoGuia) => semana.get(i.id) ?? Infinity;
-  const daVez = itens.filter((i) => i.caminho || i.estado === "em_andamento" || proximas.has(i.id));
+  const peso = (i: ItemDoGuia) =>
+    etapaDoPreparo(i.id) ? lugarNoPreparo(i.id) : 1_000 + (semana.get(i.id) ?? Infinity);
+  const daVez = itens.filter(
+    (i) =>
+      i.recolhida === null &&
+      (i.caminho || i.estado === "em_andamento" || etapaDoPreparo(i.id) || proximas.has(i.id)),
+  );
   return naOrdem(
     daVez.sort((a, b) => (peso(a) === peso(b) ? 0 : peso(a) - peso(b))),
     p.ordem,

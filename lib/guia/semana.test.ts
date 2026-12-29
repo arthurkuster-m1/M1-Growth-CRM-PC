@@ -12,7 +12,9 @@ import {
   type PedidoDaLista,
 } from "./lista-unica";
 import type { RespostasDaFase0 } from "./onboarding";
-import { organizarSemana } from "./semana";
+import { planoDasRespostas } from "./plano-editado";
+import { PREPARO } from "./preparo";
+import { organizarSemana, semanaDaEmpresa } from "./semana";
 import { acaoPorId } from "./trilha";
 import { comTarefasLigadas } from "./trilha-calculos";
 import { diasDoMeio } from "./vendas-do-crm";
@@ -35,10 +37,14 @@ const PARADOS = {
   propostas: 2,
   propostasCents: 300_000,
 };
+/** O onboarding, os estudos e a oferta já feitos. */
+const PREPARADA = Object.fromEntries(
+  PREPARO.flatMap((e) => e.tarefas).map((id) => [id, { taskId: id, status: "done" }]),
+);
 const semana = (
   r: RespostasDaFase0,
   crm: MedidoNoCrm = NADA_MEDIDO,
-  tarefas: PedidoDaLista["tarefas"] = {},
+  tarefas: PedidoDaLista["tarefas"] = PREPARADA,
 ) => {
   const caminho = calcularCaminho(r, crm);
   const ligadas = Object.fromEntries(
@@ -50,20 +56,97 @@ const semana = (
     feitas: new Set(),
     passosFeitos: new Set(),
     tarefas,
+    tiradas: planoDasRespostas(r).tiradas,
   };
   const itens = listaUnica(p);
   const agora = fazerAgora(itens, p).filter((i) => !i.fora);
-  return { itens, agora, s: organizarSemana(agora, caminho, faseEmCurso(itens)), caminho };
+  const s = organizarSemana(agora, caminho, faseEmCurso(itens), planoDasRespostas(r));
+  return { itens, agora, s, caminho };
 };
 
 describe("o foco da semana", () => {
-  it("subir a campanha é o foco, com as subtarefas; ligar o Business Manager é coisa curta", () => {
+  it("primeiro o onboarding, depois gargalos e estudos, depois a oferta; só então vender", () => {
+    const { s } = semana(VENDE, NADA_MEDIDO, {});
+    expect([s.foco!, ...s.depois].map((p) => p.id).slice(0, 5)).toEqual([
+      "onboarding",
+      "estudos",
+      "criar-oferta",
+      "anuncios",
+      "conhecidos",
+    ]);
+    // Sem a conta de anúncios não se anuncia: os acessos estão no onboarding.
+    expect(s.foco!.itens.map((i) => i.id)).toContain("F2.CA.13");
+    // Com o preparo por fazer, a campanha fica para a semana seguinte.
+    const campanha = s.depois.find((p) => p.id === "anuncios")!;
+    expect(campanha.itens[0]!.caminho!.etapa).toBe(2);
+  });
+  it("quem ainda não tem oferta cria a oferta antes de listar conhecidos", () => {
+    const { s } = semana({ C6: v("ideia") }, NADA_MEDIDO, {});
+    const ordem = [s.foco!, ...s.depois].flatMap((p) => p.itens.map((i) => i.id));
+    const lugar = (id: string) => ordem.indexOf(id);
+    // Gargalos → persona → oferta → produtos → 30 conhecidos → 10 conversas.
+    const seguidas = ["F1.ON.07", "F1.PO.03", "F2.CA.01", "F1.PO.07", "F2.CA.02", "F2.CA.04"];
+    expect(seguidas.map(lugar)).toEqual([...seguidas.map(lugar)].sort((a, b) => a - b));
+    expect(Math.min(...seguidas.map(lugar))).toBeGreaterThan(-1);
+    expect(s.depois.find((p) => p.id === "oferta")!.itens[0]!.caminho!.etapa).toBe(2);
+  });
+  it("o plano editado vale por cima: ordem, nome, etapa e tarefa da pessoa, e o que ela tirou", () => {
+    const r: RespostasDaFase0 = {
+      ...VENDE,
+      K38: v({
+        ordem: ["meu-1", "anuncios"],
+        etapas: {
+          "meu-1": { titulo: "Evento", porque: "Data marcada." },
+          anuncios: { titulo: "Campanha de Natal" },
+          estudos: { fora: true },
+        },
+        minhas: [{ id: "F2.EU.01", etapa: "meu-1", titulo: "Reservar o espaço" }],
+        tiradas: ["F2.CA.31"],
+      }),
+    };
+    const { s, itens } = semana(r, NADA_MEDIDO, {});
+    expect(s.foco).toMatchObject({ id: "meu-1", titulo: "Evento" });
+    expect(s.foco!.itens.map((i) => i.titulo)).toEqual(["Reservar o espaço"]);
+    expect(s.depois[0]).toMatchObject({ id: "anuncios", titulo: "Campanha de Natal" });
+    expect(s.depois[0]!.itens.map((i) => i.id)).not.toContain("F2.CA.31");
+    // A gêmea da tarefa tirada não volta com o outro nome, e as duas não atrasam a fase.
+    expect(itens.filter((i) => ["F2.CA.31", "F2.MO.14"].includes(i.id) && !i.recolhida)).toEqual(
+      [],
+    );
+    expect(s.fora.map((p) => p.id)).toEqual(["estudos"]);
+    expect(s.depois.map((p) => p.id)).toContain("onboarding");
+  });
+  it("o foco escolhido à mão refaz as tarefas, e o texto não inventa número", () => {
+    const r: RespostasDaFase0 = { ...VENDE, K38: v({ foco: { id: "vendas" } }) };
+    const c = semanaDaEmpresa({
+      respostas: r,
+      feitas: [],
+      passosFeitos: new Set(),
+      tarefas: {},
+      motores: [],
+      medido: NADA_MEDIDO,
+    })!.caminho;
+    expect(c).toMatchObject({ foco: "vendas", focoSugerido: "leads" });
+    expect(c.motivo).toMatch(/escolhido por vocês.*gerar mais contatos/);
+    expect(c.projetos[0]!.id).toBe("vendas");
+    const nomeado = calcularCaminho({
+      ...VENDE,
+      K38: v({ foco: { titulo: "Lotar a agenda", texto: "Combinado na reunião." } }),
+    });
+    expect(nomeado).toMatchObject({
+      foco: "leads",
+      titulo: "Lotar a agenda",
+      motivo: "Combinado na reunião.",
+    });
+  });
+  it("com o preparo pronto, subir a campanha é o foco, com as subtarefas", () => {
     const { s } = semana(VENDE);
     expect(s.foco!.titulo).toBe("Subir a campanha");
     expect(s.foco!.itens.map((i) => i.id)).toEqual(
       ["30", "31", "32", "33", "34", "35"].map((n) => `F2.CA.${n}`),
     );
-    expect(s.curtas[0]!.id).toBe("F2.CA.13");
+    expect(s.prontos.map((p) => p.id)).toEqual(["onboarding", "estudos", "criar-oferta"]);
+    expect(s.foco!.itens[0]!.caminho!.etapa).toBe(1);
     expect(s.depois[0]!.id).toBe("conhecidos");
   });
   it("nada some e nada se repete", () => {
@@ -77,27 +160,31 @@ describe("o foco da semana", () => {
     }
   });
   it("terminou o projeto, o próximo vira o foco; e a pessoa pode escolher outro", () => {
-    const feitas = Object.fromEntries(
-      ["30", "31", "32", "33", "34", "35"].map((n) => [
-        `F2.CA.${n}`,
-        { taskId: n, status: "done" },
-      ]),
-    );
+    const feitas = {
+      ...PREPARADA,
+      ...Object.fromEntries(
+        ["30", "31", "32", "33", "34", "35"].map((n) => [
+          `F2.CA.${n}`,
+          { taskId: n, status: "done" },
+        ]),
+      ),
+    };
     const { s } = semana(VENDE, NADA_MEDIDO, feitas);
     expect(s.foco!.id).toBe("conhecidos");
-    expect(s.prontos.map((p) => p.id)).toEqual(["anuncios"]);
+    expect(s.prontos.map((p) => p.id)).toContain("anuncios");
     const escolhido = semana({ ...VENDE, K30: v("conhecidos") });
     expect(escolhido.s.foco!.id).toBe("conhecidos");
     expect(escolhido.caminho.tarefas.find((t) => t.id === "F2.CA.36")!.etapa).toBe(1);
   });
-  it("sem respostas, o foco são os próximos passos da fase", () => {
-    const { itens, agora } = semana({});
+  it("sem respostas, o foco é o onboarding", () => {
+    const { itens, agora } = semana({}, NADA_MEDIDO, {});
     const s = organizarSemana(
       agora.filter((i) => !i.caminho),
       null,
       faseEmCurso(itens),
     );
-    expect(s.foco!.id).toBe("fase");
+    expect(s.foco!.id).toBe("onboarding");
+    expect(s.depois.at(-1)!.id).toBe("fase");
   });
   it("gente parada no CRM vira projeto, com os números; pouca gente, não", () => {
     const { s, caminho } = semana(VENDE, { ...NADA_MEDIDO, parados: PARADOS });

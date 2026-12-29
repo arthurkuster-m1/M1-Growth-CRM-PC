@@ -10,6 +10,7 @@ import {
   type RespostaDaTrilha,
 } from "@/hooks/guia/useTrilhaDoGuia";
 import { perguntaPorId } from "@/lib/guia/onboarding";
+import type { PlanoEditado } from "@/lib/guia/plano-editado";
 import { desfazerUltimo, registrarDesfazer } from "@/lib/motor/desfazer";
 
 /**
@@ -71,6 +72,35 @@ export function useSalvarHipotesesDoGuia() {
         onError: () =>
           toast.error("Não foi possível salvar a meta oficial.", {
             action: { label: "Tentar de novo", onClick: () => supor(valores, aoSalvar) },
+          }),
+      },
+    );
+  };
+}
+
+/** Guarda o que a pessoa mudou no plano (foco, etapas e tarefas), com desfazer. `null` volta ao sugerido. */
+export function useSalvarPlanoDoGuia() {
+  const salvarMut = useSalvarRespostas();
+  const qc = useQueryClient();
+  return function salvarPlano(plano: PlanoEditado | null) {
+    const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.respostas ?? {};
+    // A escolha antiga do foco da semana (K30) passa a morar no plano.
+    const anteriores = { K38: antes.K38 ?? null, K30: antes.K30 ?? null };
+    salvarMut.mutate(
+      { K38: plano ? { valor: plano } : null, K30: null },
+      {
+        onSuccess: () => {
+          registrarDesfazer({
+            rotulo: "Plano do Guia",
+            desfazer: () => salvarMut.mutateAsync(anteriores),
+          });
+          toast.success("Plano atualizado.", {
+            action: { label: "Desfazer", onClick: () => void desfazerUltimo() },
+          });
+        },
+        onError: () =>
+          toast.error("Não foi possível salvar o plano.", {
+            action: { label: "Tentar de novo", onClick: () => salvarPlano(plano) },
           }),
       },
     );

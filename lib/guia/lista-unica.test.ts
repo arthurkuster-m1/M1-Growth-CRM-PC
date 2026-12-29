@@ -13,6 +13,7 @@ import {
   type PedidoDaLista,
 } from "./lista-unica";
 import type { RespostasDaFase0 } from "./onboarding";
+import { etapaDoPreparo } from "./preparo";
 import { ACOES, acaoPorId } from "./trilha";
 import { acaoVale, comTarefasLigadas } from "./trilha-calculos";
 
@@ -134,16 +135,23 @@ describe("contextoDoGuia: de onde vêm os contatos", () => {
 });
 
 describe("fazerAgora", () => {
-  it("traz as do caminho primeiro, o que está em andamento e poucas próximas da fase", () => {
+  it("traz o preparo, as do caminho, o que está em andamento e poucas próximas da fase", () => {
     const p = pedido(VENDE, { "F3.GE.01": aberta });
     const itens = listaUnica(p);
     const agora = fazerAgora(itens, p);
     const ids = agora.map((i) => i.id);
     for (const t of p.caminho.tarefas) expect(ids).toContain(t.id);
     if (acaoPorId("F3.GE.01")) expect(ids).toContain("F3.GE.01");
-    const doPlano = agora.filter((i) => i.caminho).length;
-    expect(agora.slice(0, doPlano).every((i) => i.caminho)).toBe(true);
-    const outras = agora.filter((i) => !i.caminho && i.estado === "nao_iniciada");
+    // O onboarding, os estudos e a oferta abrem a lista, inteiros e na ordem; depois, as do caminho.
+    const preparo = agora.filter((i) => etapaDoPreparo(i.id));
+    expect(agora.slice(0, preparo.length)).toEqual(preparo);
+    expect(preparo.map((i) => i.id)).toEqual(
+      expect.arrayContaining(["F1.ON.01", "F1.ON.07", "F1.PO.03", "F1.PO.06"]),
+    );
+    const resto = agora.slice(preparo.length);
+    const doPlano = resto.filter((i) => i.caminho).length;
+    expect(resto.slice(0, doPlano).every((i) => i.caminho)).toBe(true);
+    const outras = resto.filter((i) => !i.caminho && i.estado === "nao_iniciada");
     expect(outras.length).toBeGreaterThan(0);
     expect(outras.length).toBeLessThanOrEqual(5);
     expect(outras.every((i) => i.fase === faseEmCurso(itens))).toBe(true);

@@ -105,8 +105,32 @@ describe("CaminhoDoGuia", () => {
     const user = userEvent.setup();
     montar(trilha({ C6: v("vende"), K9: v(100_000) } as RespostasDaFase0));
     const foco = await screen.findByRole("region", { name: "Foco agora" });
-    await user.click(within(foco).getAllByRole("button")[0]!);
+    await user.click(within(foco).getByRole("button", { name: /^Informar/ }));
     expect(await screen.findByRole("dialog", { name: "Informar um número" })).toBeInTheDocument();
+  });
+
+  it("edita o foco: escolhe outro, dá nome e grava tudo de uma vez", async () => {
+    const user = userEvent.setup();
+    montar(trilha(EMPRESA));
+    await user.click(await screen.findByRole("button", { name: "Editar o foco agora" }));
+    const janela = within(screen.getByRole("dialog", { name: "Editar o foco" }));
+    await user.type(janela.getByLabelText("Nome do foco"), "Lotar a agenda");
+    await user.type(janela.getByLabelText("Por que este é o foco"), "Combinado na reunião.");
+    await user.click(janela.getByRole("button", { name: "Salvar foco" }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith("/api/v1/guia/trilha/onboarding", {
+        respostas: {
+          K38: { valor: { foco: { titulo: "Lotar a agenda", texto: "Combinado na reunião." } } },
+          K30: null,
+        },
+      }),
+    );
+  });
+
+  it("enquanto falta o preparo, o cartão do foco diz o que vem antes", async () => {
+    montar(trilha(EMPRESA));
+    const foco = await screen.findByRole("region", { name: "Foco agora" });
+    expect(within(foco).getByText(/fazer o onboarding/)).toBeInTheDocument();
   });
 
   it("se a leitura do CRM falhar, o caminho aparece só com as respostas", async () => {

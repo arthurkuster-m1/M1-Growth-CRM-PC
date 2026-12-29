@@ -27,11 +27,11 @@ describe("cronograma por semana", () => {
   });
 
   it("a ação cai na semana em que a janela começa; o prazo é o último dia da janela", () => {
-    const crm = c.semanas
+    const vendas = c.semanas
       .flatMap((s) => s.itens.map((i) => ({ ...i, semana: s.numero })))
-      .find((i) => i.acaoId === "F1.VE.04")!;
-    expect(crm.semana).toBe(2); // dias 11 a 14
-    expect(crm.prazo).toBe("2026-12-14");
+      .find((i) => i.acaoId === "F1.VE.01")!;
+    expect(vendas.semana).toBe(2); // dias 8 a 11
+    expect(vendas.prazo).toBe("2026-12-11");
   });
 
   it("o que se repete fica em rotinas, com o ritmo, e a fase 2 tem rotinas", () => {
