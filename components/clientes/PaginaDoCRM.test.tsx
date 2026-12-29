@@ -10,7 +10,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/app/clientes",
   useSearchParams: () => new URLSearchParams(visao ? { visao } : {}),
 }));
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => ({ role: "admin" }) }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useActiveOrg: () => ({ role: "admin" }),
+  useActiveOrgSeguro: () => ({ role: "admin" }),
+}));
 vi.mock("@/hooks/crm/useModeloDeCrm", () => ({
   useModeloDeCrm: () => ({ ...MODELO_PADRAO, lista_unica: listaUnica }),
 }));
@@ -33,14 +36,14 @@ describe("as abas do CRM", () => {
 
   it("sem a lista única, nada muda: abre em Oportunidades", () => {
     render(<PaginaDoCRM />);
-    expect(abas()).toEqual(["Oportunidades", "Vendas", "Clientes", "Lixeira"]);
+    expect(abas()).toEqual(["Oportunidades", "Vendas", "Clientes", "Listas", "Lixeira"]);
     expect(screen.getByTestId("tela").textContent).toBe("oportunidades");
   });
 
   it("com a lista única, Clientes abre primeiro e as Oportunidades ficam em Avançado", () => {
     listaUnica = true;
     render(<PaginaDoCRM />);
-    expect(abas()).toEqual(["Clientes", "Vendas", "Avançado", "Lixeira"]);
+    expect(abas()).toEqual(["Clientes", "Vendas", "Listas", "Avançado", "Lixeira"]);
     expect(screen.getByTestId("tela").textContent).toBe("unica");
   });
 
