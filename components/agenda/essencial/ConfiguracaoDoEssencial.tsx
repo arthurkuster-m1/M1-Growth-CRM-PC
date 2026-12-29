@@ -36,6 +36,8 @@ export function ConfiguracaoDoEssencial({ aberta = false }: { aberta?: boolean }
       data-testid="configuracao-do-essencial"
     >
       <BlocoRecolhivel
+        // Um atalho ("?configurar=…") clicado com a tela já aberta também abre o bloco.
+        key={pedida ?? "sem-pedido"}
         grande
         inicialmenteAberto={aberta || pedida !== undefined}
         titulo="Configurar a agenda"

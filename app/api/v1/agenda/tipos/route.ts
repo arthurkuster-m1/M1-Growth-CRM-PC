@@ -11,13 +11,11 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * tipo por lugar nenhum**: nem rota, nem tela. Uma organização recebia três
  * tipos semeados e ficava com eles para sempre.
  *
- * ─── Desativar, nunca apagar ─────────────────────────────────────────────
+ * ─── O DELETE daqui DESATIVA ─────────────────────────────────────────────
  *
- * `calendar_appointments.event_type_id` aponta para cá. Apagar o tipo levaria
- * junto a história — que consulta foi feita, de que tipo, quanto durava. O
- * DELETE aqui grava `is_active = false`: some da tela de marcar e continua
- * respondendo pelo passado. É o mesmo raciocínio do anti-pattern 7 da doutrina
- * (cascade fantasma).
+ * Ele grava `is_active = false`: some da tela de marcar, continua na configuração e
+ * volta por `tipos/reativar`. Excluir de vez é `POST /api/v1/agenda/tipos/excluir`,
+ * que guarda o histórico quando ele existe.
  *
  * ─── E a volta mora AO LADO, não aqui ────────────────────────────────────
  *
@@ -44,12 +42,20 @@ import { z } from "zod";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import {
+  comHorariosDoTipo,
+  horariosDoTipoSchema,
+  lerHorariosDoTipo,
+} from "@/lib/agenda/horarios-do-tipo";
 import { camposDoLembrete, lerMensagens } from "@/lib/agenda/mensagens";
+import { PADRAO_DE_EXCLUIDO } from "@/lib/agenda/tipo-excluido";
+import { trocarSettings } from "@/lib/organizacao/trocar-settings";
 import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listaTiposDeAtendimento } from "@/lib/agenda/consulta";
 import { TETO_DE_LEMBRETES_EXTRAS } from "@/lib/agenda/lembretes";
 import { traduzir } from "@/lib/i18n/dicionario";
+import type { ScheduleWindow } from "@/lib/schemas/routing";
 
 export const dynamic = "force-dynamic";
 
@@ -162,6 +168,8 @@ const camposDoTipo = {
     // sem deduplicar. Some aqui, uma vez, em vez de virar guarda em cada leitor.
     .transform((v) => [...new Set(v)].sort((a, b) => b - a))
     .optional(),
+  /** Os dias e horários em que ESTE tipo é oferecido. `null` = o horário inteiro de quem atende. */
+  horarios: horariosDoTipoSchema.optional(),
 };
 
 const criarSchema = z.object(camposDoTipo);
@@ -244,10 +252,14 @@ export async function GET(req: NextRequest): Promise<Response> {
   //
   // `incluirInativos: true` porque quem chama esta rota administra o cadastro:
   // esconder o tipo desativado tiraria dele a única porta para reativá-lo.
-  const r = await listaTiposDeAtendimento(createAdminClient(), authz.organizationId, {
-    incluirInativos: true,
-  });
+  const admin = createAdminClient();
+  const [r, empresa] = await Promise.all([
+    listaTiposDeAtendimento(admin, authz.organizationId, { incluirInativos: true }),
+    admin.from("organizations").select("settings").eq("id", authz.organizationId).maybeSingle(),
+  ]);
   if (!r.ok) return fail("internal_error", r.motivoParaOperador, 500, { requestId });
+  // Mostrar "sem limite" por falha de leitura faria a próxima gravação apagar o limite.
+  if (empresa.error) return fail("internal_error", empresa.error.message, 500, { requestId });
   // O wire desta rota é snake_case e a tela já o consome assim; o coletor fala a
   // língua do domínio. A tradução é aqui, na borda, e não no coletor — que
   // também serve a IA, cujo vocabulário é outro.
@@ -277,10 +289,20 @@ export async function GET(req: NextRequest): Promise<Response> {
       reminder_body: t.lembreteMensagem,
       reminder_bodies: t.lembreteMensagens,
       default_price_cents: t.precoPadraoCents,
+      horarios: lerHorariosDoTipo(empresa.data?.settings, t.id),
     })),
     { requestId },
   );
 }
+
+const SEM_HORARIOS = "O tipo foi salvo, mas os horários dele não. Salve de novo.";
+
+const gravarHorarios = (
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  tipoId: string,
+  horarios: ScheduleWindow[] | null,
+) => trocarSettings(admin, orgId, (s) => comHorariosDoTipo(s, tipoId, horarios));
 
 /** No Essencial o lembrete é um só para a empresa: serviço novo nasce com ele. */
 async function lembreteDaEmpresa(admin: ReturnType<typeof createAdminClient>, orgId: string) {
@@ -321,10 +343,16 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
+  const { horarios, ...colunas } = lido.data;
   const lembrete = await lembreteDaEmpresa(admin, authz.organizationId);
   const { data, error } = await admin
     .from("calendar_event_types")
-    .insert({ ...lembrete, ...lido.data, organization_id: authz.organizationId, slug: slugDe(lido.data.name) })
+    .insert({
+      ...lembrete,
+      ...colunas,
+      organization_id: authz.organizationId,
+      slug: slugDe(colunas.name),
+    })
     .select("id, slug")
     .single();
 
@@ -335,6 +363,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
     return fail("internal_error", error.message, 500, { requestId });
   }
+  if (horarios && !(await gravarHorarios(admin, authz.organizationId, data.id, horarios)))
+    return fail("internal_error", SEM_HORARIOS, 500, { requestId });
 
   await audit({
     actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
@@ -371,27 +401,33 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     // legível a quem opera em espanhol.
     return fail("validation_failed", t(lido.error.issues[0]?.message ?? "corpo inválido"), 422, { requestId });
   }
-  const { id, ...bruto } = lido.data;
+  const { id, horarios, ...bruto } = lido.data;
   const campos = Object.fromEntries(
     Object.entries(bruto).filter(([, v]) => v !== undefined),
   );
-  if (Object.keys(campos).length === 0) {
+  if (Object.keys(campos).length === 0 && horarios === undefined) {
     // Recusa em vez de UPDATE vazio: "alterei" sobre nada é a mesma família de
     // mentira que o "Marcado ✓" sem linha no banco.
     return fail("validation_failed", t("Nenhum campo para alterar."), 422, { requestId });
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("calendar_event_types")
-    .update(campos)
+  const tabela = admin.from("calendar_event_types");
+  const { data, error } = await (
+    Object.keys(campos).length > 0 ? tabela.update(campos).select("id") : tabela.select("id")
+  )
     .eq("id", id)
     .eq("organization_id", authz.organizationId)
-    .select("id")
+    .not("slug", "like", PADRAO_DE_EXCLUIDO)
     .maybeSingle();
 
   if (error) return fail("internal_error", error.message, 500, { requestId });
   if (!data) return fail("not_found", t("Tipo de agendamento não encontrado."), 404, { requestId });
+  if (
+    horarios !== undefined &&
+    !(await gravarHorarios(admin, authz.organizationId, id, horarios))
+  )
+    return fail("internal_error", SEM_HORARIOS, 500, { requestId });
 
   await audit({
     actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
@@ -400,7 +436,9 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     organizationId: authz.organizationId,
     resourceType: "calendar_event_types",
     resourceId: id,
-    metadata: { campos: Object.keys(campos) },
+    metadata: {
+      campos: [...Object.keys(campos), ...(horarios === undefined ? [] : ["horarios"])],
+    },
   });
   return ok(data, { requestId });
 }

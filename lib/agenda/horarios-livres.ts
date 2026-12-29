@@ -111,6 +111,8 @@ export interface TipoDeAgendamento {
   intervaloMin?: number | null;
   /** Até quantos dias no futuro se pode marcar. */
   janelaDias: number;
+  /** O horário do próprio tipo: só ESTREITA o de quem atende. `null`/ausente ⇒ sem limite próprio. */
+  janelas?: ScheduleWindow[] | null;
 }
 
 /** Um horário oferecível. Instantes — quem exibe escolhe o fuso. */
@@ -245,17 +247,32 @@ function janelasDoDia(
   jornada: JornadaDaAgenda,
   excecoesDoDia: ExcecaoDeData[],
   dow: number,
+  doTipo?: ScheduleWindow[] | null,
 ): FaixaEmMinutos[] {
   const disponiveis = excecoesDoDia.filter((e) => !e.indisponivel);
 
   const base: FaixaEmMinutos[] =
     disponiveis.length > 0
       ? disponiveis.map((e) => ({ inicio: e.inicioMinuto, fim: e.fimMinuto }))
-      : jornada.windows
-          .filter((w) => w.dow === dow)
-          .map((w) => ({ inicio: hhmmParaMinutos(w.start), fim: hhmmParaMinutos(w.end) }));
+      : faixasDoDia(jornada.windows, dow);
 
-  return unirFaixas(base);
+  const unidas = unirFaixas(base);
+  return doTipo ? cruzarFaixas(unidas, unirFaixas(faixasDoDia(doTipo, dow))) : unidas;
+}
+
+function faixasDoDia(windows: ScheduleWindow[], dow: number): FaixaEmMinutos[] {
+  return windows
+    .filter((w) => w.dow === dow)
+    .map((w) => ({ inicio: hhmmParaMinutos(w.start), fim: hhmmParaMinutos(w.end) }));
+}
+
+/** O que as duas listas têm em comum. */
+export function cruzarFaixas(a: FaixaEmMinutos[], b: FaixaEmMinutos[]): FaixaEmMinutos[] {
+  return a.flatMap((x) =>
+    b
+      .map((y) => ({ inicio: Math.max(x.inicio, y.inicio), fim: Math.min(x.fim, y.fim) }))
+      .filter((f) => f.fim > f.inicio),
+  );
 }
 
 /**
@@ -378,7 +395,7 @@ export function horariosLivres(entrada: EntradaDeHorariosLivres): Slot[] {
       ...excecoesDoDia.filter((e) => e.indisponivel).map(emInstantes),
     ];
 
-    for (const faixa of janelasDoDia(jornada, excecoesDoDia, dow)) {
+    for (const faixa of janelasDoDia(jornada, excecoesDoDia, dow, tipo.janelas)) {
       const fimDaFaixa = instanteDe(paredeDeMinutos(ano, mes, dia, faixa.fim), fuso).getTime();
 
       for (let minuto = faixa.inicio; ; minuto += passo) {

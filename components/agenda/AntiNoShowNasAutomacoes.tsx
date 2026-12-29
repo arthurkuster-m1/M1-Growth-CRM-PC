@@ -26,9 +26,8 @@ export function AntiNoShowNasAutomacoes({ podeEditar }: { podeEditar: boolean })
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl border bg-card p-4">
         <p className="text-sm">
-          O anti no-show é feito de automações. Tudo que você criar aqui aparece, se edita e se liga
-          em Automações. O aviso que o cliente recebe antes do horário continua em «Tipos de
-          atendimento».
+          Mensagens e tarefas para o cliente não faltar. O que você criar aqui aparece em
+          Automações.
         </p>
         <Button asChild variant="outline" className="h-11">
           <Link href="/app/automacoes">Abrir Automações</Link>

@@ -10,7 +10,7 @@
  * não abre exceção), então para o Atendente a leitura devolvia — no melhor caso
  * — a ocupação DELE. O horário do Google da dona não existia na grade, e o
  * clique era recusado no servidor com uma frase que apontava para o lugar
- * errado: "fora dos horários que você publicou".
+ * errado: "fora dos horários de atendimento".
  *
  * O conserto é ler por `fn_agenda_ocupacao_google_do_dono` (migration 0260 —
  * `security definer`, dono por parâmetro `p_owner`), com a lista de donos vinda
@@ -255,7 +255,7 @@ describe("a frase da trava distingue 'ocupado' de 'fora da jornada'", () => {
     const razao = razaoDoBloco({ motivo: null, ocupado, passado: false });
     expect(razao).toBe("já há um compromisso neste horário");
     // O defeito era cair nesta frase, que manda o Atendente procurar no lugar errado.
-    expect(razao).not.toBe("fora dos horários que você publicou");
+    expect(razao).not.toBe("fora dos horários de atendimento");
   });
 
   it("sem ocupação lida (o estado do defeito), a mesma chamada produz a frase da jornada", async () => {
@@ -271,7 +271,7 @@ describe("a frase da trava distingue 'ocupado' de 'fora da jornada'", () => {
 
     expect(ocupado).toBe(false);
     expect(razaoDoBloco({ motivo: null, ocupado, passado: false })).toBe(
-      "fora dos horários que você publicou",
+      "fora dos horários de atendimento",
     );
   });
 });

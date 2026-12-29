@@ -199,9 +199,9 @@ export function razaoDoBloco(entrada: {
 }): string {
   if (entrada.passado) return "este horário já passou";
   if (entrada.ocupado) return "já há um compromisso neste horário";
-  if (entrada.motivo === "sem-jornada") return "você ainda não publicou seus horários";
+  if (entrada.motivo === "sem-jornada") return "quem atende este tipo ainda não tem horários";
   if (entrada.motivo === "erro") return "não consegui carregar os horários";
-  return "fora dos horários que você publicou";
+  return "fora dos horários de atendimento";
 }
 
 /**

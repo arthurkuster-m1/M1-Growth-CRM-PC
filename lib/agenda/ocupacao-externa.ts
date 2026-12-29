@@ -51,7 +51,7 @@
  * `fn_agenda_ocupacao_google_do_dono` (migration 0260), que é `security definer`
  * e entrega a ocupação a todo membro da organização. Resultado: o Atendente via
  * a vaga aberta, tentava marcar, e a marcação recusava — a tela discordava do
- * motor, e a frase que ele lia ("fora dos horários que você publicou") dizia o
+ * motor, e a frase que ele lia ("fora dos horários de atendimento") dizia o
  * motivo errado (issue #896, item 3).
  *
  * Agora a tela pergunta ONDE O MOTOR PERGUNTA. O que a leitura ganha, além do

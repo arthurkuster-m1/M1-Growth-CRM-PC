@@ -179,11 +179,11 @@ describe("razaoDoBloco — a frase sai da mesma entrada que apaga o bloco", () =
     // Os três chegam à tela como a mesma lista vazia. Dizer "nenhum horário
     // disponível" para quem nunca configurou nada é verdadeiro e inútil.
     expect(razaoDoBloco({ ...base, motivo: "sem-jornada" })).toBe(
-      "você ainda não publicou seus horários",
+      "quem atende este tipo ainda não tem horários",
     );
     expect(razaoDoBloco({ ...base, motivo: "erro" })).toBe("não consegui carregar os horários");
     expect(razaoDoBloco({ ...base, motivo: "sem-vaga" })).toBe(
-      "fora dos horários que você publicou",
+      "fora dos horários de atendimento",
     );
   });
 

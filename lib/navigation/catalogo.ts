@@ -315,12 +315,8 @@ export const NAV_CATALOG = [
     // verdade — foram para Configurações, como este comentário previa: ver
     // `/app/settings/tenant/agenda` no grupo "organizacao".
     //
-    // ⚠️ ESTA FRASE ESTAVA VENCIDA: dizia "a disponibilidade ainda não tem tela",
-    // e tem — é a aba "Atendimento" de `/app/team`, com editor de fuso e janelas
-    // (`app/app/team/_components/AttendantsClient.tsx`). Ela chegou a custar uma
-    // investigação inteira: quem leu isto aqui concluiu que faltava construir a
-    // tela, quando o que faltava era o CAMINHO até ela. O aviso da Agenda agora
-    // aponta para `/app/team?aba=atendimento`.
+    // Os horários de quem atende se configuram na própria Agenda, no fim da página
+    // (`components/agenda/configuracao`), e também pelo guia que ela abre.
     href: "/app/agenda",
     label: "Agenda",
     description: "O que está marcado, com quem, e quem atende — seu e da equipe.",

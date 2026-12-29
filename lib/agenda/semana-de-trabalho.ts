@@ -39,3 +39,28 @@ export function comPausa(faixa: { start: string; end: string }) {
     ];
   return null;
 }
+
+const UTEIS = [1, 2, 3, 4, 5];
+
+/** Segunda a sexta têm o mesmo horário? Então cabem numa linha só. */
+export function uteisIguais(semana: DiaDeTrabalho[]): boolean {
+  const faixas = semana.filter((d) => UTEIS.includes(d.dow)).map((d) => JSON.stringify(d.faixas));
+  return new Set(faixas).size <= 1;
+}
+
+/** As linhas do editor: "Segunda a sexta", sábado e domingo; ou um dia por linha. */
+export function linhasDaSemana(
+  semana: DiaDeTrabalho[],
+  juntos: boolean,
+): Array<{ nome: string; dias: number[]; faixas: DiaDeTrabalho["faixas"] }> {
+  const soltos = semana.map((d) => ({
+    nome: NOME_DO_DIA[d.dow]!,
+    dias: [d.dow],
+    faixas: d.faixas,
+  }));
+  if (!juntos) return soltos;
+  return [
+    { ...soltos[0]!, nome: "Segunda a sexta", dias: UTEIS },
+    ...soltos.filter((l) => !UTEIS.includes(l.dias[0]!)),
+  ];
+}

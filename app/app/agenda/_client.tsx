@@ -5,7 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { DiasBloqueados } from "@/components/agenda/DiasBloqueados";
 import { CartaoDaPaginaPublica } from "@/components/agenda/essencial/CartaoDaPaginaPublica";
 import { ConfiguracaoDoEssencial } from "@/components/agenda/essencial/ConfiguracaoDoEssencial";
-import { ConfiguracaoDaAgenda } from "./_components/ConfiguracaoDaAgenda";
+import {
+  ConfiguracaoDaAgenda,
+  type PropsDaConfiguracao,
+} from "@/components/agenda/configuracao/ConfiguracaoDaAgenda";
+import type { ConexaoComGoogle } from "@/components/agenda/configuracao/GoogleDaAgenda";
+import { GuiaDaAgenda } from "@/components/agenda/configuracao/GuiaDaAgenda";
+import { BlocoRecolhivel } from "@/components/agenda/BlocoRecolhivel";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
 import { EntradaDaAgenda } from "@/components/agenda/EntradaDaAgenda";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
@@ -96,26 +102,16 @@ export function AgendaClient({
   fusoDeApresentacao,
   hojeNaOrganizacao,
   usuarioId,
-  googleNoPlano = true,
   essencial = false,
-  googleConfigurado,
-  contaConectada,
-  enderecoDeRetorno,
-  faltaNoGoogle,
-  linkDeConfiguracaoDoGoogle,
+  google = null,
   tiposIniciais,
   agendamentosIniciais,
   podeMarcar,
-  configuracaoDasRegras,
-  configuracaoDosTipos,
+  configuracao = null,
   podeGerenciarEquipe,
-  podeConvidarAtendentes,
 }: {
-  /** As regras da Agenda (Google, presença, colegas, dias fora da rotina), conteúdo de servidor. */
-  configuracaoDasRegras?: React.ReactNode;
-  podeConvidarAtendentes?: boolean;
-  /** A configuração dos tipos de atendimento (conteúdo de servidor), no fim da página. */
-  configuracaoDosTipos?: React.ReactNode;
+  /** A configuração do plano Completo, no fim da página. `null` = Essencial, ou quem só lê. */
+  configuracao?: PropsDaConfiguracao | null;
   podeGerenciarEquipe?: boolean;
   /**
    * O fuso RESOLVIDO da organização (`fusoUtilizavel(activeOrg.timezone)`,
@@ -131,16 +127,10 @@ export function AgendaClient({
   hojeNaOrganizacao: string;
   /** Id de quem está logado — a única fonte para o rótulo "Você". */
   usuarioId: string;
-  /** Sincronizar com o Google faz parte do plano da empresa? Sem isso, o cartão nem aparece. */
-  googleNoPlano?: boolean;
   /** Plano Essencial: a configuração é a simples (serviços, profissionais e bloqueios). */
   essencial?: boolean;
-  googleConfigurado: boolean;
-  contaConectada?: string | null;
-  enderecoDeRetorno?: string;
-  faltaNoGoogle: string[];
-  /** Preenchido só para quem administra a instalação — ver `page.tsx`. */
-  linkDeConfiguracaoDoGoogle?: string;
+  /** A conexão com o Google; `null` = não faz parte do plano da empresa. */
+  google?: ConexaoComGoogle | null;
   /** Tipos ativos, resolvidos no servidor: não há rota que os liste ainda. */
   tiposIniciais: Array<{
     id: string;
@@ -170,6 +160,15 @@ export function AgendaClient({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [sincronizando, setSincronizando] = React.useState(false);
+  const [guiaAberto, setGuiaAberto] = React.useState(false);
+  // Quem pode resolver "não aparece horário" recebe o botão que resolve; os outros, só a explicação.
+  const configurarAAgenda = !podeGerenciarEquipe
+    ? undefined
+    : essencial
+      ? () => router.push("/app/agenda?configurar=profissionais#configuracao-da-agenda")
+      : configuracao
+        ? () => setGuiaAberto(true)
+        : undefined;
   const sincronizarComGoogle = async () => {
     setSincronizando(true);
     try {
@@ -422,7 +421,7 @@ export function AgendaClient({
 
   // A cópia do celular do botão de sincronizar: mora no cartão do Google, no fim da página.
   const botaoDeSincronizarNoCelular =
-    contaConectada && podeMarcar ? (
+    google?.contaConectada && podeMarcar ? (
       <Button
         variant="outline"
         size="sm"
@@ -502,7 +501,7 @@ export function AgendaClient({
             {/* PRIMEIRA PORTA da escrita nesta tela. Quem só lê não vê o botão: o
               403 da rota nunca chega a ser oferecido, e o rótulo segue igual (a
               spec e2e o acha por papel/rótulo, e não muda). */}
-            {contaConectada && podeMarcar && (
+            {google?.contaConectada && podeMarcar && (
               <Button
                 variant="ghost"
                 className="order-1 hidden h-11 gap-2 rounded-full bg-white/15 px-5 text-sm font-semibold text-white hover:bg-white/25 hover:text-white sm:inline-flex lg:h-10"
@@ -545,6 +544,23 @@ export function AgendaClient({
           </div>
         </header>
       </Capa>
+
+      {!tipo && !essencial && configurarAAgenda ? (
+        <div
+          data-testid="comecar-a-agenda"
+          className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-sm">
+            <span className="block text-base font-semibold">Vamos deixar a agenda pronta?</span>
+            <span className="text-muted-foreground">
+              Quem atende, o que dá para marcar e, se quiser, o Google.
+            </span>
+          </p>
+          <Button className="h-11 shrink-0 rounded-full px-5" onClick={configurarAAgenda}>
+            Começar
+          </Button>
+        </div>
+      ) : null}
 
       {/* UM cartão só: a barra do período em cima, o calendário e o dia escolhido embaixo. */}
       <section
@@ -692,6 +708,7 @@ export function AgendaClient({
             tipos={tiposIniciais.map((t) => ({ id: t.id, nome: t.nome, duracaoMin: t.duracaoMin }))}
             tipo={tipo ? { id: tipo.id, duracaoMin: tipo.duracaoMin } : null}
             onEscolherTipo={escolherTipo}
+            aoConfigurar={configurarAAgenda}
             // SEGUNDA PORTA: o clique num bloco livre da grade. Sem `onMarcarEm`, a
             // `AgendaInterativa` não monta a interação, e a grade volta a ser o que
             // ela é para quem só lê — uma leitura, sem bloco clicável.
@@ -722,15 +739,9 @@ export function AgendaClient({
         </div>
       </section>
 
-      {googleNoPlano ? (
-        <CartaoDaConexaoGoogle
-          configurado={googleConfigurado}
-          falta={faltaNoGoogle}
-          linkDeConfiguracao={linkDeConfiguracaoDoGoogle}
-          contaConectada={contaConectada}
-          enderecoDeRetorno={enderecoDeRetorno}
-          acaoDeSincronizar={botaoDeSincronizarNoCelular}
-        />
+      {/* Sem conta ligada, conectar mora na configuração (e no guia); ligada, a linha fica à mão. */}
+      {google && (google.contaConectada || !configuracao) ? (
+        <CartaoDaConexaoGoogle {...google} acaoDeSincronizar={botaoDeSincronizarNoCelular} />
       ) : null}
 
       {essencial && podeMarcar ? (
@@ -740,17 +751,19 @@ export function AgendaClient({
             <ConfiguracaoDoEssencial aberta={!tipo} />
           </>
         ) : (
-          <DiasBloqueados podeEditar />
+          <BlocoRecolhivel titulo="Dias sem atendimento" resumo="Feriados, férias e folgas">
+            <DiasBloqueados podeEditar />
+          </BlocoRecolhivel>
         )
       ) : null}
 
-      {configuracaoDosTipos ? (
-        <ConfiguracaoDaAgenda
-          regras={configuracaoDasRegras}
-          podeConvidar={podeConvidarAtendentes === true}
-          tipos={configuracaoDosTipos}
-          podeGerenciarEquipe={podeGerenciarEquipe === true}
-          fuso={fusoDaAgenda}
+      {configuracao ? <ConfiguracaoDaAgenda recolhida {...configuracao} /> : null}
+      {guiaAberto && configuracao ? (
+        <GuiaDaAgenda
+          google={configuracao.google}
+          podeConvidar={configuracao.podeAdministrar}
+          fuso={configuracao.fuso}
+          aoFechar={() => setGuiaAberto(false)}
         />
       ) : null}
     </div>

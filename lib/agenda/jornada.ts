@@ -146,7 +146,7 @@ export function lerJornadaDoBanco(scheduleDoBanco: unknown): LeituraDaJornada {
   if (scheduleDoBanco === null || scheduleDoBanco === undefined) {
     return {
       ok: false,
-      motivoParaOperador: "ainda não foi configurada. Configure em Equipe → Atendimento.",
+      motivoParaOperador: "ainda não foi configurada. Configure em Agenda › Configurar a agenda › Atendentes.",
       motivoParaCliente: RECUSA_PARA_O_CLIENTE,
     };
   }

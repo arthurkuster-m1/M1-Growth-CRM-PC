@@ -155,7 +155,12 @@ export async function horariosLivresDaEquipe(
   } catch {
     equipe = [];
   }
-  if (equipe.length <= 1) return horariosLivresDaOrg(db, organizationId, params);
+  // Um só: é a agenda DELE, que pode não ser o responsável padrão gravado no tipo.
+  if (equipe.length <= 1)
+    return horariosLivresDaOrg(db, organizationId, {
+      ...params,
+      ownerUserId: equipe[0]?.user_id ?? null,
+    });
 
   const resultados = await Promise.all(
     equipe.map((a) => horariosLivresDaOrg(db, organizationId, { ...params, ownerUserId: a.user_id })),

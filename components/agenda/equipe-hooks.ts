@@ -32,6 +32,26 @@ export function atendentesDoTipoNaMatriz(m: MatrizDeAtendentes | undefined, tipo
   return padrao ? [padrao] : [];
 }
 
+/** A lista do tipo com (ou sem) esta pessoa, no formato que a rota grava. `null` = nada muda. */
+export function atendentesComAPessoa(
+  m: MatrizDeAtendentes | undefined,
+  tipoId: string,
+  userId: string,
+  atende: boolean,
+): Array<{ user_id: string; priority?: number }> | null {
+  const antes = atendentesDoTipoNaMatriz(m, tipoId);
+  if (antes.includes(userId) === atende) return null;
+  const prioridade = (id: string) =>
+    m?.matriz.find((l) => l.event_type_id === tipoId && l.user_id === id)?.priority;
+  // Quem saiu da empresa fica de fora: a rota recusaria a lista inteira por causa dele.
+  const daEquipe = new Set(m?.membros.map((x) => x.user_id));
+  const outros = antes.filter((id) => id !== userId && daEquipe.has(id));
+  return [...outros, ...(atende ? [userId] : [])].map((id) => {
+    const priority = prioridade(id);
+    return priority === undefined ? { user_id: id } : { user_id: id, priority };
+  });
+}
+
 export type AtendenteLivreNaTela = { user_id: string; priority: number; carga: number; google: boolean };
 
 /** Escolhi o horário: quais atendentes do tipo estão livres nele. */

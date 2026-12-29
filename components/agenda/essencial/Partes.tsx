@@ -14,10 +14,18 @@ export function Topo({
   botao,
   aoClicar,
 }: {
-  texto: string;
+  /** Sem texto, só o botão (no guia, a explicação já está em cima). */
+  texto?: string;
   botao: string;
   aoClicar: () => void;
 }) {
+  if (!texto)
+    return (
+      <Button type="button" className="h-11 gap-2 rounded-full px-5 sm:w-fit" onClick={aoClicar}>
+        <Plus size={16} weight="bold" aria-hidden />
+        {botao}
+      </Button>
+    );
   return (
     <div
       className={cn(CARTAO, "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between")}

@@ -73,12 +73,9 @@ export function AgendasConectadas() {
     }
   }
   return (
-    <section className="space-y-3 rounded-2xl border p-4" aria-label={t("Suas agendas Google")}>
-      <h2 className="font-medium">{t("Suas agendas Google")}</h2>
+    <section className="grid gap-3" aria-label={t("Suas agendas Google")}>
       <p className="text-sm text-muted-foreground">
-        {t(
-          "Escolha quais agendas ocupam seus horários e onde publicar novos compromissos. Os já publicados permanecem na agenda original.",
-        )}
+        Marque as agendas que ocupam o seu horário e escolha em qual delas entram os novos.
       </p>
       {query.isLoading && <p>{t("Carregando agendas…")}</p>}
       {query.isError && (
@@ -95,11 +92,12 @@ export function AgendasConectadas() {
         </Button>
       )}
       {data?.connections.map((connection) => (
-        <div key={connection.id} className="space-y-2 border-t pt-3">
+        <div key={connection.id} className="grid gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium break-all">{connection.account_email}</p>
             <Button
               variant="outline"
+              className="h-11 rounded-full"
               onClick={() =>
                 void execute(() =>
                   apiClient.post("/api/v1/agenda/google/calendarios/atualizar", {
@@ -109,7 +107,7 @@ export function AgendasConectadas() {
               }
               disabled={busy}
             >
-              {t("Atualizar lista e sincronização")}
+              Atualizar
             </Button>
           </div>
           {connection.last_sync_error && (
@@ -120,13 +118,18 @@ export function AgendasConectadas() {
           {data.calendars
             .filter((c) => c.connection_id === connection.id)
             .map((calendar) => (
-              <div key={calendar.id} className="space-y-1 rounded-md bg-muted/40 p-3">
-                <p className="font-medium break-words">{calendar.name}</p>
-                <p className="text-xs text-muted-foreground">{t(calendar.allowed_conference_types == null ? "Google Meet: atualize a lista para conferir" : calendar.allowed_conference_types.includes("hangoutsMeet") ? "Permite criar links do Google Meet" : "Esta agenda não permite criar Google Meet")}</p>
-                <div className="flex flex-wrap gap-4 text-sm">
-                  <label className="flex items-center gap-2">
+              <div key={calendar.id} className="grid gap-1 rounded-2xl border border-border p-3">
+                <p className="text-base font-medium break-words">{calendar.name}</p>
+                {calendar.allowed_conference_types?.includes("hangoutsMeet") === false ? (
+                  <p className="text-sm text-muted-foreground">
+                    Esta agenda não permite criar links do Google Meet.
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap gap-x-5 text-sm">
+                  <label className="flex min-h-11 items-center gap-2">
                     <input
                       type="checkbox"
+                      className="size-5 accent-primary"
                       checked={sources.includes(calendar.id)}
                       disabled={busy || (!calendar.can_read && !sources.includes(calendar.id))}
                       onChange={(e) =>
@@ -138,21 +141,22 @@ export function AgendasConectadas() {
                         })
                       }
                     />
-                    {t("Conta como ocupado")}
+                    Ocupa meu horário
                   </label>
-                  <label className="flex items-center gap-2">
+                  <label className="flex min-h-11 items-center gap-2">
                     <input
                       type="radio"
+                      className="size-5 accent-primary"
                       name="calendar-destination"
                       checked={destination === calendar.id}
                       disabled={busy || !calendar.can_write}
                       onChange={() => setDraft({ ...start(), destination: calendar.id })}
                     />
-                    {t("Destino dos novos compromissos")}
+                    Recebe os novos
                   </label>
                 </div>
                 {!calendar.can_write && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     {t(
                       calendar.can_read
                         ? "Leitura permitida. Esta agenda não está disponível para publicação."
@@ -160,13 +164,13 @@ export function AgendasConectadas() {
                     )}
                   </p>
                 )}
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {calendar.last_sync_at
                     ? `${t("Última sincronização")}: ${new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(calendar.last_sync_at))}`
                     : t("Ainda não sincronizada")}
                 </p>
                 {calendar.reading && (
-                  <p className="text-xs">
+                  <p className="text-sm">
                     {t("Leitura em andamento; a cobertura será confirmada ao terminar.")}
                   </p>
                 )}
@@ -182,6 +186,7 @@ export function AgendasConectadas() {
       {!!data?.connections.length && (
         <div className="flex flex-wrap gap-2">
           <Button
+            className="h-11 rounded-full px-6"
             onClick={() =>
               void execute(() => apiClient.patch("/api/v1/agenda/google/calendarios", start()))
             }
@@ -192,6 +197,7 @@ export function AgendasConectadas() {
           {draft && (
             <Button
               variant="ghost"
+              className="h-11 rounded-full"
               onClick={() => {
                 setDraft(null);
                 void query.refetch();

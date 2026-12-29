@@ -67,6 +67,7 @@ export function CartaoDaConexaoGoogle({
   enderecoDeRetorno,
   linkDeConfiguracao,
   acaoDeSincronizar,
+  naConfiguracao = false,
 }: {
   configurado: boolean;
   /**
@@ -85,6 +86,8 @@ export function CartaoDaConexaoGoogle({
    * agendas" e "Desconectar" (no computador ele fica no topo). Só aparece abaixo de `sm`.
    */
   acaoDeSincronizar?: React.ReactNode;
+  /** Já está dentro da configuração da Agenda: o atalho até ela não aparece. */
+  naConfiguracao?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -217,7 +220,7 @@ export function CartaoDaConexaoGoogle({
           >
             <p className="text-sm text-muted-foreground">
               {t(
-                "Em Configuração da Agenda › Suas agendas Google, marque quais agendas ocupam seus horários e onde publicar os novos compromissos.",
+                "Marque quais agendas ocupam o seu horário e qual delas recebe os novos compromissos.",
               )}
             </p>
           </Passo>
@@ -237,12 +240,14 @@ export function CartaoDaConexaoGoogle({
           <span className="text-text-muted">{t("Agenda conectada:")} </span>
           <span className="font-medium">{contaConectada}</span>
         </p>
-        <Button asChild variant="outline" size="sm" className="rounded-full">
-          <a href="/app/settings/tenant/agenda">{t("Configurar suas agendas")}</a>
-        </Button>
+        {naConfiguracao ? null : (
+          <Button asChild variant="outline" className="h-11 rounded-full">
+            <a href="/app/agenda?configurar=google#configuracao-da-agenda">Configurar</a>
+          </Button>
+        )}
         <Button
           variant="outline"
-          size="sm"
+          className="h-11 rounded-full"
           data-testid="desconectar-google"
           disabled={desconectando}
           onClick={() => {
@@ -268,13 +273,11 @@ export function CartaoDaConexaoGoogle({
   }
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4">
-      <p className="min-w-0 flex-1 text-sm text-text-muted">
-        {t(
-          "Conecte sua agenda do Google para ver aqui o que já está marcado lá — e enviar para lá o que for marcado aqui.",
-        )}
+    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
+      <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        O que você marcar aqui vai para o Google, e o que está lá ocupa o seu horário aqui.
       </p>
-      <Button variant="outline" size="sm" data-testid="conectar-google" asChild>
+      <Button className="h-11 shrink-0 rounded-full px-5" data-testid="conectar-google" asChild>
         <a href="/api/v1/agenda/google/connect">
           <GoogleLogo size={16} weight="bold" aria-hidden />
           <span>{t("Conectar Google")}</span>

@@ -265,7 +265,8 @@ export async function coletarSinais(supabase: Cliente, orgId: string): Promise<S
       const tipos = contagem(
         await org("calendar_event_types")
           .select("id", { count: "exact", head: true })
-          .eq("organization_id", orgId),
+          .eq("organization_id", orgId)
+          .eq("is_active", true),
       );
       const horarios = dados<{ schedule: Record<string, unknown> | null }[]>(
         await org("attendant_availability")

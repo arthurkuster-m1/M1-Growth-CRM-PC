@@ -28,17 +28,15 @@ export function HorasDaGrade() {
     janela.primeira === JANELA_PADRAO.primeira && janela.ultima === JANELA_PADRAO.ultima;
 
   return (
-    <section className="space-y-3 rounded-xl border p-4" data-testid="horas-da-grade">
-      <h2 className="font-semibold">{t("Horas que aparecem na grade")}</h2>
-      <p className="text-sm text-text-muted">
-        {t(
-          "Escolha o trecho do dia que a grade da Agenda mostra, por exemplo das 08:00 às 17:00. O que estiver fora dele fica escondido — a não ser que haja um compromisso marcado: aí a grade abre espaço só para ele. Vale neste navegador.",
-        )}
+    <section className="grid gap-3" data-testid="horas-da-grade">
+      <p className="text-sm text-muted-foreground">
+        Só muda o que você vê neste aparelho; não muda os horários de atendimento.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1">
-          <span className="text-xs text-text-muted">{t("Mostrar a partir das")}</span>
+          <span className="text-sm font-medium">{t("Mostrar a partir das")}</span>
           <SeletorEmPopup
+            className="min-h-11 text-base"
             rotulo={t("Mostrar a partir das")}
             valor={String(de)}
             opcoes={opcoesDe}
@@ -49,8 +47,9 @@ export function HorasDaGrade() {
           />
         </div>
         <div className="grid gap-1">
-          <span className="text-xs text-text-muted">{t("Mostrar até as")}</span>
+          <span className="text-sm font-medium">{t("Mostrar até as")}</span>
           <SeletorEmPopup
+            className="min-h-11 text-base"
             rotulo={t("Mostrar até as")}
             valor={String(ate)}
             opcoes={opcoesAte}
@@ -62,7 +61,7 @@ export function HorasDaGrade() {
         </div>
       </div>
       {!ehPadrao ? (
-        <Button variant="ghost" size="sm" onClick={() => gravar(JANELA_PADRAO)}>
+        <Button variant="ghost" className="h-11 w-fit rounded-full" onClick={() => gravar(JANELA_PADRAO)}>
           {t("Voltar ao padrão (07:00 às 22:00)")}
         </Button>
       ) : null}

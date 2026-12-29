@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { documentoOuBlocosSchema } from "@/lib/anotacoes/documento";
 import { LIMITE_DE_PASSOS, lerModeloDoTipo } from "@/lib/agenda/modelos-de-atendimento";
+import { PADRAO_DE_EXCLUIDO } from "@/lib/agenda/tipo-excluido";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -24,6 +25,7 @@ export async function GET() {
       .from("calendar_event_types")
       .select("id, name, slug")
       .eq("organization_id", org)
+      .not("slug", "like", PADRAO_DE_EXCLUIDO)
       .order("name"),
     db.from("organizations").select("settings").eq("id", org).maybeSingle(),
   ]);

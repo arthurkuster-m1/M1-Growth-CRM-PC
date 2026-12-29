@@ -5,26 +5,18 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { SeletorDeHora } from "@/components/motor/SeletorDeHora";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Switch } from "@/components/ui/switch";
 import { resumoDaJornada } from "@/lib/agenda/editor-de-jornada";
-import {
-  comPausa,
-  diaComErro,
-  horariosDaSemana,
-  NOME_DO_DIA,
-  semanaParaEditar,
-  type DiaDeTrabalho,
-} from "@/lib/agenda/semana-de-trabalho";
+import { diaComErro, horariosDaSemana, semanaParaEditar } from "@/lib/agenda/semana-de-trabalho";
 import { apiClient } from "@/lib/api/client";
-import { PencilSimple, X } from "@/lib/ui/icons";
+import { PencilSimple } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { CAMPO, CARTAO, useAtualizarAgenda, useProfissionais, type Profissional } from "./dados";
-import { Estado, Rotulo, Topo } from "./Partes";
+import { EditorDaSemana } from "./EditorDaSemana";
+import { Estado, Pilula, Rotulo, Topo } from "./Partes";
 
 export function Profissionais() {
   const consulta = useProfissionais();
@@ -49,39 +41,7 @@ export function Profissionais() {
         <ul className="grid gap-3 sm:grid-cols-2">
           {lista.map((p) => (
             <li key={p.user_id}>
-              <button
-                type="button"
-                data-testid={`profissional-${p.user_id}`}
-                onClick={() => setEditando(p.user_id)}
-                className={cn(
-                  CARTAO,
-                  "flex w-full items-start gap-3 text-left hover:bg-secondary/50",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 truncate text-base font-semibold">
-                      {p.nome ?? "Pessoa da equipe"}
-                    </span>
-                    <Badge variant="neutral" className="rounded-full">
-                      {p.sem_acesso ? "Só na agenda" : "Entra no sistema"}
-                    </Badge>
-                  </span>
-                  <span className="mt-1 block text-sm text-muted-foreground">
-                    {p.horarios.length === 0
-                      ? "Sem horário: não dá para marcar com esta pessoa"
-                      : resumoDaJornada(
-                          horariosDaSemana(semanaParaEditar(p.horarios)),
-                          (x) => x,
-                        ).map((linha) => (
-                          <span key={linha} className="block">
-                            {linha}
-                          </span>
-                        ))}
-                  </span>
-                </span>
-                <PencilSimple size={18} aria-hidden className="mt-1 shrink-0 text-primary" />
-              </button>
+              <CartaoDoProfissional profissional={p} aoClicar={() => setEditando(p.user_id)} />
             </li>
           ))}
         </ul>
@@ -106,7 +66,62 @@ export function Profissionais() {
   );
 }
 
-const CAIXA =
+export function CartaoDoProfissional({
+  profissional: p,
+  atende,
+  aoClicar,
+}: {
+  profissional: Profissional;
+  /** Os nomes do que atende (plano Completo). */
+  atende?: string[];
+  aoClicar: () => void;
+}) {
+  const semHorario = p.horarios.length === 0;
+  return (
+    <button
+      type="button"
+      data-testid={`profissional-${p.user_id}`}
+      onClick={aoClicar}
+      className={cn(
+        CARTAO,
+        "flex h-full w-full items-start gap-3 text-left hover:bg-secondary/50",
+        semHorario && "border-warning/50",
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 truncate text-base font-semibold">
+            {p.nome ?? "Pessoa da equipe"}
+          </span>
+          {atende && !p.sem_acesso ? null : (
+            <Badge variant="neutral" className="rounded-full">
+              {p.sem_acesso ? "Só na agenda" : "Entra no sistema"}
+            </Badge>
+          )}
+        </span>
+        <span className="mt-1 block text-sm text-muted-foreground">
+          {semHorario
+            ? "Sem horário: não dá para marcar com esta pessoa"
+            : resumoDaJornada(horariosDaSemana(semanaParaEditar(p.horarios)), (x) => x).map(
+                (linha) => (
+                  <span key={linha} className="block">
+                    {linha}
+                  </span>
+                ),
+              )}
+        </span>
+        {atende ? (
+          <span className="mt-1 block text-sm">
+            {atende.length > 0 ? atende.join(", ") : "Nenhum tipo de agendamento escolhido"}
+          </span>
+        ) : null}
+      </span>
+      <PencilSimple size={18} aria-hidden className="mt-1 shrink-0 text-primary" />
+    </button>
+  );
+}
+
+export const CAIXA =
   "max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-xl overflow-y-auto rounded-3xl p-5 sm:rounded-3xl sm:p-6";
 
 function NovoProfissional({
@@ -172,23 +187,35 @@ function NovoProfissional({
   );
 }
 
-function EditarProfissional({
+/** Os tipos de agendamento de quem atende (plano Completo); no Essencial isso mora no serviço. */
+export interface TiposDoAtendente {
+  lista: Array<{ id: string; nome: string }>;
+  /** Os que ele já atende. */
+  antes: string[];
+  /** Grava só o que mudou. */
+  salvar: (userId: string, atende: string[]) => Promise<void>;
+}
+
+export function EditarProfissional({
   profissional: p,
+  horarios = p.horarios,
+  tipos,
   aoFechar,
 }: {
   profissional: Profissional;
+  /** Por onde começar; sem isto, o que está gravado. */
+  horarios?: Profissional["horarios"];
+  tipos?: TiposDoAtendente;
   aoFechar: () => void;
 }) {
   const atualizar = useAtualizarAgenda();
   const [nome, setNome] = React.useState(p.nome ?? "");
-  const [semana, setSemana] = React.useState(() => semanaParaEditar(p.horarios));
+  const [semana, setSemana] = React.useState(() => semanaParaEditar(horarios));
+  const [atende, setAtende] = React.useState<string[]>(tipos?.antes ?? []);
   const [removendo, setRemovendo] = React.useState(false);
   const erro = diaComErro(semana);
+  const podeRemover = p.sem_acesso || (tipos !== undefined && p.horarios.length > 0);
   const nomeValido = !p.sem_acesso || nome.trim().length >= 2;
-
-  const mudarDia = (dow: number, faixas: DiaDeTrabalho["faixas"]) =>
-    setSemana((s) => s.map((d) => (d.dow === dow ? { ...d, faixas } : d)));
-  const modelo = semana.find((d) => d.faixas.length > 0);
 
   const salvar = useMutation({
     mutationFn: async () => {
@@ -197,18 +224,29 @@ function EditarProfissional({
       await apiClient.patch(`/api/v1/attendants/availability/${p.user_id}`, {
         schedule: { timezone: p.fuso, windows: horariosDaSemana(semana) },
       });
+      await tipos?.salvar(p.user_id, atende);
     },
     onSuccess: () => {
-      toast.success("Horários salvos.");
+      toast.success(tipos ? "Atendente salvo." : "Horários salvos.");
       aoFechar();
     },
     onError: showApiError,
     onSettled: atualizar,
   });
   const remover = useMutation({
-    mutationFn: () => apiClient.delete(`/api/v1/agenda/profissionais/${p.user_id}`),
+    mutationFn: async () => {
+      if (p.sem_acesso) {
+        await apiClient.delete(`/api/v1/agenda/profissionais/${p.user_id}`);
+        return;
+      }
+      // Quem entra no sistema continua na equipe: só deixa de atender na agenda.
+      await tipos?.salvar(p.user_id, []);
+      await apiClient.patch(`/api/v1/attendants/availability/${p.user_id}`, {
+        schedule: { timezone: p.fuso, windows: [] },
+      });
+    },
     onSuccess: () => {
-      toast.success("Profissional removido. O histórico dele continua guardado.");
+      toast.success("Removido da agenda. O histórico continua guardado.");
       atualizar();
       aoFechar();
     },
@@ -234,105 +272,36 @@ function EditarProfissional({
               />
             </Rotulo>
           ) : null}
-          <ul className="grid gap-2">
-            {semana.map((d) => {
-              const unica = d.faixas.length === 1 ? comPausa(d.faixas[0]!) : null;
-              return (
-                <li key={d.dow} className="rounded-2xl border border-border p-3">
-                  <label className="flex min-h-11 items-center justify-between gap-3">
-                    <span className="text-sm font-semibold">{NOME_DO_DIA[d.dow]}</span>
-                    <span className="flex items-center gap-3 text-sm text-muted-foreground">
-                      {d.faixas.length === 0 ? "Folga" : null}
-                      <Switch
-                        aria-label={`Atende ${NOME_DO_DIA[d.dow]}`}
-                        checked={d.faixas.length > 0}
-                        onCheckedChange={(liga) =>
-                          mudarDia(
-                            d.dow,
-                            liga ? (modelo?.faixas ?? [{ start: "09:00", end: "18:00" }]) : [],
-                          )
-                        }
-                      />
-                    </span>
-                  </label>
-                  {d.faixas.map((f, i) => (
-                    <div key={i} className="mt-2 flex items-center gap-2 text-sm">
-                      <SeletorDeHora
-                        rotulo={`${NOME_DO_DIA[d.dow]}, começa`}
-                        valor={f.start}
-                        className="h-11 min-w-0 flex-1"
-                        aoMudar={(start) =>
-                          mudarDia(
-                            d.dow,
-                            d.faixas.map((x, j) => (j === i ? { ...x, start } : x)),
-                          )
-                        }
-                      />
-                      até
-                      <SeletorDeHora
-                        rotulo={`${NOME_DO_DIA[d.dow]}, termina`}
-                        valor={f.end}
-                        className="h-11 min-w-0 flex-1"
-                        aoMudar={(end) =>
-                          mudarDia(
-                            d.dow,
-                            d.faixas.map((x, j) => (j === i ? { ...x, end } : x)),
-                          )
-                        }
-                      />
-                      {d.faixas.length > 1 ? (
-                        <button
-                          type="button"
-                          aria-label="Tirar este período"
-                          className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-secondary"
-                          onClick={() =>
-                            mudarDia(
-                              d.dow,
-                              d.faixas.filter((_, j) => j !== i),
-                            )
-                          }
-                        >
-                          <X size={16} aria-hidden />
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-                  {unica ? (
-                    <button
-                      type="button"
-                      className="mt-1 min-h-11 text-sm font-medium text-primary"
-                      onClick={() => mudarDia(d.dow, unica)}
+          <EditorDaSemana semana={semana} aoMudar={setSemana} />
+          {tipos ? (
+            <Rotulo titulo="O que atende">
+              {tipos.lista.length === 0 ? (
+                <span className="text-sm text-muted-foreground">
+                  Nenhum tipo de agendamento ainda. Crie no próximo passo.
+                </span>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {tipos.lista.map((tipo) => (
+                    <Pilula
+                      key={tipo.id}
+                      ligada={atende.includes(tipo.id)}
+                      aoClicar={() =>
+                        setAtende((q) =>
+                          q.includes(tipo.id) ? q.filter((x) => x !== tipo.id) : [...q, tipo.id],
+                        )
+                      }
                     >
-                      Adicionar pausa para o almoço
-                    </button>
-                  ) : null}
-                  {erro === d.dow ? (
-                    <p role="alert" className="mt-2 text-sm text-error-fg">
-                      Confira os horários: o fim vem depois do começo, e um período não entra no
-                      outro.
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          {modelo ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto min-h-11 rounded-full whitespace-normal"
-              onClick={() =>
-                setSemana((s) =>
-                  s.map((d) => (d.faixas.length > 0 ? { ...d, faixas: modelo.faixas } : d)),
-                )
-              }
-            >
-              Usar o horário de {NOME_DO_DIA[modelo.dow]?.toLowerCase()} em todos os dias ligados
-            </Button>
+                      {tipo.nome}
+                    </Pilula>
+                  ))}
+                </div>
+              )}
+            </Rotulo>
           ) : null}
           {removendo ? (
             <div className="rounded-2xl border border-error/40 bg-error-bg p-3 text-sm">
-              Remover {p.nome} da agenda? O que já foi atendido continua no histórico.
+              Remover {p.nome ?? "esta pessoa"} da agenda? O que já foi atendido continua no
+              histórico{p.sem_acesso ? "" : ", e o acesso ao sistema não muda"}.
               <div className="mt-2 flex gap-2">
                 <Button
                   type="button"
@@ -355,7 +324,7 @@ function EditarProfissional({
             </div>
           ) : null}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-            {p.sem_acesso && !removendo ? (
+            {podeRemover && !removendo ? (
               <Button
                 type="button"
                 variant="ghost"

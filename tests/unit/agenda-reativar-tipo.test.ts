@@ -70,7 +70,7 @@ vi.mock("@/lib/impersonate/support", async (importOriginal) => ({
 const RAIZ = join(__dirname, "..", "..");
 const ROTA_TIPOS = join(RAIZ, "app", "api", "v1", "agenda", "tipos", "route.ts");
 const ROTA_REATIVAR = join(RAIZ, "app", "api", "v1", "agenda", "tipos", "reativar", "route.ts");
-const TELA = join(RAIZ, "app", "app", "settings", "tenant", "agenda", "_client.tsx");
+const TELA = join(RAIZ, "components", "agenda", "configuracao", "TiposDeAgendamento.tsx");
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -115,6 +115,7 @@ beforeEach(() => {
             filtros[coluna] = valor;
             return cadeia;
           },
+          not: () => cadeia,
           select: () => cadeia,
           maybeSingle: async () => ({ data: linha, error: null }),
         };
@@ -272,9 +273,33 @@ function chavesEnviadas(arquivo: ts.SourceFile, metodo: string, caminho: string)
   const chaves = new Set<string>();
   let achouChamada = false;
 
+  /** `const campos = { … }` no próprio arquivo: o corpo montado antes da chamada também conta. */
+  const literalDe = (no: ts.Expression): ts.ObjectLiteralExpression | null => {
+    const nu = desembrulha(no);
+    if (ts.isObjectLiteralExpression(nu)) return nu;
+    if (!ts.isIdentifier(nu)) return null;
+    let achado: ts.ObjectLiteralExpression | null = null;
+    percorre(arquivo, (n) => {
+      if (
+        ts.isVariableDeclaration(n) &&
+        ts.isIdentifier(n.name) &&
+        n.name.text === nu.text &&
+        n.initializer &&
+        ts.isObjectLiteralExpression(n.initializer)
+      )
+        achado = n.initializer;
+    });
+    return achado;
+  };
+
   const colhe = (obj: ts.ObjectLiteralExpression): void => {
     for (const prop of obj.properties) {
       if (ts.isSpreadAssignment(prop)) {
+        const declarado = literalDe(prop.expression);
+        if (declarado) {
+          colhe(declarado);
+          continue;
+        }
         percorre(prop.expression, (n) => {
           if (ts.isObjectLiteralExpression(n)) colhe(n);
         });
@@ -297,8 +322,8 @@ function chavesEnviadas(arquivo: ts.SourceFile, metodo: string, caminho: string)
     achouChamada = true;
     const corpo = no.arguments[1];
     if (!corpo) return;
-    const nu = desembrulha(corpo);
-    if (ts.isObjectLiteralExpression(nu)) colhe(nu);
+    const literal = literalDe(corpo);
+    if (literal) colhe(literal);
   });
 
   if (!achouChamada) {

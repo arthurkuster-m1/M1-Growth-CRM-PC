@@ -9,6 +9,7 @@ import { differenceInMinutes, format } from "date-fns";
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { QUALQUER_ATENDENTE } from "@/components/agenda/equipe-hooks";
 import { useHorariosLivres } from "@/hooks/agenda/useHorariosLivres";
 import { useRemarcarAgendamento } from "@/hooks/agenda/useRemarcarAgendamento";
 import type { MotivoDaGradeTravada } from "@/lib/agenda/grade-interativa";
@@ -53,6 +54,7 @@ export function AgendaInterativa({
   tipo,
   onEscolherTipo,
   onMarcarEm,
+  aoConfigurar,
   onAbrirAgendamento,
   className,
 }: {
@@ -105,6 +107,8 @@ export function AgendaInterativa({
    * é o defeito que este PR fecha. `undefined` = grade de leitura.
    */
   onMarcarEm?: (instante: string) => void;
+  /** Leva a quem pode configurar os horários; ausente = a pessoa não pode. */
+  aoConfigurar?: () => void;
   onAbrirAgendamento?: (id: string) => void;
   className?: string;
 }) {
@@ -114,7 +118,18 @@ export function AgendaInterativa({
     data: horarios,
     isError: horariosFalharam,
     isLoading: horariosCarregando,
-  } = useHorariosLivres(tipo ? { event_type_id: tipo.id, de: recorte.de, ate: recorte.ate } : null);
+  } = useHorariosLivres(
+    // A união de TODOS que atendem o tipo. Sem isto a rota olharia só o responsável padrão, e a grade
+    // diria "sem horário" com outro atendente do mesmo tipo inteiramente livre.
+    tipo
+      ? {
+          event_type_id: tipo.id,
+          owner_user_id: QUALQUER_ATENDENTE,
+          de: recorte.de,
+          ate: recorte.ate,
+        }
+      : null,
+  );
 
   const horariosPorDia = React.useMemo(() => {
     const mapa: Record<string, Array<{ instante: string; rotulo: string }>> = {};
@@ -291,37 +306,41 @@ export function AgendaInterativa({
           className="mx-3 rounded-2xl bg-secondary/60 px-4 py-3 text-sm text-text-muted sm:mx-4"
         >
           {motivo === "sem-jornada" ? (
-            <>
-              <span className="font-semibold text-text">
-                {/* Sem "Você": esta grade é a de quem a agenda mostra, que não é
-                    necessariamente quem está logado (o atendente abre a agenda
-                    da dona). Quem é, o cabeçalho acima já nomeia. */}
-                {t("A jornada de atendimento ainda não foi publicada.")}
-              </span>{" "}
-              {t("Sem eles ninguém consegue marcar clicando na grade — nem você, nem o agente.")}
-            </>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p>
+                <span className="block font-semibold text-text">
+                  {horarios?.sem_atendente
+                    ? "Falta escolher quem atende este tipo."
+                    : "Quem atende este tipo ainda não tem dias e horários."}
+                </span>
+                {aoConfigurar
+                  ? "Sem isso não aparece horário livre."
+                  : "Sem isso não aparece horário livre. Peça a um gerente para configurar."}
+              </p>
+              {aoConfigurar ? (
+                <Button
+                  type="button"
+                  className="h-11 shrink-0 rounded-full px-5"
+                  data-testid="configurar-horarios"
+                  onClick={aoConfigurar}
+                >
+                  Configurar agora
+                </Button>
+              ) : null}
+            </div>
           ) : motivo === "erro" ? (
             <>
               <span className="font-semibold text-text">
                 {t("Não consegui carregar os horários.")}
               </span>{" "}
-              {t(
-                "Os blocos ficam bloqueados até eu conseguir — é mais seguro que oferecer um horário que talvez não exista.",
-              )}{" "}
-              {/* A mesma saída do painel de marcação: em instalação nova o motivo costuma ser este. */}
-              <Link
-                href="/app/team?aba=atendimento"
-                className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-2 hover:underline lg:min-h-0"
-              >
-                {t("Configurar meus horários de atendimento")}
-              </Link>
+              Recarregue a página para tentar de novo.
             </>
           ) : (
             <>
               <span className="font-semibold text-text">
                 {t("Nenhum horário livre neste período.")}
               </span>{" "}
-              {t("Os blocos vazios continuam aqui, e o que estiver publicado fica clicável.")}
+              Veja outro período ou outro tipo.
             </>
           )}
         </div>

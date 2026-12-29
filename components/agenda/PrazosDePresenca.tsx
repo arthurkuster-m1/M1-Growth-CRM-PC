@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiClient } from "@/lib/api/client";
+import { CAMPO } from "@/components/agenda/essencial/dados";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -29,12 +30,9 @@ export function PrazosDePresenca({ podeEditar }: { podeEditar: boolean }) {
   });
   const value = draft ?? query.data;
   return (
-    <section className="space-y-4 rounded-xl border p-4">
-      <h2 className="font-semibold">{t("Registro do resultado da reunião")}</h2>
-      <p className="text-sm text-text-muted">
-        {t(
-          "Isto vale para DEPOIS da reunião. Quando uma reunião termina, ninguém sabe ainda se o cliente compareceu. O sistema então avisa a equipe, na Central, para registrar o resultado: compareceu e comprou, compareceu e não comprou, ou não compareceu. Aqui você escolhe quanto tempo ele espera para avisar e por quanto tempo segura as cobranças automáticas.",
-        )}
+    <section className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        Quando o horário termina, a equipe recebe um aviso para dizer se o cliente veio.
       </p>
       {query.isError ? (
         <Button variant="outline" onClick={() => void query.refetch()}>
@@ -42,12 +40,12 @@ export function PrazosDePresenca({ podeEditar }: { podeEditar: boolean }) {
         </Button>
       ) : value ? (
         <>
-          <div className="space-y-1">
-            <label className="block text-sm font-medium">
-              {t("Avisar a equipe quantos minutos depois que a reunião terminar")}
+          <div className="grid gap-1">
+            <label className="grid gap-1.5 text-sm font-medium">
+              Avisar quantos minutos depois do fim
               <input
                 aria-label={t("Pedir confirmação após o fim (minutos)")}
-                className="ml-2 w-24 rounded-xl border p-2"
+                className={CAMPO}
                 type="number"
                 min={1}
                 max={10080}
@@ -58,18 +56,13 @@ export function PrazosDePresenca({ podeEditar }: { podeEditar: boolean }) {
                 }
               />
             </label>
-            <p className="text-sm text-text-muted">
-              {t(
-                "Exemplo: com 10 minutos, uma reunião que termina às 15h gera o aviso às 15h10 para quem atende registrar o resultado.",
-              )}
-            </p>
           </div>
-          <div className="space-y-1">
-            <label className="block text-sm font-medium">
-              {t("Segurar cobranças automáticas por quantos minutos depois do fim")}
+          <div className="grid gap-1">
+            <label className="grid gap-1.5 text-sm font-medium">
+              Segurar as mensagens automáticas por quantos minutos
               <input
                 aria-label={t("Proteger de cobranças por silêncio após o fim (minutos)")}
-                className="ml-2 w-24 rounded-xl border p-2"
+                className={CAMPO}
                 type="number"
                 min={1}
                 max={10080}
@@ -80,14 +73,16 @@ export function PrazosDePresenca({ podeEditar }: { podeEditar: boolean }) {
                 }
               />
             </label>
-            <p className="text-sm text-text-muted">
-              {t(
-                "Enquanto ninguém registra o resultado, o sistema não manda follow-up nem cobrança automática para esse cliente — ele pode ter comparecido. Passado esse prazo, o sistema deixa de segurar, mas o aviso continua na Central até alguém registrar. Precisa ser maior ou igual ao prazo de cima. 1440 minutos = 24 horas.",
-              )}
+            <p className="text-sm text-muted-foreground">
+              Enquanto ninguém responde, o cliente não recebe cobrança automática. 1440 = 24 horas.
             </p>
           </div>
           {podeEditar ? (
-            <Button disabled={!draft || mutation.isPending} onClick={() => mutation.mutate(value)}>
+            <Button
+              className="h-11 w-fit rounded-full px-6"
+              disabled={!draft || mutation.isPending}
+              onClick={() => mutation.mutate(value)}
+            >
               {t("Salvar prazos")}
             </Button>
           ) : null}

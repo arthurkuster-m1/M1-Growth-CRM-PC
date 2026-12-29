@@ -115,17 +115,15 @@ export function AgendaDosColegas({
 }) {
   const t = useT();
   return (
-    <section className="space-y-5 rounded-xl border p-4" data-testid="agenda-dos-colegas-secao">
-      <h2 className="font-semibold">{t("Agenda dos colegas")}</h2>
-
+    <section className="grid gap-5" data-testid="agenda-dos-colegas-secao">
       <Regra
         testId="agenda-dos-colegas-ver"
         titulo="Atendentes podem ver a agenda dos colegas"
-        explicacao="Desligado, cada atendente vê só os próprios compromissos — a agenda de cada pessoa fica só dela. Gerentes e administradores continuam vendo a agenda de todos e podem filtrar por atendente."
+        explicacao="Gerentes e administradores sempre veem todas."
         estado={(l) =>
           l
             ? "Ligado: todo atendente vê a agenda de todos."
-            : "Desligado: cada atendente vê só a própria agenda. Gerentes e administradores veem todas."
+            : "Desligado: cada atendente vê só a própria agenda."
         }
         ligadoInicial={verInicial}
         podeMudar={podeMudar}
@@ -135,7 +133,7 @@ export function AgendaDosColegas({
       <Regra
         testId="agenda-dos-colegas"
         titulo="Atendentes podem mexer na agenda dos colegas"
-        explicacao="Ligado, qualquer atendente cancela e remarca o compromisso de qualquer colega. Desligado, cada atendente mexe só no compromisso de que é o responsável; gerentes e administradores seguem mexendo em tudo."
+        explicacao="Remarcar e cancelar o que é de outro atendente."
         estado={(l) =>
           l
             ? "Ligado: qualquer atendente mexe na agenda de qualquer colega."

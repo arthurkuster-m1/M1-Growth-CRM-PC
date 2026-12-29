@@ -1,17 +1,8 @@
-import { planoPermite } from "@/lib/plano/planos";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 
-import {
-  enderecoDeRetorno,
-  faltaParaConectarOGoogle,
-  googleEstaConfigurado,
-  origemLocalDosCabecalhos,
-} from "@/lib/agenda/google/config";
 import { donosDaAgenda } from "@/lib/agenda/donos-da-agenda";
 import { recorteDeVisibilidadeDaAgenda } from "@/lib/agenda/visibilidade";
 import { lerOcupacaoExterna } from "@/lib/agenda/ocupacao-externa";
-import { PROVEDOR_GOOGLE } from "@/lib/agenda/tipos";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { diaDeHojeNoFuso, semanaSemente } from "@/lib/agenda/semana-semente";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
@@ -22,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import type { Agendamento as AgendamentoDaTela } from "@/components/agenda/tipos";
 
-import { ConteudoDaConfiguracaoDaAgenda } from "@/app/app/settings/tenant/agenda/_conteudo";
+import { dadosDaConfiguracaoDaAgenda } from "@/app/app/settings/tenant/agenda/_conteudo";
 
 import { AgendaClient } from "./_client";
 
@@ -60,8 +51,6 @@ export default async function AgendaPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  const cabecalhos = await headers();
-  const origemLocal = origemLocalDosCabecalhos(cabecalhos);
 
   // `user.timezone` e não `user_metadata.timezone`: o AuthUser deste projeto
   // não expõe o metadata cru — ele extrai o que toda tela precisa no primeiro
@@ -234,32 +223,9 @@ export default async function AgendaPage() {
     donos,
   );
 
-  // QUAL conta está conectada — o prop existia no cartão e NUNCA era passado,
-  // então o ramo "Agenda conectada" era código morto e o botão "Conectar Google"
-  // não sumia depois de conectar. Segunda conexão era um clique no mesmo botão.
-  const { data: conexoes } = await supabase
-    .from("calendar_connections")
-    .select("account_email, status")
-    .eq("organization_id", activeOrg.orgId)
-    .eq("user_id", user.id)
-    // ⚠️ A CONSTANTE, e não o literal. Isto era `.eq("provider", "google")` — um
-    // valor que o CHECK de `calendar_connections` PROÍBE existir, então a
-    // consulta casava zero linhas SEMPRE. O efeito na tela: `contaConectada`
-    // vinha `null`, o ramo "Agenda conectada" do cartão nunca entrava, e o botão
-    // "Conectar Google" continuava aparecendo depois de a pessoa já ter
-    // conectado. Ela reconectava, o ciclo repetia.
-    .eq("provider", PROVEDOR_GOOGLE)
-    .neq("status", "disconnected")
-    .order("account_email");
-
-  // `await`: a credencial pode vir do BANCO agora (migration 0201), não só do
-  // `.env`. `faltaParaConectarOGoogle` já só devolve nomes de variável quando as
-  // DUAS fontes estão vazias — mandar editar o `.env` de uma instalação que
-  // gravou a credencial pela tela seria pior que não dizer nada.
   const essencial = activeOrg.plano === "essencial";
-  const googleNoPlano = planoPermite(activeOrg.plano ?? "completo", "/api/v1/agenda/google");
-  const googleConfigurado = await googleEstaConfigurado();
-  const faltaNoGoogle = googleConfigurado ? [] : await faltaParaConectarOGoogle();
+  const configuracao = await dadosDaConfiguracaoDaAgenda(user, activeOrg);
+  const papel = ROLE_RANK[activeOrg.role];
 
   return (
     <AgendaClient
@@ -279,36 +245,14 @@ export default async function AgendaPage() {
       // uma pessoa chamada "Você" para a jornada de OUTRA pessoa — ver o painel
       // em `_client.tsx`.
       usuarioId={user.id}
-      googleNoPlano={googleNoPlano}
       essencial={essencial}
-      googleConfigurado={googleConfigurado}
-      contaConectada={
-        googleNoPlano ? conexoes?.map((c) => c.account_email).join(", ") || null : null
-      }
-      enderecoDeRetorno={enderecoDeRetorno(origemLocal ?? undefined)}
-      faltaNoGoogle={faltaNoGoogle}
-      // SÓ para quem administra a INSTALAÇÃO. A tela do app OAuth vive em
-      // `/admin` e faz `notFound()` para o resto — oferecer o link a quem não
-      // pode entrar seria trocar um beco por outro.
-      linkDeConfiguracaoDoGoogle={
-        user.is_platform_admin && !user.support ? "/admin/google" : undefined
-      }
+      google={configuracao.google}
       // O piso da rota de marcar é `agent`; `viewer` — e o acompanhamento só de
       // leitura, que `resolveActiveOrg` resolve como `viewer` — levaria 403. A
       // tela esconder é cortesia: quem decide segue sendo a rota.
       podeMarcar={ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent}
       podeGerenciarEquipe={ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager}
-      configuracaoDasRegras={
-        !essencial && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
-          <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={activeOrg} parte="regras" />
-        ) : undefined
-      }
-      configuracaoDosTipos={
-        !essencial && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent ? (
-          <ConteudoDaConfiguracaoDaAgenda user={user} activeOrg={activeOrg} parte="tipos" />
-        ) : undefined
-      }
-      podeConvidarAtendentes={ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin}
+      configuracao={!essencial && papel >= ROLE_RANK.agent ? configuracao : null}
       tiposIniciais={(tipos ?? []).map((t) => ({
         id: t.id,
         nome: t.name,

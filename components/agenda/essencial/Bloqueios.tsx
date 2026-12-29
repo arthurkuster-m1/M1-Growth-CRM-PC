@@ -5,6 +5,7 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { datasSemanais, TETO_DA_REPETICAO } from "@/components/agenda/DiasBloqueados";
 import { CampoDeData } from "@/components/motor/CalendarioDePeriodo";
 import { SeletorDeHora } from "@/components/motor/SeletorDeHora";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,8 @@ const dataPorExtenso = (iso: string) =>
     month: "short",
   });
 
-export function Bloqueios() {
+/** `completo`: também abre um dia extra e repete toda semana. */
+export function Bloqueios({ completo = false }: { completo?: boolean }) {
   const consulta = useBloqueios();
   const profissionais = useProfissionais();
   const atualizar = useAtualizarAgenda();
@@ -52,15 +54,25 @@ export function Bloqueios() {
   return (
     <div className="grid gap-3">
       <Topo
-        texto="Folga, feriado ou um compromisso fora: ninguém consegue marcar nesse horário."
-        botao="Bloquear horário"
+        texto={
+          completo
+            ? "Feche um feriado ou uma folga, ou abra um dia extra."
+            : "Folga, feriado ou um compromisso fora: ninguém consegue marcar nesse horário."
+        }
+        botao={completo ? "Adicionar dia" : "Bloquear horário"}
         aoClicar={() => setAberto(true)}
       />
       <Estado
         carregando={consulta.isPending}
         erro={consulta.isError}
         aoTentar={() => void consulta.refetch()}
-        vazio={lista.length === 0 ? "Nenhum bloqueio de hoje em diante." : null}
+        vazio={
+          lista.length === 0
+            ? completo
+              ? "Nenhum dia diferente de hoje em diante."
+              : "Nenhum bloqueio de hoje em diante."
+            : null
+        }
       >
         <ul className="grid gap-3 sm:grid-cols-2">
           {lista.map((b) => (
@@ -73,7 +85,7 @@ export function Bloqueios() {
                   {b.start_minute === 0 && b.end_minute === 1440
                     ? "O dia todo"
                     : `${hhmm(b.start_minute)} às ${hhmm(b.end_minute)}`}
-                  {b.is_unavailable ? "" : " · aberto fora da rotina"}
+                  {b.is_unavailable ? (completo ? " · fechado" : "") : " · dia extra, aberto"}
                 </span>
                 <span className="block text-muted-foreground">
                   {nomeDe(b.user_id)}
@@ -95,6 +107,7 @@ export function Bloqueios() {
       </Estado>
       {aberto && profissionais.data ? (
         <NovoBloqueio
+          completo={completo}
           profissionais={profissionais.data.map((p) => ({
             id: p.user_id,
             rotulo: p.nome ?? "Pessoa da equipe",
@@ -107,9 +120,11 @@ export function Bloqueios() {
 }
 
 function NovoBloqueio({
+  completo,
   profissionais,
   aoFechar,
 }: {
+  completo: boolean;
   profissionais: Array<{ id: string; rotulo: string }>;
   aoFechar: () => void;
 }) {
@@ -117,6 +132,8 @@ function NovoBloqueio({
   const [quem, setQuem] = React.useState(profissionais.length === 1 ? profissionais[0]!.id : TODOS);
   const [dia, setDia] = React.useState("");
   const [diaTodo, setDiaTodo] = React.useState(true);
+  const [abrir, setAbrir] = React.useState(false);
+  const [repetirAte, setRepetirAte] = React.useState("");
   const [de, setDe] = React.useState("12:00");
   const [ate, setAte] = React.useState("13:00");
   const [motivo, setMotivo] = React.useState("");
@@ -126,13 +143,16 @@ function NovoBloqueio({
     mutationFn: async () => {
       let marcados = 0;
       let novos = 0;
-      for (const id of quem === TODOS ? profissionais.map((p) => p.id) : [quem]) {
+      const pessoas = quem === TODOS ? profissionais.map((p) => p.id) : [quem];
+      const dias = repetirAte ? datasSemanais(dia, repetirAte, TETO_DA_REPETICAO) : [dia];
+      for (const [id, data] of pessoas.flatMap((p) => dias.map((d) => [p, d] as const))) {
         try {
           const r = await apiClient.post<{ data: { ja_marcados: number } }>(
             "/api/v1/agenda/excecoes",
             {
               user_id: id,
-              exception_date: dia,
+              exception_date: data,
+              is_unavailable: !abrir,
               start_minute: diaTodo ? 0 : emMinutos(de),
               end_minute: diaTodo ? 1440 : emMinutos(ate),
               ...(motivo.trim() ? { reason: motivo.trim() } : {}),
@@ -142,20 +162,21 @@ function NovoBloqueio({
           marcados += r.data.ja_marcados;
         } catch (e) {
           // Bloqueando todo mundo, quem já estava bloqueado não impede os outros.
-          if (quem === TODOS && e instanceof ApiError && e.status === 409) continue;
+          if (pessoas.length * dias.length > 1 && e instanceof ApiError && e.status === 409)
+            continue;
           throw e;
         }
       }
       return { marcados, novos };
     },
     onSuccess: ({ marcados, novos }) => {
-      if (novos === 0) toast.message("Este horário já estava bloqueado para todos.");
+      if (novos === 0) toast.message("Isto já estava registrado.");
       else if (marcados > 0)
         toast.warning(
           `Bloqueado. Atenção: ${marcados} horário(s) já marcado(s) nesse período continuam na agenda.`,
           { duration: 10_000 },
         );
-      else toast.success("Horário bloqueado.");
+      else toast.success(abrir ? "Dia extra aberto." : "Horário bloqueado.");
       aoFechar();
     },
     onError: showApiError,
@@ -165,11 +186,30 @@ function NovoBloqueio({
   return (
     <Dialog open onOpenChange={(o) => !o && aoFechar()}>
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-md overflow-y-auto rounded-3xl p-5 sm:rounded-3xl sm:p-6">
-        <DialogTitle>Bloquear horário</DialogTitle>
+        <DialogTitle>{completo ? "Dia diferente da rotina" : "Bloquear horário"}</DialogTitle>
         <DialogDescription className="text-sm">
           O que já estava marcado continua marcado.
         </DialogDescription>
         <div className="grid gap-4">
+          {completo ? (
+            <div className="flex flex-wrap gap-2">
+              <Pilula ligada={!abrir} aoClicar={() => setAbrir(false)}>
+                Fechar
+              </Pilula>
+              <Pilula
+                ligada={abrir}
+                aoClicar={() => {
+                  setAbrir(true);
+                  // Abrir o dia inteiro ofereceria horário de madrugada.
+                  setDiaTodo(false);
+                  setDe("09:00");
+                  setAte("18:00");
+                }}
+              >
+                Abrir um dia extra
+              </Pilula>
+            </div>
+          ) : null}
           <Rotulo titulo="De quem">
             <SeletorEmPopup
               rotulo="De quem é o bloqueio"
@@ -177,7 +217,10 @@ function NovoBloqueio({
               valor={quem}
               opcoes={
                 profissionais.length > 1
-                  ? [{ id: TODOS, rotulo: "Todos os profissionais" }, ...profissionais]
+                  ? [
+                      { id: TODOS, rotulo: completo ? "Todos" : "Todos os profissionais" },
+                      ...profissionais,
+                    ]
                   : profissionais
               }
               aoEscolher={setQuem}
@@ -186,7 +229,7 @@ function NovoBloqueio({
           <Rotulo titulo="Dia">
             <CampoDeData rotulo="Dia do bloqueio" valor={dia} aoMudar={setDia} />
           </Rotulo>
-          <div className="flex gap-2">
+          <div className={cn("flex gap-2", abrir && "hidden")}>
             <Pilula ligada={diaTodo} aoClicar={() => setDiaTodo(true)}>
               O dia todo
             </Pilula>
@@ -211,6 +254,16 @@ function NovoBloqueio({
               O fim precisa vir depois do começo.
             </p>
           ) : null}
+          {completo ? (
+            <Rotulo titulo="Repetir toda semana até (opcional)">
+              <CampoDeData
+                rotulo="Repetir toda semana até"
+                min={dia || undefined}
+                valor={repetirAte}
+                aoMudar={setRepetirAte}
+              />
+            </Rotulo>
+          ) : null}
           <Rotulo titulo="Motivo (opcional)">
             <input
               aria-label="Motivo do bloqueio"
@@ -231,7 +284,7 @@ function NovoBloqueio({
               disabled={!dia || invertido || salvar.isPending}
               onClick={() => salvar.mutate()}
             >
-              {salvar.isPending ? "Bloqueando…" : "Bloquear"}
+              {salvar.isPending ? "Salvando…" : completo ? "Salvar" : "Bloquear"}
             </Button>
           </div>
         </div>

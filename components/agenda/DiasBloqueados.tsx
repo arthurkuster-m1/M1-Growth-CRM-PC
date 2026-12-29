@@ -52,7 +52,7 @@ const DIA_INTEIRO = { start_minute: 0, end_minute: 1440 };
  * uma a uma. Cinquenta e três cobre o ano inteiro, que é o horizonte de quem
  * publica agenda.
  */
-const TETO_DA_REPETICAO = 53;
+export const TETO_DA_REPETICAO = 53;
 
 /** "0..1440" vira "o dia todo"; o resto vira "09:00–12:00". */
 function faixa(e: Excecao, t: (s: string) => string): string {
@@ -69,7 +69,7 @@ function faixa(e: Excecao, t: (s: string) => string): string {
  * somado a fusos a oeste, volta um dia ao ser formatado. Ancorar no meio-dia tira
  * o horário de verão e a virada de dia da conta — a aritmética aqui é de DIAS.
  */
-function datasSemanais(inicio: string, ate: string, teto: number): string[] {
+export function datasSemanais(inicio: string, ate: string, teto: number): string[] {
   const fim = new Date(`${ate}T12:00:00Z`).getTime();
   const datas: string[] = [];
   for (
@@ -171,12 +171,10 @@ export function DiasBloqueados({ podeEditar }: { podeEditar: boolean }) {
   });
 
   return (
-    <section className="space-y-3 rounded-xl border p-4" data-testid="dias-bloqueados">
-      <h2 className="font-semibold">{t("Dias fora da rotina")}</h2>
-      <p className="text-sm text-text-muted">
-        {t(
-          "Feche um dia (feriado, férias, viagem) ou abra um dia que a sua jornada semanal não cobre. Em dia fechado o sistema deixa de oferecer horários, e o que já estava marcado continua marcado, para você decidir o que fazer com cada um.",
-        )}
+    <section className="grid gap-3" data-testid="dias-bloqueados">
+      <p className="text-sm text-muted-foreground">
+        Feche um dia (feriado, férias) ou abra um dia extra. Vale para a sua agenda, e o que já está
+        marcado continua marcado.
       </p>
 
       {podeEditar ? (

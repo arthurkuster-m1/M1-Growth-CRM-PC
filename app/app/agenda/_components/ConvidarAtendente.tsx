@@ -42,7 +42,7 @@ export function ConvidarAtendente() {
       const enviado = r.data.sent[0];
       toast.success(
         enviado?.email_dispatched
-          ? t("Convite enviado. Quando a pessoa aceitar, ela aparece na tabela de atendentes.")
+          ? t("Convite enviado. Quando a pessoa aceitar, adicione ela como atendente.")
           : t("Convite criado, mas o e-mail não saiu. Peça para a pessoa entrar pelo link em Equipe › Convites."),
       );
       setEmail("");
@@ -55,15 +55,15 @@ export function ConvidarAtendente() {
 
   return (
     <>
-      <Button type="button" size="sm" variant="outline" className="gap-1.5 rounded-xl" onClick={() => setAberto(true)} data-testid="adicionar-atendente">
+      <Button type="button" variant="outline" className="h-11 gap-2 rounded-full" onClick={() => setAberto(true)} data-testid="adicionar-atendente">
         <UserPlus size={16} weight="bold" aria-hidden />
-        {t("Adicionar atendente")}
+        Convidar por e-mail
       </Button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="max-w-md rounded-3xl p-6 sm:rounded-3xl">
-          <DialogTitle>{t("Adicionar atendente")}</DialogTitle>
+          <DialogTitle>Convidar por e-mail</DialogTitle>
           <DialogDescription>
-            {t("Entra na equipe e recebe o convite por e-mail. Depois de aceitar, marque os tipos de atendimento dela na tabela.")}
+            Quando a pessoa aceitar, adicione ela como atendente e escolha os horários.
           </DialogDescription>
           <form onSubmit={enviar} className="grid gap-4">
             <label className="grid gap-1 text-sm font-medium">
@@ -75,7 +75,7 @@ export function ConvidarAtendente() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nome@empresa.com"
-                className="h-10 rounded-xl border border-border bg-card px-3 text-sm font-normal"
+                className="h-11 rounded-xl border border-border bg-card px-3 text-base font-normal"
               />
             </label>
             <div className="grid gap-1">

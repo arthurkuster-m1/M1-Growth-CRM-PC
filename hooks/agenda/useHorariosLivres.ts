@@ -26,6 +26,8 @@ export interface HorariosLivresResposta {
   slots: Array<{ inicio: string; fim: string }>;
   fuso_da_regra: string;
   publicou_horarios: boolean;
+  /** "Qualquer atendente": o tipo não tem ninguém escolhido para atender. */
+  sem_atendente?: boolean;
   fuso_suposto: boolean;
   google_cobertura_parcial?: boolean;
   fontes_defasadas?: Array<{ nome?: string; desde?: string }>;

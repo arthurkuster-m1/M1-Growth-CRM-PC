@@ -79,7 +79,7 @@ export async function PUT(req: Request) {
   const admin = createAdminClient();
   const { data: tipo } = await admin
     .from("calendar_event_types")
-    .select("id")
+    .select("id, default_owner_user_id")
     .eq("organization_id", org)
     .eq("id", body.data.event_type_id)
     .maybeSingle();
@@ -115,6 +115,17 @@ export async function PUT(req: Request) {
       })),
     );
     if (e2) return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
+  }
+  // O responsável padrão acompanha a lista: apontando para quem não atende mais, a grade mostraria a
+  // agenda de outra pessoa.
+  const ativos = body.data.atendentes.filter((a) => a.is_active).map((a) => a.user_id);
+  if (!ativos.includes(tipo.default_owner_user_id ?? "")) {
+    const { error: e3 } = await admin
+      .from("calendar_event_types")
+      .update({ default_owner_user_id: ativos[0] ?? null })
+      .eq("organization_id", org)
+      .eq("id", body.data.event_type_id);
+    if (e3) return fail("internal_error", "Não foi possível salvar os atendentes.", 500, { requestId });
   }
   void audit({
     action: "agenda.appointment_updated",

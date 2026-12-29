@@ -72,6 +72,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { nomeDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-contato";
 
 import { diaLocalISO, instanteDe } from "./fuso";
+import { lerHorariosDoTipo } from "./horarios-do-tipo";
 import { horariosLivres, type ExcecaoDeData, type Slot } from "./horarios-livres";
 import { lerJornadaDoBanco } from "./jornada";
 import {
@@ -81,6 +82,7 @@ import {
   type LinhaDeEventoExterno,
   type OQueOcupa,
 } from "./ocupados";
+import { PADRAO_DE_EXCLUIDO } from "./tipo-excluido";
 import type { SituacaoDaConexao, SituacaoDoAgendamento } from "./tipos";
 
 /** Teto de dias por consulta: uma varredura de ano inteiro é erro de chamada, não pedido. */
@@ -288,7 +290,7 @@ export async function horariosLivresDaOrg(
   const primeiroDiaDaRegra = diaLocalISO(new Date(params.de.getTime() - DIA), fusoDaRegra);
   const ultimoDiaDaRegra = diaLocalISO(new Date(params.ate.getTime() + DIA), fusoDaRegra);
 
-  const [{ data: excecoesRaw, error: erroExc }, oQueOcupa] = await Promise.all([
+  const [{ data: excecoesRaw, error: erroExc }, oQueOcupa, empresa] = await Promise.all([
     supabase
       .from("calendar_availability_exceptions")
       .select("exception_date, is_unavailable, start_minute, end_minute")
@@ -304,13 +306,17 @@ export async function horariosLivresDaOrg(
       // janela alargada acima é justamente o que o fazia parecer um vizinho.
       ignorarAgendamentoId: params.ignorarAgendamentoId,
     }),
+    // O horário do próprio tipo ("Reunião só à tarde") mora nas configurações da empresa.
+    supabase.from("organizations").select("settings").eq("id", organizationId).maybeSingle(),
   ]);
 
-  if (erroExc) {
+  // Sem conseguir ler o limite do tipo, oferecer tudo seria oferecer o que ele proíbe.
+  const erroDeConfiguracao = erroExc ?? empresa.error;
+  if (erroDeConfiguracao) {
     return {
       ok: false,
       codigo: "erro_interno",
-      motivoParaOperador: erroExc.message,
+      motivoParaOperador: erroDeConfiguracao.message,
       motivoParaCliente: `Não consegui consultar a agenda agora. ${NAO_OFERECA}`,
     };
   }
@@ -357,6 +363,7 @@ export async function horariosLivresDaOrg(
       avisoMinimoMin: tipo.minimum_notice_minutes,
       intervaloMin: tipo.slot_interval_minutes,
       janelaDias: tipo.booking_window_days,
+      janelas: lerHorariosDoTipo(empresa.data?.settings, tipo.id),
     },
     de: params.de,
     ate: params.ate,
@@ -1125,7 +1132,8 @@ export async function listaTiposDeAtendimento(
     )
     // Service role bypassa a RLS: este filtro é a única proteção no caminho da
     // ferramenta MCP (ver o cabeçalho do arquivo).
-    .eq("organization_id", organizationId);
+    .eq("organization_id", organizationId)
+    .not("slug", "like", PADRAO_DE_EXCLUIDO);
   if (!incluirInativos) q = q.eq("is_active", true);
 
   const { data, error } = await q.order("is_active", { ascending: false }).order("name");

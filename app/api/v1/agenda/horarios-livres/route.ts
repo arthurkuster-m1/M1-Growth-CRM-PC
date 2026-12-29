@@ -114,19 +114,31 @@ export async function GET(req: NextRequest): Promise<Response> {
     const uniao = new Map<string, { inicio: string; fim: string; livres: string[] }>();
     let fusoDaRegra = "America/Sao_Paulo";
     let algumPublicou = false;
-    for (const a of equipe) {
-      const r = await horariosLivresDaOrg(supabase, activeOrg.orgId, {
-        eventTypeId: parsed.data.event_type_id,
-        eventTypeSlug: null,
-        ownerUserId: a.user_id,
-        de,
-        ate,
-        agora: new Date(),
-        ignorarAgendamentoId: parsed.data.ignorar_agendamento_id,
-      });
+    let googleParcial = false;
+    const agora = new Date();
+    const respostas = await Promise.all(
+      equipe.map(async (a) => ({
+        a,
+        r: await horariosLivresDaOrg(supabase, activeOrg.orgId, {
+          eventTypeId: parsed.data.event_type_id,
+          eventTypeSlug: null,
+          ownerUserId: a.user_id,
+          de,
+          ate,
+          agora,
+          ignorarAgendamentoId: parsed.data.ignorar_agendamento_id,
+        }),
+      })),
+    );
+    // Falha de leitura não vira "ninguém tem horário": quem lê iria configurar o que já está certo.
+    const falha = respostas.find(({ r }) => !r.ok && r.codigo === "erro_interno");
+    if (falha && !falha.r.ok && respostas.every(({ r }) => !r.ok))
+      return fail("internal_error", t(falha.r.motivoParaOperador), 500, { requestId });
+    for (const { a, r } of respostas) {
       if (!r.ok) continue;
       fusoDaRegra = r.fusoDaRegra;
       algumPublicou = algumPublicou || r.publicouHorarios;
+      googleParcial = googleParcial || (r.publicouHorarios && r.googleCoberturaParcial);
       for (const sl of r.slots) {
         const k = sl.inicio.toISOString();
         const atual = uniao.get(k) ?? { inicio: k, fim: sl.fim.toISOString(), livres: [] };
@@ -139,7 +151,9 @@ export async function GET(req: NextRequest): Promise<Response> {
         slots: [...uniao.values()].sort((x, y) => x.inicio.localeCompare(y.inicio)),
         fuso_da_regra: fusoDaRegra,
         publicou_horarios: algumPublicou,
+        sem_atendente: equipe.length === 0,
         fuso_suposto: false,
+        google_cobertura_parcial: googleParcial,
       },
       { requestId },
     );

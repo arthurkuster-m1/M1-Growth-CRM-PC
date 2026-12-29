@@ -123,6 +123,9 @@ function makeAdmin(linhas: Linha[]) {
         filtros[coluna] = valor;
         return api;
       },
+      not() {
+        return api;
+      },
       select() {
         return api;
       },
@@ -435,7 +438,19 @@ describe("isolamento entre organizações", () => {
 describe("GET /api/v1/agenda/tipos", () => {
   it("publica o estado do lembrete — sem ele, a tela só sabe pedir, nunca saber", async () => {
     authOk();
-    makeAdmin([]);
+    const janelas = [{ dow: 1, start: "14:00", end: "17:00" }];
+    const empresa = {
+      select: () => empresa,
+      eq: (coluna: string, valor: unknown) => {
+        expect([coluna, valor]).toEqual(["id", ORG]);
+        return empresa;
+      },
+      maybeSingle: async () => ({
+        data: { settings: { horarios_por_tipo: { [TIPO_DA_ORG]: janelas } } },
+        error: null,
+      }),
+    };
+    vi.mocked(createAdminClient).mockReturnValue({ from: () => empresa } as never);
     vi.mocked(listaTiposDeAtendimento).mockResolvedValue({
       ok: true,
       tipos: [
@@ -475,8 +490,10 @@ describe("GET /api/v1/agenda/tipos", () => {
         reminder_minutes_before: number;
         reminder_body: string | null;
         reminder_bodies: Record<string, string>;
+        horarios: unknown;
       }>;
     };
+    expect(corpo.data[0]?.horarios).toEqual(janelas);
     expect(corpo.data[0]?.reminder_enabled).toBe(true);
     expect(corpo.data[0]?.reminder_minutes_before).toBe(180);
     expect(corpo.data[0]?.reminder_body).toBe("Oi {{nome}}, te espero {{dia}} às {{hora}}.");

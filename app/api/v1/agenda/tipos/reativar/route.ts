@@ -43,6 +43,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 
+import { PADRAO_DE_EXCLUIDO } from "@/lib/agenda/tipo-excluido";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -73,6 +74,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     // O tenant vem da SESSÃO, nunca do corpo — o corpo carrega só o `id` do
     // tipo, e sem este filtro a service role reativaria tipo de outra casa.
     .eq("organization_id", autorizado.org.orgId)
+    // Excluído não volta: para a tela ele não existe mais.
+    .not("slug", "like", PADRAO_DE_EXCLUIDO)
     .select("id")
     .maybeSingle();
 

@@ -56,7 +56,11 @@ export async function GET() {
         user_id: id,
         nome: (data.user?.user_metadata?.full_name as string | undefined)?.trim() || null,
         sem_acesso: ehProfissionalSemAcesso(data.user),
-        fuso: jornada.success ? jornada.data.timezone : fusoDaEmpresa,
+        // Sem nenhum dia gravado, o fuso da jornada é só o padrão do schema, não uma escolha.
+        fuso:
+          jornada.success && jornada.data.windows.length > 0
+            ? jornada.data.timezone
+            : fusoDaEmpresa,
         horarios: jornada.success ? jornada.data.windows : [],
       };
     }),
