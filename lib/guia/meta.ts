@@ -284,7 +284,7 @@ export interface AlvoDoPeriodo {
   cacCents: number | null;
   /** Clientes novos por mês. */
   vendasNecessarias: number | null;
-  /** Contatos por mês. */
+  /** Contatos por mês, se todos viessem de anúncio. */
   leadsNecessarios: number | null;
   /** Contatos por mês × custo por contato. Centavos por mês. */
   investimentoNecessarioCents: number | null;
@@ -297,6 +297,30 @@ export const alvosCombinados = (r: RespostasDaFase0) => ({
   fechamento: positivo(numero(r.K20)),
   custo: positivo(numero(r.K21)),
 });
+
+export type IdDaFonte = "anuncios" | "conhecidos" | "conteudo" | "fria";
+/**
+ * Um contato não vale o mesmo em toda fonte: de 100 que chegam por ela, quantos são MQL (%). São pontos de
+ * partida da experiência da agência, não dado de mercado, e se mudam na conta da meta. Anúncio com formulário
+ * que qualifica chega perto de 100; quem é abordado a frio quase sempre ainda precisa ser aquecido.
+ */
+export const QUALIDADE_DAS_FONTES: Readonly<Record<IdDaFonte, number>> = {
+  anuncios: 50,
+  conhecidos: 30,
+  conteudo: 70,
+  fria: 10,
+};
+export const PERGUNTA_DA_QUALIDADE = {
+  anuncios: "K31",
+  conhecidos: "K32",
+  conteudo: "K33",
+  fria: "K34",
+} as const;
+/** O custo por mês das fontes sem verba de anúncio; vazio = de graça. */
+export const PERGUNTA_DO_CUSTO = { conhecidos: "K35", conteudo: "K36", fria: "K37" } as const;
+
+export const qualidadeDaFonte = (r: RespostasDaFase0, id: IdDaFonte): number =>
+  Math.min(100, positivo(numero(r[PERGUNTA_DA_QUALIDADE[id]])) ?? QUALIDADE_DAS_FONTES[id]);
 
 /** O plano da meta só com o que foi respondido (sem o CRM), para o Raio-X e o alvo do mês. */
 export function planoDasRespostas(r: RespostasDaFase0): PlanoDaMeta | null {
@@ -321,8 +345,8 @@ export function planoDasRespostas(r: RespostasDaFase0): PlanoDaMeta | null {
 export function alvoDoPeriodo(r: RespostasDaFase0): AlvoDoPeriodo {
   const alvo = alvosCombinados(r);
   const conv =
-    alvo.mql !== null && alvo.fechamento !== null
-      ? (alvo.mql * alvo.fechamento) / 100
+    alvo.fechamento !== null
+      ? (qualidadeDaFonte(r, "anuncios") * alvo.fechamento) / 100
       : positivo(numero(r.K6));
   const cpl = alvo.custo ?? numero(r.K7);
   const plano = planoDasRespostas(r);

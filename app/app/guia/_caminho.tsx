@@ -273,8 +273,8 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
             <Aviso>
               <b>A conta ainda não fecha:</b> faltam {numeroBR(c.naoFecha.faltam)} vendas por mês
               sem fonte. Dá para investir {reaisBR(c.naoFecha.verbaCents)} por mês em anúncio
-              {c.naoFecha.conversao !== null && c.naoFecha.conversao > c.conversaoUsada
-                ? `, subir a conversão para ${c.naoFecha.conversao}%`
+              {c.naoFecha.fechamento !== null && c.naoFecha.fechamento > c.fechamentoUsado
+                ? `, fechar ${c.naoFecha.fechamento}% dos contatos bons`
                 : ""}{" "}
               ou receber menos clientes por mês, com um prazo maior.
             </Aviso>

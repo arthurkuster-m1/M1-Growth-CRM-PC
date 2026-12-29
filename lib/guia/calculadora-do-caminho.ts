@@ -3,12 +3,15 @@
  * (`comRascunho`): o Caminho inteiro se refaz com ele, e "Salvar como meta oficial" grava o rascunho nas
  * mesmas perguntas de sempre. Por isso não existe uma meta da calculadora e outra do formulário.
  */
-import { reaisBR, type Caminho, type OrigemDosContatos } from "./caminho";
+import { calcularCaminho, reaisBR, type Caminho, type OrigemDosContatos } from "./caminho";
 import {
+  PERGUNTA_DA_QUALIDADE,
+  alvoDoPeriodo,
   mesAMes,
   mesesEmTexto,
   metaDoMes,
   ritmoDaMeta,
+  type AlvoDoPeriodo,
   type MesDaMeta,
   type PlanoDaMeta,
 } from "./meta";
@@ -56,9 +59,14 @@ export interface ContaDaMeta {
   /** Contatos por mês que o plano pede, e quantos deles são bons. `null` = falta a meta ou o ticket. */
   contatos: number | null;
   mqls: number | null;
-  /** Os que já chegam mais os de cada fonte. */
+  /** Os que já chegam mais os de cada fonte, em contatos e em MQL. */
   total: number;
+  mqlsHoje: number;
+  totalMqls: number;
+  /** MQL por mês ainda sem fonte: é neles que a meta se mede. */
   faltam: number;
+  /** O que as fontes custam por mês, com a verba (centavos). */
+  custo: number;
   /** A verba por mês do plano, e a que cobriria tudo só com anúncio. */
   verba: number;
   verbaSoAnuncio: number | null;
@@ -70,36 +78,48 @@ export interface ContaDaMeta {
 
 export function contaDaMeta(c: Caminho): ContaDaMeta {
   const p = c.plano;
-  const conv = c.conversaoUsada;
   const chegam = c.contatosHoje ?? 0;
-  const de = (id: OrigemDosContatos["id"]) => c.origens.find((o) => o.id === id)?.contatos ?? 0;
+  const mqlsHoje = (chegam * c.mqlUsada) / 100;
+  const anuncios = c.origens.find((o) => o.id === "anuncios")!;
   const total = chegam + c.origens.reduce((a, o) => a + o.contatos, 0);
-  const contatos = p ? paraCima((100 * p.porMes) / conv) : null;
-  const cenario = (n: number): Cenario => {
-    const daria = (n * conv) / 100;
+  const totalMqls = mqlsHoje + c.origens.reduce((a, o) => a + o.mqls, 0);
+  // Meta já batida e sem ninguém para repor: não falta contato nenhum.
+  const pedidos = p ? (p.porMes > 0 ? c.mqlsNecessarios! : 0) : null;
+  const cenario = (n: number, mqls: number): Cenario => {
+    const daria = (mqls * c.fechamentoUsado) / 100;
     const clientes = c.capacidade === null ? daria : Math.min(c.capacidade, daria);
     return { contatos: n, clientes, ...ritmoDaMeta(c.entrada, clientes) };
   };
   const verba = Math.max(c.numeros.verba.valor ?? 0, 0);
   return {
-    contatos,
-    mqls: p ? paraCima((100 * p.porMes) / c.fechamentoUsado) : null,
+    contatos: pedidos === null ? null : pedidos > 0 ? c.contatosNecessarios : 0,
+    mqls: pedidos === null ? null : paraCima(pedidos),
     total,
-    faltam: contatos === null ? 0 : Math.max(0, contatos - total),
+    mqlsHoje,
+    totalMqls,
+    faltam: pedidos === null ? 0 : Math.max(0, paraCima(pedidos - totalMqls)),
+    custo: c.gastoAtualCents + c.origens.reduce((a, o) => a + o.custoCents, 0),
     verba,
     verbaSoAnuncio:
-      contatos === null
+      pedidos === null
         ? null
-        : c.gastoAtualCents + para50(Math.max(0, contatos - chegam) * c.custoUsadoCents),
+        : c.gastoAtualCents +
+          para50(
+            paraCima((100 * Math.max(0, pedidos - mqlsHoje)) / anuncios.qualidade) *
+              c.custoUsadoCents,
+          ),
     repor:
       p?.mensal && p.repor > 0
-        ? { clientes: p.repor, contatos: paraCima((100 * p.repor) / conv) }
+        ? {
+            clientes: p.repor,
+            contatos: paraCima((10_000 * p.repor) / c.fechamentoUsado / c.mqlDaMeta),
+          }
         : null,
     cenarios: p
       ? {
-          hoje: cenario(chegam),
-          comVerba: cenario(chegam + de("anuncios")),
-          comTudo: cenario(total),
+          hoje: cenario(chegam, mqlsHoje),
+          comVerba: cenario(chegam + anuncios.contatos, mqlsHoje + anuncios.mqls),
+          comTudo: cenario(total, totalMqls),
         }
       : null,
     meses: p?.mensal ? mesAMes(c.entrada) : [],
@@ -144,9 +164,10 @@ export function definirOrigem(
   return { K9: contatos ? c.gastoAtualCents + contatos * c.custoUsadoCents : c.gastoAtualCents };
 }
 
-/** O que cada fonte teria de fazer A MAIS para cobrir, sozinha, os contatos que faltam. */
-export function esforcoPara(c: Caminho, id: OrigemDosContatos["id"], faltam: number) {
+/** O que cada fonte teria de fazer A MAIS para cobrir, sozinha, os MQL que faltam. */
+export function esforcoPara(c: Caminho, id: OrigemDosContatos["id"], mqls: number) {
   const o = c.origens.find((x) => x.id === id)!;
+  const faltam = paraCima((100 * mqls) / o.qualidade);
   const texto =
     id === "anuncios"
       ? `+ ${reaisBR(faltam * c.custoUsadoCents)} por mês`
@@ -181,7 +202,15 @@ export function metaOficial(
   fixar("K19", c.mqlUsada);
   fixar("K20", c.fechamentoUsado);
   fixar("K21", Math.round(c.custoUsadoCents));
+  for (const o of c.origens) fixar(PERGUNTA_DA_QUALIDADE[o.id], o.qualidade);
   return valores;
+}
+
+/** O alvo de cada mês do que foi respondido; com a meta oficial, os contatos são os da conta da meta. */
+export function alvoDoMes(r: RespostasDaFase0): AlvoDoPeriodo {
+  const alvo = alvoDoPeriodo(r);
+  if (alvo.leadsNecessarios === null || !temMetaOficial(r)) return alvo;
+  return { ...alvo, leadsNecessarios: contaDaMeta(calcularCaminho(r)).contatos };
 }
 
 /** Em quanto tempo a meta chega, em poucas palavras. */

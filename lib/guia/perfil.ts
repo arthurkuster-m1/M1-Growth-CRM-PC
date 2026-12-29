@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { contextoDasRespostas, respondida, ticketMedio, type RespostasDaFase0 } from "./onboarding";
-import { alvoDoPeriodo } from "./meta";
+import { alvoDoMes } from "./calculadora-do-caminho";
 import { MODELOS_DE_VENDA, NICHOS, OBJETIVOS, type Perfil, type PerfilGravado } from "./tipos";
 
 /** Link opcional: vazio vira "sem link"; o resto precisa ser um endereço http(s). */
@@ -142,7 +142,7 @@ export function perfilDasRespostas(
     return id === "A4a" && arroba ? `https://www.instagram.com/${arroba}` : (antes ?? null);
   };
   const d1 = respondida(respostas.D1) ? (respostas.D1!.valor as string[]) : null;
-  const leads = alvoDoPeriodo(respostas).leadsNecessarios;
+  const leads = alvoDoMes(respostas).leadsNecessarios;
   return {
     nicho,
     modelos: d1

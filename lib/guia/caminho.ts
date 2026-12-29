@@ -41,8 +41,11 @@ import {
   mesesQueFica,
   metaDoMes,
   pagaTodoMes,
+  PERGUNTA_DO_CUSTO,
   planoDaMeta,
+  qualidadeDaFonte,
   type EntradaDaMeta,
+  type IdDaFonte,
   type PlanoDaMeta,
 } from "./meta";
 import { paraLevantar } from "./respostas-em-texto";
@@ -92,8 +95,8 @@ export interface Medida {
 
 /**
  * Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. O ticket (X7)
- * não tem padrão: só entra na conta quando a agência o supõe. Sem a taxa de MQL (X9), todo contato conta
- * como bom. X2 e X3 são sobre os MQL.
+ * não tem padrão: só entra na conta quando a agência o supõe. X2 e X3 são sobre os MQL; sem a taxa de MQL
+ * (X9), valem sobre todos os contatos.
  */
 export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X1: 60_000,
@@ -106,6 +109,8 @@ export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X10: 2,
   X11: 5,
 };
+/** Sem a % de MQL de hoje, metade dos contatos que já chegam conta como boa. Marcada como hipótese. */
+export const MQL_SUPOSTA = 50;
 /** Sem a margem de nenhum produto, a conta do lucro começa daqui, marcada como hipótese. */
 export const MARGEM_SUPOSTA = 50;
 
@@ -359,6 +364,11 @@ export interface OrigemDosContatos {
   porDia: number | null;
   /** De 100 pessoas chamadas, quantas viram contato (%). */
   taxa: number | null;
+  /** De 100 contatos desta fonte, quantos são MQL (%), e quantos MQL por mês isso dá. */
+  qualidade: number;
+  mqls: number;
+  /** Centavos por mês: no anúncio, a verba que ainda não roda; nas outras, o que a pessoa escreveu. */
+  custoCents: number;
 }
 
 export interface DegrauDaPonte {
@@ -399,11 +409,14 @@ export interface Caminho {
   capacidade: number | null;
   /** Contatos por mês que chegam hoje; `null` = ninguém sabe. */
   contatosHoje: number | null;
-  /** Contatos por mês que a meta pede, com a conversão usada no plano. */
+  /** MQL por mês que a meta pede. É a medida da meta: um contato vale diferente em cada fonte. */
+  mqlsNecessarios: number | null;
+  /** Contatos por mês que dão esses MQL, com a mistura de fontes do plano, e quantos % deles são MQL. */
   contatosNecessarios: number | null;
-  /** A conversão usada nas contas, de TODOS os contatos (%): a da empresa, ou a hipótese. */
+  mqlDaMeta: number;
+  /** A conversão usada para os contatos que já chegam (%): a da empresa, ou a hipótese. */
   conversaoUsada: number;
-  /** A mesma conversão, em duas partes: % dos contatos que são MQL e % dos MQL que fecham. */
+  /** A mesma conversão, em duas partes: % dos que já chegam que são MQL e % dos MQL que fecham. */
   mqlUsada: number;
   fechamentoUsado: number;
   custoUsadoCents: number;
@@ -417,7 +430,7 @@ export interface Caminho {
   verbaNovaCents: number;
   gastoAtualCents: number;
   /** Quando nem com tudo ligado a meta fecha: as saídas, com número. */
-  naoFecha: { faltam: number; verbaCents: number; conversao: number | null } | null;
+  naoFecha: { faltam: number; verbaCents: number; fechamento: number | null } | null;
   /** Cada cliente custa isto (centavos), e a margem não paga. */
   prejuizo: { custoCents: number; sobraCents: number } | null;
   /** O lucro de cada cliente e o que cada melhoria renderia, da maior para a menor. */
@@ -574,11 +587,11 @@ export function calcularCaminho(
   const n = numerosDaEmpresa(r, crm);
   // Das hipóteses, as conversões são sobre os MQL; na conta, valem sobre todos os contatos. A taxa de MQL
   // nunca é menor do que a de venda: quem comprou era um contato bom.
-  const mql = Math.min(
-    100,
-    Math.max(0.1, n.conversao.valor ?? 0, n.mql.valor ?? hipotese(r, "X9")),
-  );
-  const dosMql = (id: "X2" | "X3") => (Math.min(100, Math.max(1, hipotese(r, id))) * mql) / 100;
+  const pelosDeHoje = (taxa: number) => Math.min(100, Math.max(0.1, n.conversao.valor ?? 0, taxa));
+  const mqlDita = n.mql.valor ?? positivo(numero(r.X9));
+  const mql = pelosDeHoje(mqlDita ?? MQL_SUPOSTA);
+  const dosMql = (id: "X2" | "X3") =>
+    (Math.min(100, Math.max(1, hipotese(r, id))) * pelosDeHoje(mqlDita ?? hipotese(r, "X9"))) / 100;
   const boa = dosMql("X2");
   const combinado = alvosCombinados(r);
   const ticket = combinado.ticket ?? n.ticket.valor;
@@ -619,9 +632,15 @@ export function calcularCaminho(
   const contatosHoje = vendas
     ? (positivo(n.contatos.valor) ?? Math.round((100 * vendas) / convHoje))
     : n.contatos.valor;
-  const contatosNecessarios = alvo === null ? null : Math.ceil((100 * alvo) / conv - 1e-9);
-  const faltaContatos =
-    contatosNecessarios === null ? null : Math.max(0, contatosNecessarios - (contatosHoje ?? 0));
+  // A meta se conta em MQL: 20 contatos de anúncio valem mais que 20 abordados a frio.
+  const fechamento = Math.min(100, (100 * conv) / mqlUsada);
+  const q = (id: IdDaFonte) => qualidadeDaFonte(r, id) / 100;
+  /** De 100 contatos da fonte, quantos viram venda. */
+  const rende = (id: IdDaFonte) => q(id) * fechamento;
+  const paraCima = (x: number) => Math.ceil(x - 1e-9) || 0;
+  const mqlsNecessarios = alvo === null ? null : (100 * alvo) / fechamento;
+  const mqlsHoje = ((contatosHoje ?? 0) * mqlUsada) / 100;
+  const faltaMql = mqlsNecessarios === null ? null : Math.max(0, mqlsNecessarios - mqlsHoje);
 
   // Anúncios: só a verba que ainda não está rodando soma contato novo.
   const podeAnunciar = foco !== "validar" && verba > 0 && verba >= minimo;
@@ -644,18 +663,27 @@ export function calcularCaminho(
   };
   /** O que a pessoa definiu para a fonte (K22 a K24); zero é uma decisão: não usar. */
   const definidos = { quente: numero(r.K22), conteudo: numero(r.K23), fria: numero(r.K24) };
-  /** Reparte o que falta entre as fontes que a pessoa não definiu. */
+  /** Reparte os MQL que faltam entre as fontes que a pessoa não definiu. */
   const repartir = (falta: number | null, anuncio: number) => {
-    const { quente: q, conteudo: k, fria: f } = definidos;
-    const resto =
-      falta === null ? null : Math.max(0, falta - anuncio - (k ?? 0) - (q ?? 0) - (f ?? 0));
+    const { quente: h, conteudo: k, fria: f } = definidos;
+    const vem =
+      anuncio * q("anuncios") +
+      (k ?? 0) * q("conteudo") +
+      (h ?? 0) * q("conhecidos") +
+      (f ?? 0) * q("fria");
+    const resto = falta === null ? null : Math.max(0, falta - vem);
     const usaFria = f === null && friaVale;
     const quente = doses(
-      q !== null ? 0 : resto === null ? null : usaFria ? Math.ceil(resto / 2) : resto,
+      h !== null
+        ? 0
+        : resto === null
+          ? null
+          : paraCima((usaFria ? resto / 2 : resto) / q("conhecidos")),
       taxaQuente,
     );
+    const sobra = resto === null ? null : resto - (quente.contatos ?? 0) * q("conhecidos");
     const fria = usaFria
-      ? doses(resto === null ? null : resto - (quente.contatos ?? 0), taxaFria)
+      ? doses(sobra === null ? null : paraCima(sobra / q("fria")), taxaFria)
       : { porDia: 0, contatos: 0 };
     return { quente, fria };
   };
@@ -663,7 +691,7 @@ export function calcularCaminho(
     porDia: Math.ceil((100 * contatos) / taxa / DIAS_UTEIS),
     contatos,
   });
-  const auto = repartir(chama ? faltaContatos : 0, contatosDeAnuncio);
+  const auto = repartir(chama ? faltaMql : 0, contatosDeAnuncio);
   const quente = definidos.quente === null ? auto.quente : definida(definidos.quente, taxaQuente);
   const fria = definidos.fria === null ? auto.fria : definida(definidos.fria, taxaFria);
   const conteudo = definidos.conteudo ?? 0;
@@ -690,14 +718,14 @@ export function calcularCaminho(
           : definidos.conteudo > 0),
     },
     friaVale,
-    faltaContatos,
+    faltaContatos: faltaMql === null ? null : paraCima(faltaMql / q("anuncios")),
     cpl,
   };
   const fontes = comAsDecisoes(montarFontes(r, foco, dose, ticket), dose, definidos);
 
   // O plano de contatos da calculadora: vale em qualquer foco, porque ali se decide a meta.
   const anuncioNoPlano = Math.floor(verbaNova / cpl);
-  const plana = repartir(faltaContatos ?? 0, anuncioNoPlano);
+  const plana = repartir(faltaMql ?? 0, anuncioNoPlano);
   const origem = (
     id: OrigemDosContatos["id"],
     nome: string,
@@ -714,6 +742,9 @@ export function calcularCaminho(
       definida: dito !== null,
       porDia: taxa === null ? null : definida(contatos, taxa).porDia,
       taxa,
+      qualidade: 100 * q(id),
+      mqls: contatos * q(id),
+      custoCents: id === "anuncios" ? verbaNova : (numero(r[PERGUNTA_DO_CUSTO[id]]) ?? 0),
     };
   };
   const origens = [
@@ -728,22 +759,35 @@ export function calcularCaminho(
     origem("conteudo", "Conteúdo", definidos.conteudo, 0, null),
     origem("fria", "Prospecção ativa", definidos.fria, plana.fria.contatos ?? 0, taxaFria),
   ];
-  const ponte = montarPonte({ foco, vendas, alvo, conv, convHoje, contatosHoje, dose });
+  const somar = (campo: "contatos" | "mqls" | "custoCents") =>
+    origens.reduce((a, o) => a + o[campo], 0);
+  // Quantos contatos dão os MQL que faltam: depende da mistura de fontes do plano. Sem nenhuma, só anúncio.
+  const daMistura = somar("contatos") > 0 ? somar("mqls") / somar("contatos") : q("anuncios");
+  const contatosNecessarios =
+    mqlsNecessarios === null
+      ? null
+      : faltaMql! > 1e-9
+        ? (contatosHoje ?? 0) + paraCima(faltaMql! / daMistura)
+        : paraCima((100 * mqlsNecessarios) / mqlUsada);
+  const mqlDaMeta = Math.min(
+    100,
+    contatosNecessarios ? (100 * mqlsNecessarios!) / contatosNecessarios : 100 * daMistura,
+  );
+  const ponte = montarPonte({ foco, vendas, alvo, conv, convHoje, contatosHoje, dose, rende });
   const semCobrir = ponte.find((d) => d.tipo === "falta")?.vendas ?? 0;
 
-  const custoDoCliente = Math.round((100 * cpl) / conv);
+  const custoDoCliente = Math.round((100 * cpl) / rende("anuncios"));
   const margem = n.margem.valor!;
   const [comercial, taxaDeEntrada] = [numero(r.K26) ?? 0, numero(r.K27) ?? 0];
   // Os clientes que o plano traz com todas as fontes, dentro do que a empresa recebe.
-  const doPlano =
-    (((contatosHoje ?? 0) + origens.reduce((a, o) => a + o.contatos, 0)) * conv) / 100;
+  const doPlano = ((mqlsHoje + somar("mqls")) * fechamento) / 100;
   const lucro = lucroPorCliente({
     ticket,
     margem,
     mensal,
     fica: n.fica.valor,
     entrada: taxaDeEntrada,
-    verba,
+    verba: verba + origens.reduce((a, o) => a + (o.id === "anuncios" ? 0 : o.custoCents), 0),
     comercial,
     clientes: Math.min(doPlano, entrada.capacidade ?? Infinity),
   });
@@ -767,8 +811,9 @@ export function calcularCaminho(
           novos: vendas || (alvo ?? 0),
           capacidade: entrada.capacidade,
           contatos: vendas ? (contatosHoje ?? 0) : (contatosNecessarios ?? 0),
-          conversao: vendas ? convHoje : conv,
-          custoPorContato: cpl,
+          conversao: vendas ? convHoje : (mqlDaMeta * fechamento) / 100,
+          // Quantos contatos de anúncio valem um dos que já chegam.
+          custoPorContato: (cpl * (vendas ? mqlUsada : mqlDaMeta)) / (100 * q("anuncios")),
           resposta: funil?.resposta ?? null,
           comparecimento: funil?.comparecimento ?? null,
           escrevem: funil?.escrevem ?? 0,
@@ -777,14 +822,14 @@ export function calcularCaminho(
         });
   const faltaMedir = numerosQueFaltam(r, n, foco);
 
-  const contatosDoPlano =
-    (contatosHoje ?? 0) +
-    contatosDeAnuncio +
-    (quente.contatos ?? 0) +
-    (fria.contatos ?? 0) +
-    conteudo;
-  const convNecessaria =
-    alvo !== null && contatosDoPlano > 0 ? Math.ceil((100 * alvo) / contatosDoPlano) : null;
+  const mqlsDoPlano =
+    mqlsHoje +
+    contatosDeAnuncio * q("anuncios") +
+    (quente.contatos ?? 0) * q("conhecidos") +
+    (fria.contatos ?? 0) * q("fria") +
+    conteudo * q("conteudo");
+  const fecharia =
+    alvo !== null && mqlsDoPlano > 0 ? Math.ceil((100 * alvo) / mqlsDoPlano - 1e-9) : null;
   const arredondar50 = (c: number) => Math.ceil(c / 5_000) * 5_000;
 
   const semTarefas: SemTarefas = {
@@ -796,7 +841,8 @@ export function calcularCaminho(
       conv,
       contatosHoje,
       contatosNecessarios,
-      mql: mqlUsada,
+      mql: mqlDaMeta,
+      fechamento,
       plano,
     }),
     plano,
@@ -807,18 +853,20 @@ export function calcularCaminho(
     capacidade: capacidadePorMes(r),
     contatosHoje,
     alvo,
+    mqlsNecessarios,
     contatosNecessarios,
+    mqlDaMeta,
     conversaoUsada: conv,
     mqlUsada,
-    fechamentoUsado: Math.min(100, (100 * conv) / mqlUsada),
+    fechamentoUsado: fechamento,
     custoUsadoCents: cpl,
     ponte,
     depois:
-      foco === "validar" && alvo !== null && contatosNecessarios !== null
+      foco === "validar" && alvo !== null && mqlsNecessarios !== null
         ? {
             vendas: alvo,
-            contatos: contatosNecessarios,
-            verbaCents: arredondar50(contatosNecessarios * cpl),
+            contatos: paraCima(mqlsNecessarios / q("anuncios")),
+            verbaCents: arredondar50(paraCima(mqlsNecessarios / q("anuncios")) * cpl),
           }
         : null,
     verbaNovaCents: podeAnunciar ? verbaNova : 0,
@@ -829,8 +877,10 @@ export function calcularCaminho(
       foco === "leads" && semCobrir > 0
         ? {
             faltam: semCobrir,
-            verbaCents: arredondar50(verba + Math.ceil((100 * semCobrir) / conv) * cpl),
-            conversao: convNecessaria !== null && convNecessaria <= 100 ? convNecessaria : null,
+            verbaCents: arredondar50(
+              verba + Math.ceil((100 * semCobrir) / rende("anuncios")) * cpl,
+            ),
+            fechamento: fecharia !== null && fecharia <= 100 ? fecharia : null,
           }
         : null,
     prejuizo:
@@ -866,6 +916,7 @@ interface Doses {
   /** A fonte está no plano: pela regra do foco ou porque a pessoa definiu. */
   liga: { quente: boolean; fria: boolean; conteudo: boolean };
   friaVale: boolean;
+  /** Contatos por mês que faltam, se todos viessem de anúncio. */
   faltaContatos: number | null;
   cpl: number;
 }
@@ -879,7 +930,9 @@ function motivoDoFoco(
     conv: number;
     contatosHoje: number | null;
     contatosNecessarios: number | null;
+    /** % dos contatos da meta que são MQL, e % dos MQL que fecham. */
     mql: number;
+    fechamento: number;
     plano: PlanoDaMeta | null;
   },
 ): string {
@@ -930,8 +983,8 @@ function motivoDoFoco(
             : `A meta pede ${plural(c.alvo, "venda", "vendas")} por mês.`;
         const taxa =
           c.mql < 100
-            ? `${umaCasa(c.mql)}% de contatos bons e ${umaCasa((100 * c.conv) / c.mql)}% deles fechando`
-            : `${umaCasa(c.conv)}% de conversão`;
+            ? `${umaCasa(c.mql)}% de contatos bons e ${umaCasa(c.fechamento)}% deles fechando`
+            : `${umaCasa(c.fechamento)}% de conversão`;
         return `${pede} Com ${taxa}, isso exige ${inteiroBR(c.contatosNecessarios)} contatos por mês, ${chegam}.`;
       }
       return marcadas(r.E5).includes("leads")
@@ -982,6 +1035,8 @@ function montarPonte(p: {
   convHoje: number;
   contatosHoje: number | null;
   dose: Doses;
+  /** De 100 contatos da fonte, quantos viram venda. */
+  rende: (id: IdDaFonte) => number;
 }): DegrauDaPonte[] {
   if (p.foco === "validar" || p.alvo === null) return [];
   const hoje = Math.round(p.vendas ?? 0);
@@ -1010,11 +1065,12 @@ function montarPonte(p: {
         : ((p.contatosHoje ?? 0) * (p.conv - p.convHoje)) / 100,
     );
   }
-  if (p.foco === "leads") ganho("anuncios", "Anúncios", (p.dose.contatosDeAnuncio * p.conv) / 100);
+  if (p.foco === "leads")
+    ganho("anuncios", "Anúncios", (p.dose.contatosDeAnuncio * p.rende("anuncios")) / 100);
   // Fora do foco em contatos estas valem zero, a não ser que a pessoa tenha definido um número.
-  ganho("conhecidos", "Conhecidos", ((p.dose.quente.contatos ?? 0) * p.conv) / 100);
-  ganho("fria", "Prospecção", ((p.dose.fria.contatos ?? 0) * p.conv) / 100);
-  ganho("conteudo", "Conteúdo", (p.dose.conteudo * p.conv) / 100);
+  ganho("conhecidos", "Conhecidos", ((p.dose.quente.contatos ?? 0) * p.rende("conhecidos")) / 100);
+  ganho("fria", "Prospecção", ((p.dose.fria.contatos ?? 0) * p.rende("fria")) / 100);
+  ganho("conteudo", "Conteúdo", (p.dose.conteudo * p.rende("conteudo")) / 100);
   // Diferença de arredondamento de uma venda não é "o que falta".
   if (p.alvo - soma > (p.foco === "leads" ? 1 : 0))
     degraus.push({ id: "falta", nome: "Ainda sem fonte", vendas: p.alvo - soma, tipo: "falta" });

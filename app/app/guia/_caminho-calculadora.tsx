@@ -30,7 +30,13 @@ import {
   type Medida,
   type OrigemDosContatos,
 } from "@/lib/guia/caminho";
-import { mesesEmTexto, ritmoParaOPrazo, type MesDaMeta } from "@/lib/guia/meta";
+import {
+  PERGUNTA_DA_QUALIDADE,
+  PERGUNTA_DO_CUSTO,
+  mesesEmTexto,
+  ritmoParaOPrazo,
+  type MesDaMeta,
+} from "@/lib/guia/meta";
 import { respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
 import { BASE_DA_COR } from "@/lib/motor/cores";
 import {
@@ -567,17 +573,8 @@ function HojeEMeta({
           aoMudar={(K14) => mudar({ K14 })}
         />,
       ),
-      meta: (
-        <CampoDeNumero
-          id="alvo-mql"
-          rotulo="De 100 contatos, quantos são MQL, na meta"
-          valor={c.mqlUsada}
-          casas={1}
-          teto={100}
-          sufixo="%"
-          aoMudar={(K19) => mudar({ K19: K19 || null })}
-        />
-      ),
+      // Cada fonte tem a sua taxa (passo 3): aqui está a média do plano.
+      meta: <Calculado>{conta.mqls === null ? "—" : pctBR(c.mqlDaMeta)}</Calculado>,
       notaDaMeta: conta.mqls === null ? null : `${numeroBR(conta.mqls)} MQL`,
     },
     {
@@ -595,7 +592,7 @@ function HojeEMeta({
           aoMudar={(K20) => mudar({ K20: K20 || null })}
         />
       ),
-      notaDaMeta: `${pctBR(c.conversaoUsada)} de todos`,
+      notaDaMeta: `${pctBR((c.fechamentoUsado * c.mqlDaMeta) / 100)} de todos`,
     },
     {
       ...hoje(
@@ -743,8 +740,54 @@ const VISUAL = {
   fria: { cor: BASE_DA_COR.orange, Icone: Phone, curto: "Prospecção" },
 } as const;
 
-const LINHA =
-  "grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-3 gap-y-1 py-3 @3xl:grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1.4fr)] @3xl:gap-x-5";
+const COLUNAS = "@3xl:grid-cols-[minmax(0,1fr)_5.5rem_6rem_8.5rem_5.5rem] @3xl:gap-x-3";
+
+/** Uma fonte: no computador, uma linha da tabela; no celular, o nome em cima e os campos em dupla. */
+function LinhaDaFonte({
+  nome,
+  nota,
+  contatos,
+  qualidade,
+  custo,
+  mqls,
+  total = false,
+}: {
+  nome: ReactNode;
+  nota: ReactNode;
+  contatos: ReactNode;
+  qualidade: ReactNode;
+  custo: ReactNode;
+  mqls: ReactNode;
+  /** A linha da soma não tem ícone: a nota alinha com o nome. */
+  total?: boolean;
+}) {
+  const campos: Array<[string, ReactNode]> = [
+    ["Contatos", contatos],
+    ["São MQL", qualidade],
+    ["Custo por mês", custo],
+    ["MQL por mês", mqls],
+  ];
+  return (
+    <li className={cn("grid grid-cols-1 items-center gap-3 py-4", COLUNAS)}>
+      <div className="grid min-w-0 gap-1">
+        {nome}
+        <span className={cn("text-sm leading-snug text-muted-foreground", !total && "@3xl:pl-12")}>
+          {nota}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3 @3xl:contents">
+        {campos.map(([rotulo, campo]) => (
+          <div key={rotulo} className="grid min-w-0 gap-1">
+            <span aria-hidden className="text-sm text-muted-foreground @3xl:hidden">
+              {rotulo}
+            </span>
+            {campo}
+          </div>
+        ))}
+      </div>
+    </li>
+  );
+}
 
 function Fontes({
   c,
@@ -759,8 +802,9 @@ function Fontes({
 }) {
   const chegam = c.contatosHoje ?? 0;
   const minimo = hipotese(simuladas, "X1");
-  const alvo = conta.contatos ?? 0;
-  const base = Math.max(alvo, conta.total, 1);
+  const alvo = conta.mqls ?? 0;
+  const base = Math.max(alvo, conta.totalMqls, 0.1);
+  const estimadas = c.origens.some((o) => !respondida(simuladas[PERGUNTA_DA_QUALIDADE[o.id]]));
   const esforco = (o: OrigemDosContatos): string => {
     if (o.id === "anuncios")
       return conta.verba > 0 && conta.verba < minimo
@@ -770,9 +814,12 @@ function Fontes({
           : `${reaisBR(conta.verba)} por mês ÷ ${reaisBR(c.custoUsadoCents)} por contato.`;
     if (o.id === "conteudo")
       return o.contatos > 0
-        ? "4 vídeos por mês. Demora alguns meses para render."
+        ? "4 vídeos por mês. Chega qualificado, mas demora alguns meses."
         : "Demora a render: escreva um número quando contar com ele.";
-    if (!o.porDia) return "Fora do plano por enquanto.";
+    if (!o.porDia)
+      return o.id === "fria"
+        ? "Contato frio: precisa ser aquecido antes de comprar."
+        : "Contato morno: já confia, mas nem sempre precisa.";
     const oQue = o.id === "fria" ? "abordagens" : "mensagens";
     return `${numeroBR(o.porDia)} ${oQue} por dia útil, com ${pctBR(o.taxa!)} virando contato.${
       o.porDia > TETO_POR_DIA ? ` Acima de ${TETO_POR_DIA} é difícil sustentar.` : ""
@@ -806,8 +853,8 @@ function Fontes({
             className={CAMPO}
           />
         </Rotulado>
-        <Rotulado nome="Contatos da meta" nota="Por mês">
-          <Calculado forte>{conta.contatos === null ? "—" : numeroBR(conta.contatos)}</Calculado>
+        <Rotulado nome="MQL da meta" nota="Bons, por mês">
+          <Calculado forte>{conta.mqls === null ? "—" : numeroBR(conta.mqls)}</Calculado>
         </Rotulado>
         <Rotulado nome="Só com anúncio" nota="Para cobrir tudo">
           <Calculado>
@@ -821,8 +868,8 @@ function Fontes({
           <div className="border-b py-4">
             <div aria-hidden className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-secondary">
               {[
-                { id: "hoje", n: chegam, cor: "var(--color-muted-foreground)" },
-                ...c.origens.map((o) => ({ id: o.id, n: o.contatos, cor: VISUAL[o.id].cor })),
+                { id: "hoje", n: conta.mqlsHoje, cor: "var(--color-muted-foreground)" },
+                ...c.origens.map((o) => ({ id: o.id, n: o.mqls, cor: VISUAL[o.id].cor })),
               ]
                 .filter((x) => x.n > 0)
                 .map((x) => (
@@ -834,64 +881,147 @@ function Fontes({
             </div>
           </div>
         ) : null}
+        <div
+          aria-hidden
+          className={cn("hidden border-b py-3 text-sm text-muted-foreground @3xl:grid", COLUNAS)}
+        >
+          <span>Fonte</span>
+          <span>Contatos</span>
+          <span>São MQL</span>
+          <span>Custo por mês</span>
+          <span>MQL</span>
+        </div>
         <ul className="divide-y">
-          <li className={LINHA}>
-            <NomeDaFonte cor="var(--color-muted-foreground)" Icone={CheckCircle}>
-              Já chegam hoje
-            </NomeDaFonte>
-            <Calculado>{c.contatosHoje === null ? "—" : numeroBR(chegam)}</Calculado>
-            <Esforco>
-              {c.contatosHoje === null
-                ? "Preencha os contatos de hoje no passo 2."
-                : "Sem fazer nada a mais."}
-            </Esforco>
-          </li>
-          {c.origens.map((o) => (
-            <li key={o.id} className={LINHA}>
-              <NomeDaFonte cor={VISUAL[o.id].cor} Icone={VISUAL[o.id].Icone}>
-                {o.nome}
+          <LinhaDaFonte
+            nome={
+              <NomeDaFonte cor="var(--color-muted-foreground)" Icone={CheckCircle}>
+                Já chegam hoje
               </NomeDaFonte>
-              <CampoDeNumero
-                id={`fonte-${o.id}`}
-                rotulo={`Contatos por mês de ${o.nome.toLowerCase()}`}
-                valor={o.contatos}
-                aoMudar={(v) => mudar(definirOrigem(c, o.id, v))}
-              />
-              <Esforco>
-                {esforco(o)}
-                {o.definida ? (
-                  <button
-                    type="button"
-                    onClick={() => mudar(definirOrigem(c, o.id, null))}
-                    className="-my-2 ml-1 inline-flex min-h-11 items-center gap-1 px-1 font-semibold whitespace-nowrap text-primary"
-                  >
-                    <ArrowCounterClockwise size={16} aria-hidden />
-                    Voltar à sugestão
-                  </button>
-                ) : o.id !== "anuncios" && o.contatos > 0 ? (
-                  <b className="font-semibold text-foreground"> Sugestão do app.</b>
-                ) : null}
-              </Esforco>
-            </li>
+            }
+            nota={
+              c.contatosHoje === null
+                ? "Preencha os contatos de hoje no passo 2."
+                : "Sem fazer nada a mais."
+            }
+            contatos={<Calculado>{c.contatosHoje === null ? "—" : numeroBR(chegam)}</Calculado>}
+            qualidade={
+              chegam > 0 ? (
+                <CampoDeNumero
+                  id="qualidade-hoje"
+                  rotulo="De 100 contatos que já chegam, quantos são MQL"
+                  valor={c.mqlUsada}
+                  casas={1}
+                  teto={100}
+                  sufixo="%"
+                  aoMudar={(K19) => mudar({ K19: K19 || null })}
+                />
+              ) : (
+                <Calculado>—</Calculado>
+              )
+            }
+            custo={<Calculado>{reaisBR(c.gastoAtualCents)}</Calculado>}
+            mqls={<Calculado>{numeroBR(conta.mqlsHoje, 1)}</Calculado>}
+          />
+          {c.origens.map((o) => (
+            <LinhaDaFonte
+              key={o.id}
+              nome={
+                <NomeDaFonte cor={VISUAL[o.id].cor} Icone={VISUAL[o.id].Icone}>
+                  {o.nome}
+                </NomeDaFonte>
+              }
+              nota={
+                <>
+                  {esforco(o)}
+                  {o.custoCents > 0 && o.mqls > 0
+                    ? ` Cada MQL sai por ${reaisBR(o.custoCents / o.mqls)}.`
+                    : ""}
+                  {o.definida ? (
+                    <button
+                      type="button"
+                      onClick={() => mudar(definirOrigem(c, o.id, null))}
+                      className="-my-2 ml-1 inline-flex min-h-11 items-center gap-1 px-1 font-semibold whitespace-nowrap text-primary"
+                    >
+                      <ArrowCounterClockwise size={16} aria-hidden />
+                      Voltar à sugestão
+                    </button>
+                  ) : o.id !== "anuncios" && o.contatos > 0 ? (
+                    <b className="font-semibold text-foreground"> Sugestão do app.</b>
+                  ) : null}
+                </>
+              }
+              contatos={
+                <CampoDeNumero
+                  id={`fonte-${o.id}`}
+                  rotulo={`Contatos por mês de ${o.nome.toLowerCase()}`}
+                  valor={o.contatos}
+                  aoMudar={(v) => mudar(definirOrigem(c, o.id, v))}
+                />
+              }
+              qualidade={
+                <CampoDeNumero
+                  id={`qualidade-${o.id}`}
+                  rotulo={`De 100 contatos de ${o.nome.toLowerCase()}, quantos são MQL`}
+                  valor={o.qualidade}
+                  casas={1}
+                  teto={100}
+                  sufixo="%"
+                  aoMudar={(v) => mudar({ [PERGUNTA_DA_QUALIDADE[o.id]]: v || null })}
+                />
+              }
+              custo={
+                o.id === "anuncios" ? (
+                  <Calculado>{reaisBR(o.custoCents)}</Calculado>
+                ) : (
+                  <CampoDeCentavos
+                    id={`custo-${o.id}`}
+                    aria-label={`Custo por mês de ${o.nome.toLowerCase()}`}
+                    centavos={o.custoCents || null}
+                    aoMudar={(v) =>
+                      mudar({
+                        [PERGUNTA_DO_CUSTO[o.id as keyof typeof PERGUNTA_DO_CUSTO]]: v || null,
+                      })
+                    }
+                    placeholder="R$ 0,00"
+                    className={CAMPO}
+                  />
+                )
+              }
+              mqls={<Calculado>{numeroBR(o.mqls, 1)}</Calculado>}
+            />
           ))}
-          <li className={LINHA}>
-            <span className="text-base font-bold">Total por mês</span>
-            <Calculado forte>{numeroBR(conta.total)}</Calculado>
-            <Esforco>
-              {conta.contatos === null
+          <LinhaDaFonte
+            total
+            nome={<span className="text-base font-bold">Total por mês</span>}
+            nota={
+              conta.mqls === null
                 ? "Falta a meta ou o ticket para dizer quantos precisa."
                 : conta.faltam > 0
-                  ? `Faltam ${plural(conta.faltam, "contato", "contatos")} para os ${numeroBR(alvo)} da meta.`
-                  : `Cobre os ${numeroBR(alvo)} da meta.`}
-            </Esforco>
-          </li>
+                  ? `Faltam ${numeroBR(conta.faltam)} MQL para os ${numeroBR(alvo)} da meta.`
+                  : `Cobre os ${numeroBR(alvo)} MQL da meta.`
+            }
+            contatos={<Calculado forte>{numeroBR(conta.total)}</Calculado>}
+            qualidade={
+              <Calculado forte>
+                {conta.total > 0 ? pctBR((100 * conta.totalMqls) / conta.total) : "—"}
+              </Calculado>
+            }
+            custo={<Calculado forte>{reaisBR(conta.custo)}</Calculado>}
+            mqls={<Calculado forte>{numeroBR(conta.totalMqls, 1)}</Calculado>}
+          />
         </ul>
+        {estimadas ? (
+          <p className="border-t py-4 text-sm leading-snug text-muted-foreground">
+            A % de MQL começa com uma estimativa para cada fonte. Troque pela de cada empresa:
+            anúncio com formulário que qualifica chega perto de 100%.
+          </p>
+        ) : null}
       </div>
 
       {conta.faltam > 0 ? (
         <div className="grid gap-3 rounded-2xl bg-warning-bg p-4 sm:p-5">
           <p className="text-base font-semibold text-warning-fg">
-            Faltam {plural(conta.faltam, "contato", "contatos")} por mês. Completar com:
+            Faltam {numeroBR(conta.faltam)} MQL por mês. Completar com:
           </p>
           <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
             {c.origens.map((o) => {
@@ -940,14 +1070,6 @@ function NomeDaFonte({
       >
         <Icone size={18} weight="fill" aria-hidden />
       </span>
-      {children}
-    </span>
-  );
-}
-
-function Esforco({ children }: { children: ReactNode }) {
-  return (
-    <span className="col-span-2 text-sm leading-snug text-muted-foreground @3xl:col-span-1">
       {children}
     </span>
   );
@@ -1012,7 +1134,11 @@ function Decisao({
   const numeros = [
     ["Faturamento", p ? reaisBR(c.entrada.meta!) : "—", "por mês"],
     ["Prazo", tudo ? quando(tudo, c.mensal) : "—", "com todas as fontes"],
-    ["Contatos", conta.contatos === null ? "—" : numeroBR(conta.contatos), "por mês"],
+    [
+      "Contatos",
+      conta.contatos === null ? "—" : numeroBR(conta.contatos),
+      conta.mqls === null ? "por mês" : `por mês, ${numeroBR(conta.mqls)} MQL`,
+    ],
     ["Investimento", reaisBR(conta.verba), "por mês, em anúncio"],
   ];
   const daOficial = oficial?.plano ? contaDaMeta(oficial) : null;
@@ -1029,7 +1155,7 @@ function Decisao({
           {!p
             ? "Falta a meta ou o ticket."
             : conta.faltam > 0
-              ? `Ainda faltam ${plural(conta.faltam, "contato", "contatos")} por mês sem fonte.`
+              ? `Ainda faltam ${numeroBR(conta.faltam)} MQL por mês sem fonte.`
               : conta.repor
                 ? `As fontes cobrem o plano. Depois de chegar lá, bastam cerca de ${numeroBR(conta.repor.contatos)} contatos por mês para repor quem sai.`
                 : "As fontes cobrem o plano."}

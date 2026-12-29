@@ -561,7 +561,8 @@ export const HIPOTESES: readonly PerguntaDaFase0[] = [
 
 /**
  * O que se define na CONTA DA META (aba Caminho) e não se pergunta ao cliente: de onde saem os números de
- * hoje, as taxas que a meta oficial combinou, quantos contatos cada fonte deve trazer e os custos do lucro.
+ * hoje, as taxas que a meta oficial combinou, quantos contatos cada fonte deve trazer,
+ * quantos deles são bons, quanto ela custa e os custos do lucro.
  */
 export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K17", "caminho", "escolha", "De onde saem os números de hoje", MOLDA, {
@@ -580,6 +581,13 @@ export const DA_CONTA: readonly PerguntaDaFase0[] = [
   q("K28", "caminho", "numero", "Dias do primeiro contato até fechar", MOLDA),
   q("K29", "caminho", "numero", "Meses sem comprar para contar como cliente parado", MOLDA),
   q("K30", "caminho", "texto", "O foco da semana escolhido à mão", MOLDA),
+  q("K31", "caminho", "percentual", "De 100 contatos de anúncio, quantos são MQL (%)", MOLDA),
+  q("K32", "caminho", "percentual", "De 100 contatos de indicação, quantos são MQL (%)", MOLDA),
+  q("K33", "caminho", "percentual", "De 100 contatos de conteúdo, quantos são MQL (%)", MOLDA),
+  q("K34", "caminho", "percentual", "De 100 contatos de prospecção, quantos são MQL (%)", MOLDA),
+  q("K35", "caminho", "dinheiro", "Custo por mês de indicação e conhecidos", MOLDA),
+  q("K36", "caminho", "dinheiro", "Custo por mês de conteúdo", MOLDA),
+  q("K37", "caminho", "dinheiro", "Custo por mês de prospecção ativa", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */
