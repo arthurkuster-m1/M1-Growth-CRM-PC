@@ -549,7 +549,8 @@ async function executarCriacaoDeAgendamento(
       guest_email: input.guest_email || null,
       created_by_kind: autorParaCriacao(ctx.actor),
       created_by_user_id: ctx.actor.type === "user" ? ctx.actor.id : null,
-      source: ctx.actor.type === "user" ? "ui" : "mcp",
+      source:
+        ctx.actor.type === "user" ? "ui" : ctx.actor.type === "public_page" ? "public_page" : "mcp",
     })
     .select("id, starts_at, ends_at, status, time_zone, revision, meeting_state, meeting_url")
     .single();
@@ -1249,6 +1250,7 @@ async function exigeForaDeBloqueio(
 function autorParaCriacao(actor: Actor): string {
   if (actor.type === "user") return "user";
   if (actor.type === "api_token") return "system";
+  if (actor.type === "public_page") return "contact";
   return "ai";
 }
 
@@ -1412,7 +1414,7 @@ async function fecharOLaco(
     reason: `${args.nomeDoTipo} — ${args.atividade}`,
     payload: args.outcome ? { outcome: args.outcome } : {},
     // ⚠️ `sync` não existe no CHECK de `actor_kind`; `autorParaTimeline` mapeia.
-    actorKind: autorParaTimeline(ctx.actor.type),
+    actorKind: autorParaTimeline(ctx.actor.type === "public_page" ? "contact" : ctx.actor.type),
   } as never);
 }
 

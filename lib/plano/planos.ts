@@ -74,6 +74,8 @@ const PAGINAS: readonly string[] = [
 /** Áreas de `/api/v1` abertas no Essencial, com tudo que mora abaixo delas. */
 const APIS: readonly string[] = [
   "agenda",
+  // A página pública de agendamento, que só existe neste plano e tem o próprio portão.
+  "agendar",
   "attendants",
   "audit",
   "auth",

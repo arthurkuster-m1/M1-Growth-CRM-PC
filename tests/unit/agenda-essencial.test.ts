@@ -74,7 +74,7 @@ beforeEach(() => {
 
 describe("status do Essencial", () => {
   it("são cinco palavras simples, com ou sem venda", () => {
-    const nomes = ["pending", "confirmed", "completed", "no_show", "cancelled"].map(
+    const nomes = (["pending", "confirmed", "completed", "no_show", "cancelled"] as const).map(
       (status) => statusDoCompromisso({ status }, true, true).rotulo,
     );
     expect(nomes).toEqual(["Marcado", "Confirmado", "Compareceu", "Faltou", "Cancelado"]);

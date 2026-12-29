@@ -633,6 +633,8 @@ export const AUDIT_ACTIONS = [
   "agenda.profissional_criado",
   "agenda.profissional_alterado",
   "agenda.profissional_removido",
+  // Abrir ou fechar a página pública (`/agendar/<empresa>`) muda quem consegue marcar.
+  "agenda.pagina_publica_alterada",
   // A cobrança de um caso parado. Audita a RODADA que avisou, não cada caso:
   // o que se quer responder depois é "o sistema cobrou?", e uma linha por caso
   // faria do audit log a própria fila.

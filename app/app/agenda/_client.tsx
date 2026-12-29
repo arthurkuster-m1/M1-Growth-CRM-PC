@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { DiasBloqueados } from "@/components/agenda/DiasBloqueados";
+import { CartaoDaPaginaPublica } from "@/components/agenda/essencial/CartaoDaPaginaPublica";
 import { ConfiguracaoDoEssencial } from "@/components/agenda/essencial/ConfiguracaoDoEssencial";
 import { ConfiguracaoDaAgenda } from "./_components/ConfiguracaoDaAgenda";
 import { abrirNovoCompromisso } from "@/lib/agenda/abrir-novo";
@@ -734,7 +735,10 @@ export function AgendaClient({
 
       {essencial && podeMarcar ? (
         podeGerenciarEquipe ? (
-          <ConfiguracaoDoEssencial aberta={!tipo} />
+          <>
+            <CartaoDaPaginaPublica />
+            <ConfiguracaoDoEssencial aberta={!tipo} />
+          </>
         ) : (
           <DiasBloqueados podeEditar />
         )
