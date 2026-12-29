@@ -7,7 +7,7 @@ import {
   OBRIGATORIAS,
   PERGUNTAS,
   PRINCIPAIS,
-  alvoDoPeriodo,
+  ticketDoCarroChefe,
   arrumarLink,
   contextoDasRespostas,
   faltandoParaLiberar,
@@ -234,39 +234,6 @@ describe("contexto da trilha vindo das respostas", () => {
   });
 });
 
-describe("o alvo do período (com o CAC certo)", () => {
-  const base: RespostasDaFase0 = {
-    K5: { valor: 10_000_000 }, // R$ 100 mil em 90 dias
-    G6: { valor: 200_000 }, // ticket R$ 2 mil
-    K6: { valor: 5 }, // 5% dos leads viram venda
-    K7: { valor: 2_000 }, // CPL R$ 20
-  };
-
-  it("CAC = CPL ÷ conversão, não vezes: R$ 20 com 5% dá R$ 400", () => {
-    expect(alvoDoPeriodo(base).cacCents).toBe(40_000);
-  });
-
-  it("meta ÷ ticket = vendas; vendas ÷ conversão = leads; leads × CPL = investimento", () => {
-    const a = alvoDoPeriodo(base);
-    expect(a.vendasNecessarias).toBe(50);
-    expect(a.leadsNecessarios).toBe(1000);
-    expect(a.investimentoNecessarioCents).toBe(2_000_000); // R$ 20 mil
-  });
-
-  it("dado faltando deixa nulo só o que depende dele", () => {
-    const a = alvoDoPeriodo({ K5: base.K5!, G6: base.G6! });
-    expect(a.vendasNecessarias).toBe(50);
-    expect(a.leadsNecessarios).toBeNull();
-    expect(a.cacCents).toBeNull();
-  });
-
-  it("conversão zero não divide por zero", () => {
-    const a = alvoDoPeriodo({ ...base, K6: { valor: 0 } });
-    expect(a.cacCents).toBeNull();
-    expect(a.leadsNecessarios).toBeNull();
-  });
-});
-
 describe("canais que a empresa não tem", () => {
   it("'quer' e 'nao' valem nos canais, e só neles", () => {
     expect(limparResposta(p("A4d"), { naoTem: "nao" })).toEqual({ naoTem: "nao" });
@@ -310,9 +277,9 @@ describe("produtos (P1)", () => {
   });
 
   it("sem ticket médio, vale o preço do carro-chefe", () => {
-    const base: RespostasDaFase0 = { K5: { valor: 1_500_000 }, P1: { valor: [outro, item] } };
-    expect(alvoDoPeriodo(base).vendasNecessarias).toBe(100);
-    expect(alvoDoPeriodo({ ...base, G6: { valor: 30_000 } }).vendasNecessarias).toBe(50);
+    const base: RespostasDaFase0 = { P1: { valor: [outro, item] } };
+    expect(ticketDoCarroChefe(base)).toBe(15_000);
+    expect(ticketDoCarroChefe({ ...base, G6: { valor: 30_000 } })).toBe(30_000);
   });
 
   it("vira linhas que a importação do app aceita", () => {

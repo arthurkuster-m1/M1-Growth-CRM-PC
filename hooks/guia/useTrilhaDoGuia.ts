@@ -4,13 +4,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { apiClient } from "@/lib/api/client";
 import { aplicarCatalogo, restaurarCatalogoBase, type AcaoDaTrilha } from "@/lib/guia/trilha";
-import {
-  alvoDoPeriodo,
-  faltandoParaLiberar,
-  type AlvoDoPeriodo,
-  type NaoTem,
-  type RespostasDaFase0,
-} from "@/lib/guia/onboarding";
+import { faltandoParaLiberar, type NaoTem, type RespostasDaFase0 } from "@/lib/guia/onboarding";
+import { alvoDoPeriodo, type AlvoDoPeriodo } from "@/lib/guia/meta";
 import type { AjusteDaTarefa, AjustesPorAcao } from "@/lib/guia/ajustes-da-tarefa";
 import type { Tarefa } from "@/lib/tarefas/tipos";
 

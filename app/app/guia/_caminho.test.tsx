@@ -32,7 +32,7 @@ const EMPRESA = {
   G0b: v(12),
   G0c: v(13),
   G6: v(50_000),
-  K5: v(4_500_000),
+  K11: v(1_500_000),
   K6: v(20),
   K7: v(2_500),
   K9: v(100_000),
@@ -88,20 +88,28 @@ describe("CaminhoDoGuia", () => {
     expect(screen.getByRole("region", { name: "Tarefas do Guia" })).toBeInTheDocument();
   });
 
-  it("mostra o foco e a conta de hoje contra a meta", async () => {
+  it("mostra o foco, a meta combinada e a conta de hoje contra a meta", async () => {
     montar(trilha(EMPRESA));
     const foco = await screen.findByRole("region", { name: "Foco agora" });
     expect(within(foco).getByText("De hoje até a meta")).toBeInTheDocument();
-    const conta = screen.getByRole("region", { name: "A conta" });
-    expect(within(conta).getByRole("button", { name: /Contatos: 60/ })).toBeInTheDocument();
-    expect(within(conta).getByRole("button", { name: /Conversão: 20%/ })).toBeInTheDocument();
+    expect(within(foco).getByText("Meta: R$ 15.000 por mês")).toBeInTheDocument();
+    const conta = screen.getByRole("region", { name: "A conta da meta" });
+    expect(within(conta).getByLabelText("Meta de faturamento")).toHaveDisplayValue(/15\.000,00/);
+    expect(
+      within(conta).getByRole("button", { name: /Contatos por mês, hoje: 60/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(conta).getByRole("button", { name: /MQL que fecham, hoje: 20%/ }),
+    ).toBeInTheDocument();
+    // uma calculadora só
+    expect(screen.queryByRole("region", { name: "Calculadora" })).not.toBeInTheDocument();
   });
 
   it("diz o que a empresa não mede e abre a pergunta certa", async () => {
     const user = userEvent.setup();
     montar(trilha({ C6: v("vende"), K9: v(100_000) } as RespostasDaFase0));
-    const conta = await screen.findByRole("region", { name: "A conta" });
-    expect(within(conta).getByText(/A empresa não sabe \d+ números/)).toBeInTheDocument();
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    await user.click(within(conta).getByRole("button", { name: /A empresa não sabe \d+ números/ }));
     await user.click(within(conta).getByRole("button", { name: "Informar ticket médio" }));
     expect(await screen.findByRole("dialog", { name: "Informar um número" })).toBeInTheDocument();
   });
@@ -161,41 +169,63 @@ describe("CaminhoDoGuia", () => {
     expect(within(popup).queryByRole("checkbox", { name: titulo })).not.toBeInTheDocument();
   });
 
-  it("empresa zerada: a conta mostra zero e a calculadora abre num exemplo que vende", async () => {
+  it("empresa zerada: hoje é zero, e a conta pede só a meta e o ticket", async () => {
     montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
-    const conta = await screen.findByRole("region", { name: "A conta" });
-    expect(within(conta).getByRole("button", { name: /Contatos: 0/ })).toBeInTheDocument();
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    expect(
+      within(conta).getByRole("button", { name: /Contatos por mês, hoje: 0/ }),
+    ).toBeInTheDocument();
     expect(within(conta).getByText("Falta combinar 2 números")).toBeInTheDocument();
-    const calc = screen.getByRole("region", { name: "Calculadora" });
-    expect(within(calc).getAllByText("Hipótese").length).toBeGreaterThan(0);
-    expect(within(calc).queryByText("R$ 0")).not.toBeInTheDocument();
-    expect(calc.textContent).not.toMatch(/NaN|Infinity/);
+    expect(within(conta).getByText("Falta a meta ou o ticket")).toBeInTheDocument();
+    expect(conta.textContent).not.toMatch(/NaN|Infinity|undefined/);
   });
 
-  it("escreve um ticket suposto na calculadora e leva tudo de uma vez para o plano", async () => {
+  it("o exemplo do Arthur: 15 mil, 1.500 por mês, 2 clientes dão 5 meses; 5 clientes, 2; e salva tudo junto", async () => {
     const user = userEvent.setup();
     api.put.mockResolvedValue({ data: {} });
     montar(trilha({ C6: v("ideia") } as RespostasDaFase0));
-    const calc = await screen.findByRole("region", { name: "Calculadora" });
-    const ticket = within(calc).getByLabelText(/^Ticket médio(?!.*arrastar)/);
-    await user.clear(ticket);
-    await user.type(ticket, "800");
-    await user.type(within(calc).getByLabelText(/^Meta de faturamento/), "8000");
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    const campo = (nome: string) => within(conta).getByLabelText(nome);
+    await user.type(campo("Meta de faturamento"), "15000");
+    await user.type(campo("Ticket médio na meta"), "1500");
+    await user.click(within(conta).getByRole("button", { name: "Todo mês" }));
+    await user.type(campo("Clientes novos"), "2");
+    expect(within(conta).getByText("Você chega em 5 meses")).toBeInTheDocument();
+    await user.clear(campo("Clientes novos"));
+    await user.type(campo("Clientes novos"), "5");
+    expect(within(conta).getByText("Você chega em 2 meses")).toBeInTheDocument();
+    // o caminho contrário: escolher o prazo muda o ritmo
+    await user.clear(campo("Prazo em meses"));
+    await user.type(campo("Prazo em meses"), "5");
+    expect(campo("Clientes novos")).toHaveValue("2");
+    // e a mesma venda, paga uma vez só, não promete prazo
+    await user.click(within(conta).getByRole("button", { name: "Uma vez" }));
+    expect(within(conta).getByText("A meta não cabe")).toBeInTheDocument();
+    await user.click(within(conta).getByRole("button", { name: "Todo mês" }));
     expect(api.put).not.toHaveBeenCalled();
-    await user.click(within(calc).getByRole("button", { name: /Usar no plano/ }));
+    await user.click(within(conta).getByRole("button", { name: "Salvar no plano" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
-    expect(JSON.stringify(api.put.mock.calls[0]![1])).toMatch(/"X7":\{"valor":80000\}/);
-    expect(JSON.stringify(api.put.mock.calls[0]![1])).toMatch(/"X8":\{"valor":800000\}/);
+    const enviado = JSON.stringify(api.put.mock.calls[0]![1]);
+    for (const x of [
+      '"K11":{"valor":1500000}',
+      '"K12":{"valor":2}',
+      '"K13":{"valor":"mensal"}',
+      '"X7":{"valor":150000}',
+    ])
+      expect(enviado).toContain(x);
   });
 
-  it("a calculadora mexe no resultado sem gravar nada", async () => {
+  it("mexer no que a empresa já mediu é só simulação, e Voltar desfaz", async () => {
     const user = userEvent.setup();
     montar(trilha(EMPRESA));
-    const calc = await screen.findByRole("region", { name: "Calculadora" });
-    await user.click(within(calc).getByRole("button", { name: "Como está hoje" }));
-    expect(within(calc).getByText("É o resultado de hoje.")).toBeInTheDocument();
-    expect(api.post).not.toHaveBeenCalled();
-    expect(api.put).not.toHaveBeenCalled();
-    expect(api.patch).not.toHaveBeenCalled();
+    const conta = await screen.findByRole("region", { name: "A conta da meta" });
+    const ticket = within(conta).getByLabelText("Ticket médio na meta");
+    await user.clear(ticket);
+    await user.type(ticket, "1000");
+    expect(within(conta).getByText(/Fica só na simulação: o ticket/)).toBeInTheDocument();
+    expect(within(conta).queryByRole("button", { name: "Salvar no plano" })).toBeNull();
+    await user.click(within(conta).getByRole("button", { name: "Voltar" }));
+    expect(within(conta).getByLabelText("Ticket médio na meta")).toHaveDisplayValue(/500,00/);
+    for (const f of [api.post, api.put, api.patch]) expect(f).not.toHaveBeenCalled();
   });
 });

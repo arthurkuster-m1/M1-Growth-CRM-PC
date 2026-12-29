@@ -25,7 +25,7 @@ describe("Raio-X do cliente", () => {
       G3: { valor: "Clareamento a laser" },
       G6: { valor: 150_000 },
       K2: { valor: 12_000_000 },
-      K5: { valor: 6_000_000 },
+      K11: { valor: 6_000_000 },
       K9: { valor: 300_000 },
       I6: { valor: "Medo de passar vergonha ao sorrir" },
       E5: { valor: ["resposta", "noshow"] },

@@ -102,7 +102,11 @@ export function respostasEmMarkdown(respostas: RespostasDaFase0): string {
     });
     if (linhas.length > 0) secoes.push(`**${b.titulo}**\n${linhas.join("\n")}`);
   }
-  const antigas = ANTIGAS.map((p) => linhaDe(p, p.rotulo)).filter((l): l is string => l !== null);
+  // Com a meta nova combinada, as antigas só confundiriam quem lê.
+  const superadas = respondida(respostas.K11) ? ["K5", "X8"] : [];
+  const antigas = ANTIGAS.filter((p) => !superadas.includes(p.id))
+    .map((p) => linhaDe(p, p.rotulo))
+    .filter((l): l is string => l !== null);
   if (antigas.length > 0) secoes.push(`**Respostas de perguntas antigas**\n${antigas.join("\n")}`);
 
   const falta = presencaQueFalta(respostas);

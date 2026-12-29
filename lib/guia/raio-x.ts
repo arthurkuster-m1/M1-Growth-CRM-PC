@@ -16,6 +16,14 @@ import {
   ticketDoCarroChefe,
   type RespostasDaFase0,
 } from "./onboarding";
+import {
+  capacidadePorMes,
+  faturamentoInformado,
+  metaDoMes,
+  pagaTodoMes,
+  planoDaMeta,
+  prazoEmTexto,
+} from "./meta";
 import { produtoEmTexto } from "./respostas-em-texto";
 
 export const CAMPOS_DO_RAIO_X = [
@@ -24,7 +32,7 @@ export const CAMPOS_DO_RAIO_X = [
   { chave: "oferta", rotulo: "Oferta irrecusável" },
   { chave: "ticket", rotulo: "Ticket médio do produto ou serviço" },
   { chave: "faturamento", rotulo: "Faturamento mensal atual" },
-  { chave: "meta", rotulo: "Meta de faturamento (próximos 90 dias)" },
+  { chave: "meta", rotulo: "Meta de faturamento por mês" },
   { chave: "icp", rotulo: "Perfil do cliente ideal (ICP e persona)" },
   { chave: "dor", rotulo: "A dor visceral (o medo das 3 da manhã)" },
   { chave: "objecoes", rotulo: "As 3 maiores objeções do mercado" },
@@ -80,7 +88,17 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
   const chefe = carroChefe(r);
   const produtos = produtosDasRespostas(r).map((p) => produtoEmTexto(p, p === chefe));
   const faturamento12 = numero(r, "K2");
-  const meta = numero(r, "K5");
+  const faturamentoHoje = numero(r, "K15");
+  const meta = metaDoMes(r).valor;
+  const prazo = prazoEmTexto(
+    planoDaMeta({
+      meta,
+      ticket,
+      hoje: pagaTodoMes(r) ? (faturamentoInformado(r) ?? 0) : 0,
+      capacidade: capacidadePorMes(r),
+      mensal: pagaTodoMes(r),
+    }),
+  );
   const investimento = numero(r, "K8");
   const verba = numero(r, "K9");
   const gargalos = rotulos(r, "E5");
@@ -100,10 +118,12 @@ function automaticos(r: RespostasDaFase0): Record<ChaveDoRaioX, string | null> {
     ]),
     ticket: ticket === null ? null : formatCentsBRL(ticket),
     faturamento:
-      faturamento12 === null
-        ? null
-        : `${formatCentsBRL(Math.round(faturamento12 / 12))} por mês (média dos últimos 12 meses)`,
-    meta: meta === null ? null : formatCentsBRL(meta),
+      faturamentoHoje !== null
+        ? `${formatCentsBRL(faturamentoHoje)} por mês, hoje`
+        : faturamento12 === null
+          ? null
+          : `${formatCentsBRL(Math.round(faturamento12 / 12))} por mês (média dos últimos 12 meses)`,
+    meta: meta === null ? null : `${formatCentsBRL(meta)} por mês${prazo ? ` (${prazo})` : ""}`,
     icp: juntar([
       linha("Quem é", texto(r, "I1")),
       linha("Gênero", rotulos(r, "I2")[0] ?? null),

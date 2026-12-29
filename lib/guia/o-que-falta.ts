@@ -173,7 +173,7 @@ function tarefasDoCaminho(t: TrilhaParaDossie): string | null {
   const c = calcularCaminho(t.respostas, t.medido ?? NADA_MEDIDO);
   const abertas = c.tarefas.filter((x) => t.tarefas[x.id]?.status !== "done");
   return [
-    `### Caminho para a meta de 90 dias`,
+    `### Caminho para a meta`,
     `- **Foco agora:** ${c.titulo}. ${c.motivo}`,
     ...(c.usaHipotese ? ["- Parte das contas usa hipótese, por falta do número da empresa."] : []),
     ...(c.faltaMedir.length > 0

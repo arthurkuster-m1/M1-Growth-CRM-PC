@@ -324,7 +324,9 @@ describe("modo guia", () => {
       data: { ...vazia, respostas: Object.fromEntries(ate.map((id) => [id, { naoSei: true }])) },
     });
     const { user, janela } = await comecar();
-    expect(within(janela).getByRole("heading", { name: /Quanto faturaram/ })).toBeInTheDocument();
+    expect(
+      within(janela).getByRole("heading", { name: /Quanto a empresa fatura/ }),
+    ).toBeInTheDocument();
     await user.keyboard("abc");
     expect(document.activeElement).toHaveValue("");
     await user.keyboard("{Enter}");

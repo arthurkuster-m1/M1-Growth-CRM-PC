@@ -18,7 +18,7 @@ const clinica: RespostasDaFase0 = {
   G0b: v(12),
   G0c: v(12),
   G6: v(50_000),
-  K5: v(4_500_000),
+  K11: v(1_500_000),
   K6: v(20),
   K7: v(2_500),
   K9: v(100_000),
@@ -82,7 +82,7 @@ describe("foco: gerar contatos", () => {
   it("ticket alto liga a prospecção fria junto com os conhecidos", () => {
     const alto = com({
       G6: v(300_000),
-      K5: v(5_400_000),
+      K11: v(1_800_000),
       G0a: v(2),
       G0b: v(2),
       G0c: v(2),
@@ -95,13 +95,13 @@ describe("foco: gerar contatos", () => {
   });
 
   it("quando nem com tudo ligado fecha, diz quantas vendas faltam e a verba que resolveria", () => {
-    const longe = com({ K5: v(45_000_000) });
+    const longe = com({ K11: v(15_000_000) });
     expect(longe.naoFecha!.faltam).toBeGreaterThan(0);
     expect(longe.naoFecha!.verbaCents).toBeGreaterThan(100_000);
     expect(longe.ponte.at(-1)!.tipo).toBe("falta");
     expect(longe.ponte.reduce((a, d) => a + d.vendas, 0)).toBe(longe.alvo);
     // a verba sugerida, aplicada, fecha a conta
-    const resolvido = com({ K5: v(45_000_000), K9: v(longe.naoFecha!.verbaCents) });
+    const resolvido = com({ K11: v(15_000_000), K9: v(longe.naoFecha!.verbaCents) });
     expect(resolvido.naoFecha).toBeNull();
     expect(fonte(longe, "conhecidos").dose).toBe(`${TETO_POR_DIA} mensagens por dia`);
   });
@@ -160,16 +160,17 @@ describe("quem não mede", () => {
     expect(c.alvo).toBeNull();
     expect(c.usaHipotese).toBe(true);
     expect(c.faltaMedir.map((x) => x.pergunta)).toEqual([
-      "K5",
+      "K11",
       "G6",
       "G0c",
       "K10",
       "K6",
+      "K14",
       "K7",
       "D3b",
     ]);
     expect(ids(c)).toEqual(expect.arrayContaining(["F2.CA.45", "F2.CA.46"]));
-    expect(ids(calcularCaminho(clinica))).not.toContain("F2.CA.45");
+    expect(ids(com({ K14: v(50) }))).not.toContain("F2.CA.45");
   });
 
   it("sem a conversão, o relato decide", () => {
@@ -212,7 +213,7 @@ describe("quem não mede", () => {
     for (const r of [
       {},
       { K9: v(0) },
-      { G6: v(0), K5: v(100) },
+      { G6: v(0), K11: v(33) },
       { K6: v(0), G0a: v(3) },
       { X4: v(0) },
     ]) {
@@ -286,13 +287,13 @@ it("a verba que já roda inteira não é para ligar de novo", () => {
 describe("empresa zerada: nenhum contato e nenhuma venda", () => {
   const CRM_ZERADO = { contatos: 0, vendas: 0, contatosDeAnuncio: 0, gastoCents: 0 };
   const zeros = { G0a: v(0), G0b: v(0), G0c: v(0) };
-  const metas = { G6: v(50_000), K5: v(3_000_000), K9: v(100_000) };
+  const metas = { G6: v(50_000), K11: v(1_000_000), K9: v(100_000) };
 
   it("ideia de negócio: zero é zero, e não 'falta medir'; só pede a meta e o ticket", () => {
     const c = calcularCaminho({ C6: v("ideia") }, CRM_ZERADO);
     expect(c.numeros.vendas).toEqual({ valor: 0, origem: "respondido" });
     expect(c.numeros.contatos).toEqual({ valor: 0, origem: "respondido" });
-    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(["K5", "G6"]);
+    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(["K11", "G6"]);
   });
 
   it("quem valida a oferta já vê o que a meta vai pedir depois", () => {
@@ -340,16 +341,69 @@ describe("empresa zerada: nenhum contato e nenhuma venda", () => {
     expect(c.numeros.conversao.valor).toBeNull();
   });
 
-  it("ticket e meta supostos (X7, X8) fecham a conta, marcados como hipótese; o real vence", () => {
+  it("ticket suposto (X7) e a meta chutada de antes (X8) fecham a conta, marcados como hipótese; o real vence", () => {
     const r = { C6: v("vende"), ...zeros, X7: v(40_000), X8: v(800_000) };
     const c = calcularCaminho(r);
     expect(c.alvo).toBe(20);
     expect(c.numeros.ticket).toEqual({ valor: 40_000, origem: "hipotese" });
     expect(c.usaHipotese).toBe(true);
     // continua pedindo o número de verdade
-    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(expect.arrayContaining(["K5", "G6"]));
+    expect(c.faltaMedir.map((x) => x.pergunta)).toEqual(expect.arrayContaining(["K11", "G6"]));
     const real = calcularCaminho({ ...r, ...metas });
     expect(real.numeros.ticket).toEqual({ valor: 50_000, origem: "respondido" });
     expect(real.numeros.metaMes).toEqual({ valor: 1_000_000, origem: "respondido" });
+  });
+});
+
+describe("a meta com o que a empresa consegue receber", () => {
+  const assessoria: RespostasDaFase0 = {
+    ...clinica,
+    G6: v(150_000),
+    K11: v(1_500_000),
+    K12: v(4),
+    K13: v("mensal"),
+    K15: v(300_000),
+    G0a: v(1),
+    G0b: v(1),
+    G0c: v(1),
+  };
+  it("o plano pede só o que cabe por mês, e diz o prazo", () => {
+    const c = calcularCaminho(assessoria);
+    expect(c.plano).toMatchObject({ clientes: 8, porMes: 4, meses: 2 });
+    expect(c.alvo).toBe(4);
+    expect(c.contatosNecessarios).toBe(20);
+    expect(c.motivo).toMatch(/4 clientes novos por mês, a meta chega em 2 meses/);
+  });
+  it("já entrando tudo o que cabe, o foco é segurar cliente, e não comprar contato", () => {
+    const c = calcularCaminho({ ...assessoria, K12: v(1) });
+    expect(c.foco).toBe("retencao");
+    expect(c.motivo).toMatch(/chega em 8 meses/);
+  });
+  it("faturamento de hoje já na meta: escala", () => {
+    expect(calcularCaminho({ ...assessoria, K15: v(1_600_000) }).foco).toBe("escala");
+  });
+  it("venda única que não cabe não vira prazo", () => {
+    const c = calcularCaminho({ ...assessoria, K13: v("unico") });
+    expect(c.plano).toMatchObject({ meses: null, teto: 600_000 });
+  });
+});
+
+describe("contatos bons (MQL)", () => {
+  const previsao = { ...clinica, K14: v(50) };
+  it("a previsão vale até o CRM ter contatos classificados o bastante", () => {
+    const n = (avaliados: number, mqls: number) =>
+      calcularCaminho(previsao, { ...NADA_MEDIDO, avaliados, mqls }).numeros.mql;
+    expect(n(0, 0)).toEqual({ valor: 50, origem: "respondido" });
+    expect(n(19, 6)).toEqual({ valor: 50, origem: "respondido" });
+    expect(n(100, 30)).toEqual({ valor: 30, origem: "crm" });
+  });
+  it("com a conversão medida, o MQL não muda os contatos da meta; sem ela, muda", () => {
+    expect(calcularCaminho(previsao).contatosNecessarios).toBe(150);
+    const { K6: _, ...semK6 } = previsao;
+    const supoe = calcularCaminho({ ...semK6, G0a: v(0), G0b: v(0), G0c: v(0) });
+    expect(supoe.conversaoUsada).toBe(5); // 50% bons × 10% deles
+  });
+  it("mais compra do que contato bom não bate", () => {
+    expect(com({ K14: v(5) }).divergencia).toMatch(/seriam bons/);
   });
 });

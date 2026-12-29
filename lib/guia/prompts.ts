@@ -69,7 +69,7 @@ const MOLDE_PLANO_DE_90_DIAS = `# O plano em uma frase
 > info: O que vamos fazer nos próximos 90 dias e por que isso resolve o maior gargalo.
 
 ::: metricas
-Meta de faturamento | R$ — | em 90 dias
+Meta de faturamento | R$ — | por mês, no prazo do Raio-X
 Vendas necessárias | —
 Leads necessários | —
 Investimento | R$ — | por mês

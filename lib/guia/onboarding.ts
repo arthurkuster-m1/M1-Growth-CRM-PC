@@ -171,10 +171,14 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
   }),
   q("G0b", "antes", "numero", "Há 2 meses", DOS, { parteDe: "G0a" }),
   q("G0c", "antes", "numero", "No último mês", DOS, { parteDe: "G0a" }),
-  q("K2", "antes", "dinheiro", "Quanto faturaram nos últimos 12 meses?", DOS),
+  q("K2", "antes", "dinheiro", "Quanto a empresa fatura?", DOS, {
+    campo: "Nos últimos 12 meses",
+  }),
+  q("K15", "antes", "dinheiro", "Hoje, por mês", MOLDA, { parteDe: "K2" }),
   q("K6", "antes", "percentual", "De cada 100 contatos, quantos viram venda?", MOLDA, {
     campo: "Contatos que viram venda (%)",
   }),
+  q("K14", "antes", "percentual", "Contatos que são bons, os MQL (%)", MOLDA, { parteDe: "K6" }),
   q("K10", "antes", "numero", "Contatos novos por mês", MOLDA, { parteDe: "K6" }),
   q("K7", "antes", "dinheiro", "Quanto custa cada contato hoje", MOLDA, { parteDe: "K6" }),
 
@@ -293,10 +297,19 @@ export const ATIVAS: readonly PerguntaDaFase0[] = [
   q("D10", "vende", "sim_nao", "Alguém da empresa topa aparecer em vídeo toda semana?", MOLDA),
 
   // metas e problemas
-  q("K5", "metas", "dinheiro", "Aonde querem chegar?", MOLDA, {
-    campo: "Meta de faturamento para os próximos 90 dias",
+  q("K11", "metas", "dinheiro", "Aonde querem chegar?", MOLDA, {
+    campo: "Meta de faturamento por mês",
+    ajuda:
+      "O prazo sai da conta: quantos clientes novos cabem por mês até chegar lá. Sem limite de clientes, deixe em branco.",
   }),
-  q("B1", "metas", "longo", "Onde querem estar em 12 meses", DOS, { parteDe: "K5" }),
+  q("K12", "metas", "numero", "Clientes novos que dá para receber por mês", MOLDA, {
+    parteDe: "K11",
+  }),
+  q("K13", "metas", "escolha", "Cada cliente paga", MOLDA, {
+    parteDe: "K11",
+    opcoes: op(["mensal", "Todo mês"], ["unico", "Uma vez"]),
+  }),
+  q("B1", "metas", "longo", "Onde querem estar em 12 meses", DOS, { parteDe: "K11" }),
   q("K9", "metas", "dinheiro", "Quanto podem investir em anúncios por mês?", MOLDA, {
     obrigatoria: true,
   }),
@@ -503,6 +516,9 @@ export const ANTIGAS: readonly PerguntaDaFase0[] = [
   q("K1", "antigas", "numero", "Vendas nos últimos 12 meses", DOS),
   q("K3", "antigas", "percentual", "Margem de contribuição (lucro por venda)", DOS),
   q("K4", "antigas", "dinheiro", "Faturamento do melhor mês", DOS),
+  // A meta virou "por mês" (K11). A de 90 dias, dividida por 3, vale até alguém responder a nova.
+  q("K5", "antigas", "dinheiro", "Meta de faturamento para os próximos 90 dias", MOLDA),
+  q("X8", "antigas", "dinheiro", "Meta de faturamento por mês suposta", MOLDA),
   q("K8", "antigas", "dinheiro", "Quanto investe por mês em marketing hoje", DOS),
   q("L3", "antigas", "escolha", "Existe órgão regulador que limita a comunicação?", MOLDA, {
     opcoes: op(
@@ -523,13 +539,13 @@ export const ANTIGAS: readonly PerguntaDaFase0[] = [
  */
 export const HIPOTESES: readonly PerguntaDaFase0[] = [
   q("X1", "caminho", "dinheiro", "Verba mínima por mês para ligar anúncio", MOLDA),
-  q("X2", "caminho", "percentual", "Conversão boa para este negócio (%)", MOLDA),
-  q("X3", "caminho", "percentual", "Conversão suposta quando a empresa não mede (%)", MOLDA),
+  q("X2", "caminho", "percentual", "De 100 MQL, quantos fecham num bom atendimento (%)", MOLDA),
+  q("X3", "caminho", "percentual", "De 100 MQL, quantos fecham, até a empresa medir (%)", MOLDA),
   q("X4", "caminho", "dinheiro", "Custo por contato suposto quando a empresa não mede", MOLDA),
   q("X5", "caminho", "percentual", "De 100 conhecidos chamados, quantos viram contato (%)", MOLDA),
   q("X6", "caminho", "percentual", "De 100 abordagens frias, quantas viram contato (%)", MOLDA),
+  q("X9", "caminho", "percentual", "De 100 contatos, quantos são MQL, até medir (%)", MOLDA),
   q("X7", "caminho", "dinheiro", "Ticket médio suposto, até a empresa informar", MOLDA),
-  q("X8", "caminho", "dinheiro", "Meta de faturamento por mês suposta, até combinar", MOLDA),
 ];
 
 /** Tudo o que o banco pode guardar. */
@@ -769,34 +785,5 @@ export function contextoDasRespostas(respostas: RespostasDaFase0): ContextoDaTri
     motores: motores.length > 0 ? motores : ["pago"],
     fechamento,
     temTime: temTimeComercial(respostas),
-  };
-}
-
-export interface AlvoDoPeriodo {
-  /** Custo para trazer um cliente: CPL ÷ taxa de conversão (e NÃO vezes). Centavos. */
-  cacCents: number | null;
-  vendasNecessarias: number | null;
-  leadsNecessarios: number | null;
-  /** Leads necessários × CPL. Centavos. */
-  investimentoNecessarioCents: number | null;
-}
-
-/**
- * O "alvo": a meta de 90 dias (K5) vira vendas (meta ÷ ticket G6), leads (vendas ÷ conversão K6) e
- * investimento (leads × CPL K7). Qualquer dado faltando deixa o que depende dele em `null`.
- */
-export function alvoDoPeriodo(respostas: RespostasDaFase0): AlvoDoPeriodo {
-  const meta = numero(respostas.K5);
-  const ticket = ticketDoCarroChefe(respostas);
-  const conv = numero(respostas.K6);
-  const cpl = numero(respostas.K7);
-  const taxa = conv !== null && conv > 0 ? conv / 100 : null;
-  const vendas = meta !== null && ticket !== null && ticket > 0 ? Math.ceil(meta / ticket) : null;
-  const leads = vendas !== null && taxa !== null ? Math.ceil(vendas / taxa) : null;
-  return {
-    cacCents: cpl !== null && taxa !== null ? Math.round(cpl / taxa) : null,
-    vendasNecessarias: vendas,
-    leadsNecessarios: leads,
-    investimentoNecessarioCents: leads !== null && cpl !== null ? leads * cpl : null,
   };
 }

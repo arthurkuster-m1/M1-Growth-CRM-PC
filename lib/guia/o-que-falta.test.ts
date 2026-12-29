@@ -39,7 +39,7 @@ describe("o que falta", () => {
     for (const p of PAGINAS_DA_ESTRATEGIA) expect(texto).toContain(`\`${p.chave}\``);
     expect(texto).toContain("### Ações abertas da Trilha (fase 1: Estruturação)");
     expect(texto).toMatch(/^- \S+ .+ \((agência|cliente|agência e cliente); /m);
-    expect(texto).toContain("### Caminho para a meta de 90 dias");
+    expect(texto).toContain("### Caminho para a meta");
   });
 
   it("sem perfil, vale a página publicada: a persona pronta sai da lista do que falta", () => {

@@ -20,16 +20,14 @@ import {
   NADA_MEDIDO,
   PADRAO_DAS_HIPOTESES,
   calcularCaminho,
-  ehReal,
   reaisBR,
   type Caminho,
   type DegrauDaPonte,
   type Foco,
   type Fonte,
-  type Medida,
-  type Origem,
   type SituacaoDaFonte,
 } from "@/lib/guia/caminho";
+import { tituloDoPrazo } from "@/lib/guia/calculadora-do-caminho";
 import { HIPOTESES, perguntaPorId, respondida, type RespostasDaFase0 } from "@/lib/guia/onboarding";
 import { NOME_DA_FASE, type FaseDaTrilha } from "@/lib/guia/trilha";
 import type { PerfilGravado } from "@/lib/guia/tipos";
@@ -51,7 +49,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { PerguntaCompleta } from "./_campo";
-import { CalculadoraDoCaminho } from "./_caminho-calculadora";
+import { ContaDaMeta } from "./_caminho-calculadora";
 import { TarefasDoGuia } from "./_tarefas";
 
 type Cor = keyof typeof BASE_DA_COR;
@@ -86,13 +84,13 @@ const COR_DO_DEGRAU: Record<string, Cor> = {
 const numeroBR = (n: number, casas = 0) =>
   n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 
-/** Para onde "testar com números supostos" leva. */
-const ID_DA_CALCULADORA = "calculadora-do-caminho";
+/** Para onde "Mudar a meta" leva. */
+const ID_DA_CONTA = "conta-da-meta";
 
 /**
  * O CAMINHO, a aba principal do Guia: do estado atual ao desejado. Em cima, o foco (com o porquê) e a
- * ponte de vendas até a meta; depois, o que fazer (uma lista só, com as fases e as áreas); depois a conta,
- * as fontes, a calculadora e as hipóteses. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
+ * ponte de vendas até a meta; depois, o que fazer (uma lista só, com as fases e as áreas); depois a conta
+ * da meta (uma calculadora só), as fontes e as hipóteses. A lógica mora em `lib/guia/caminho.ts`, `lista-unica.ts` e
  * `calculadora-do-caminho.ts`; aqui só se desenha e se edita.
  */
 export function CaminhoDoGuia({
@@ -162,30 +160,14 @@ export function CaminhoDoGuia({
   const pergunta = editando ? perguntaPorId(editando) : undefined;
   const principal = pergunta?.parteDe ? perguntaPorId(pergunta.parteDe) : pergunta;
   const salvar = (id: string, e: EntradaDeResposta) => gravar(id, e);
-  const n = caminho.numeros;
-
   return (
     <div className="flex flex-col gap-5">
       <OFoco caminho={caminho} aoEditar={setEditando} />
       {tarefas}
-      <AConta caminho={caminho} aoEditar={setEditando} />
-      <AsFontes caminho={caminho} aoEditar={setEditando} />
-      <div id={ID_DA_CALCULADORA} className="scroll-mt-20">
-        <CalculadoraDoCaminho
-          // Mudou um número do plano: a simulação recomeça dele.
-          key={JSON.stringify([
-            n.contatos.valor,
-            n.vendas.valor,
-            n.verba.valor,
-            n.ticket.valor,
-            n.metaMes.valor,
-            caminho.conversaoUsada,
-            caminho.custoUsadoCents,
-          ])}
-          caminho={caminho}
-          aoUsarNoPlano={suporNoPlano}
-        />
+      <div id={ID_DA_CONTA} className="scroll-mt-20">
+        <ContaDaMeta caminho={caminho} aoEditar={setEditando} aoSalvar={suporNoPlano} />
       </div>
+      <AsFontes caminho={caminho} aoEditar={setEditando} />
       <Hipoteses respostas={respostas} salvar={salvar} />
 
       <Dialog open={!!principal} onOpenChange={(aberto) => !aberto && setEditando(null)}>
@@ -287,6 +269,7 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
           <p className="max-w-prose text-base leading-relaxed text-muted-foreground sm:text-lg sm:leading-relaxed">
             {c.motivo}
           </p>
+          <ResumoDaMeta caminho={c} />
           {c.divergencia ? <Aviso>{c.divergencia}</Aviso> : null}
           {c.naoFecha ? (
             <Aviso>
@@ -295,7 +278,14 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
               {c.naoFecha.conversao !== null && c.naoFecha.conversao > c.conversaoUsada
                 ? `, subir a conversão para ${c.naoFecha.conversao}%`
                 : ""}{" "}
-              ou alongar a meta.
+              ou receber menos clientes por mês, com um prazo maior.
+            </Aviso>
+          ) : null}
+          {c.plano?.teto ? (
+            <Aviso>
+              <b>A meta não cabe:</b> são {numeroBR(c.plano.clientes)} clientes novos por mês, e a
+              empresa recebe {numeroBR(c.plano.porMes)}. Isso dá no máximo {reaisBR(c.plano.teto)}{" "}
+              por mês. Dá para abrir mais espaço, subir o ticket ou cobrar todo mês.
             </Aviso>
           ) : null}
           {c.prejuizo ? (
@@ -320,6 +310,34 @@ function OFoco({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: stri
   );
 }
 
+/** A meta combinada e o prazo, com a porta para mudar. */
+function ResumoDaMeta({ caminho: c }: { caminho: Caminho }) {
+  if (!c.plano) return null;
+  const p = c.plano;
+  return (
+    <a
+      href={`#${ID_DA_CONTA}`}
+      className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 hover:bg-secondary"
+    >
+      <span className="grid gap-0.5">
+        <span className="text-base font-semibold">
+          Meta: {reaisBR(c.numeros.metaMes.valor!)} por mês
+        </span>
+        <span className="text-sm text-muted-foreground">
+          {tituloDoPrazo(p)}
+          {p.meses === 0
+            ? ""
+            : `, com ${numeroBR(p.porMes)} ${p.porMes === 1 ? "cliente novo" : "clientes novos"} por mês`}
+        </span>
+      </span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold text-primary">
+        Mudar
+        <PencilSimple size={16} aria-hidden />
+      </span>
+    </a>
+  );
+}
+
 function Aviso({ children }: { children: ReactNode }) {
   return (
     <p className="flex gap-3 rounded-2xl bg-warning-bg px-4 py-3 text-base leading-snug text-warning-fg">
@@ -340,7 +358,7 @@ function Ponte({ degraus, alvo }: { degraus: DegrauDaPonte[]; alvo: number }) {
     <figure className="m-0 grid gap-4">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-lg font-semibold">De hoje até a meta</span>
-        <span className="text-sm text-muted-foreground">vendas por mês</span>
+        <span className="text-sm text-muted-foreground">clientes novos por mês</span>
       </figcaption>
       <ol className="grid gap-2.5">
         {degraus.map((d, i) => (
@@ -371,7 +389,7 @@ function Ponte({ degraus, alvo }: { degraus: DegrauDaPonte[]; alvo: number }) {
         />
       </ol>
       {passou ? (
-        <p className="text-base text-success-fg">A empresa já passou da meta de hoje.</p>
+        <p className="text-base text-success-fg">Já entram os clientes que o plano pede por mês.</p>
       ) : null}
     </figure>
   );
@@ -461,8 +479,9 @@ function PassosDaValidacao({ depois }: { depois: Caminho["depois"] }) {
       {depois ? (
         <p className="rounded-2xl bg-secondary px-4 py-3 text-base leading-snug">
           <b>Depois disso, a meta pede por mês:</b> {numeroBR(depois.vendas)}{" "}
-          {depois.vendas === 1 ? "venda" : "vendas"}, de cerca de {numeroBR(depois.contatos)}{" "}
-          contatos. Só com anúncio, seriam uns {reaisBR(depois.verbaCents)}.
+          {depois.vendas === 1 ? "cliente novo" : "clientes novos"}, de cerca de{" "}
+          {numeroBR(depois.contatos)} contatos. Só com anúncio, seriam uns{" "}
+          {reaisBR(depois.verbaCents)}.
         </p>
       ) : null}
     </div>
@@ -478,297 +497,24 @@ function SemMeta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: st
       </h3>
       <p className="max-w-prose text-base text-muted-foreground">
         {semMeta
-          ? "Com a meta de 90 dias, o app mostra quantas vendas e contatos faltam por mês, e de onde cada um vem."
+          ? "Com a meta por mês e quantos clientes novos dá para receber, o app calcula o prazo e quantos contatos faltam."
           : "Com o ticket médio, a meta vira número de vendas e o app mostra de onde cada uma vem."}
       </p>
       <button
         type="button"
-        onClick={() => aoEditar(semMeta ? "K5" : "G6")}
+        onClick={() => aoEditar(semMeta ? "K11" : "G6")}
         className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground"
       >
         {semMeta ? "Informar a meta" : "Informar o ticket"}
         <ArrowRight size={18} aria-hidden />
       </button>
       <a
-        href={`#${ID_DA_CALCULADORA}`}
+        href={`#${ID_DA_CONTA}`}
         className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline"
       >
         Ainda não sabem? Teste com números supostos
       </a>
     </div>
-  );
-}
-
-// ─── a conta ──────────────────────────────────────────────────────────────────────────────────
-
-const ORIGEM: Record<Exclude<Origem, "falta">, string> = {
-  respondido: "Informado pela empresa",
-  calculado: "Calculado das respostas",
-  crm: "Medido no CRM, 30 dias",
-  hipotese: "Hipótese",
-};
-
-function AConta({ caminho: c, aoEditar }: { caminho: Caminho; aoEditar: (id: string) => void }) {
-  const n = c.numeros;
-  const [verFalta, setVerFalta] = useState(true);
-  const receita: Medida =
-    // Zero venda é zero de faturamento, com ou sem ticket.
-    n.vendas.valor === 0 || (n.vendas.valor !== null && n.ticket.valor)
-      ? {
-          valor: Math.round(n.vendas.valor * (n.ticket.valor ?? 0)),
-          origem: n.vendas.valor > 0 && !ehReal(n.ticket) ? "hipotese" : "calculado",
-        }
-      : { valor: null, origem: "falta" };
-  // Sem a medida, aparece o número que a conta está usando, dito como hipótese.
-  const conversao: Medida =
-    n.conversao.valor === null ? { valor: c.conversaoUsada, origem: "hipotese" } : n.conversao;
-  const partes: Array<{
-    nome: string;
-    medida: Medida;
-    meta: number | null;
-    formato: (v: number) => string;
-    pergunta: string | null;
-    sinal: string;
-    semMeta?: string;
-  }> = [
-    {
-      nome: "Contatos",
-      medida: n.contatos,
-      meta: c.contatosNecessarios,
-      formato: (v) => numeroBR(v),
-      pergunta: "K10",
-      sinal: "×",
-    },
-    {
-      nome: "Conversão",
-      medida: conversao,
-      // Suposta, ela não tem meta: seria comparar a hipótese com ela mesma.
-      meta: c.alvo === null || conversao.origem === "hipotese" ? null : c.conversaoUsada,
-      semMeta: conversao.origem === "hipotese" ? "Vale até medir" : undefined,
-      formato: (v) => `${numeroBR(v, 1)}%`,
-      pergunta: "K6",
-      sinal: "=",
-    },
-    {
-      nome: "Vendas",
-      medida: n.vendas,
-      meta: c.alvo,
-      formato: (v) => numeroBR(v),
-      pergunta: "G0c",
-      sinal: "×",
-    },
-    {
-      nome: "Ticket médio",
-      medida: n.ticket,
-      meta: ehReal(n.ticket) ? n.ticket.valor : null,
-      semMeta: "Entra direto na conta",
-      formato: reaisBR,
-      pergunta: "G6",
-      sinal: "=",
-    },
-    {
-      nome: "Faturamento por mês",
-      medida: receita,
-      meta: n.metaMes.valor,
-      formato: reaisBR,
-      pergunta: null,
-      sinal: "",
-    },
-  ];
-  const falta = c.faltaMedir;
-  return (
-    <section aria-label="A conta" className={cn(CARTAO, "grid gap-5")}>
-      <div className="grid gap-1">
-        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">É só uma questão de conta</h2>
-        <p className="text-base text-muted-foreground">
-          O mês de hoje, multiplicado. Mexa em um número e o resultado muda.
-        </p>
-      </div>
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr)_1.25rem)_minmax(0,1.25fr)] lg:gap-1.5">
-        {partes.flatMap((p, i) => [
-          <li
-            key={p.nome}
-            className={cn("grid", i === partes.length - 1 && "col-span-2 lg:col-span-1")}
-          >
-            <NumeroDaConta {...p} aoEditar={aoEditar} final={i === partes.length - 1} />
-          </li>,
-          p.sinal ? (
-            <li
-              key={`${p.nome}-sinal`}
-              aria-hidden
-              className="hidden place-items-center text-2xl font-bold text-muted-foreground lg:grid"
-            >
-              {p.sinal}
-            </li>
-          ) : null,
-        ])}
-      </ul>
-
-      {falta.length > 0 ? (
-        <div className="grid gap-4 rounded-2xl bg-warning-bg p-4 sm:p-5">
-          <button
-            type="button"
-            aria-expanded={verFalta}
-            onClick={() => setVerFalta((x) => !x)}
-            className="flex min-h-11 items-start justify-between gap-3 text-left"
-          >
-            <span className="grid gap-1">
-              <span className="text-lg leading-snug font-bold">
-                {c.foco === "validar"
-                  ? falta.length === 1
-                    ? "Falta combinar 1 número"
-                    : `Falta combinar ${falta.length} números`
-                  : falta.length === 1
-                    ? "A empresa não sabe 1 número"
-                    : `A empresa não sabe ${falta.length} números`}
-              </span>
-              <span className="text-base text-muted-foreground">
-                {c.usaHipotese ? <>{hipotesesEmUso(c)} </> : null}
-                {c.foco === "validar"
-                  ? "Quem ainda não vende não tem o que medir: bastam a meta e o ticket."
-                  : c.usaHipotese
-                    ? "Medindo, vira certeza."
-                    : "Com eles, dá para provar o que cada melhoria rende."}
-              </span>
-            </span>
-            <CaretDown
-              size={20}
-              aria-hidden
-              className={cn("mt-1 shrink-0 transition-transform", verFalta && "rotate-180")}
-            />
-          </button>
-          {verFalta ? (
-            <ul className="grid gap-2.5 md:grid-cols-2">
-              {falta.map((x) => (
-                <li
-                  key={x.pergunta}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-card p-4"
-                >
-                  <span className="grid gap-0.5">
-                    <span className="text-base font-semibold">{x.nome}</span>
-                    <span className="text-sm leading-snug text-muted-foreground">{x.porque}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => aoEditar(x.pergunta)}
-                    aria-label={`Informar ${x.nome.toLowerCase()}`}
-                    className="min-h-11 shrink-0 rounded-xl border px-4 text-base font-semibold text-primary hover:bg-accent-soft"
-                  >
-                    Informar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-/** "Por isso o plano usa hipótese: 10% de conversão e R$ 25 por contato." */
-function hipotesesEmUso(c: Caminho): string {
-  const n = c.numeros;
-  const usa = [
-    n.metaMes.origem === "hipotese" ? `meta de ${reaisBR(n.metaMes.valor!)} por mês` : null,
-    n.ticket.origem === "hipotese" ? `ticket de ${reaisBR(n.ticket.valor!)}` : null,
-    n.conversao.valor ? null : `${numeroBR(c.conversaoUsada, 1)}% de conversão`,
-    ehReal(n.custoPorContato) ? null : `${reaisBR(c.custoUsadoCents)} por contato`,
-  ].filter((x): x is string => x !== null);
-  const fim = usa.pop();
-  return `Por enquanto o plano supõe ${usa.length > 0 ? `${usa.join(", ")} e ` : ""}${fim}.`;
-}
-
-function NumeroDaConta({
-  nome,
-  medida,
-  meta,
-  formato,
-  pergunta,
-  semMeta = "Sem meta ainda",
-  aoEditar,
-  final,
-}: {
-  nome: string;
-  medida: Medida;
-  meta: number | null;
-  formato: (v: number) => string;
-  pergunta: string | null;
-  semMeta?: string;
-  aoEditar: (id: string) => void;
-  final: boolean;
-}) {
-  const v = medida.valor;
-  const pct = v !== null && meta ? Math.min(100, (100 * v) / meta) : 0;
-  const suposto = medida.origem === "hipotese";
-  const chegou = v !== null && meta !== null && v >= meta && !suposto;
-  const miolo = (
-    <>
-      <span className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
-        {nome}
-        {pergunta ? (
-          <PencilSimple
-            size={16}
-            aria-hidden
-            className="shrink-0 opacity-50 group-hover:opacity-100"
-          />
-        ) : null}
-      </span>
-      <span className="text-2xl leading-tight font-bold tracking-tight tabular-nums sm:text-[1.75rem]">
-        {v === null ? (
-          <span className="text-warning-fg">Não mede</span>
-        ) : suposto ? (
-          <span className="text-muted-foreground">{formato(v)}</span>
-        ) : (
-          formato(v)
-        )}
-      </span>
-      <span className="mt-auto grid gap-1.5 pt-1">
-        <span className="h-1.5 overflow-hidden rounded-full bg-card">
-          <span
-            className={cn("block h-full rounded-full", chegou ? "bg-success" : "bg-primary")}
-            style={{ width: `${pct}%` }}
-          />
-        </span>
-        <span className="text-sm leading-snug">
-          {meta === null ? (
-            <span className="text-muted-foreground">{semMeta}</span>
-          ) : (
-            <>
-              Meta <b className="tabular-nums">{formato(meta)}</b>
-            </>
-          )}
-        </span>
-        <span className="text-sm leading-snug text-muted-foreground">
-          {medida.origem !== "falta"
-            ? suposto && pergunta
-              ? "Hipótese: toque para informar"
-              : ORIGEM[medida.origem]
-            : pergunta
-              ? "Toque para informar"
-              : "Sai dos outros números"}
-        </span>
-      </span>
-    </>
-  );
-  const classe = cn(
-    "group flex h-full min-w-0 flex-col gap-1.5 rounded-2xl p-4 text-left",
-    (v === null || suposto) && pergunta
-      ? "border-2 border-dashed border-warning/50"
-      : "bg-secondary",
-    final && "bg-accent-soft",
-  );
-  return pergunta ? (
-    <button
-      type="button"
-      onClick={() => aoEditar(pergunta)}
-      aria-label={`${nome}: ${v === null ? "não medido" : formato(v)}${suposto ? ", hipótese" : ""}. Alterar`}
-      className={cn(classe, "transition-shadow hover:shadow-md")}
-    >
-      {miolo}
-    </button>
-  ) : (
-    <div className={classe}>{miolo}</div>
   );
 }
 

@@ -23,7 +23,7 @@ const VENDE: RespostasDaFase0 = {
   G0b: v(12),
   G0c: v(12),
   G6: v(50_000),
-  K5: v(4_500_000),
+  K11: v(1_500_000),
   K9: v(100_000),
   D1: v(["whatsapp"]),
 };

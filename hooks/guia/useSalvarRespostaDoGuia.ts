@@ -44,19 +44,22 @@ export function useSalvarRespostaDoGuia() {
   };
 }
 
-/** Leva os números da calculadora para o plano, todos de uma vez, com um desfazer só. */
+/** Leva os números da conta da meta para o plano, todos de uma vez, com um desfazer só. `null` limpa. */
 export function useSalvarHipotesesDoGuia() {
   const salvarMut = useSalvarRespostas();
   const qc = useQueryClient();
-  return function supor(valores: Record<string, number>) {
+  return function supor(valores: Record<string, number | string | null>, aoSalvar?: () => void) {
     const antes = qc.getQueryData<RespostaDaTrilha>(CHAVE_DA_TRILHA)?.respostas ?? {};
     const anteriores = Object.fromEntries(
       Object.keys(valores).map((id) => [id, antes[id] ?? null]),
     );
     salvarMut.mutate(
-      Object.fromEntries(Object.entries(valores).map(([id, valor]) => [id, { valor }])),
+      Object.fromEntries(
+        Object.entries(valores).map(([id, valor]) => [id, valor === null ? null : { valor }]),
+      ),
       {
         onSuccess: () => {
+          aoSalvar?.();
           registrarDesfazer({
             rotulo: "Números do plano",
             desfazer: () => salvarMut.mutateAsync(anteriores),
@@ -67,7 +70,7 @@ export function useSalvarHipotesesDoGuia() {
         },
         onError: () =>
           toast.error("Não foi possível levar os números para o plano.", {
-            action: { label: "Tentar de novo", onClick: () => supor(valores) },
+            action: { label: "Tentar de novo", onClick: () => supor(valores, aoSalvar) },
           }),
       },
     );

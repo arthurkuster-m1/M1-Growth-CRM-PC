@@ -5,12 +5,12 @@
 import { z } from "zod";
 
 import {
-  alvoDoPeriodo,
   contextoDasRespostas,
   respondida,
   ticketDoCarroChefe,
   type RespostasDaFase0,
 } from "./onboarding";
+import { alvoDoPeriodo } from "./meta";
 import { MODELOS_DE_VENDA, NICHOS, OBJETIVOS, type Perfil, type PerfilGravado } from "./tipos";
 
 /** Link opcional: vazio vira "sem link"; o resto precisa ser um endereço http(s). */
@@ -156,8 +156,7 @@ export function perfilDasRespostas(
     jaTemOferta: atual?.jaTemOferta === true || contextoDasRespostas(respostas).tipo === "rapida",
     objetivo: atual?.objetivo ?? null,
     ticketMedioCents: ticketDoCarroChefe(respostas) ?? atual?.ticketMedioCents ?? null,
-    metaLeadsMes:
-      leads === null ? (atual?.metaLeadsMes ?? null) : Math.min(1_000_000, Math.ceil(leads / 3)),
+    metaLeadsMes: leads === null ? (atual?.metaLeadsMes ?? null) : Math.min(1_000_000, leads),
     siteUrl: canal("A3", atual?.siteUrl),
     instagramUrl: canal("A4a", atual?.instagramUrl),
     googleNegocioUrl: canal("A4f", atual?.googleNegocioUrl),

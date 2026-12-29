@@ -573,7 +573,7 @@ const FASE_1: readonly AcaoDaTrilha[] = [
   // Financeiro e Metas (dias 2 a 8)
   a(
     "F1.FI.01",
-    "Alvo do período: meta de 90 dias vira vendas, leads e investimento",
+    "Alvo do mês: a meta vira clientes novos, leads e investimento",
     "C",
     "am",
     d(2, 3),

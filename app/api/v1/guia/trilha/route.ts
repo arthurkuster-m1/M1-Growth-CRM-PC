@@ -4,7 +4,8 @@
  * devolve `disponivel: false` e o Guia segue funcionando.
  */
 import { fail, ok } from "@/lib/api/wrappers";
-import { alvoDoPeriodo, faltandoParaLiberar } from "@/lib/guia/onboarding";
+import { alvoDoPeriodo } from "@/lib/guia/meta";
+import { faltandoParaLiberar } from "@/lib/guia/onboarding";
 import { autorizarGuia, comTrilhaDaEmpresa } from "@/lib/guia/servidor";
 import { ACOES } from "@/lib/guia/trilha";
 import {

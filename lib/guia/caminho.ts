@@ -3,7 +3,8 @@
  * a mesma conta desenha a tela e decide, no servidor, quais tarefas podem ser criadas.
  *
  * Como decide (aprovado pelo Arthur em 22/12/2026):
- *  1. a meta vira vendas por mês, e as vendas viram contatos;
+ *  1. a meta por mês vira clientes novos por mês, dentro do que a empresa consegue receber (`meta.ts`),
+ *     e eles viram contatos, passando pelos bons (MQL);
  *  2. a diferença entre hoje e a meta aponta UM foco: validar, atendimento, vendas, leads, recompra
  *     ou escala;
  *  3. o foco liga as fontes de contato (anúncios, conhecidos, conteúdo, prospecção fria), com
@@ -20,6 +21,15 @@ import {
   type RespostaDaFase0,
   type RespostasDaFase0,
 } from "./onboarding";
+import {
+  capacidadePorMes,
+  faturamentoInformado,
+  mesesEmTexto,
+  metaDoMes,
+  pagaTodoMes,
+  planoDaMeta,
+  type PlanoDaMeta,
+} from "./meta";
 import { paraLevantar } from "./respostas-em-texto";
 import { somarDias } from "./trilha-calculos";
 import type { TarefaParaCriar } from "./trilha-tarefas";
@@ -33,7 +43,13 @@ export interface MedidoNoCrm {
   /** Anúncios: contatos e gasto (centavos) lançados nas campanhas. */
   contatosDeAnuncio: number | null;
   gastoCents: number | null;
+  /** Nos últimos 90 dias: contatos já classificados (bom, comprou, perdido ou desqualificado)… */
+  avaliados?: number | null;
+  /** …e quantos deles são MQL. */
+  mqls?: number | null;
 }
+/** Com menos contatos classificados do que isto, a porcentagem de MQL ainda é sorte. */
+export const MINIMO_DE_AVALIADOS = 20;
 export const NADA_MEDIDO: MedidoNoCrm = {
   contatos: null,
   vendas: null,
@@ -49,8 +65,9 @@ export interface Medida {
 }
 
 /**
- * Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. Ticket (X7) e meta
- * (X8) não têm padrão: só entram na conta quando a agência os supõe (na calculadora ou nas hipóteses).
+ * Os padrões das hipóteses. São pontos de partida da agência, não dados de mercado. O ticket (X7)
+ * não tem padrão: só entra na conta quando a agência o supõe. Sem a taxa de MQL (X9), todo contato conta
+ * como bom. X2 e X3 são sobre os MQL.
  */
 export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X1: 60_000,
@@ -59,6 +76,7 @@ export const PADRAO_DAS_HIPOTESES: Readonly<Record<string, number>> = {
   X4: 2_500,
   X5: 10,
   X6: 3,
+  X9: 100,
 };
 
 /** Abaixo deste ticket, abordar gente fria uma a uma custa mais tempo do que a venda paga. */
@@ -91,13 +109,17 @@ export interface NumerosDaEmpresa {
   vendas: Medida;
   /** Contatos novos por mês. */
   contatos: Medida;
-  /** % dos contatos que viram venda. */
+  /** % de TODOS os contatos que viram venda. */
   conversao: Medida;
+  /** % dos contatos que são bons (MQL). Medida no CRM, vence a resposta: é a previsão virando fato. */
+  mql: Medida;
+  /** Faturamento por mês, hoje (centavos). */
+  faturamento: Medida;
   /** Centavos. */
   ticket: Medida;
   custoPorContato: Medida;
   verba: Medida;
-  /** Meta de faturamento POR MÊS (a de 90 dias dividida por 3). */
+  /** Meta de faturamento POR MÊS (`metaDoMes`). */
   metaMes: Medida;
 }
 
@@ -118,7 +140,28 @@ function vendasPorMes(
   // O faturamento do ano também diz quantas vendas houve; zerado, nem precisa do ticket.
   const ano = numero(r.K2);
   if (ano === 0 || soIdeia(r)) return medida(0, "respondido");
-  return medida(ano !== null && ticketReal !== null ? ano / 12 / ticketReal : null, "calculado");
+  // …mas só de quem vende uma vez: na mensalidade, o ano dividido pelo ticket conta a carteira, não as novas.
+  if (ano === null || ticketReal === null || pagaTodoMes(r)) return medida(null, "falta");
+  return medida(ano / 12 / ticketReal, "calculado");
+}
+
+/** A taxa de MQL: a do CRM quando já há contatos classificados o bastante; senão, a que foi informada. */
+function taxaDeMql(r: RespostasDaFase0, crm: MedidoNoCrm): Medida {
+  if ((crm.avaliados ?? 0) >= MINIMO_DE_AVALIADOS && positivo(crm.mqls) !== null)
+    return medida((100 * crm.mqls!) / crm.avaliados!, "crm");
+  return medida(positivo(numero(r.K14)), "respondido");
+}
+
+function faturamentoHoje(r: RespostasDaFase0, vendas: Medida, ticket: Medida): Medida {
+  const dito = medida(faturamentoInformado(r), numero(r.K15) === null ? "calculado" : "respondido");
+  if (pagaTodoMes(r)) return dito.valor === null && soIdeia(r) ? medida(0, "respondido") : dito;
+  // Zero venda é zero de faturamento, com ou sem ticket.
+  if (vendas.valor !== null && (vendas.valor === 0 || ticket.valor))
+    return medida(
+      Math.round(vendas.valor * (ticket.valor ?? 0)),
+      vendas.valor > 0 && !ehReal(ticket) ? "hipotese" : "calculado",
+    );
+  return dito;
 }
 
 export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): NumerosDaEmpresa {
@@ -157,21 +200,24 @@ export function numerosDaEmpresa(r: RespostasDaFase0, crm: MedidoNoCrm): Numeros
       ? Math.round(crm.gastoCents! / crm.contatosDeAnuncio!)
       : null;
   const cplDito = positivo(numero(r.K7));
-  const meta90 = positivo(numero(r.K5));
+  const meta = metaDoMes(r);
+  const ticket =
+    ticketReal !== null
+      ? medida(ticketReal, "respondido")
+      : medida(positivo(numero(r.X7)), "hipotese");
   return {
     vendas,
     contatos,
     conversao,
-    ticket:
-      ticketReal !== null
-        ? medida(ticketReal, "respondido")
-        : medida(positivo(numero(r.X7)), "hipotese"),
+    mql: taxaDeMql(r, crm),
+    faturamento: faturamentoHoje(r, vendas, ticket),
+    ticket,
     custoPorContato: cplDito !== null ? medida(cplDito, "respondido") : medida(cplNoCrm, "crm"),
     verba: medida(numero(r.K9), "respondido"),
-    metaMes:
-      meta90 !== null
-        ? medida(meta90 / 3, "respondido")
-        : medida(positivo(numero(r.X8)), "hipotese"),
+    metaMes: medida(
+      meta.valor,
+      meta.de === "resposta" ? "respondido" : meta.de === "antiga" ? "calculado" : "hipotese",
+    ),
   };
 }
 
@@ -243,12 +289,23 @@ export interface Caminho {
   foco: Foco;
   titulo: string;
   motivo: string;
-  /** Vendas por mês que a meta pede; `null` sem meta ou sem ticket. */
+  /** A meta, o prazo e o que a empresa consegue receber; `null` sem meta ou sem ticket. */
+  plano: PlanoDaMeta | null;
+  /** Clientes novos por mês que o plano pede (dentro da capacidade); `null` sem meta ou sem ticket. */
   alvo: number | null;
+  /** O cliente paga todo mês (soma) ou uma vez. */
+  mensal: boolean;
+  /** Clientes novos que a empresa consegue receber por mês; `null` = sem limite. */
+  capacidade: number | null;
+  /** Contatos por mês que chegam hoje; `null` = ninguém sabe. */
+  contatosHoje: number | null;
   /** Contatos por mês que a meta pede, com a conversão usada no plano. */
   contatosNecessarios: number | null;
-  /** A conversão usada nas contas (%): a da empresa, ou a hipótese. */
+  /** A conversão usada nas contas, de TODOS os contatos (%): a da empresa, ou a hipótese. */
   conversaoUsada: number;
+  /** A mesma conversão, em duas partes: % dos contatos que são MQL e % dos MQL que fecham. */
+  mqlUsada: number;
+  fechamentoUsado: number;
   custoUsadoCents: number;
   ponte: DegrauDaPonte[];
   fontes: Fonte[];
@@ -279,10 +336,10 @@ function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa, foco: Foco):
   const falta: NumeroQueFalta[] = [];
   const por = (sem: boolean, x: NumeroQueFalta) => sem && falta.push(x);
   por(!ehReal(n.metaMes), {
-    pergunta: "K5",
-    nome: "Meta de faturamento em 90 dias",
+    pergunta: "K11",
+    nome: "Meta de faturamento por mês",
     porque: "Sem destino, não dá para dizer quantas vendas e contatos faltam.",
-    como: "Combine com o cliente uma meta de faturamento para os próximos 90 dias.",
+    como: "Combine com o cliente quanto quer faturar por mês e quantos clientes novos consegue receber.",
   });
   por(!ehReal(n.ticket), {
     pergunta: "G6",
@@ -292,6 +349,12 @@ function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa, foco: Foco):
   });
   // Quem ainda não vende não tem o que medir: cobrar conversão e custo por contato só atrapalha.
   if (foco === "validar") return falta;
+  por(n.faturamento.valor === null && pagaTodoMes(r), {
+    pergunta: "K15",
+    nome: "Faturamento de hoje",
+    porque: "O cliente paga todo mês: o que já entra encurta o prazo da meta.",
+    como: "Some as mensalidades dos clientes ativos.",
+  });
   por(n.vendas.valor === null, {
     pergunta: "G0c",
     nome: "Vendas no último mês",
@@ -310,6 +373,12 @@ function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa, foco: Foco):
     porque: "É o número que mais muda o resultado sem gastar nada a mais.",
     como: "Mova cada contato até Ganho ou Perdido no funil e anote o motivo da perda.",
   });
+  por(n.mql.valor === null && n.contatos.valor !== 0, {
+    pergunta: "K14",
+    nome: "Contatos bons (MQL)",
+    porque: "Separa lista cheia de gente boa: 1.000 contatos podem ter só 100 que servem.",
+    como: "Na ficha de cada contato, marque se é MQL, ou mova para Desqualificado. O Guia calcula a porcentagem sozinho.",
+  });
   por(n.custoPorContato.valor === null, {
     pergunta: "K7",
     nome: "Custo por contato",
@@ -325,6 +394,13 @@ function numerosQueFaltam(r: RespostasDaFase0, n: NumerosDaEmpresa, foco: Foco):
   return falta;
 }
 
+/** O plano pede tudo o que a empresa consegue receber, e ainda não chegou na meta? */
+const noLimite = (p: PlanoDaMeta | null): boolean =>
+  p !== null &&
+  p.capacidade !== null &&
+  p.porMes >= p.capacidade &&
+  (p.mensal ? p.meses !== 0 : p.meses === null);
+
 /** O atendimento, e não a conversa de venda, é onde os contatos se perdem? */
 function atendimentoRuim(r: RespostasDaFase0): boolean {
   const demora = opcao(r.D3b);
@@ -336,13 +412,17 @@ function decidirFoco(
   n: NumerosDaEmpresa,
   alvo: number | null,
   boa: number,
+  plano: PlanoDaMeta | null,
 ): Foco {
   const momento = opcao(r.C6);
   if (momento === "ideia" || (n.vendas.valor === 0 && momento !== "vende")) return "validar";
 
   const vendas = n.vendas.valor;
   const voltam = marcadas(r.D7);
+  if (plano?.meses === 0) return voltam.includes("nenhum") ? "retencao" : "escala";
   if (alvo !== null && vendas !== null && vendas >= alvo) {
+    // Já entra tudo o que a empresa consegue receber: mais contato não adianta; segurar o cliente, sim.
+    if (noLimite(plano)) return "retencao";
     return voltam.includes("nenhum") ? "retencao" : "escala";
   }
 
@@ -375,17 +455,29 @@ export function calcularCaminho(
 ): Caminho {
   const r = respostas;
   const n = numerosDaEmpresa(r, crm);
-  const boa = Math.max(1, hipotese(r, "X2"));
+  // Das hipóteses, as conversões são sobre os MQL; na conta, valem sobre todos os contatos. A taxa de MQL
+  // nunca é menor do que a de venda: quem comprou era um contato bom.
+  const mql = Math.min(
+    100,
+    Math.max(0.1, n.conversao.valor ?? 0, n.mql.valor ?? hipotese(r, "X9")),
+  );
+  const dosMql = (id: "X2" | "X3") => (Math.min(100, Math.max(1, hipotese(r, id))) * mql) / 100;
+  const boa = dosMql("X2");
   const ticket = n.ticket.valor;
-  const alvo =
-    n.metaMes.valor && ticket !== null ? Math.max(1, Math.ceil(n.metaMes.valor / ticket)) : null;
-  const foco = decidirFoco(r, n, alvo, boa);
+  const mensal = pagaTodoMes(r);
+  const plano = planoDaMeta({
+    meta: n.metaMes.valor,
+    ticket,
+    hoje: mensal ? (n.faturamento.valor ?? 0) : 0,
+    capacidade: capacidadePorMes(r),
+    mensal,
+  });
+  const alvo = plano === null ? null : Math.max(1, plano.porMes);
+  const foco = decidirFoco(r, n, alvo, boa, plano);
   const vendas = n.vendas.valor;
 
   const convHoje =
-    n.conversao.valor !== null && n.conversao.valor > 0
-      ? n.conversao.valor
-      : Math.max(1, hipotese(r, "X3"));
+    n.conversao.valor !== null && n.conversao.valor > 0 ? n.conversao.valor : dosMql("X3");
   const consertaVenda = foco === "vendas" || foco === "atendimento";
   const conv = consertaVenda ? Math.max(convHoje, boa) : convHoje;
   const cpl = n.custoPorContato.valor ?? hipotese(r, "X4");
@@ -397,7 +489,7 @@ export function calcularCaminho(
   const contatosHoje = vendas
     ? (positivo(n.contatos.valor) ?? Math.round((100 * vendas) / convHoje))
     : n.contatos.valor;
-  const contatosNecessarios = alvo === null ? null : Math.ceil((100 * alvo) / conv);
+  const contatosNecessarios = alvo === null ? null : Math.ceil((100 * alvo) / conv - 1e-9);
   const faltaContatos =
     contatosNecessarios === null ? null : Math.max(0, contatosNecessarios - (contatosHoje ?? 0));
 
@@ -460,10 +552,23 @@ export function calcularCaminho(
     numeros: n,
     foco,
     titulo: TITULO_DO_FOCO[foco],
-    motivo: motivoDoFoco(r, foco, n, { alvo, conv, contatosHoje, contatosNecessarios, boa }),
+    motivo: motivoDoFoco(r, foco, n, {
+      alvo,
+      conv,
+      contatosHoje,
+      contatosNecessarios,
+      mql,
+      plano,
+    }),
+    plano,
+    mensal,
+    capacidade: capacidadePorMes(r),
+    contatosHoje,
     alvo,
     contatosNecessarios,
     conversaoUsada: conv,
+    mqlUsada: mql,
+    fechamentoUsado: Math.min(100, (100 * conv) / mql),
     custoUsadoCents: cpl,
     ponte,
     depois:
@@ -521,18 +626,28 @@ function motivoDoFoco(
     conv: number;
     contatosHoje: number | null;
     contatosNecessarios: number | null;
-    boa: number;
+    mql: number;
+    plano: PlanoDaMeta | null;
   },
 ): string {
   const v = n.vendas.valor;
+  const p = c.plano;
   switch (foco) {
     case "validar":
       return "Ainda não há venda que prove a oferta. Dez conversas custam menos que um mês de anúncio e ensinam mais.";
     case "retencao":
+      if (p && noLimite(p) && v !== null && v >= p.porMes)
+        return p.mensal
+          ? `Já entram ${plural(v, "cliente novo", "clientes novos")} por mês, tudo o que dá para receber. Nesse ritmo a meta chega em ${mesesEmTexto(p.meses ?? 1)}, desde que ninguém saia.`
+          : `Já entram ${plural(v, "cliente novo", "clientes novos")} por mês, tudo o que dá para receber. Daqui para a frente, a meta vem de quem volta, de um ticket maior ou de abrir mais espaço.`;
+      if (p?.meses === 0 && p.mensal)
+        return "A empresa já fatura a meta. O próximo ganho está em segurar quem já paga.";
       return c.alvo !== null && v !== null
         ? `A empresa já vende ${inteiroBR(v)} por mês e a meta pede ${inteiroBR(c.alvo)}. O próximo ganho está em quem já comprou.`
         : "O cliente compra uma vez e some. Trazer de volta quem já confia custa menos que conquistar gente nova.";
     case "escala":
+      if (p?.meses === 0 && p.mensal)
+        return "A empresa já fatura a meta, e o cliente fica. É hora de combinar uma meta maior e aumentar o volume, uma fonte de cada vez.";
       return `A empresa vende ${inteiroBR(v ?? 0)} por mês, a meta pede ${inteiroBR(c.alvo ?? 0)}, e o cliente volta. É hora de aumentar o volume, uma fonte de cada vez.`;
     case "atendimento":
     case "vendas": {
@@ -552,7 +667,15 @@ function motivoDoFoco(
           c.contatosHoje === null
             ? "e a empresa não sabe quantos chegam"
             : `e hoje chegam ${inteiroBR(c.contatosHoje)}`;
-        return `A meta pede ${plural(c.alvo, "venda", "vendas")} por mês. Com ${umaCasa(c.conv)}% de conversão, isso exige ${inteiroBR(c.contatosNecessarios)} contatos, ${chegam}.`;
+        const pede =
+          p?.mensal && p.meses
+            ? `Com ${plural(c.alvo, "cliente novo", "clientes novos")} por mês, a meta chega em ${mesesEmTexto(p.meses)}.`
+            : `A meta pede ${plural(c.alvo, "venda", "vendas")} por mês.`;
+        const taxa =
+          c.mql < 100
+            ? `${umaCasa(c.mql)}% de contatos bons e ${umaCasa((100 * c.conv) / c.mql)}% deles fechando`
+            : `${umaCasa(c.conv)}% de conversão`;
+        return `${pede} Com ${taxa}, isso exige ${inteiroBR(c.contatosNecessarios)} contatos por mês, ${chegam}.`;
       }
       return marcadas(r.E5).includes("leads")
         ? "O relato é de poucos contatos. Falta a meta ou o ticket para dizer quantos."
@@ -581,6 +704,10 @@ function divergenciaDe(r: RespostasDaFase0, foco: Foco, n: NumerosDaEmpresa): st
     if (Math.abs(daria - vendas) > Math.max(2, vendas * 0.3)) {
       return `As respostas não batem: ${inteiroBR(ditos)} contatos com ${umaCasa(conv)}% de conversão dariam ${inteiroBR(daria)} vendas, mas foram ditas ${inteiroBR(vendas)}. Confira com o cliente.`;
     }
+  }
+  const [mqlDito, convTotal] = [n.mql.valor, n.conversao.valor];
+  if (mqlDito !== null && convTotal !== null && convTotal > mqlDito + 0.05) {
+    return `As respostas não batem: ${umaCasa(convTotal)}% dos contatos compram, mas só ${umaCasa(mqlDito)}% seriam bons (MQL). Confira os dois com o cliente.`;
   }
   const queixas = marcadas(r.E5).filter((x) => x !== "caixa");
   const esperadas = QUEIXAS_DO_FOCO[foco];
@@ -1283,7 +1410,7 @@ function montarTarefas(
   }
 
   // ── medir ──
-  const medir = c.faltaMedir.filter((x) => x.pergunta !== "K5" && x.pergunta !== "G6");
+  const medir = c.faltaMedir.filter((x) => x.pergunta !== "K11" && x.pergunta !== "G6");
   if (medir.length > 0 && !validar) {
     add("45", {
       etapa: 1,
@@ -1295,18 +1422,18 @@ function montarTarefas(
       onde: VENDAS,
     });
   }
-  if (c.faltaMedir.some((x) => x.pergunta === "K5" || x.pergunta === "G6")) {
+  if (c.faltaMedir.some((x) => x.pergunta === "K11" || x.pergunta === "G6")) {
     add("46", {
       etapa: 1,
       grupo: "medir",
-      titulo: "Fechar com o cliente a meta de 90 dias e o ticket médio",
+      titulo: "Fechar com o cliente a meta por mês e o ticket médio",
       porque: "Sem os dois não dá para dizer quanto falta.",
-      como: "Pergunte quanto quer faturar por mês e quanto cada cliente gasta em média.",
+      como: "Pergunte quanto quer faturar por mês, quantos clientes novos consegue receber e quanto cada um gasta em média.",
       quem: "ambos",
       onde: PERGUNTAS_INICIAIS,
     });
   }
-  const numericas = new Set(["K5", "G6", "G0a", "K6", "D3a"]);
+  const numericas = new Set(["K11", "G6", "G0a", "K6", "D3a"]);
   const levantar = paraLevantar(r).filter((p) => !numericas.has(p.id) && p.id !== "A6");
   if (levantar.length > 0) {
     add("47", {

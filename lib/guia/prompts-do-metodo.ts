@@ -258,7 +258,7 @@ REGRAS
 6. Priorize. Se tudo é prioridade, nada é: entregue UMA prioridade máxima.
 
 O QUE RESPONDER
-- Onde estamos e aonde queremos chegar: faturamento, vendas, ticket, investimento em marketing e lucro, hoje e na meta de 90 dias, com a variação.
+- Onde estamos e aonde queremos chegar: faturamento, vendas, ticket, investimento em marketing e lucro, hoje e na meta por mês (com o prazo do Raio-X), com a variação.
 - A matemática da meta: na calculadora vão só os números (ex.: 50000 ou 12,5), sem R$, sem % e sem texto; o que não souber, deixe em branco. O CRM calcula o resto sozinho, então não repita as contas. Logo abaixo, diga em uma frase se a meta é realista com a verba disponível, e por quê.
 - Modelo de negócio: como a receita entra, ciclo de venda em dias, CAC máximo aceitável e prazo de retorno em meses.
 - Orçamento mensal: mídia paga, ferramentas, equipe e terceiros, e total. Se a verba não cobrir o necessário para a meta, destaque a diferença.
@@ -295,7 +295,7 @@ export const PROMPT_ESTRATEGIA = `Aja como um engenheiro de processos de negóci
 
 Seu objetivo é analisar o dossiê e desenhar a melhor ESTRATÉGIA DE CRESCIMENTO MULTICANAL para multiplicar as vendas e o lucro deste negócio nos próximos 90 dias, resolvendo os gargalos da operação com tecnologia e inteligência artificial.
 
-Comece pelo Raio-X do dossiê: nicho e produto principal, ticket, faturamento, meta de 90 dias, cliente ideal, concorrentes, o maior gargalo e a estrutura de hoje. Todo o plano ataca esse gargalo primeiro: se o problema é atendimento, trazer mais lead não resolve.
+Comece pelo Raio-X do dossiê: nicho e produto principal, ticket, faturamento, meta por mês e prazo, cliente ideal, concorrentes, o maior gargalo e a estrutura de hoje. Todo o plano ataca esse gargalo primeiro: se o problema é atendimento, trazer mais lead não resolve.
 
 PILAR A: ARQUITETURA DE OFERTA E PRODUTO
 1. Oferta magnética (Grand Slam Offer, de Alex Hormozi): uma nova roupagem para o produto principal, com título irresistível, bônus de alto valor percebido e ancoragem de preço. Se o dossiê já tiver a oferta publicada, parta dela e diga só o que melhorar.
