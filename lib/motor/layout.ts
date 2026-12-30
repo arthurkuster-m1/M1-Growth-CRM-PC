@@ -155,9 +155,8 @@ export function moverColuna(
 }
 
 /**
- * Liga ou desliga uma propriedade. Ao DESLIGAR, ela vai para o fim da lista; ao LIGAR, entra logo
- * depois da última visível (a primeira das escondidas). Assim as visíveis ficam no topo, na ordem em
- * que a pessoa as montou, e as escondidas juntas embaixo.
+ * Liga ou desliga uma propriedade. Nos dois casos ela entra logo depois da última visível: ligada,
+ * fecha a fila das visíveis; desligada, abre a das escondidas.
  */
 export function alternarVisibilidade<T extends DefinicaoDeColuna>(
   p: PreferenciasDaTabela,
@@ -169,13 +168,10 @@ export function alternarVisibilidade<T extends DefinicaoDeColuna>(
   const proximo: PreferenciasDaTabela = { ...p, visiveis: { ...p.visiveis, [id]: !atual.visivel } };
   const ordem = resolvidas.filter((c) => !c.fixa).map((c) => c.id);
   const semEla = ordem.filter((x) => x !== id);
-  if (!atual.visivel) {
-    let ultimaVisivel = -1;
-    semEla.forEach((x, i) => {
-      if (resolvidas.find((c) => c.id === x)?.visivel) ultimaVisivel = i;
-    });
-    semEla.splice(ultimaVisivel + 1, 0, id);
-    return { ...proximo, ordem: semEla };
-  }
-  return { ...proximo, ordem: [...semEla, id] };
+  let ultimaVisivel = -1;
+  semEla.forEach((x, i) => {
+    if (resolvidas.find((c) => c.id === x)?.visivel) ultimaVisivel = i;
+  });
+  semEla.splice(ultimaVisivel + 1, 0, id);
+  return { ...proximo, ordem: semEla };
 }
