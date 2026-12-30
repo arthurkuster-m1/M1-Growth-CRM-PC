@@ -49,6 +49,7 @@ import {
   type CampanhaDeDemanda,
 } from "@/lib/marketing/campanhas";
 import { FUSO_DO_CRONOGRAMA } from "@/lib/marketing/cronograma";
+import { ritmoDeGasto } from "@/lib/marketing/campanhas-resumo";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { aplicarConsulta, type CampoConsultavel } from "@/lib/motor/consulta";
 import { proximaOrdenacao } from "@/lib/motor/ordenar-por-coluna";
@@ -379,12 +380,33 @@ export function CampanhasDeDemanda() {
       titulo: t("Estado atual"),
       icone: <TextAa size={14} aria-hidden />,
       largura: 330,
+      // O botão fica no canto, por cima do texto quando a coluna é estreita.
       celula: (c) => (
-        <span
-          className="block truncate px-2 text-sm tabular-nums"
-          title={textoDoEstado(t, c.estado)}
-        >
-          {textoDoEstado(t, c.estado)}
+        <span className="relative block min-w-0 pr-9">
+          <span
+            className="block truncate px-2 text-sm tabular-nums"
+            title={textoDoEstado(t, c.estado)}
+          >
+            {textoDoEstado(t, c.estado)}
+          </span>
+          {c.estado ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void copiarEstado(c);
+              }}
+              aria-label={t("Copiar o estado atual")}
+              title={t("Copiar o estado atual")}
+              className="absolute top-1/2 right-0 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg border bg-card hover:bg-secondary"
+            >
+              {copiadoId === c.id ? (
+                <Check size={14} weight="bold" aria-hidden />
+              ) : (
+                <Copy size={14} aria-hidden />
+              )}
+            </button>
+          ) : null}
         </span>
       ),
     },
@@ -773,6 +795,11 @@ export function CampanhasDeDemanda() {
     atencao: { fundo: "bg-warning-bg", texto: "text-warning-fg", rotulo: "Perto do limite" },
     ruim: { fundo: "bg-error-bg", texto: "text-error-fg", rotulo: "Acima da meta" },
   } as const;
+  const ROTULO_DO_RITMO = {
+    no_ritmo: "No ritmo",
+    abaixo: "Gastando abaixo",
+    acima: "Gastando acima",
+  } as const;
   const situacaoDoCpl = (c: CampanhaDeDemanda) => {
     if (!c.estado || !c.goal_cpl || c.goal_cpl <= 0) return null;
     if (c.estado.leads <= 0 || c.estado.investido <= 0) return null;
@@ -864,23 +891,41 @@ export function CampanhasDeDemanda() {
                     { id: "cpl", rotulo: t("CPL") },
                   ].map((m) => {
                     const situacao = m.id === "cpl" ? situacaoDoCpl(c) : null;
+                    const ritmo =
+                      m.id === "investido" && c.estado
+                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate)
+                        : null;
+                    const nivel = situacao?.nivel ?? ritmo?.nivel;
                     return (
                       <div
                         key={m.id}
                         className={cn(
                           "min-w-0 rounded-2xl px-4 py-3",
-                          situacao ? SITUACAO_DO_CPL[situacao.nivel].fundo : "bg-secondary/60",
+                          nivel ? SITUACAO_DO_CPL[nivel].fundo : "bg-secondary/60",
                         )}
                       >
                         <p className="text-sm font-medium text-muted-foreground">{m.rotulo}</p>
                         <p
                           className={cn(
                             "mt-0.5 text-xl font-bold [overflow-wrap:anywhere] tabular-nums",
-                            situacao && SITUACAO_DO_CPL[situacao.nivel].texto,
+                            nivel && SITUACAO_DO_CPL[nivel].texto,
                           )}
                         >
                           {valorDoCartao(m.id, c)}
                         </p>
+                        {ritmo ? (
+                          <p
+                            className={cn(
+                              "mt-0.5 text-sm font-medium",
+                              SITUACAO_DO_CPL[ritmo.nivel].texto,
+                            )}
+                          >
+                            {t(ROTULO_DO_RITMO[ritmo.sentido])} · {t("média")}{" "}
+                            {dinheiro(ritmo.mediaDiaria)}/{t("dia")} · {t("ideal")}{" "}
+                            {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
+                            {dinheiro(ritmo.total)}
+                          </p>
+                        ) : null}
                         {situacao ? (
                           <p
                             className={cn(

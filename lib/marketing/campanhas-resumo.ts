@@ -126,6 +126,43 @@ export function investimentoBrutoTotal(
   }
 }
 
+export interface RitmoDeGasto {
+  /** O que a campanha tem para gastar no período (sem os impostos). */
+  total: number;
+  mediaDiaria: number;
+  diariaIdeal: number;
+  /** Até 10% de diferença é no ritmo; até 25%, atenção; acima disso, fora. */
+  nivel: "bom" | "atencao" | "ruim";
+  sentido: "no_ritmo" | "abaixo" | "acima";
+}
+
+/** O gasto do card: a média por dia até `ate` contra o total dividido pelos dias do período. */
+export function ritmoDeGasto(
+  c: Pick<
+    CampanhaDeDemanda,
+    "start_date" | "end_date" | "continuous" | "budget" | "budget_period" | "tax_pct"
+  >,
+  investido: number,
+  ate: string,
+): RitmoDeGasto | null {
+  const janela = janelaDoResumo(c, ate);
+  if (!janela || janela.passados <= 0) return null;
+  const bruto = investimentoBrutoTotal(c, janela.totais, janela.diasDoMes ?? undefined);
+  if (bruto === null || bruto <= 0) return null;
+  const total = investimentoLiquido(bruto, c.tax_pct);
+  const mediaDiaria = investido / janela.passados;
+  const diariaIdeal = total / janela.totais;
+  const desvio = mediaDiaria / diariaIdeal - 1;
+  const modulo = Math.abs(desvio);
+  return {
+    total,
+    mediaDiaria,
+    diariaIdeal,
+    nivel: modulo <= 0.1 ? "bom" : modulo <= 0.25 ? "atencao" : "ruim",
+    sentido: modulo <= 0.1 ? "no_ritmo" : desvio < 0 ? "abaixo" : "acima",
+  };
+}
+
 /**
  * A janela que o resumo analisa. Campanha com início e fim: do início ao fim. Campanha CONTÍNUA
  * (ou sem data final): o MÊS corrente, que recomeça todo mês — no primeiro mês só valem os dias
