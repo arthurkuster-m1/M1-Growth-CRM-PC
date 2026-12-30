@@ -13,6 +13,7 @@ import { Microphone, PencilSimple } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { documentoDoRoteiroPronto, roteirosDe, type RoteiroNaTela } from "@/lib/vendas/roteiro";
 
+import { ApresentacaoDoTipo } from "../apresentacao/ApresentacaoDoTipo";
 import { Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
 import { TreinarRoteiro } from "./TreinarRoteiro";
 
@@ -74,95 +75,105 @@ export function Roteiro({ podeEditar }: { podeEditar: boolean }) {
     );
 
   return (
-    <Cartao>
-      {lista.length > 1 ? (
-        <div role="group" aria-label="Roteiro" className="flex flex-wrap gap-2">
-          {lista.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={r.id === atual.id}
-              onClick={() => {
-                setEscolhido(r.id);
-                setModo("ler");
-              }}
-              className={cn(
-                "min-h-11 rounded-full border px-4 text-base font-medium",
-                r.id === atual.id
-                  ? "border-primary bg-accent-soft text-primary"
-                  : "bg-card hover:bg-secondary",
-              )}
-            >
-              {r.nome}
+    <div className="grid min-w-0 gap-4">
+      <Cartao>
+        {lista.length > 1 ? (
+          <div role="group" aria-label="Roteiro" className="flex flex-wrap gap-2">
+            {lista.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={r.id === atual.id}
+                onClick={() => {
+                  setEscolhido(r.id);
+                  setModo("ler");
+                }}
+                className={cn(
+                  "min-h-11 rounded-full border px-4 text-base font-medium",
+                  r.id === atual.id
+                    ? "border-primary bg-accent-soft text-primary"
+                    : "bg-card hover:bg-secondary",
+                )}
+              >
+                {r.nome}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <h2 className="text-xl font-bold break-words">{atual.nome}</h2>
+            <p className="text-base text-muted-foreground">
+              {atual.pronto
+                ? "Modelo pronto. Sua empresa ainda não escreveu o dela."
+                : "O mesmo roteiro que abre na reunião, dentro da Agenda."}
+            </p>
+          </div>
+          {modo === "ler" && atual.etapas.length > 0 ? (
+            <button type="button" className={PRIMARIO} onClick={() => setModo("treinar")}>
+              <Microphone size={20} aria-hidden />
+              Treinar roteiro
             </button>
-          ))}
+          ) : null}
+          {podeEditar && atual.modelo ? (
+            <button
+              type="button"
+              className={SECUNDARIO}
+              disabled={usarPronto.isPending}
+              onClick={() =>
+                modo === "editar"
+                  ? setModo("ler")
+                  : atual.pronto
+                    ? usarPronto.mutate(atual)
+                    : setModo("editar")
+              }
+            >
+              <PencilSimple size={18} aria-hidden />
+              {modo === "editar" ? "Fechar edição" : atual.pronto ? "Usar e adaptar" : "Editar"}
+            </button>
+          ) : null}
         </div>
-      ) : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="grid min-w-0 flex-1 gap-0.5">
-          <h2 className="text-xl font-bold break-words">{atual.nome}</h2>
-          <p className="text-base text-muted-foreground">
-            {atual.pronto
-              ? "Modelo pronto. Sua empresa ainda não escreveu o dela."
-              : "O mesmo roteiro que abre na reunião, dentro da Agenda."}
+        {!atual.modelo && podeEditar ? (
+          <p className="rounded-xl bg-secondary px-4 py-3 text-base">
+            Para ter o seu,{" "}
+            <Link
+              href="/app/settings/tenant/agenda"
+              className="font-semibold text-primary underline"
+            >
+              crie um tipo de reunião na Agenda
+            </Link>
+            .
           </p>
-        </div>
-        {modo === "ler" && atual.etapas.length > 0 ? (
-          <button type="button" className={PRIMARIO} onClick={() => setModo("treinar")}>
-            <Microphone size={20} aria-hidden />
-            Treinar roteiro
-          </button>
         ) : null}
-        {podeEditar && atual.modelo ? (
-          <button
-            type="button"
-            className={SECUNDARIO}
-            disabled={usarPronto.isPending}
-            onClick={() =>
-              modo === "editar"
-                ? setModo("ler")
-                : atual.pronto
-                  ? usarPronto.mutate(atual)
-                  : setModo("editar")
-            }
-          >
-            <PencilSimple size={18} aria-hidden />
-            {modo === "editar" ? "Fechar edição" : atual.pronto ? "Usar e adaptar" : "Editar"}
-          </button>
-        ) : null}
-      </div>
 
-      {!atual.modelo && podeEditar ? (
-        <p className="rounded-xl bg-secondary px-4 py-3 text-base">
-          Para ter o seu,{" "}
-          <Link href="/app/settings/tenant/agenda" className="font-semibold text-primary underline">
-            crie um tipo de reunião na Agenda
-          </Link>
-          .
-        </p>
+        {modo === "editar" && atual.modelo ? (
+          <EditorDoTipo key={atual.id} tipoId={atual.id} atual={atual.modelo} podeEditar />
+        ) : atual.etapas.length > 0 ? (
+          <ol className="grid gap-3">
+            {atual.etapas.map((e, i) => (
+              <li key={i} className="grid gap-1.5 rounded-xl border p-4">
+                {e.titulo ? <h3 className="text-base font-semibold">{e.titulo}</h3> : null}
+                {e.falas.map((f, j) => (
+                  <p key={j} className="text-base leading-relaxed break-words">
+                    {f}
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="rounded-xl bg-secondary px-4 py-6 text-center text-base">
+            Este roteiro está vazio. {podeEditar ? "Toque em Editar para escrever as falas." : ""}
+          </p>
+        )}
+      </Cartao>
+      {podeEditar && modo === "ler" && atual.modelo?.blocos.roteiro ? (
+        <Cartao>
+          <ApresentacaoDoTipo key={atual.id} tipo={atual.id} etapas={atual.etapas} />
+        </Cartao>
       ) : null}
-
-      {modo === "editar" && atual.modelo ? (
-        <EditorDoTipo key={atual.id} tipoId={atual.id} atual={atual.modelo} podeEditar />
-      ) : atual.etapas.length > 0 ? (
-        <ol className="grid gap-3">
-          {atual.etapas.map((e, i) => (
-            <li key={i} className="grid gap-1.5 rounded-xl border p-4">
-              {e.titulo ? <h3 className="text-base font-semibold">{e.titulo}</h3> : null}
-              {e.falas.map((f, j) => (
-                <p key={j} className="text-base leading-relaxed break-words">
-                  {f}
-                </p>
-              ))}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="rounded-xl bg-secondary px-4 py-6 text-center text-base">
-          Este roteiro está vazio. {podeEditar ? "Toque em Editar para escrever as falas." : ""}
-        </p>
-      )}
-    </Cartao>
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import { EditorDeTexto } from "@/components/anotacoes/EditorDeTexto";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
+import { ApresentacaoDoTipo } from "@/components/vendas/apresentacao/ApresentacaoDoTipo";
 import { useT } from "@/hooks/i18n/useT";
 import {
   blocosDoModelo,
@@ -17,6 +18,7 @@ import {
 import { ROTULO_DO_MODELO } from "@/lib/agenda/atendimentos";
 import { LUGAR_DA_AGENDA } from "@/lib/anotacoes/midia/arquivos";
 import { apiClient } from "@/lib/api/client";
+import { etapasDaReuniao } from "@/lib/vendas/reuniao";
 
 import { BlocoRecolhivel } from "./BlocoRecolhivel";
 import { useMatrizDeAtendentes } from "./equipe-hooks";
@@ -184,6 +186,11 @@ export function EditorDoTipo({
           >
             {t("Salvar página de atendimento")}
           </Button>
+        </div>
+      ) : null}
+      {podeEditar && m.blocos.roteiro ? (
+        <div className="min-w-0 rounded-xl border border-border p-4">
+          <ApresentacaoDoTipo tipo={tipoId} etapas={etapasDaReuniao(null, sujo ? m : atual)} />
         </div>
       ) : null}
     </div>

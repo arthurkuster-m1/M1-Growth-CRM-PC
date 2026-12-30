@@ -54,7 +54,11 @@ it("põe o primeiro nome na fala e acha o link colado no local", () => {
 it("continua de onde parou, só na mesma reunião", () => {
   const agora = 1_800_000_000_000;
   const g = (etapa: unknown, inicio: unknown) => JSON.stringify({ etapa, inicio });
-  expect(lerAndamento(g(2, agora - 1000), 9, agora)).toEqual({ etapa: 2, inicio: agora - 1000 });
+  expect(lerAndamento(g(2, agora - 1000), 9, agora)).toEqual({
+    etapa: 2,
+    inicio: agora - 1000,
+    slide: 0,
+  });
   expect(lerAndamento(g(8, agora - 1000), 3, agora)?.etapa).toBe(2);
   expect(lerAndamento(g(2, agora - 13 * 3_600_000), 9, agora)).toBeNull();
   for (const ruim of [null, "{", "1", g("x", agora)])

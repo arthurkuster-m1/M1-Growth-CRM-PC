@@ -211,6 +211,7 @@ const reuniao = (extra: object = {}) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <IniciarReuniao
       id="c1"
+      tipo={null}
       titulo="Reunião"
       quando="hoje"
       cliente={{ nome: "Ana Souza", telefone: "5511999990000" }}

@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useActiveOrgSeguro } from "@/hooks/auth/AuthProvider";
+import { useApresentacao, useJanelaDoCliente } from "@/hooks/vendas/useApresentacao";
 import { useLicoes } from "@/hooks/vendas/useTreinoDeVendas";
+import { roleAtLeast } from "@/lib/auth/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import { linkDoWhatsapp } from "@/lib/leads/mensagem-de-prospeccao";
 import {
@@ -22,10 +25,16 @@ import {
   WhatsappLogo,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { slideDaEtapa } from "@/lib/vendas/apresentacao";
 import { comNome, lerAndamento, tecnicasDaEtapa, type Andamento } from "@/lib/vendas/reuniao";
 import type { EtapaDoRoteiro } from "@/lib/vendas/roteiro";
 import { tecnicasEmVigor } from "@/lib/vendas/tecnicas";
 
+import {
+  AbrirApresentacao,
+  SlidesDoGuia,
+  type ControleDosSlides,
+} from "../apresentacao/SlidesDoGuia";
 import { PRIMARIO, SECUNDARIO } from "./pecas";
 import { JanelaNaHora, useAjudaDeVendas } from "./RespostaNaHora";
 import { TecnicasRapidas } from "./TecnicasRapidas";
@@ -49,6 +58,8 @@ function guardar(id: string, a: Andamento | null) {
 
 export interface DadosDaReuniao {
   id: string;
+  /** O tipo de reunião: é ele que tem a apresentação. */
+  tipo: string | null;
   titulo: string;
   /** "30 de dez. às 14:19". */
   quando: string;
@@ -93,8 +104,31 @@ function ModoReuniao({
     guardado(p.id, p.etapas.length),
   );
   const [fim, setFim] = useState(false);
+  const apresentacao = useApresentacao(p.tipo);
+  const slides = apresentacao.data?.slides ?? [];
+  // Trocaram os slides por uma apresentação menor no meio da reunião.
+  const slide = Math.min(andamento?.slide ?? 0, Math.max(slides.length - 1, 0));
+  const irAoSlide = (n: number) => {
+    if (!andamento) return;
+    const novo = { ...andamento, slide: n };
+    setAndamento(novo);
+    guardar(p.id, novo);
+  };
+  const arquivos = slides.map((s) => s.arquivo);
+  const janela = useJanelaDoCliente({
+    reuniao: p.id,
+    slides: arquivos,
+    atual: slide,
+    aoIr: irAoSlide,
+  });
+  const controle: ControleDosSlides | null =
+    arquivos.length > 0 ? { ...janela, slides: arquivos, atual: slide, aoIr: irAoSlide } : null;
   const ir = (etapa: number) => {
-    const novo = { etapa, inicio: andamento?.inicio ?? Date.now() };
+    const novo = {
+      etapa,
+      inicio: andamento?.inicio ?? Date.now(),
+      slide: slideDaEtapa(slides, p.etapas[etapa]!.titulo) ?? slide,
+    };
     setAndamento(novo);
     setFim(false);
     guardar(p.id, novo);
@@ -133,7 +167,12 @@ function ModoReuniao({
           ) : null}
         </header>
         {!andamento ? (
-          <Antes {...p} aoIniciar={() => ir(0)} />
+          <Antes
+            {...p}
+            controle={controle}
+            semSlides={ajuda && apresentacao.isSuccess && !controle}
+            aoIniciar={() => ir(0)}
+          />
         ) : fim ? (
           <Tela>
             <div className="grid gap-1">
@@ -160,6 +199,7 @@ function ModoReuniao({
           <Guia
             {...p}
             ajuda={ajuda}
+            controle={controle}
             atual={andamento.etapa}
             aoIr={ir}
             aoConcluir={() => setFim(true)}
@@ -191,7 +231,19 @@ function Tela({ children }: { children: ReactNode }) {
 }
 
 /** Antes de começar: chamar quem ainda não entrou. */
-function Antes({ cliente, link, quando, aoIniciar }: DadosDaReuniao & { aoIniciar: () => void }) {
+function Antes({
+  cliente,
+  link,
+  quando,
+  controle,
+  semSlides,
+  aoIniciar,
+}: DadosDaReuniao & {
+  controle: ControleDosSlides | null;
+  semSlides: boolean;
+  aoIniciar: () => void;
+}) {
+  const org = useActiveOrgSeguro();
   const nome = cliente?.nome?.trim().split(/\s+/)[0];
   const whatsapp = linkDoWhatsapp(
     cliente?.telefone,
@@ -240,6 +292,23 @@ function Antes({ cliente, link, quando, aoIniciar }: DadosDaReuniao & { aoInicia
       <p className="rounded-xl bg-secondary px-4 py-3 text-base leading-relaxed">
         Deixe a chamada em metade da tela e o app na outra metade.
       </p>
+      {controle ? (
+        <div className="grid gap-2 rounded-xl border p-4">
+          <AbrirApresentacao controle={controle} />
+          <p className="text-base leading-relaxed">
+            No Meet, toque em <b>Apresentar</b>, escolha <b>Uma guia</b> e marque{" "}
+            <b>Apresentação</b>. O cliente vê só os slides, e você passa por aqui.
+          </p>
+        </div>
+      ) : semSlides && roleAtLeast(org?.role, "manager") ? (
+        <Link
+          href="/app/vendas/roteiro"
+          target="_blank"
+          className="inline-flex min-h-11 w-fit items-center text-base font-semibold text-primary"
+        >
+          Quer mostrar slides? Envie o PDF em Vendas › Roteiro
+        </Link>
+      ) : null}
       <button type="button" className={PRIMARIO} onClick={aoIniciar}>
         <Play size={20} weight="fill" aria-hidden />
         Iniciar reunião
@@ -252,11 +321,13 @@ function Guia({
   cliente,
   etapas,
   ajuda,
+  controle,
   atual,
   aoIr,
   aoConcluir,
 }: DadosDaReuniao & {
   ajuda: boolean;
+  controle: ControleDosSlides | null;
   atual: number;
   aoIr: (etapa: number) => void;
   aoConcluir: () => void;
@@ -338,6 +409,7 @@ function Guia({
                 </p>
               ))}
             </section>
+            {controle ? <SlidesDoGuia controle={controle} /> : null}
             {ajuda ? <TecnicasDaEtapa key={atual} titulo={etapa.titulo} /> : null}
           </div>
         </div>
