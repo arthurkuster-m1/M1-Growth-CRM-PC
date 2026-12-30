@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { TituloDaSecao } from "@/components/marketing/campanhas/visual/Pecas";
+import { SecaoDeDetalhe } from "@/components/marketing/campanhas/visual/Pecas";
 import { Switch } from "@/components/ui/switch";
 import { apiClient } from "@/lib/api/client";
 import { UsersThree } from "@/lib/ui/icons";
@@ -109,21 +109,24 @@ export function DistribuicaoDeLeads({
   const somaDosPesos = recebendo.reduce((s, p) => s + p.peso, 0);
 
   return (
-    <section
-      aria-label="Distribuição dos leads"
-      className="grid grid-cols-1 gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
+    <SecaoDeDetalhe
+      titulo="Quem atende os leads"
+      icone={UsersThree}
+      tom="blue"
+      lembrar={false}
+      estado={
+        config?.disponivel
+          ? { texto: config.ativa ? "Ligado" : "Desligado", ligado: config.ativa }
+          : undefined
+      }
     >
-      <div className="flex items-start justify-between gap-3">
-        <TituloDaSecao
-          icone={UsersThree}
-          tom="blue"
-          ajuda="Cada lead novo desta campanha já chega com um responsável da equipe."
-        >
-          Quem atende os leads
-        </TituloDaSecao>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-sm text-muted-foreground">
+          Cada lead novo desta campanha já chega com um responsável da equipe.
+        </p>
         {config?.disponivel ? (
           <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm">
-            <span className="max-sm:sr-only">{config.ativa ? "Ligado" : "Desligado"}</span>
+            <span className="max-sm:sr-only">Distribuir</span>
             <Switch
               checked={config.ativa}
               disabled={salvando || config.pessoas.length === 0}
@@ -239,6 +242,6 @@ export function DistribuicaoDeLeads({
           </p>
         </>
       )}
-    </section>
+    </SecaoDeDetalhe>
   );
 }

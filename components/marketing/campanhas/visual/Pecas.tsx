@@ -343,7 +343,8 @@ function lerAbertas(): Record<string, boolean> {
 
 /**
  * Uma seção de detalhe que ABRE E FECHA, com ícone e título grandes. Lembra, neste navegador, o
- * que a pessoa abriu. `abertaPorPadrao` vale só até ela escolher.
+ * que a pessoa abriu. `abertaPorPadrao` vale só até ela escolher; com `lembrar={false}` ela
+ * começa sempre fechada. `estado` é a palavra curta que aparece mesmo fechada ("Ligado").
  */
 export function SecaoDeDetalhe({
   titulo,
@@ -351,7 +352,9 @@ export function SecaoDeDetalhe({
   icone,
   tom,
   resumo,
+  estado,
   abertaPorPadrao = false,
+  lembrar = true,
   children,
 }: {
   titulo: string;
@@ -359,17 +362,21 @@ export function SecaoDeDetalhe({
   icone: Icone;
   tom: TomVisual;
   resumo?: ReactNode;
+  estado?: { texto: string; ligado: boolean };
   abertaPorPadrao?: boolean;
+  lembrar?: boolean;
   children: ReactNode;
 }) {
   const [aberta, setAberta] = useState(abertaPorPadrao);
   useEffect(() => {
+    if (!lembrar) return;
     const guardada = lerAbertas()[titulo];
     if (typeof guardada === "boolean") setAberta(guardada);
-  }, [titulo]);
+  }, [titulo, lembrar]);
   function alternar() {
     const nova = !aberta;
     setAberta(nova);
+    if (!lembrar) return;
     try {
       window.localStorage.setItem(
         CHAVE_DAS_SECOES,
@@ -380,18 +387,35 @@ export function SecaoDeDetalhe({
     }
   }
   return (
-    <section className="grid min-w-0 gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+    <section
+      className={cn(
+        "grid min-w-0 gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5",
+        !lembrar && !aberta && "py-2 sm:py-2",
+      )}
+    >
       <button
         type="button"
         aria-expanded={aberta}
         onClick={alternar}
-        className="flex w-full items-center gap-3 text-left"
+        className="flex min-h-11 w-full items-center gap-3 text-left"
       >
         <IconeDoCartao icone={icone} tom={tom} className="h-9 w-9" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-base font-semibold">{titulo}</span>
           {nota ? <span className="truncate text-xs text-muted-foreground">{nota}</span> : null}
         </span>
+        {estado ? (
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2.5 py-1 text-sm font-medium",
+              estado.ligado
+                ? "bg-success-bg text-success-fg"
+                : "bg-secondary text-muted-foreground",
+            )}
+          >
+            {estado.texto}
+          </span>
+        ) : null}
         <CaretDown
           size={16}
           aria-hidden

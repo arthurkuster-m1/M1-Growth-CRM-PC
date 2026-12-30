@@ -1,6 +1,6 @@
 "use client";
 
-import { TituloDaSecao } from "@/components/marketing/campanhas/visual/Pecas";
+import { SecaoDeDetalhe } from "@/components/marketing/campanhas/visual/Pecas";
 import { Plus, WebhooksLogo } from "@/lib/ui/icons";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { Switch } from "@/components/ui/switch";
@@ -117,19 +117,23 @@ export function WebhooksDaCampanha({
   const outras = (fontes ?? []).filter((f) => !f.desta_campanha && !f.de_outra_campanha);
 
   return (
-    <section className="grid grid-cols-1 gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <TituloDaSecao icone={WebhooksLogo} tom="blue">
-          {t("Webhooks desta campanha")}
-        </TituloDaSecao>
-        <Link
-          href="/app/connections?aba=webhooks"
-          className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-        >
-          {t("Gerir todos os webhooks em Conexões")}
-        </Link>
-      </div>
-
+    <SecaoDeDetalhe
+      titulo={t("Webhooks desta campanha")}
+      icone={WebhooksLogo}
+      tom="blue"
+      lembrar={false}
+      estado={
+        fontes === null
+          ? undefined
+          : {
+              texto:
+                desta.length === 0
+                  ? "Nenhum"
+                  : `${desta.length} ${desta.length === 1 ? "ligado" : "ligados"}`,
+              ligado: desta.length > 0,
+            }
+      }
+    >
       {fontes === null ? (
         <div className="h-16 animate-pulse rounded-xl bg-secondary" aria-busy="true" />
       ) : desta.length === 0 ? (
@@ -269,6 +273,13 @@ export function WebhooksDaCampanha({
           {EXEMPLO_DE_ENVIO}
         </pre>
       </details>
-    </section>
+
+      <Link
+        href="/app/connections?aba=webhooks"
+        className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-primary underline-offset-2 hover:underline"
+      >
+        {t("Gerir todos os webhooks em Conexões")}
+      </Link>
+    </SecaoDeDetalhe>
   );
 }
