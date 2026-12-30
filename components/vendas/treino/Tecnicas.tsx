@@ -16,6 +16,7 @@ import {
 } from "@/lib/vendas/tecnicas";
 
 import { JanelaDaLicao, NoRoteiro } from "./licao";
+import { NovaTecnica } from "./NovaTecnica";
 import { MultiplaEscolha } from "./MultiplaEscolha";
 import { CAMPO, Cartao, Escolha, SECUNDARIO } from "./pecas";
 
@@ -43,8 +44,8 @@ export function Tecnicas({ inicial }: { inicial?: string }) {
       </Cartao>
     );
 
-  const { tecnicasEditadas, podeEditar } = licoes.data;
-  const todas = tecnicasEmVigor(tecnicasEditadas);
+  const { tecnicasEditadas, tecnicasNovas, podeEditar } = licoes.data;
+  const todas = tecnicasEmVigor(tecnicasEditadas, tecnicasNovas);
   const feitas = new Set(licoes.data.feitas);
   const ir = (id: string | null) => {
     setAberta(id);
@@ -67,6 +68,7 @@ export function Tecnicas({ inicial }: { inicial?: string }) {
           tecnica={tecnica}
           proxima={todas[todas.indexOf(tecnica) + 1]}
           editada={tecnica.id in tecnicasEditadas}
+          nova={!!tecnicasNovas?.some((t) => t.id === tecnica.id)}
           podeEditar={podeEditar}
           aoIr={ir}
         />
@@ -95,6 +97,7 @@ export function Tecnicas({ inicial }: { inicial?: string }) {
               limpa
               aoEscolher={setMomento}
             />
+            {podeEditar ? <NovaTecnica momento={momento} /> : null}
           </Cartao>
           {grupos.length > 0 ? (
             <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -159,12 +162,15 @@ function TecnicaAberta({
   tecnica: t,
   proxima,
   editada,
+  nova,
   podeEditar,
   aoIr,
 }: {
   tecnica: Tecnica;
   proxima: Tecnica | undefined;
   editada: boolean;
+  /** A agência criou no aplicativo: não há original para voltar, e dá para apagar. */
+  nova: boolean;
   podeEditar: boolean;
   aoIr: (id: string | null) => void;
 }) {
@@ -234,8 +240,9 @@ function TecnicaAberta({
       {editando ? (
         <JanelaDaLicao
           id={t.id}
-          texto={textoDaTecnica(t)}
+          texto={nova ? { ...textoDaTecnica(t), momento: t.momento } : textoDaTecnica(t)}
           editada={editada}
+          aoApagar={() => aoIr(null)}
           aoFechar={() => setEditando(false)}
         />
       ) : null}

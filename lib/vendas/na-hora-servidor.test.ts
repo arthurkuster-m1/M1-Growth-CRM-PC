@@ -1,6 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ gerar: vi.fn(), chamadas: vi.fn(), oferta: vi.fn() }));
+const m = vi.hoisted(() => ({
+  gerar: vi.fn(),
+  chamadas: vi.fn(),
+  oferta: vi.fn(),
+  textos: vi.fn(),
+}));
+vi.mock("./metodos-guardados", () => ({ lerLicoesEditadas: m.textos }));
 vi.mock("@/lib/ia-da-agencia/gerar", () => ({
   gerarComAChave: m.gerar,
   chamadasDoDia: m.chamadas,
@@ -12,10 +18,12 @@ vi.mock("./guardado", () => ({
 }));
 
 import { responderNaHora } from "./na-hora-servidor";
+import { TECNICAS } from "./tecnicas";
 
 const db = {} as never;
 beforeEach(() => {
   m.gerar.mockReset().mockResolvedValue({ ok: true, texto: '{"pronta": 1}' });
+  m.textos.mockReset().mockResolvedValue({ tecnicasEditadas: {}, tecnicasNovas: [] });
   m.chamadas.mockReset().mockResolvedValue(0);
   m.oferta.mockReset().mockResolvedValue({ nome: "Plano", detalhes: "Prazo: 30 dias" });
 });
@@ -54,4 +62,18 @@ it("a IA escreveu algo que não se lê: avisa", async () => {
     motivo: "ia_falhou",
   });
   expect(m.oferta).not.toHaveBeenCalled();
+});
+
+it("a IA pode indicar a técnica que a agência criou; sem ler as criadas, responde do mesmo jeito", async () => {
+  const id = "vendas-tecnica-nova-00000000-0000-4000-8000-000000000001";
+  const pedido = { ouviu: "caro", oferta: null };
+  m.gerar.mockResolvedValue({ ok: true, texto: JSON.stringify({ pronta: 1, tecnica: id }) });
+  m.textos.mockResolvedValue({
+    tecnicasEditadas: {},
+    tecnicasNovas: [{ ...TECNICAS[0]!, id, nome: "Minha jogada" }],
+  });
+  expect(await responderNaHora(db, "org", "u", pedido)).toMatchObject({ ok: true, tecnica: id });
+  expect(m.gerar.mock.calls[0]![1].instrucoes).toContain(`${id} = Minha jogada`);
+  m.textos.mockRejectedValue(new Error("fora"));
+  expect(await responderNaHora(db, "org", "u", pedido)).toMatchObject({ ok: true, tecnica: null });
 });

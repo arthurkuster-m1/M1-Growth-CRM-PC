@@ -7,11 +7,13 @@
 import { z } from "zod";
 
 import { normalizar } from "./banco";
+import { MAIS_TECNICAS } from "./mais-tecnicas";
 import { textoDaLicaoSchema, textoDe } from "./metodos";
 
 export const MOMENTOS = [
   { id: "abrir", rotulo: "Abrir a conversa", etapa: "Abertura" },
   { id: "descobrir", rotulo: "Descobrir", etapa: "Diagnóstico" },
+  { id: "apresentar", rotulo: "Apresentar", etapa: "Solução" },
   { id: "preco", rotulo: "Falar o preço", etapa: "Investimento" },
   { id: "objecao", rotulo: "Tratar a dúvida", etapa: "Objeção" },
   { id: "fechar", rotulo: "Fechar", etapa: "Fechamento" },
@@ -27,12 +29,27 @@ export const textoDaTecnicaSchema = textoDaLicaoSchema
   .strict();
 export type TextoDaTecnica = z.infer<typeof textoDaTecnicaSchema>;
 
+/** A técnica que a agência criou no aplicativo: guarda também o momento, porque não há uma original no código. */
+export const tecnicaNovaSchema = textoDaTecnicaSchema
+  .extend({ momento: z.enum(MOMENTOS.map((m) => m.id) as [Momento, ...Momento[]]) })
+  .strict();
+export type TecnicaNova = z.infer<typeof tecnicaNovaSchema>;
+
+/** O id de uma técnica criada no aplicativo. */
+const NOVA = "vendas-tecnica-nova-";
+export const idDeTecnicaNova = (uuid: string): string => NOVA + uuid;
+export const ID_DE_TECNICA_NOVA = /^vendas-tecnica-nova-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 export interface Tecnica extends TextoDaTecnica {
   id: string;
   momento: Momento;
 }
 
-export const TECNICAS: readonly Tecnica[] = [
+/** Na ordem da conversa. Dentro do mesmo momento, fica a ordem em que estavam. */
+const naOrdem = (tecnicas: readonly Tecnica[]): Tecnica[] =>
+  MOMENTOS.flatMap((m) => tecnicas.filter((t) => t.momento === m.id));
+
+const PRIMEIRAS: readonly Tecnica[] = [
   {
     id: "vendas-tecnica-quebra-gelo",
     momento: "abrir",
@@ -96,7 +113,7 @@ export const TECNICAS: readonly Tecnica[] = [
     quando: "Quando a pessoa cita um problema de passagem.",
     naoUse: "Se ela já contou tudo e está repetindo. Aí é hora de resumir.",
     explicacao:
-      "A primeira resposta quase sempre é a versão curta. O motivo verdadeiro aparece na segunda ou na terceira.\n\nEm vez de seguir a sua lista de perguntas, fique no assunto: “me conta mais”, “como assim?”, “me dá um exemplo”.",
+      "A primeira resposta quase sempre é a versão curta. O motivo verdadeiro aparece na segunda ou na terceira.\n\nEm vez de seguir a sua lista, fique no assunto e alterne dois pedidos: “me conta mais sobre isso” e “me dá um exemplo recente”. O primeiro aprofunda, o segundo traz um fato.\n\nPare quando achar a causa. “Os contatos são ruins” pode ser, no fundo, um anúncio que atrai quem não pode pagar.",
     fale: "Você falou que a agenda anda furada. Me conta mais sobre isso.",
     evite: "Ouvir o problema e já dizer “a gente resolve isso”.",
     cena: "A pessoa diz: “o movimento caiu um pouco nos últimos meses”. O que responder?",
@@ -526,6 +543,8 @@ export const TECNICAS: readonly Tecnica[] = [
   },
 ];
 
+export const TECNICAS: readonly Tecnica[] = naOrdem([...PRIMEIRAS, ...MAIS_TECNICAS]);
+
 export type TecnicasEditadas = Readonly<Record<string, TextoDaTecnica>>;
 
 /** O texto guardado (JSON) → a técnica; `null` = não vale, e a original segue. */
@@ -537,9 +556,20 @@ export function lerTextoDaTecnica(bruto: string): TextoDaTecnica | null {
   }
 }
 
-/** As técnicas com as que a agência editou por cima. */
-export const tecnicasEmVigor = (editadas: TecnicasEditadas): Tecnica[] =>
-  TECNICAS.map((t) => ({ ...t, ...editadas[t.id] }));
+/** O mesmo, para uma técnica criada no aplicativo. */
+export function lerTecnicaNova(bruto: string): TecnicaNova | null {
+  try {
+    return tecnicaNovaSchema.parse(JSON.parse(bruto));
+  } catch {
+    return null;
+  }
+}
+
+/** As técnicas do aplicativo, com as que a agência editou por cima, e as que ela criou. */
+export const tecnicasEmVigor = (
+  editadas: TecnicasEditadas,
+  novas: readonly Tecnica[] = [],
+): Tecnica[] => naOrdem([...TECNICAS.map((t) => ({ ...t, ...editadas[t.id] })), ...novas]);
 
 export const textoDaTecnica = (t: Tecnica): TextoDaTecnica => ({
   ...textoDe(t),

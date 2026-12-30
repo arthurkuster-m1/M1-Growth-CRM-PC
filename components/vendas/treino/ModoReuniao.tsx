@@ -466,7 +466,10 @@ function Guia({
 function TecnicasDaEtapa({ titulo }: { titulo: string }) {
   const licoes = useLicoes();
   const tecnicas = licoes.data
-    ? tecnicasDaEtapa(tecnicasEmVigor(licoes.data.tecnicasEditadas), titulo)
+    ? tecnicasDaEtapa(
+        tecnicasEmVigor(licoes.data.tecnicasEditadas, licoes.data.tecnicasNovas),
+        titulo,
+      )
     : [];
   if (tecnicas.length === 0) return null;
   return (

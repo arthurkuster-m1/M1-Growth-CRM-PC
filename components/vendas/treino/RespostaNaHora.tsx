@@ -116,7 +116,7 @@ export function JanelaNaHora(p: ComOferta) {
     ditado.largar();
     pedir.mutate({ ouviu: frase, oferta, etapa: p.etapa });
   };
-  const tecnicas = tecnicasEmVigor(licoes.data?.tecnicasEditadas ?? {});
+  const tecnicas = tecnicasEmVigor(licoes.data?.tecnicasEditadas ?? {}, licoes.data?.tecnicasNovas);
   const buscadas =
     frase && !ditado.ouvindo && frase.split(/\s+/).length <= PALAVRAS_DE_UMA_BUSCA
       ? buscarTecnicas(tecnicas, frase).slice(0, 3)

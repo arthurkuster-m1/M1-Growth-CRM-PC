@@ -38,6 +38,8 @@ it("cada etapa do roteiro pronto traz técnicas da hora certa", () => {
   const momentos = (t: string) => [...new Set(tecnicasDaEtapa(TECNICAS, t).map((x) => x.momento))];
   expect(momentos("Abertura")).toEqual(["abrir"]);
   expect(momentos("2. Diagnóstico")).toEqual(["descobrir"]);
+  expect(momentos("Resumo")).toEqual(["apresentar"]);
+  expect(momentos("Solução")).toEqual(["apresentar"]);
   expect(momentos("Preço e condições")).toEqual(["preco"]);
   expect(momentos("Objeções")).toEqual(["objecao"]);
   expect(momentos("Fechamento")).toEqual(["fechar"]);

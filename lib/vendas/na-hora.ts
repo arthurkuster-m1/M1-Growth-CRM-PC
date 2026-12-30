@@ -14,7 +14,7 @@ import {
 } from "./banco";
 import { TIPOS_DE_OBJECAO } from "./objecoes";
 import { jsonDoTexto, semMarcas, type OQueSeVende } from "./simulacao";
-import { TECNICAS } from "./tecnicas";
+import { TECNICAS, type Tecnica } from "./tecnicas";
 
 /** Cabe uma recapitulação falada de uns dois minutos. */
 export const TAMANHO_DO_QUE_OUVIU = 2000;
@@ -88,6 +88,7 @@ export function instrucoesNaHora(
   venda: OQueSeVende | null,
   prontas: readonly Pick<ItemDoBanco, "objecao" | "resposta">[],
   etapa?: string | null,
+  tecnicas: readonly Pick<Tecnica, "id" | "nome" | "ideia">[] = TECNICAS,
 ): string {
   return `Um vendedor está numa reunião AGORA e precisa saber o que responder ao cliente. Ele escreveu o que ouviu, ou recapitulou em voz alta e o texto foi ditado ("então você me disse que…, é isso?").
 Num texto ditado, ache a dúvida principal do CLIENTE, mesmo que quem fale seja o vendedor. Pode haver palavra trocada e falta de pontuação: entenda pelo sentido, sem comentar.
@@ -106,7 +107,7 @@ ${prontas.map((p, i) => `${i + 1}. "${semMarcas(p.objecao)}" → ${semMarcas(p.r
 </prontas>
 
 TÉCNICAS DE VENDA
-${TECNICAS.map((t) => `${t.id} = ${t.nome} (${t.ideia})`).join("\n")}
+${tecnicas.map((t) => `${t.id} = ${semMarcas(t.nome)} (${semMarcas(t.ideia)})`).join("\n")}
 
 O QUE FAZER
 1. Se uma das prontas responde bem à mesma dúvida, devolva o número dela: {"pronta": 3, "tecnica": ""}
@@ -146,12 +147,13 @@ export function lerRespostaNaHora(
   bruto: string,
   prontas: readonly ItemDoBanco[],
   oferta: string | null,
+  tecnicas: readonly Pick<Tecnica, "id">[] = TECNICAS,
 ): RespostaNaHora | null {
   const lido = jsonDoTexto(bruto);
   const n = z.object({ pronta: z.number().int() }).safeParse(lido);
   const pronta = n.success ? prontas[n.data.pronta - 1] : undefined;
   const t = z.object({ tecnica: z.string() }).safeParse(lido);
-  const tecnica = TECNICAS.find((x) => t.success && x.id === t.data.tecnica)?.id ?? null;
+  const tecnica = tecnicas.find((x) => t.success && x.id === t.data.tecnica)?.id ?? null;
   if (pronta) return { pronta, nova: null, tecnica };
   const nova = novaSchema.safeParse(lido);
   return nova.success ? { pronta: null, nova: { ...nova.data, oferta }, tecnica } : null;

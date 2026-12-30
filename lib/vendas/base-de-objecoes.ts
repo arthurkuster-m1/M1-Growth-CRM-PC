@@ -63,6 +63,16 @@ export const BASE_DE_OBJECOES: readonly ObjecaoDaBase[] = [
     pergunta: "O que está na proposta que você sente que não precisa agora?",
     evitar: "Faço vinte por cento, mas só se fechar hoje.",
   },
+  {
+    chave: "base:cobre-o-preco",
+    tipo: "preco",
+    objecao: "Vou ver se o outro cobre o seu preço.",
+    significado: "Quero pagar menos e ainda não sei dizer o que muda entre os dois.",
+    resposta:
+      "É justo comparar. Só vale olhar o que cada um entrega, porque o preço costuma mudar justamente por causa disso.",
+    pergunta: "Se os dois custassem a mesma coisa, qual você escolheria? E por quê?",
+    evitar: "Me fala quanto ele cobrou que eu faço por menos.",
+  },
   // ── confiança ──
   {
     chave: "base:ja-tentei",
@@ -104,6 +114,16 @@ export const BASE_DE_OBJECOES: readonly ObjecaoDaBase[] = [
       "É justo querer saber isso antes. Vou te mostrar o que garantimos, o que depende de você e o que fazemos se algo sair do previsto.",
     pergunta: "Para você, o que precisaria acontecer nos primeiros meses para ter valido a pena?",
     evitar: "Impossível não dar resultado.",
+  },
+  {
+    chave: "base:serve-para-mim",
+    tipo: "confianca",
+    objecao: "Não sei se isso serve para o meu tipo de negócio.",
+    significado: "O meu caso tem particularidades. Você entende delas?",
+    resposta:
+      "Todo negócio tem o seu jeito, e é bom você perguntar. Uma parte do trabalho é igual para todo mundo, e outra a gente adapta. Quero te mostrar qual é qual.",
+    pergunta: "O que é diferente no seu negócio que eu não posso deixar passar?",
+    evitar: "Serve para qualquer negócio, é tudo igual.",
   },
   // ── tempo ──
   {
