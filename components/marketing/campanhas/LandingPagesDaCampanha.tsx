@@ -81,6 +81,9 @@ function Texto({
       aria-label={rotulo}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => v !== valor && aoGravar(v)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+      }}
     />
   );
 }
@@ -356,7 +359,7 @@ export function LandingPagesDaCampanha({
       </div>
       <p className="text-xs text-muted-foreground">
         {t(
-          "Cadastre o link de cada LP que está rodando: se ele já existe em Estratégia › Posicionamento › Landing pages, as duas ficam ligadas. As métricas vêm dos criativos cuja página de destino é o mesmo link. Leads, conversão, vendas e faturamento vêm do CRM, pela origem de cada lead e de cada venda.",
+          "Cadastre o link de cada LP que está rodando: ela é a mesma página de Meu site, e o nome, o link e o status mudam nos dois lugares. As métricas vêm dos criativos cuja página de destino é o mesmo link. Leads, conversão, vendas e faturamento vêm do CRM, pela origem de cada lead e de cada venda.",
         )}
       </p>
 

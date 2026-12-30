@@ -565,7 +565,11 @@ export function useLandingPagesDaCampanha(campanhaId: string) {
       ).data.landing_pages,
     staleTime: 10_000,
   });
-  const recarregar = () => queryClient.invalidateQueries({ queryKey: chave });
+  const recarregar = () => {
+    // A mesma página aparece em Meu site e nas outras campanhas que a usam.
+    void queryClient.invalidateQueries({ queryKey: ["landing-pages"] });
+    return queryClient.invalidateQueries({ queryKey: ["demand-campaign-lps"] });
+  };
   return {
     lps: consulta.data ?? [],
     carregando: consulta.isLoading,

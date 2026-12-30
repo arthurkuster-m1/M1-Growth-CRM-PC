@@ -69,11 +69,17 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     .eq("organization_id", a.orgId)
     .maybeSingle();
   if (!campanha) return campanhaNaoEncontrada(a.t, a.requestId);
-  const { data, error } = await a.supabase
-    .from("demand_campaign_landing_pages")
-    .insert({ ...corpo.data, organization_id: a.orgId, campaign_id: id, created_by: a.userId })
-    .select(COLUNAS_DA_LP)
-    .single();
+  const gravar = (linha: typeof corpo.data) =>
+    a.supabase
+      .from("demand_campaign_landing_pages")
+      .insert({ ...linha, organization_id: a.orgId, campaign_id: id, created_by: a.userId })
+      .select(COLUNAS_DA_LP)
+      .single();
+  let { data, error } = await gravar(corpo.data);
+  if (error?.code === "23503" && corpo.data.landing_page_id) {
+    // Ctrl+Z de uma LP apagada: a ficha em branco dela saiu junto, e o banco faz outra.
+    ({ data, error } = await gravar({ ...corpo.data, landing_page_id: undefined }));
+  }
   if (error || !data) {
     return fail("internal_error", a.t("Erro ao salvar a landing page."), 500, {
       requestId: a.requestId,

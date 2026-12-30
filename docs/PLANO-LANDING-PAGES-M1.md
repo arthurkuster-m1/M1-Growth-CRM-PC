@@ -30,6 +30,8 @@ Pedido do Arthur em 24/12/2026: um lugar para gerenciar e planejar todas as land
 - O **link é a identidade**. Protocolo, `www.`, `?parâmetros`, `#` e a barra final não contam (`chaveDoLink` no app = `fn_lp_chave_do_link` no banco; o teste compara as duas).
 - Quem liga é o **banco** (gatilhos em `demand_campaign_landing_pages` e `landing_pages`): vale para qualquer caminho que grave uma LP.
 - Mudar o link **na ficha** muda em todas as campanhas. Mudar **na campanha** muda a ficha se ela for só daquela campanha; se for dividida, só aquela campanha troca de página.
+- **Nome, link e situação são da página (0749):** mudou na campanha, muda em Meu site e nas outras campanhas, e ao contrário. Página dividida entre campanhas: parar em uma não a tira do ar nas outras; Encerrada em Meu site encerra em todas. Ideia e Em construção só existem na ficha. As observações da campanha são só dela.
+- LP criada na campanha tem ficha desde que nasce, mesmo sem link. Se for apagada ainda em branco, a ficha sai junto. Colar o link de uma página que já existe junta as duas, com o nome da que já existia.
 - Página em campanha não se apaga nem fica sem link: marca-se como Encerrada.
 
 ## De onde vêm os números

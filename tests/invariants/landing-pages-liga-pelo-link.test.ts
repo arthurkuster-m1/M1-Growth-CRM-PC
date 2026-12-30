@@ -159,6 +159,78 @@ describe("o link liga a campanha à ficha", () => {
     ).toThrow(/demand_campaign_lps_landing_page_fk/);
   });
 
+  // 0749: o nome, o link e a situação são da PÁGINA, não de cada tela.
+  const ficha = (id: string) =>
+    sql(`select name, url, status from public.landing_pages where id = '${id}'`);
+  const naLista = (id: string, campanha = C1) =>
+    sql(
+      `select name, url, status from public.demand_campaign_landing_pages where landing_page_id = '${id}' and campaign_id = '${campanha}'`,
+    );
+  const mudarNaCampanha = (id: string, set: string, campanha = C1) =>
+    como(
+      GERENTE,
+      `update public.demand_campaign_landing_pages set ${set} where landing_page_id = '${id}' and campaign_id = '${campanha}';`,
+    );
+  const mudarNaFicha = (id: string, set: string) =>
+    como(GERENTE, `update public.landing_pages set ${set} where id = '${id}';`);
+
+  it("a LP criada na campanha tem ficha antes do link, e o nome dado depois chega a Meu site", () => {
+    const id = naCampanha(C1, "Nova landing page", "");
+    expect(ficha(id)).toBe("Nova landing page||ideia");
+    mudarNaCampanha(id, "url = 'https://seletiva.com'");
+    expect(ficha(id)).toBe("Nova landing page|https://seletiva.com|no_ar");
+    mudarNaCampanha(id, "name = '[LP] [06] [Seletiva]'");
+    expect(ficha(id)).toBe("[LP] [06] [Seletiva]|https://seletiva.com|no_ar");
+    mudarNaFicha(id, "name = 'Outro', status = 'pausada'");
+    expect(naLista(id)).toBe("Outro|https://seletiva.com|pausado");
+    mudarNaCampanha(id, "status = 'ativo'");
+    expect(ficha(id)).toBe("Outro|https://seletiva.com|no_ar");
+  });
+
+  it("página em duas campanhas: um nome só, e parar numa não a tira do ar na outra", () => {
+    const id = naCampanha(C1, "Nome da página", "https://duas.com");
+    naCampanha(C2, "Nome digitado na segunda", "https://duas.com");
+    expect(naLista(id, C2)).toBe("Nome da página|https://duas.com|ativo");
+    mudarNaCampanha(id, "name = 'Renomeada'", C2);
+    expect([ficha(id), naLista(id)]).toEqual([
+      "Renomeada|https://duas.com|no_ar",
+      "Renomeada|https://duas.com|ativo",
+    ]);
+    mudarNaCampanha(id, "status = 'pausado'", C2);
+    expect(ficha(id)).toBe("Renomeada|https://duas.com|no_ar");
+    mudarNaFicha(id, "status = 'encerrada'");
+    expect([naLista(id), naLista(id, C2)].map((l) => l.split("|")[2])).toEqual([
+      "encerrado",
+      "encerrado",
+    ]);
+  });
+
+  it("colar o link de uma página que já existe junta as duas, sem deixar ficha em branco", () => {
+    const pronta = como(
+      GERENTE,
+      `insert into public.landing_pages (organization_id, name, url, status) values ('${ORG}', 'Pronta', 'https://pronta.com', 'no_ar') returning id;`,
+    );
+    const branca = naCampanha(C1, "Nova landing page", "");
+    mudarNaCampanha(branca, "url = 'https://pronta.com'");
+    expect(naLista(pronta)).toBe("Pronta|https://pronta.com|ativo");
+    expect(ficha(branca)).toBe("");
+  });
+
+  it("apagar da campanha leva só a ficha em branco: a planejada fica em Meu site", () => {
+    const apagar = (id: string) =>
+      como(
+        GERENTE,
+        `delete from public.demand_campaign_landing_pages where landing_page_id = '${id}';`,
+      );
+    const branca = naCampanha(C1, "Nova landing page", "");
+    const planejada = naCampanha(C1, "Planejada", "");
+    mudarNaFicha(planejada, "objetivo = 'Vender'");
+    apagar(branca);
+    apagar(planejada);
+    expect(ficha(branca)).toBe("");
+    expect(ficha(planejada)).toBe("Planejada||ideia");
+  });
+
   it("o cliente e quem é de outra empresa não leem as fichas", () => {
     const contar = (u: string) =>
       Number(
