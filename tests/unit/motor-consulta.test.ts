@@ -5,6 +5,7 @@ import {
   aplicarConsulta,
   consultaAtiva,
   consultaSchema,
+  EU,
   consultasIguais,
   filtrar,
   intervaloDoPeriodo,
@@ -695,5 +696,31 @@ describe("filtros de data relativos (até hoje, esta semana…)", () => {
       false,
     );
     expect(normalizarConsulta({ ordenacao: [] })).toEqual({});
+  });
+});
+
+describe('o filtro "Eu"', () => {
+  const linhas = [L("a", { quem: "u1" }), L("b", { quem: "u2" }), L("c")];
+  const ver = (operador: "e" | "nao_e", eu?: string) =>
+    filtrar(linhas, campos, [{ campo: "quem", operador, valor: [EU] }], {
+      hoje: "2026-12-30",
+      eu,
+    }).map((l) => l.id);
+
+  it("a mesma visualização mostra, para cada pessoa, o que é dela", () => {
+    expect(ver("e", "u1")).toEqual(["a"]);
+    expect(ver("e", "u2")).toEqual(["b"]);
+    expect(ver("nao_e", "u1")).toEqual(["b", "c"]);
+  });
+
+  it("sem saber quem está logado não mostra o de ninguém", () => {
+    expect(ver("e")).toEqual([]);
+  });
+
+  it("a linha criada com ele ligado nasce de quem criou, e não de um código", () => {
+    const filtros = [{ campo: "quem", operador: "e" as const, valor: [EU] }];
+    const hoje = "2026-12-30";
+    expect(valoresDeNascimento(filtros, campos, { hoje, eu: "u2" })).toEqual({ quem: "u2" });
+    expect(valoresDeNascimento(filtros, campos, { hoje })).toEqual({});
   });
 });

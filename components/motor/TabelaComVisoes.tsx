@@ -12,6 +12,7 @@ import {
   type ColunaDoMotor,
   type LinhaFilha,
 } from "@/components/motor/TabelaDoMotor";
+import { useUsuarioSeguro } from "@/hooks/auth/AuthProvider";
 import type { VisoesDaTela } from "@/hooks/motor/useVisoesDaTela";
 import {
   OPERADORES_DO_TIPO,
@@ -23,7 +24,7 @@ import { alternarVisibilidade, moverColuna, resolverColunas } from "@/lib/motor/
 
 /** Um campo que se filtra, ordena e agrupa. Com `opcoes`, o rótulo e a ordem saem delas. */
 export type CampoDaTabela<T> = CampoConsultavel<T> &
-  Pick<CampoDaBarra, "opcoes"> & { titulo: string };
+  Pick<CampoDaBarra, "opcoes" | "daEquipe"> & { titulo: string };
 
 interface Props<T> {
   visoes: VisoesDaTela;
@@ -84,6 +85,7 @@ export function TabelaComVisoes<T>({
   fimDoCabecalho,
   soTabela = false,
 }: Props<T>) {
+  const eu = useUsuarioSeguro()?.id;
   const [configurando, setConfigurando] = useState(false);
   const [filtrando, setFiltrando] = useState(false);
   const { preferencias, atualizar } = visoes;
@@ -106,7 +108,7 @@ export function TabelaComVisoes<T>({
       ordemDosGrupos: preferencias.ordemDosGrupos,
       ...parte,
     });
-  const resultado = aplicarConsulta(linhas, campos, consulta, { hoje });
+  const resultado = aplicarConsulta(linhas, campos, consulta, { hoje, eu });
   const grupoPorData = campos.find((c) => c.id === consulta.agrupar)?.tipo === "data";
   const resolvidas = resolverColunas(colunas, preferencias);
   const mover = (movido: string, alvo: string) =>

@@ -95,7 +95,7 @@ import {
   type ColunaDoMotor,
   type LinhaFilha,
 } from "@/components/motor/TabelaDoMotor";
-import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { useActiveOrg, useUsuarioSeguro } from "@/hooks/auth/AuthProvider";
 import { useRotuloDaForma } from "@/hooks/financeiro/useTaxasDePagamento";
 import { ComentariosEmMassaDialog } from "@/components/clientes/ComentariosEmMassaDialog";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
@@ -363,6 +363,7 @@ export function ClientesCRM({
   const parametros = useSearchParams();
   const queryClient = useQueryClient();
   const org = useActiveOrg();
+  const eu = useUsuarioSeguro()?.id;
   const role = org?.role ?? "viewer";
 
   const rotuloDaFormaDe = useRotuloDaForma();
@@ -2681,6 +2682,7 @@ export function ClientesCRM({
     CampoConsultavel<Linha> & {
       titulo: string;
       opcoes?: { id: string; rotulo: string; cor?: CorDaOpcao }[];
+      daEquipe?: boolean;
     }
   > = [
     { id: "nome", titulo: t("Nome"), tipo: "texto", valorDe: (l) => l.nome },
@@ -2810,6 +2812,7 @@ export function ClientesCRM({
       titulo: t("Criada por"),
       tipo: "opcao",
       valorDe: (l) => l.participacao?.criado_por_id ?? undefined,
+      daEquipe: true,
       opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome, cor: "gray" as CorDaOpcao })),
       rotuloDoValor: (v) => nomeDoMembro(v) ?? v,
     },
@@ -2920,6 +2923,7 @@ export function ClientesCRM({
       titulo: t("Gestor de Relacionamento"),
       tipo: "opcao",
       valorDe: (l) => l.dono_user_id,
+      daEquipe: true,
       opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome, cor: "gray" as CorDaOpcao })),
       rotuloDoValor: (v) => nomeDoMembro(v) ?? v,
     },
@@ -3087,16 +3091,19 @@ export function ClientesCRM({
       },
     );
   }
+  if (comNegocio) {
+    todosOsCampos.push({
+      id: "responsavel",
+      titulo: t("Responsável"),
+      tipo: "opcao",
+      valorDe: (l) => (ehUnica ? responsavelUnico(l) : l.participacao?.responsavel_id) ?? undefined,
+      daEquipe: true,
+      opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome, cor: "gray" as CorDaOpcao })),
+      rotuloDoValor: (v) => nomeDoMembro(v) ?? v,
+    });
+  }
   if (ehUnica) {
     todosOsCampos.push(
-      {
-        id: "responsavel",
-        titulo: t("Responsável"),
-        tipo: "opcao",
-        valorDe: (l) => responsavelUnico(l) ?? undefined,
-        opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome, cor: "gray" as CorDaOpcao })),
-        rotuloDoValor: (v) => nomeDoMembro(v) ?? v,
-      },
       {
         id: "proxima-acao",
         titulo: t("Próxima ação"),
@@ -3194,6 +3201,7 @@ export function ClientesCRM({
     titulo: c.titulo,
     tipo: c.tipo,
     opcoes: c.opcoes,
+    daEquipe: c.daEquipe,
   }));
 
   // Cada aba mostra só o que é dela: Clientes, o que é da pessoa; Oportunidades, o do negócio.
@@ -3514,6 +3522,7 @@ export function ClientesCRM({
 
   const resultado = aplicarConsulta(visiveis, campos, preferencias, {
     hoje: new Date(agora).toISOString().slice(0, 10),
+    eu,
   });
   const grupos = resultado.grupos?.map((g) => {
     const campo = campos.find((c) => c.id === preferencias.agrupar);

@@ -23,6 +23,8 @@ export interface MetaDeCampo {
   tipo: TipoDeCampo;
   /** Para opção e pessoa: as escolhas possíveis. */
   opcoes?: { id: string; rotulo: string; cor?: CorDaOpcao }[];
+  /** As escolhas são pessoas da equipe: o filtro oferece "Eu". */
+  daEquipe?: boolean;
   valorDe: (tarefa: Tarefa) => ValorDoCampo;
 }
 
@@ -97,6 +99,7 @@ export function metasDaTarefa({
       id: "responsavel",
       titulo: t("Responsável"),
       tipo: "pessoa",
+      daEquipe: true,
       valorDe: (x) => x.assigned_to,
       opcoes: membros.map((m) => ({ id: m.id, rotulo: m.nome })),
     },

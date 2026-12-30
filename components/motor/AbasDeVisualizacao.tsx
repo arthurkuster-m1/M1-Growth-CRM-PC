@@ -175,6 +175,7 @@ export function AbasDeVisualizacao({
 
   return (
     <div
+      data-fila-da-tabela
       className={cn(
         "flex min-w-0 items-center gap-2",
         duasLinhasNoCelular && "max-md:flex-col max-md:items-stretch",
