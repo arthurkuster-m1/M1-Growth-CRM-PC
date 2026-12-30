@@ -6,18 +6,24 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, stepCountIs, type LanguageModel, type ToolSet } from "ai";
+import { generateText, stepCountIs, type ToolSet } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { computeCost } from "@/lib/ai/cost";
-import { OPENROUTER_BASE_URL } from "@/lib/ai/gateway";
 import { chaveDoCliente } from "@/lib/ia-da-agencia/servidor";
 import { provedorTemPesquisa, type ProvedorDaAgencia } from "@/lib/ia-da-agencia/tipos";
+import {
+  custoDaChamada,
+  inicioDoMes,
+  modeloDe,
+  registrarUso,
+  tetoAtingido,
+} from "@/lib/ia-da-agencia/uso";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { PAGINA_DO_ESTUDO, estudoEmBlocos, rascunhoTemConteudo } from "./estudo-em-blocos";
 import { faltaMigrationDoGuia } from "./guardado";
 import {
+  IDS_DOS_ESTUDOS,
   MODELO_PADRAO,
   estudoPesquisa,
   etiquetaDaIa,
@@ -54,11 +60,6 @@ export interface EstudosDaEmpresa {
   custoDoMesCents: number;
 }
 
-const inicioDoMes = () => {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
-};
-
 export async function lerEstudos(
   supabase: SupabaseClient,
   orgId: string,
@@ -84,6 +85,7 @@ export async function lerEstudos(
     .from("guia_estudos_ia_uso")
     .select("custo_cents")
     .eq("organization_id", orgId)
+    .in("estudo", [...IDS_DOS_ESTUDOS])
     .gte("created_at", inicioDoMes());
   const custo = ((uso.data ?? []) as { custo_cents: number | string }[]).reduce(
     (t, l) => t + Number(l.custo_cents),
@@ -166,14 +168,6 @@ export async function salvarEstudo(
   );
 }
 
-function modeloDe(provider: ProvedorDaAgencia, apiKey: string, id: string): LanguageModel {
-  if (provider === "anthropic") return createAnthropic({ apiKey })(id);
-  if (provider === "google") return createGoogleGenerativeAI({ apiKey })(id);
-  if (provider === "openrouter")
-    return createOpenAI({ apiKey, baseURL: OPENROUTER_BASE_URL }).chat(id);
-  return createOpenAI({ apiKey })(id);
-}
-
 /** A busca na web do próprio provedor (nível 1 da pesquisa). */
 function ferramentaDePesquisa(provider: ProvedorDaAgencia, apiKey: string): ToolSet {
   return ferramentasBrutas(provider, apiKey) as unknown as ToolSet;
@@ -213,25 +207,7 @@ export async function gerarEstudoComIa(
   if (pesquisar && !provedorTemPesquisa(chave.provider))
     return { ok: false, motivo: "sem_pesquisa" };
 
-  // Teto mensal: soma do mês de TODAS as empresas que usam esta chave.
-  const { data: chaveRow } = await admin
-    .from("plataforma_ia_chaves")
-    .select("teto_mensal_cents")
-    .eq("id", chave.chaveId)
-    .maybeSingle();
-  const teto = (chaveRow as { teto_mensal_cents: number | null } | null)?.teto_mensal_cents ?? null;
-  if (teto !== null) {
-    const { data: gasto } = await admin
-      .from("guia_estudos_ia_uso")
-      .select("custo_cents")
-      .eq("chave_id", chave.chaveId)
-      .gte("created_at", inicioDoMes());
-    const total = ((gasto ?? []) as { custo_cents: number | string }[]).reduce(
-      (t, l) => t + Number(l.custo_cents),
-      0,
-    );
-    if (total >= teto) return { ok: false, motivo: "teto_do_mes" };
-  }
+  if (await tetoAtingido(admin, chave.chaveId)) return { ok: false, motivo: "teto_do_mes" };
 
   const modelo = chave.modelo ?? MODELO_PADRAO[chave.provider] ?? "";
   let texto: string;
@@ -255,11 +231,7 @@ export async function gerarEstudoComIa(
   }
   if (!texto) return { ok: false, motivo: "ia_falhou" };
 
-  const custoCents = await computeCost({
-    model: modelo,
-    promptTokens: tokensEntrada,
-    completionTokens: tokensSaida,
-  }).catch(() => 0);
+  const custoCents = await custoDaChamada(modelo, tokensEntrada, tokensSaida);
   const agora = new Date().toISOString();
 
   const { error } = await supabase.from("guia_estudos").upsert(
@@ -278,17 +250,16 @@ export async function gerarEstudoComIa(
     { onConflict: "organization_id,estudo" },
   );
   if (error) return { ok: false, motivo: "banco" };
-  await admin.from("guia_estudos_ia_uso").insert({
-    organization_id: p.orgId,
-    estudo: p.estudo,
-    chave_id: chave.chaveId,
-    provider: chave.provider,
+  await registrarUso(admin, {
+    orgId: p.orgId,
+    userId: p.userId,
+    trabalho: p.estudo,
+    chave,
     modelo,
-    tokens_entrada: tokensEntrada,
-    tokens_saida: tokensSaida,
-    custo_cents: custoCents,
-    com_pesquisa: pesquisar,
-    criado_por: p.userId,
+    tokensEntrada,
+    tokensSaida,
+    custoCents,
+    comPesquisa: pesquisar,
   });
   return { ok: true, geradoEm: agora, custoCents };
 }

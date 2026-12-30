@@ -5,19 +5,16 @@
  */
 import { decryptKey, byteaToBuffer, bufToBytea, encryptKey } from "@/lib/crypto/aes_gcm";
 import { validateProviderKey } from "@/lib/ai/provider-validators";
+import { lerTodas } from "@/lib/financas/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { inicioDoMes } from "./uso";
 import type { ChaveDaAgencia, ClienteComChave, ProvedorDaAgencia } from "./tipos";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
 const COLUNAS =
   "id, provider, label, api_key_last4, is_active, validated_at, teto_mensal_cents, modelo, created_at";
-
-const inicioDoMes = () => {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
-};
 
 interface LinhaDaChave {
   id: string;
@@ -62,13 +59,17 @@ export async function listarClientes(
   const [orgs, vinculos, uso] = await Promise.all([
     admin.from("organizations").select("id, display_name").order("display_name"),
     admin.from("plataforma_ia_chaves_clientes").select("organization_id, chave_id"),
-    admin
-      .from("guia_estudos_ia_uso")
-      .select("organization_id, custo_cents")
-      .gte("created_at", inicioDoMes()),
+    lerTodas<{ organization_id: string; custo_cents: number | string }>((de, ate) =>
+      admin
+        .from("guia_estudos_ia_uso")
+        .select("organization_id, custo_cents")
+        .gte("created_at", inicioDoMes())
+        .order("id")
+        .range(de, ate),
+    ),
   ]);
   const gasto = new Map<string, number>();
-  for (const u of (uso.data ?? []) as { organization_id: string; custo_cents: number | string }[]) {
+  for (const u of uso.data) {
     gasto.set(u.organization_id, (gasto.get(u.organization_id) ?? 0) + Number(u.custo_cents));
   }
   if (orgs.error) throw new Error(orgs.error.message);

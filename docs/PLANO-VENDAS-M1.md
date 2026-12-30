@@ -35,7 +35,7 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 ## A ordem de construção
 
-**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. **Faltam:** a parte 5 e a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
+**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. Da parte 5, está pronto em 30/12/2026 o **cliente com IA** (dentro do Treino): conversa por mensagem e avaliação no fim. **Faltam:** da parte 5, gerar cartões e situações da oferta e sugerir a resposta na hora da reunião; e a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
 
 | Parte                             | O que entra                                                                                                  | Banco |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |

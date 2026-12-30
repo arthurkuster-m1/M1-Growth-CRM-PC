@@ -15,6 +15,7 @@ import {
   CheckCircle,
   ListChecks,
   Microphone,
+  Sparkle,
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { aprovadas, type ItemDoBanco } from "@/lib/vendas/banco";
@@ -33,6 +34,7 @@ import {
 import { RespostaDaObjecao } from "./BancoDeObjecoes";
 import { MultiplaEscolha } from "./MultiplaEscolha";
 import { AVISO_SEM_BANCO, Aviso, Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
+import { ClienteComIa } from "./Simulacao";
 import { SituacaoAberta } from "./Situacoes";
 
 type JogoDeObjecao = "cartoes" | "escolha";
@@ -101,6 +103,7 @@ export function Treino() {
   const [tipo, setTipo] = useState<TipoDeObjecao | null>(null);
   const [rodada, setRodada] = useState<Rodada | null>(null);
   const [vez, setVez] = useState<VezDaSituacao | null>(null);
+  const [comIa, setComIa] = useState(false);
 
   if (banco.isPending || treino.isPending)
     return (
@@ -131,6 +134,16 @@ export function Treino() {
   const comecar = (jogo: JogoDeObjecao, itens?: ItemDoBanco[]) => {
     setRodada(novaRodada(jogo, daVez, respostas, itens));
   };
+
+  if (comIa)
+    return (
+      <ClienteComIa
+        prontas={prontas}
+        ofertas={banco.data.ofertas}
+        respostas={respostas}
+        aoSair={() => setComIa(false)}
+      />
+    );
 
   if (vez)
     return (
@@ -214,7 +227,16 @@ export function Treino() {
       </Cartao>
       <Cartao>
         <h2 className="text-lg font-semibold">Treinar a conversa</h2>
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <li>
+            <button type="button" onClick={() => setComIa(true)} className={CARTAO_DE_JOGO}>
+              <Sparkle size={28} weight="duotone" aria-hidden className="text-primary" />
+              <span className="text-lg font-semibold">Cliente com IA</span>
+              <span className="text-base text-muted-foreground">
+                Converse por mensagem com um cliente de mentira e veja como você foi.
+              </span>
+            </button>
+          </li>
           <li>
             <button
               type="button"
