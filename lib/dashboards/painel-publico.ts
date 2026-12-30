@@ -65,6 +65,7 @@ export const ROTAS_PUBLICAS = [
   "dashboards/prospeccao/custos",
   "dashboards/business",
   "dashboards/atendimento",
+  "dashboards/comercial",
   "dashboards/visibilidade",
   "agenda/analises",
   "team/assignable",

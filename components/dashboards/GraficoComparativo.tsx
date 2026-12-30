@@ -12,7 +12,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { COR_DA_MARCA, COR_DO_APOIO } from "@/components/dashboards/base";
+import { COR_DA_MARCA, COR_DO_APOIO, inteiro } from "@/components/dashboards/base";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { useT } from "@/hooks/i18n/useT";
 
@@ -21,6 +21,9 @@ export interface MetricaDoGrafico {
   rotulo: string;
   formato: (v: number) => string;
 }
+
+/** No eixo o "R$ 8.000,00" não cabe; o balão continua com os centavos. */
+const semCentavos = (texto: string) => texto.replace(/,00$/, "");
 
 /**
  * O gráfico de duas métricas (eixo duplo) do ONE: a principal em destaque (cor da marca) e a
@@ -79,8 +82,9 @@ export function GraficoComparativo({
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               tickLine={false}
               axisLine={false}
-              width={52}
-              tickFormatter={(v: number) => ma.formato(v)}
+              width={62}
+              allowDecimals={ma.formato !== inteiro}
+              tickFormatter={(v: number) => semCentavos(ma.formato(v))}
             />
             <YAxis
               yAxisId="b"
@@ -88,8 +92,9 @@ export function GraficoComparativo({
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               tickLine={false}
               axisLine={false}
-              width={52}
-              tickFormatter={(v: number) => mb.formato(v)}
+              width={62}
+              allowDecimals={mb.formato !== inteiro}
+              tickFormatter={(v: number) => semCentavos(mb.formato(v))}
             />
             <Tooltip
               contentStyle={{

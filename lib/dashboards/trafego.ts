@@ -101,7 +101,16 @@ export function montarDias(
 }
 
 export function somarDias_(dias: readonly DiaDeTrafego[]): Omit<DiaDeTrafego, "data"> {
-  const z = { impressoes: 0, alcance: 0, cliques: 0, viewsLP: 0, leads: 0, investimento: 0, vendas: 0, recebido: 0 };
+  const z = {
+    impressoes: 0,
+    alcance: 0,
+    cliques: 0,
+    viewsLP: 0,
+    leads: 0,
+    investimento: 0,
+    vendas: 0,
+    recebido: 0,
+  };
   for (const d of dias) {
     z.impressoes += d.impressoes;
     z.alcance += d.alcance;
@@ -113,4 +122,18 @@ export function somarDias_(dias: readonly DiaDeTrafego[]): Omit<DiaDeTrafego, "d
     z.recebido += d.recebido;
   }
   return z;
+}
+
+/**
+ * A média de leads por dia só com os dias em que a campanha RODOU de verdade (gastou dinheiro): dia sem
+ * gasto não entra na divisão, e o lead que chegou nele também não. `null` sem nenhum dia de gasto.
+ */
+export function mediaDeLeadsPorDiaInvestido(
+  dias: ReadonlyArray<Pick<DiaDeTrafego, "leads" | "investimento">>,
+): { media: number | null; dias: number } {
+  const rodou = dias.filter((d) => d.investimento > 0);
+  return {
+    media: rodou.length > 0 ? rodou.reduce((s, d) => s + d.leads, 0) / rodou.length : null,
+    dias: rodou.length,
+  };
 }

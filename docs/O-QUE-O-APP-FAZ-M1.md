@@ -239,14 +239,14 @@ O Guia é o método da agência dentro do sistema. Ele lê as respostas da empre
 
 Com escolha de período e link sem login para o cliente. A agência escolhe quais painéis cada empresa vê.
 
-| Painel           | O que mostra                                                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tráfego Pago     | Investido, leads, CPL, vendas, CAC, ROAS e lucro, por campanha, conjunto, criativo, landing page e canal                                           |
-| Prospecção Ativa | Leads, abordagens, respostas, decisores, reuniões, vendas e custos, por abordagem, cidade, termo e extração                                        |
-| Business         | Faturamento, valor a receber, ticket médio, LTV, LTV/CAC, payback, receita recorrente (MRR), cancelamento (churn), inadimplência e top 10 clientes |
-| Comercial        | Agendamentos, comparecimento, faltas, remarcações e conversão, por atendente, tipo e campanha                                                      |
-| Atendimento      | Tempo de primeira resposta, respostas no prazo, leads sem resposta, horários de pico e números por atendente                                       |
-| Atividades       | O que foi feito e por quem, e relatório por etiqueta                                                                                               |
+| Painel           | O que mostra                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tráfego Pago     | Investido, leads, CPL, vendas, CAC, ROAS e lucro, por campanha, conjunto, criativo, landing page e canal                                                                                                                        |
+| Prospecção Ativa | Leads, abordagens, respostas, decisores, reuniões, vendas e custos, por abordagem, cidade, termo e extração                                                                                                                     |
+| Business         | Faturamento, valor a receber, ticket médio, LTV, LTV/CAC, payback, receita recorrente (MRR), cancelamento (churn), inadimplência e top 10 clientes                                                                              |
+| Comercial        | Jornada de cada lead: tempo até abordar e até responder, tentativas, agendamento, comparecimento, no-show e fechamento; quem resgatar agora; dinheiro na mesa por etapa; vendas, ticket e ciclo; por responsável e por campanha |
+| Atendimento      | Tempo de primeira resposta, respostas no prazo, leads sem resposta, horários de pico e números por atendente                                                                                                                    |
+| Atividades       | O que foi feito e por quem, e relatório por etiqueta                                                                                                                                                                            |
 
 ---
 

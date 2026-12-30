@@ -14,6 +14,7 @@ vi.mock("@/lib/marketing/publico", () => ({
 }));
 vi.mock("@/app/api/v1/agenda/analises/route", () => ({ GET: handler }));
 vi.mock("@/app/api/v1/dashboards/atendimento/route", () => ({ GET: handler }));
+vi.mock("@/app/api/v1/dashboards/comercial/route", () => ({ GET: handler }));
 vi.mock("@/app/api/v1/dashboards/business/route", () => ({ GET: handler }));
 vi.mock("@/app/api/v1/dashboards/prospeccao/route", () => ({ GET: handler }));
 vi.mock("@/app/api/v1/dashboards/prospeccao/custos/route", () => ({ GET: handler }));

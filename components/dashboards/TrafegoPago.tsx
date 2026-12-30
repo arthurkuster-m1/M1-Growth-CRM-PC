@@ -27,7 +27,7 @@ import {
 } from "@/components/dashboards/TabelaDeMetricas";
 import { VisaoSegmentada, type ItemSegmentado } from "@/components/dashboards/VisaoSegmentada";
 import { derivarTrafego, type BrutoDeTrafego } from "@/lib/dashboards/metricas-de-trafego";
-import type { DiaDeTrafego } from "@/lib/dashboards/trafego";
+import { mediaDeLeadsPorDiaInvestido, type DiaDeTrafego } from "@/lib/dashboards/trafego";
 import { useT } from "@/hooks/i18n/useT";
 
 /** O que a rota `/api/v1/dashboards/trafego` devolve. */
@@ -138,6 +138,14 @@ export function TrafegoPago({ dados }: { dados: DadosDeTrafego }) {
   const a = derivarTrafego(hoje(dados.totais));
   const p = derivarTrafego(hoje(dados.totaisAnterior));
 
+  const ritmo = mediaDeLeadsPorDiaInvestido(dias);
+  const apoioDosLeads =
+    ritmo.media === null
+      ? t("Sem dia com investimento no período")
+      : `${t("Média")}: ${inteiro(ritmo.media)} ${t("leads/dia")} · ${ritmo.dias} ${
+          ritmo.dias === 1 ? t("dia com investimento") : t("dias com investimento")
+        }`;
+
   const metricas = [
     { id: "leads", rotulo: t("Leads"), formato: inteiro },
     { id: "investimento", rotulo: t("Investido"), formato: brl },
@@ -226,7 +234,7 @@ export function TrafegoPago({ dados }: { dados: DadosDeTrafego }) {
             rotulo={t("Leads")}
             valor={inteiro(a.leads)}
             variacao={<Variacao atual={a.leads} anterior={p.leads} />}
-            apoio={`${t("Média")}: ${inteiro(a.leads / Math.max(1, dias.length))} ${t("leads/dia")}`}
+            apoio={apoioDosLeads}
           />
           <Kpi
             rotulo={t("CPL")}

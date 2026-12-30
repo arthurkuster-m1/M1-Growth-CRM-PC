@@ -833,6 +833,8 @@ export const AUDIT_ACTIONS = [
   "crm_saved_view.deleted",
   // Dashboards que o Super ADM esconde para a empresa.
   "dashboards.visibility_changed",
+  // Quanto vale uma venda na conta do dinheiro na mesa (dashboard Comercial).
+  "dashboards.sale_value_changed",
   // Custo de captação de leads por fonte (migration 0651).
   "lead_source_cost.created",
   "lead_source_cost.deleted",

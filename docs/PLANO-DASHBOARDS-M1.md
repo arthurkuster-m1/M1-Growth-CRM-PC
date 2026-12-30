@@ -226,3 +226,19 @@ nominal para agent+), por atendente (IA em linha própria), mapa dia × hora, te
   novo status de venda (Recorrência ativa/encerrada); ligar Prospecção Ativa (tentativas, resultados rápidos,
   Ligar hoje) e os compromissos da Agenda (comparecimento, conversão) como novo bloco.
 - Continuam: D4 Google Ads, D5 gestão financeira e CAC real, D6 metas e alertas; "encerrada em" para churn exato.
+
+## Comercial (dezembro de 2026)
+
+Contas puras em `lib/dashboards/comercial.ts` (e os avisos em `comercial-diagnostico.ts`), leitura em
+`comercial-servidor.ts`, rota `/api/v1/dashboards/comercial`, tela em `components/dashboards/comercial/`.
+
+- **Safra:** conta os leads que CHEGARAM no período e até onde cada um foi, até hoje. Só a aba Vendas usa a data
+  do fechamento, e a aba Agenda, a do compromisso.
+- **Tentativa:** ação registrada (ligação, mensagem, e-mail) ou envio pelo CRM; no mesmo dia e canal é uma só.
+- **Tempo até abordar:** mediana, pelo relógio do horário de atendimento da empresa.
+- **Perdido** = marcado como perdido. **Parado** = em aberto, sem nada marcado e sem movimento há mais de 7 dias.
+  Os dois somam o dinheiro na mesa; desqualificado não entra.
+- **Valor do lead:** o da oportunidade; sem ele, o valor de uma venda (escolhido pela empresa em
+  `settings.dashboards.valor_da_venda_cents`, ou a média das vendas de 180 dias, ou a dos leads).
+- Prospecção ativa fica fora por padrão (filtro "Origem dos leads").
+- No Tráfego Pago, a média de leads por dia usa só os dias com investimento.

@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { GET as agendaAnalises } from "@/app/api/v1/agenda/analises/route";
 import { GET as dashAtendimento } from "@/app/api/v1/dashboards/atendimento/route";
 import { GET as dashBusiness } from "@/app/api/v1/dashboards/business/route";
+import { GET as dashComercial } from "@/app/api/v1/dashboards/comercial/route";
 import { GET as dashProspeccao } from "@/app/api/v1/dashboards/prospeccao/route";
 import { GET as dashCustos } from "@/app/api/v1/dashboards/prospeccao/custos/route";
 import { GET as dashTrafego } from "@/app/api/v1/dashboards/trafego/route";
@@ -40,6 +41,7 @@ const HANDLERS: Record<(typeof ROTAS_PUBLICAS)[number], Handler> = {
   "dashboards/prospeccao/custos": dashCustos,
   "dashboards/business": dashBusiness,
   "dashboards/atendimento": dashAtendimento,
+  "dashboards/comercial": dashComercial,
   "dashboards/visibilidade": () => dashVisibilidade(),
   "agenda/analises": agendaAnalises,
   "team/assignable": teamAssignable,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { Atendimento, type DadosDeAtendimento } from "@/components/dashboards/Atendimento";
@@ -15,11 +15,13 @@ import { CHAVE_DOS_DASHBOARDS } from "@/lib/dashboards/chave";
 import { ShareNetwork } from "@/lib/ui/icons";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { Business, type DadosDeBusiness } from "@/components/dashboards/Business";
-import { AnalisesDaAgenda } from "@/components/agenda/AnalisesDaAgenda";
+import { Comercial } from "@/components/dashboards/Comercial";
+import type { DadosDoComercial } from "@/components/dashboards/comercial/tipos";
 import { ProspeccaoAtiva, type DadosDeProspeccao } from "@/components/dashboards/ProspeccaoAtiva";
 import { SeletorDeCampanhas } from "@/components/dashboards/SeletorDeCampanhas";
 import { TrafegoPago, type DadosDeTrafego } from "@/components/dashboards/TrafegoPago";
 import { SeletorDePeriodo } from "@/components/motor/CalendarioDePeriodo";
+import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { CaixaRedonda } from "@/components/ui/CaixaRedonda";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAtalhosDePeriodo } from "@/components/motor/atalhos-de-periodo";
@@ -67,7 +69,7 @@ export function DashboardsClient({
   const papel = useActiveOrgSeguro()?.role;
   const [compartilhando, setCompartilhando] = useState(false);
   // No modo agência só valem os painéis cujos dados já sabem de qual cliente falar; os demais
-  // (Comercial, Atividades, Previsão e Perdas) leem a empresa da sessão e ficam de fora.
+  // (Atividades, Previsão e Perdas) leem a empresa da sessão e ficam de fora.
   const noModoAgencia = useClienteDaAgencia() !== null;
   const podeVerPerdas = papel !== undefined && ROLE_RANK[papel] >= ROLE_RANK.manager;
   const [janela, setJanela] = useState(() => ({ de: `${hoje.slice(0, 7)}-01`, ate: hoje }));
@@ -128,9 +130,7 @@ export function DashboardsClient({
     },
   ];
   const abas = todasAsAbas.filter(
-    (a) =>
-      !ocultos.includes(a.id) &&
-      !(noModoAgencia && (a.id === "comercial" || a.id === "atividades")),
+    (a) => !ocultos.includes(a.id) && !(noModoAgencia && a.id === "atividades"),
   );
   // Se o painel escolhido foi escondido, cai no primeiro que sobrou.
   const painel: Painel = abas.some((a) => a.id === escolhido)
@@ -181,6 +181,40 @@ export function DashboardsClient({
           }`,
         )
       ).data,
+  });
+  const [doComercial, setDoComercial] = useState({
+    origem: "captacao",
+    campanhas: [] as string[],
+    responsavel: "",
+  });
+  const comercial = useQuery({
+    queryKey: [
+      "dashboard-comercial",
+      janela.de,
+      janela.ate,
+      doComercial.origem,
+      doComercial.campanhas.join(","),
+      doComercial.responsavel,
+    ],
+    enabled: painel === "comercial",
+    staleTime: 30_000,
+    // Mudar um filtro não apaga a tela: os números de antes ficam até os novos chegarem.
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const busca = new URLSearchParams({
+        de: janela.de,
+        ate: janela.ate,
+        origem: doComercial.origem,
+      });
+      if (doComercial.campanhas.length > 0) busca.set("campanhas", doComercial.campanhas.join(","));
+      if (doComercial.responsavel) busca.set("responsavel", doComercial.responsavel);
+      return (
+        await apiClient.get<{ data: DadosDoComercial }>(
+          `/api/v1/dashboards/comercial?${busca.toString()}`,
+          { timeoutMs: 45_000 },
+        )
+      ).data;
+    },
   });
   const trafego = useQuery({
     queryKey: ["dashboard-trafego", janela.de, janela.ate, campanhas.join(",")],
@@ -237,6 +271,8 @@ export function DashboardsClient({
         <span
           className={cn(
             "inline-flex items-center gap-2 rounded-full bg-white/14 px-3.5 py-1.5 text-xs font-bold text-deep-foreground",
+            // Deixa livre o canto do botão de compartilhar.
+            !publico && !noModoAgencia && podeVerPerdas && "sm:mr-12",
           )}
         >
           <span className={cn("h-2 w-2 rounded-full", "bg-green-400")} aria-hidden />
@@ -247,7 +283,7 @@ export function DashboardsClient({
               : painel === "atendimento"
                 ? t("Dados reais · conversas e mensagens")
                 : painel === "comercial"
-                  ? t("Dados reais · agenda e vendas")
+                  ? t("Dados reais · leads, ações, agenda e vendas")
                   : painel === "atividades"
                     ? t("Dados reais · atividades da operação")
                     : t("Dados reais · CRM, abordagens e vendas")}
@@ -367,6 +403,42 @@ export function DashboardsClient({
               />
             </div>
           ) : null}
+          {painel === "comercial" ? (
+            <>
+              {doComercial.campanhas.length === 0 ? (
+                <SeletorEmPopup
+                  rotulo={t("Origem dos leads")}
+                  valor={doComercial.origem}
+                  aoEscolher={(origem) => setDoComercial((f) => ({ ...f, origem }))}
+                  opcoes={[
+                    { id: "captacao", rotulo: t("Leads que chegaram") },
+                    { id: "prospeccao", rotulo: t("Prospecção ativa") },
+                    { id: "todos", rotulo: t("Todas as origens") },
+                  ]}
+                  className="min-h-11 rounded-full px-4 sm:w-52"
+                />
+              ) : null}
+              <div className="min-w-0 [&_button]:w-full [&_button]:justify-center sm:[&_button]:w-auto">
+                <SeletorDeCampanhas
+                  catalogo={comercial.data?.catalogo.campanhas ?? []}
+                  escolhidas={doComercial.campanhas}
+                  aoMudar={(ids) => setDoComercial((f) => ({ ...f, campanhas: ids }))}
+                />
+              </div>
+              <SeletorEmPopup
+                rotulo={t("Responsável")}
+                valor={doComercial.responsavel}
+                aoEscolher={(responsavel) => setDoComercial((f) => ({ ...f, responsavel }))}
+                placeholder={t("Toda a equipe")}
+                rotuloVazio={t("Toda a equipe")}
+                opcoes={(comercial.data?.catalogo.responsaveis ?? []).map((p) => ({
+                  id: p.id,
+                  rotulo: p.nome,
+                }))}
+                className="min-h-11 rounded-full px-4 sm:w-52"
+              />
+            </>
+          ) : null}
           <span className="text-center text-xs text-muted-foreground sm:ml-auto sm:text-right">
             {t("Variações (▲▼) comparam com o período anterior de mesmo tamanho.")}
           </span>
@@ -430,7 +502,35 @@ export function DashboardsClient({
           </div>
         )
       ) : null}
-      {painel === "comercial" ? <AnalisesDaAgenda periodo={janela} /> : null}
+      {painel === "comercial" ? (
+        comercial.isLoading ? (
+          <div className="h-48 animate-pulse rounded-[22px] bg-secondary" aria-busy="true" />
+        ) : comercial.isError || !comercial.data ? (
+          <p className="rounded-[22px] border border-dashed bg-card p-6 text-sm text-muted-foreground">
+            {t("Não consegui carregar os números do Comercial agora. Tente de novo em instantes.")}
+          </p>
+        ) : (
+          <div
+            className={cn(
+              "min-w-0 transition-opacity",
+              comercial.isPlaceholderData && "opacity-60",
+            )}
+            aria-busy={comercial.isPlaceholderData}
+          >
+            <Comercial
+              dados={comercial.data}
+              periodo={janela}
+              comNomes={!publico && papel !== undefined && ROLE_RANK[papel] >= ROLE_RANK.agent}
+              comAgenda={!noModoAgencia}
+              comLink={!noModoAgencia && !publico}
+              aoSalvarValor={async (valor_cents) => {
+                await apiClient.put("/api/v1/dashboards/comercial", { valor_cents });
+                await queryClient.invalidateQueries({ queryKey: ["dashboard-comercial"] });
+              }}
+            />
+          </div>
+        )
+      ) : null}
       {painel === "atividades" ? <Relatorios abaInicial="atividades" /> : null}
       {painel === "prospeccao" ? (
         prospeccao.isLoading ? (

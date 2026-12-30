@@ -107,7 +107,10 @@ export function FunilComTaxas({
  */
 export function FunilEmColunas({
   colunas,
+  classeDaGrade = "grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]",
 }: {
+  /** Para quem tem mais etapas do que cabem na largura padrão da coluna. */
+  classeDaGrade?: string;
   colunas: ReadonlyArray<{
     rotulo: string;
     valor: string;
@@ -115,7 +118,7 @@ export function FunilEmColunas({
   }>;
 }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-3">
+    <div className={cn("grid gap-3", classeDaGrade)}>
       <GrupoDeNumeros>
         {colunas.map((c) => (
           <div key={c.rotulo} className="overflow-hidden rounded-xl border bg-background">

@@ -1,17 +1,19 @@
 "use client";
 
-import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
-
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { useState } from "react";
 
-import { SeletorDePeriodo, type AtalhoDePeriodo } from "@/components/motor/CalendarioDePeriodo";
+import {
+  GradeDeKpis,
+  GradeDeNumeros,
+  Kpi,
+  Painel,
+  TabelaDeDados,
+  inteiro,
+} from "@/components/dashboards/base";
+import { GraficoComparativo } from "@/components/dashboards/GraficoComparativo";
 import { useT } from "@/hooks/i18n/useT";
-import { apiClient } from "@/lib/api/client";
 import type { AnalisesDaAgenda as Analises, GrupoDaAgenda } from "@/lib/agenda/analises";
-import { PERIODOS, janelaDoPeriodo, type Periodo } from "@/lib/marketing/periodos";
-import { cn } from "@/lib/utils";
+import { apiClient } from "@/lib/api/client";
 
 type Resposta = Analises & {
   de: string;
@@ -21,39 +23,16 @@ type Resposta = Analises & {
   campanhas: Array<{ id: string; name: string }>;
 };
 
-const ROTULO_DO_PERIODO: Record<Periodo, string> = {
-  hoje: "Hoje",
-  ontem: "Ontem",
-  ultimos_5_dias: "Últimos 5 dias",
-  ultimos_7_dias: "Últimos 7 dias",
-  ultimos_30_dias: "Últimos 30 dias",
-  semana: "Esta semana",
-  mes: "Este mês",
-  mes_passado: "Mês passado",
-  trimestre: "Este trimestre",
-  semestre: "Este semestre",
-  ano: "Este ano",
-};
-
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR")}%`);
 
-/** As ANÁLISES da Agenda: comparecimento, conversão e quantidades (por atendente, tipo e campanha). */
+/** As ANÁLISES da Agenda (aba do Comercial): comparecimento, no-show e conversão, pela data do compromisso. */
 export function AnalisesDaAgenda({
-  periodo,
+  periodo: janela,
 }: {
-  /** Dentro dos Dashboards: usa o período do cabeçalho deles, sem cabeçalho nem seletor próprios. */
-  periodo?: { de: string; ate: string };
-} = {}) {
+  /** O período escolhido no cabeçalho dos Dashboards. */
+  periodo: { de: string; ate: string };
+}) {
   const t = useT();
-  const hoje = new Intl.DateTimeFormat("en-CA").format(new Date());
-  const [propria, setJanela] = useState(() => janelaDoPeriodo("mes", hoje));
-  const janela = periodo ?? propria;
-  const atalhos: AtalhoDePeriodo[] = PERIODOS.map((p) => ({
-    id: p,
-    rotulo: t(ROTULO_DO_PERIODO[p]),
-    ...janelaDoPeriodo(p, hoje),
-  }));
-
   const dados = useQuery({
     queryKey: ["agenda", "analises", janela.de, janela.ate],
     staleTime: 30_000,
@@ -87,165 +66,140 @@ export function AnalisesDaAgenda({
       : (dados.data?.campanhas.find((x) => x.id === id)?.name ?? "—");
 
   const d = dados.data;
-  const cartao = (rotulo: string, valor: string, apoio?: string, destaque = false) => (
-    <div className={cn("bg-card px-4 py-3", destaque && "ring-2 ring-primary/40 ring-inset")}>
-      <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {rotulo}
-      </p>
-      <p className="mt-1 text-xl font-semibold tabular-nums">
-        <NumeroQueCabe>{valor}</NumeroQueCabe>
-      </p>
-      {apoio ? <p className="text-[11px] text-muted-foreground">{apoio}</p> : null}
-    </div>
+
+  const tabela = (titulo: string, grupos: GrupoDaAgenda[], nome: (id: string) => string) => (
+    <Painel titulo={titulo}>
+      {grupos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("Nenhum compromisso no período.")}</p>
+      ) : (
+        <TabelaDeDados
+          colunas={[
+            { titulo },
+            { titulo: t("Agendados") },
+            { titulo: t("Compareceram") },
+            { titulo: t("Faltaram") },
+            { titulo: t("Cancelados") },
+            { titulo: t("Sem desfecho") },
+            { titulo: t("Comparecimento") },
+            { titulo: t("Conversão") },
+          ]}
+          linhas={grupos.map((g) => [
+            <span key="nome" className="block max-w-72 truncate font-medium">
+              {nome(g.id)}
+            </span>,
+            inteiro(g.agendados),
+            inteiro(g.compareceram),
+            inteiro(g.faltaram),
+            inteiro(g.cancelados),
+            inteiro(g.semDesfecho),
+            pct(g.taxaDeComparecimento),
+            pct(g.taxaDeConversao),
+          ])}
+        />
+      )}
+    </Painel>
   );
 
-  const tabela = (titulo: string, grupos: GrupoDaAgenda[], nome: (id: string) => string) => {
+  if (dados.isLoading) {
+    return <div className="h-40 animate-pulse rounded-[22px] bg-secondary" aria-busy="true" />;
+  }
+  if (!d) {
     return (
-      <section className="rounded-2xl border bg-card p-4">
-        <h2 className="mb-2 text-sm font-semibold">{titulo}</h2>
-        {grupos.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("Nenhum compromisso no período.")}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-max text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-1.5 pr-3 text-left font-medium">{titulo}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Agendados")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Compareceram")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Faltaram")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Cancelados")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Sem desfecho")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Comparecimento")}</th>
-                  <th className="px-2 py-1.5 text-right font-medium">{t("Conversão")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {grupos.map((g) => (
-                  <tr key={g.id} className="border-t">
-                    <td className="max-w-72 truncate py-1.5 pr-3 font-medium">{nome(g.id)}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{g.agendados}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{g.compareceram}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{g.faltaram}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{g.cancelados}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">{g.semDesfecho}</td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">
-                      {pct(g.taxaDeComparecimento)}
-                    </td>
-                    <td className="px-2 py-1.5 text-right tabular-nums">
-                      {pct(g.taxaDeConversao)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <p className="rounded-[22px] border border-dashed bg-card p-6 text-sm text-muted-foreground">
+        {t("Não consegui carregar as análises da agenda agora. Tente de novo em instantes.")}
+      </p>
     );
-  };
-
+  }
+  const x = d.totais;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      {periodo ? (
-        <p className="text-sm text-muted-foreground">
+    <div className="grid min-w-0 gap-4">
+      <GradeDeKpis className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 lg:grid-cols-4">
+        <Kpi
+          rotulo={t("Agendados")}
+          valor={inteiro(x.agendados)}
+          apoio={`${inteiro(x.proximos)} ${t("ainda vão acontecer")}`}
+        />
+        <Kpi
+          rotulo={t("Taxa de comparecimento")}
+          valor={pct(x.taxaDeComparecimento)}
+          destaque
+          apoio={`${inteiro(x.compareceram)} ${t("compareceram")}`}
+        />
+        <Kpi
+          rotulo={t("Taxa de no-show")}
+          valor={pct(
+            x.compareceram + x.faltaram > 0
+              ? Math.round((x.faltaram / (x.compareceram + x.faltaram)) * 1000) / 10
+              : null,
+          )}
+          apoio={`${inteiro(x.faltaram)} ${t("faltaram")}`}
+        />
+        <Kpi
+          rotulo={t("Conversão")}
+          valor={pct(x.taxaDeConversao)}
+          destaque
+          apoio={t("Dos que compareceram, quantos já compraram")}
+        />
+      </GradeDeKpis>
+
+      <Painel titulo={t("A agenda em números")} nota={t("Pela data do compromisso")}>
+        <GradeDeNumeros
+          itens={[
+            { rotulo: t("Compareceram"), valor: inteiro(x.compareceram) },
+            { rotulo: t("Faltaram"), valor: inteiro(x.faltaram) },
+            { rotulo: t("Próximos"), valor: inteiro(x.proximos) },
+            { rotulo: t("Cancelados"), valor: inteiro(x.cancelados) },
+            { rotulo: t("Remarcados"), valor: inteiro(d.remarcados) },
+            { rotulo: t("Sem desfecho"), valor: inteiro(x.semDesfecho) },
+            { rotulo: t("Confirmaram pelo lembrete"), valor: inteiro(x.confirmaram) },
+            { rotulo: t("Com oportunidade"), valor: inteiro(x.comOportunidade) },
+          ]}
+        />
+        <p className="mt-3 text-sm text-muted-foreground">
           {t(
-            "Compromissos, comparecimento e conversão. Presença e falta são sempre declaradas por uma pessoa.",
+            "Presença e falta são sempre declaradas por uma pessoa. Sem desfecho = já passou e ninguém declarou.",
           )}
         </p>
-      ) : (
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{t("Análises da Agenda")}</h1>
-            <p className="text-sm text-muted-foreground">
-              {t(
-                "Compromissos, comparecimento e conversão. Presença e falta são sempre declaradas por uma pessoa.",
-              )}
-            </p>
-          </div>
-          <SeletorDePeriodo
-            de={janela.de}
-            ate={janela.ate}
-            rotulo={t("Período")}
-            atalhos={atalhos}
-            aoMudar={(p) => setJanela({ ...propria, de: p.de, ate: p.ate })}
+      </Painel>
+
+      {d.porDia.length > 1 ? (
+        <Painel titulo={t("Agenda por dia")} nota={t("Compare duas métricas")}>
+          <GraficoComparativo
+            dados={d.porDia.map((l) => ({ ...l, data: l.dia }))}
+            metricas={[
+              { id: "agendados", rotulo: t("Agendados"), formato: inteiro },
+              { id: "compareceram", rotulo: t("Compareceram"), formato: inteiro },
+              { id: "faltaram", rotulo: t("Faltaram"), formato: inteiro },
+            ]}
+            inicial={["agendados", "compareceram"]}
           />
-        </header>
-      )}
+        </Painel>
+      ) : null}
 
-      {dados.isLoading || !d ? (
-        <div className="h-40 animate-pulse rounded-2xl bg-secondary" aria-busy="true" />
-      ) : (
-        <>
-          <section className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-4 xl:grid-cols-5">
-            {cartao(t("Agendados"), String(d.totais.agendados))}
-            {cartao(t("Compareceram"), String(d.totais.compareceram))}
-            {cartao(t("Faltaram"), String(d.totais.faltaram))}
-            {cartao(
-              t("Taxa de comparecimento"),
-              pct(d.totais.taxaDeComparecimento),
-              t("Compareceram ÷ (compareceram + faltaram)"),
-              true,
-            )}
-            {cartao(
-              t("Conversão"),
-              pct(d.totais.taxaDeConversao),
-              t("Dos que compareceram, quantos já compraram"),
-              true,
-            )}
-            {cartao(t("Cancelados"), String(d.totais.cancelados))}
-            {cartao(t("Remarcados"), String(d.remarcados), t("Remarcações feitas no período"))}
-            {cartao(
-              t("Sem desfecho"),
-              String(d.totais.semDesfecho),
-              t("Já passaram e ninguém declarou"),
-            )}
-            {cartao(
-              t("Confirmaram"),
-              String(d.totais.confirmaram),
-              t("Responderam ao lembrete confirmando"),
-            )}
-            {cartao(t("Próximos"), String(d.totais.proximos))}
-            {cartao(t("Com oportunidade"), String(d.totais.comOportunidade))}
-          </section>
+      {tabela(t("Por atendente"), d.porAtendente, nomeDoAtendente)}
+      {tabela(t("Por tipo de agendamento"), d.porTipo, nomeDoTipo)}
+      {tabela(t("Por campanha"), d.porCampanha, nomeDaCampanha)}
 
-          {tabela(t("Por atendente"), d.porAtendente, nomeDoAtendente)}
-          {tabela(t("Por tipo de agendamento"), d.porTipo, nomeDoTipo)}
-          {tabela(t("Por campanha"), d.porCampanha, nomeDaCampanha)}
-
-          <section className="rounded-2xl border bg-card p-4">
-            <h2 className="mb-2 text-sm font-semibold">{t("Dia a dia")}</h2>
-            {d.porDia.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("Nenhum compromisso no período.")}</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-max text-sm">
-                  <thead className="text-xs text-muted-foreground">
-                    <tr>
-                      <th className="py-1.5 pr-3 text-left font-medium">{t("Dia")}</th>
-                      <th className="px-2 py-1.5 text-right font-medium">{t("Agendados")}</th>
-                      <th className="px-2 py-1.5 text-right font-medium">{t("Compareceram")}</th>
-                      <th className="px-2 py-1.5 text-right font-medium">{t("Faltaram")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.porDia.map((x) => (
-                      <tr key={x.dia} className="border-t">
-                        <td className="py-1.5 pr-3 tabular-nums">
-                          {x.dia.split("-").reverse().join("/")}
-                        </td>
-                        <td className="px-2 py-1.5 text-right tabular-nums">{x.agendados}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums">{x.compareceram}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums">{x.faltaram}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </>
-      )}
+      <Painel titulo={t("Dia a dia")}>
+        {d.porDia.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("Nenhum compromisso no período.")}</p>
+        ) : (
+          <TabelaDeDados
+            colunas={[
+              { titulo: t("Dia") },
+              { titulo: t("Agendados") },
+              { titulo: t("Compareceram") },
+              { titulo: t("Faltaram") },
+            ]}
+            linhas={d.porDia.map((l) => [
+              l.dia.split("-").reverse().join("/"),
+              inteiro(l.agendados),
+              inteiro(l.compareceram),
+              inteiro(l.faltaram),
+            ])}
+          />
+        )}
+      </Painel>
     </div>
   );
 }
