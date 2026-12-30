@@ -134,20 +134,16 @@ function Ensaio({
     setPonto({ semente: nova, apagadas: novas });
     escrever(chave, novas > 0 && novas < total ? { marca, semente: nova, apagadas: novas } : null);
     // Vai ler tudo de novo: se o começo saiu da tela, ela volta para lá.
-    // Rola só o conteúdo (`main`): `scrollIntoView` arrastaria a casca do app junto.
-    const texto = inicio.current;
-    const rolagem = texto?.closest("main");
-    if (novas > apagadas && texto && rolagem) {
-      const falta = texto.getBoundingClientRect().top - rolagem.getBoundingClientRect().top;
-      if (falta < 0) rolagem.scrollTo({ top: rolagem.scrollTop + falta - 12 });
-    }
+    // O botão fica no fim do texto; quem vai ler tudo de novo volta para o começo.
+    if (novas > apagadas && (inicio.current?.getBoundingClientRect().top ?? 0) < 0)
+      inicio.current?.scrollIntoView({ block: "start" });
     if (novas === total && apagadas < total)
       guardar({ jogo: "roteiro", item, tipo: null, resultado: 2 });
   };
 
   return (
     <>
-      <div ref={inicio} className="grid gap-5 rounded-xl border p-4 sm:p-6">
+      <div ref={inicio} className="grid scroll-mt-20 gap-5 rounded-xl border p-4 sm:p-6">
         {texto.etapas.map((e, i) => (
           <div key={i} className="grid gap-2">
             {e.titulo ? (
@@ -183,7 +179,7 @@ function Ensaio({
         ))}
       </div>
 
-      <div className="sticky bottom-[var(--rodape-ocupado,0px)] -mx-4 -mb-4 grid gap-3 rounded-b-2xl border-t bg-card p-4 sm:-mx-6 sm:-mb-6 sm:px-6">
+      <div className="grid gap-3">
         <div className="flex items-center gap-3">
           <div aria-hidden className="h-2 min-w-0 flex-1 rounded-full bg-secondary">
             <div
@@ -245,14 +241,14 @@ function Ensaio({
                 <>
                   <button
                     type="button"
-                    className="min-h-11 px-1.5 text-base font-semibold sm:px-2"
+                    className="min-h-11 px-1.5 text-sm font-semibold sm:px-2 sm:text-base"
                     onClick={() => ir(apagadas - Number(passo))}
                   >
                     Voltar
                   </button>
                   <button
                     type="button"
-                    className="min-h-11 px-1.5 text-base font-semibold sm:px-2"
+                    className="min-h-11 px-1.5 text-sm font-semibold sm:px-2 sm:text-base"
                     onClick={() => ir(0, Date.now())}
                   >
                     Recomeçar
