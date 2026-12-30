@@ -93,7 +93,8 @@ export function PainelDaIaDaAgencia({ chavesIniciais, clientesIniciais }: Props)
         <h1 className="text-2xl font-semibold tracking-tight">IA da agência</h1>
         <p className="mt-1 text-sm text-text-muted">
           As chaves de IA da agência. Cada cliente usa uma delas nos estudos que a IA preenche
-          (sempre como rascunho). A chave fica guardada com criptografia e nunca aparece de novo.
+          (sempre como rascunho) e no treino de vendas com o cliente simulado. A chave fica guardada
+          com criptografia e nunca aparece de novo.
         </p>
       </div>
 

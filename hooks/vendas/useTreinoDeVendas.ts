@@ -9,6 +9,7 @@ import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
 import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
+import type { Avaliacao, DesfechoDaConversa, PedidoDaSimulacao } from "@/lib/vendas/simulacao";
 import type { Resultado, RespostaDoTreino } from "@/lib/vendas/treino";
 
 const BANCO = ["vendas", "objecoes"] as const;
@@ -135,3 +136,33 @@ export const usePainelDaEquipe = () =>
         )
       ).data,
   });
+
+export type ImpedimentoDaIa = "sem_chave" | "teto_do_mes" | "limite_do_dia";
+const SIMULACAO = "/api/v1/treino-de-vendas/simulacao";
+
+/** O cliente com IA pode atender agora? */
+export const useSituacaoDaSimulacao = () =>
+  useQuery({
+    queryKey: ["vendas", "simulacao"],
+    queryFn: async () =>
+      (await apiClient.get<{ data: { impedimento: ImpedimentoDaIa | null } }>(SIMULACAO)).data,
+  });
+
+/** A fala do cliente, ou a avaliação. A tela mostra o erro no lugar da resposta, com "Tentar de novo". */
+export function useSimulacao() {
+  const qc = useQueryClient();
+  // A IA pensa antes de escrever: mais espera que uma gravação comum.
+  const enviar = async <T>(p: PedidoDaSimulacao) =>
+    (await apiClient.post<{ data: T }>(SIMULACAO, p, { timeoutMs: 75_000 })).data;
+  return {
+    responder: useMutation({
+      mutationFn: (p: Omit<PedidoDaSimulacao, "acao">) =>
+        enviar<{ texto: string; fim: DesfechoDaConversa | null }>({ ...p, acao: "responder" }),
+    }),
+    avaliar: useMutation({
+      mutationFn: (p: Omit<PedidoDaSimulacao, "acao">) =>
+        enviar<{ avaliacao: Avaliacao }>({ ...p, acao: "avaliar" }),
+      onSuccess: () => qc.invalidateQueries({ queryKey: RESPOSTAS }),
+    }),
+  };
+}
