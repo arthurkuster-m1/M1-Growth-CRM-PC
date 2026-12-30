@@ -41,7 +41,7 @@ git show origin/main:supabase/migrations/20270114120000_0746_agenda_sem_sobrepos
 
 - [ ] Empresas › "Empresa de demonstração" › Criar.
 - [ ] Entre em "Barbearia Modelo (demonstração)" pelo seletor de empresas. **Deve ver:** Início com a agenda
-      do dia, Inbox com 3 conversas, clientes, Kanban e site.
+      do dia, Inbox com 3 conversas, clientes, vendas e o site.
 - [ ] Abra `/agendar/barbearia-modelo` no celular e marque um horário. **Deve ver:** ele na Agenda.
 - [ ] Antes de mostrar a alguém em outro dia, clique de novo no botão e escolha "Apagar e refazer".
 
@@ -52,7 +52,10 @@ Nenhum WhatsApp sai da demonstração. O link dela é público: não cadastre ge
 - [ ] Empresas › a empresa › Configurações › Plano › Essencial.
 - [ ] Agenda › Configurar a agenda: serviços com preço e duração, profissionais e horários.
 - [ ] Ligue a página de agendamento e marque um horário de teste pelo celular.
-- [ ] Meu site: logo, cor, frase, WhatsApp e endereço. Depois, "Colocar no ar".
+- [ ] Meu site › Nova landing page: monte a página, cole o link dela e ponha o status em "No ar". Só a
+      agência (administrador da instalação) vê esta parte.
+- [ ] Marque um horário pela landing page. **Deve ver:** a pessoa em Clientes e o horário na Agenda.
+- [ ] Entre como o dono da empresa em Meu site. **Deve ver:** só a prévia da página, sem nada para editar.
 - [ ] Convide o dono da empresa e confira com ele que o menu mostra só o que é do Essencial.
 
 ## 5. WhatsApp (teste com o SEU número antes do cliente)

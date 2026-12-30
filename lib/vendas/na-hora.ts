@@ -14,12 +14,16 @@ import {
 } from "./banco";
 import { TIPOS_DE_OBJECAO } from "./objecoes";
 import { jsonDoTexto, semMarcas, type OQueSeVende } from "./simulacao";
+import { TECNICAS } from "./tecnicas";
 
-export const TAMANHO_DO_QUE_OUVIU = 400;
+/** Cabe uma recapitulação falada de uns dois minutos. */
+export const TAMANHO_DO_QUE_OUVIU = 2000;
 export const pedidoNaHoraSchema = z
   .object({
     ouviu: z.string().trim().min(3).max(TAMANHO_DO_QUE_OUVIU),
     oferta: z.string().trim().min(1).max(200).nullable(),
+    /** O título da etapa do roteiro em que a reunião está. */
+    etapa: z.string().trim().max(120).nullish(),
   })
   .strict();
 export type PedidoNaHora = z.infer<typeof pedidoNaHoraSchema>;
@@ -45,6 +49,9 @@ const raizes = (s: string): Set<string> =>
 export const daOferta = (itens: readonly ItemDoBanco[], oferta: string | null): ItemDoBanco[] =>
   aprovadas(itens).filter((i) => !oferta || !i.oferta || i.oferta === oferta);
 
+/** Acima disso não é uma frase do cliente, é uma recapitulação: tem palavra de várias dúvidas ao mesmo tempo. */
+const PALAVRAS_DE_UMA_FRASE = 10;
+
 /** `certeza`: metade das palavras de um dos lados bateu. Uma palavra solta no meio da frase não basta. */
 export function acharNoBanco(
   itens: readonly ItemDoBanco[],
@@ -64,7 +71,10 @@ export function acharNoBanco(
       const assunto = tipo !== "outra" && tipo === item.tipo ? 2 : 0;
       return {
         item,
-        certeza: naFrase > 0 && naFrase * 2 >= Math.min(frase.size, ditas.size),
+        certeza:
+          naFrase > 0 &&
+          ditas.size <= PALAVRAS_DE_UMA_FRASE &&
+          naFrase * 2 >= Math.min(frase.size, ditas.size),
         pontos: naFrase * 3 + cobertura + noSentido + assunto,
       };
     })
@@ -77,8 +87,13 @@ export function acharNoBanco(
 export function instrucoesNaHora(
   venda: OQueSeVende | null,
   prontas: readonly Pick<ItemDoBanco, "objecao" | "resposta">[],
+  etapa?: string | null,
 ): string {
-  return `Um vendedor está numa reunião AGORA. Ele escreveu o que acabou de ouvir do cliente e precisa saber o que responder.
+  return `Um vendedor está numa reunião AGORA e precisa saber o que responder ao cliente. Ele escreveu o que ouviu, ou recapitulou em voz alta e o texto foi ditado ("então você me disse que…, é isso?").
+Num texto ditado, ache a dúvida principal do CLIENTE, mesmo que quem fale seja o vendedor. Pode haver palavra trocada e falta de pontuação: entenda pelo sentido, sem comentar.
+
+ETAPA DA REUNIÃO
+<etapa>${etapa ? semMarcas(etapa) : "(não informada)"}</etapa>
 
 O QUE ESTÁ À VENDA
 <oferta>
@@ -90,10 +105,14 @@ RESPOSTAS QUE A EMPRESA JÁ APROVOU
 ${prontas.map((p, i) => `${i + 1}. "${semMarcas(p.objecao)}" → ${semMarcas(p.resposta)}`).join("\n")}
 </prontas>
 
+TÉCNICAS DE VENDA
+${TECNICAS.map((t) => `${t.id} = ${t.nome} (${t.ideia})`).join("\n")}
+
 O QUE FAZER
-1. Se uma das prontas responde bem à mesma dúvida, devolva só o número dela: {"pronta": 3}
+1. Se uma das prontas responde bem à mesma dúvida, devolva o número dela: {"pronta": 3, "tecnica": ""}
 2. Se nenhuma responde, escreva uma nova, no mesmo jeito de falar das prontas:
-{"pronta": null, "tipo": "", "objecao": "", "significado": "", "resposta": "", "pergunta": "", "evitar": ""}
+{"pronta": null, "tipo": "", "objecao": "", "significado": "", "resposta": "", "pergunta": "", "evitar": "", "tecnica": ""}
+- "tecnica": o id da técnica que mais ajuda agora, ou "" se nenhuma ajuda.
 - "objecao": a dúvida em uma frase curta, sem nome de pessoa ou empresa, até 120 letras.
 - "significado": o que o cliente quer dizer de verdade, até 150 letras.
 - "resposta": uma ou duas frases que se falam em voz alta, até 250 letras. Reconhece a dúvida e esclarece.
@@ -115,8 +134,12 @@ const novaSchema = conteudoSchema
   .omit({ oferta: true })
   .extend({ resposta: z.string().trim().min(1).max(600) });
 
-export type RespostaNaHora =
-  { pronta: ItemDoBanco; nova: null } | { pronta: null; nova: ConteudoDaObjecao };
+export type RespostaNaHora = (
+  { pronta: ItemDoBanco; nova: null } | { pronta: null; nova: ConteudoDaObjecao }
+) & {
+  /** O id da técnica que ajuda nesta hora. */
+  tecnica: string | null;
+};
 
 /** `null` = não dá para aproveitar o que a IA devolveu. */
 export function lerRespostaNaHora(
@@ -127,7 +150,9 @@ export function lerRespostaNaHora(
   const lido = jsonDoTexto(bruto);
   const n = z.object({ pronta: z.number().int() }).safeParse(lido);
   const pronta = n.success ? prontas[n.data.pronta - 1] : undefined;
-  if (pronta) return { pronta, nova: null };
+  const t = z.object({ tecnica: z.string() }).safeParse(lido);
+  const tecnica = TECNICAS.find((x) => t.success && x.id === t.data.tecnica)?.id ?? null;
+  if (pronta) return { pronta, nova: null, tecnica };
   const nova = novaSchema.safeParse(lido);
-  return nova.success ? { pronta: null, nova: { ...nova.data, oferta } } : null;
+  return nova.success ? { pronta: null, nova: { ...nova.data, oferta }, tecnica } : null;
 }

@@ -34,7 +34,7 @@ export async function responderNaHora(
   db: ReturnType<typeof createAdminClient>,
   org: string,
   userId: string,
-  { ouviu, oferta }: PedidoNaHora,
+  { ouviu, oferta, etapa }: PedidoNaHora,
 ): Promise<ResultadoNaHora> {
   const [chamadas, venda, { linhas }, ofertas] = await Promise.all([
     chamadasDoDia(db, org, [TRABALHO], userId),
@@ -52,7 +52,7 @@ export async function responderNaHora(
     orgId: org,
     userId,
     trabalho: TRABALHO,
-    instrucoes: instrucoesNaHora(venda, prontas),
+    instrucoes: instrucoesNaHora(venda, prontas, etapa),
     mensagens: [{ role: "user", content: `<ouviu>${ouviu.replace(/[<>]/g, " ")}</ouviu>` }],
     maximo: 3000,
     prazoMs: 30_000,

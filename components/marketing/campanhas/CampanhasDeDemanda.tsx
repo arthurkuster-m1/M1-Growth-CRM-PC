@@ -62,16 +62,7 @@ import {
 import { alternarId, faixaEntre, podarSelecao } from "@/lib/motor/selecao";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import { cn } from "@/lib/utils";
-import {
-  ArrowRight,
-  CalendarBlank,
-  Check,
-  Copy,
-  Megaphone,
-  Plus,
-  TextAa,
-  Trash,
-} from "@/lib/ui/icons";
+import { CalendarBlank, Check, Copy, Megaphone, Plus, TextAa, Trash } from "@/lib/ui/icons";
 import { toast } from "sonner";
 
 const ID_DA_PADRAO = "padrao";
@@ -127,14 +118,12 @@ export function CampanhasDeDemanda() {
     }
   };
   const ativaId = visaoAtiva?.id ?? ID_DA_PADRAO;
-  // O jeito de ver (Tabela, Cards ou Linha do tempo) é da aba salva, como no Notion; a aba
-  // "Todas" é sempre a tabela.
+  // O jeito de ver (Tabela, Cards ou Linha do tempo) é de cada aba, como no Notion; o da aba
+  // "Todas" fica nas preferências da pessoa.
+  const tipoDaPadrao = padrao.preferencias.visualizacao ?? "tabela";
+  const tipoAtivo = visaoAtiva?.type ?? tipoDaPadrao;
   const vista: Vista =
-    visaoAtiva?.type === "galeria"
-      ? "cards"
-      : visaoAtiva?.type === "timeline"
-        ? "timeline"
-        : "tabela";
+    tipoAtivo === "galeria" ? "cards" : tipoAtivo === "timeline" ? "timeline" : "tabela";
   const preferenciasSalvas: PreferenciasDaTabela = visaoAtiva
     ? visaoAtiva.config
     : padrao.preferencias;
@@ -683,7 +672,7 @@ export function CampanhasDeDemanda() {
   const abasPorId = new Map([
     [
       ID_DA_PADRAO,
-      { id: ID_DA_PADRAO, nome: padrao.preferencias.nome ?? t("Todas"), tipo: "tabela" as const },
+      { id: ID_DA_PADRAO, nome: padrao.preferencias.nome ?? t("Todas"), tipo: tipoDaPadrao },
     ],
     ...visoes.map((v) => [v.id, { id: v.id, nome: v.name, tipo: v.type }] as const),
   ]);
@@ -799,6 +788,7 @@ export function CampanhasDeDemanda() {
     no_ritmo: "No ritmo",
     abaixo: "Gastando abaixo",
     acima: "Gastando acima",
+    em_andamento: "Primeiro dia em andamento",
   } as const;
   const situacaoDoCpl = (c: CampanhaDeDemanda) => {
     if (!c.estado || !c.goal_cpl || c.goal_cpl <= 0) return null;
@@ -893,9 +883,9 @@ export function CampanhasDeDemanda() {
                     const situacao = m.id === "cpl" ? situacaoDoCpl(c) : null;
                     const ritmo =
                       m.id === "investido" && c.estado
-                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate)
+                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate, c.estado.investidoHoje)
                         : null;
-                    const nivel = situacao?.nivel ?? ritmo?.nivel;
+                    const nivel = situacao?.nivel ?? ritmo?.nivel ?? null;
                     return (
                       <div
                         key={m.id}
@@ -917,12 +907,16 @@ export function CampanhasDeDemanda() {
                           <p
                             className={cn(
                               "mt-0.5 text-sm font-medium",
-                              SITUACAO_DO_CPL[ritmo.nivel].texto,
+                              ritmo.nivel
+                                ? SITUACAO_DO_CPL[ritmo.nivel].texto
+                                : "text-muted-foreground",
                             )}
                           >
-                            {t(ROTULO_DO_RITMO[ritmo.sentido])} · {t("média")}{" "}
-                            {dinheiro(ritmo.mediaDiaria)}/{t("dia")} · {t("ideal")}{" "}
-                            {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
+                            {t(ROTULO_DO_RITMO[ritmo.sentido])}
+                            {ritmo.mediaDiaria === null
+                              ? ""
+                              : ` · ${c.estado?.investidoHoje === undefined ? t("média") : t("média até ontem")} ${dinheiro(ritmo.mediaDiaria)}/${t("dia")}`}{" "}
+                            · {t("ideal")} {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
                             {dinheiro(ritmo.total)}
                           </p>
                         ) : null}
@@ -1001,19 +995,6 @@ export function CampanhasDeDemanda() {
                 ))}
               </dl>
             ) : null}
-
-            <Link
-              href={`${BASE}/${c.id}`}
-              className="group mt-auto inline-flex h-10 w-fit items-center gap-2 rounded-full bg-accent-soft px-4 text-sm font-bold text-primary transition-colors hover:bg-accent-100"
-            >
-              {t("Abrir")}
-              <ArrowRight
-                size={14}
-                weight="bold"
-                className="transition-transform group-hover:translate-x-1"
-                aria-hidden
-              />
-            </Link>
           </div>
         </li>
       ))}
@@ -1237,7 +1218,8 @@ export function CampanhasDeDemanda() {
         aberto={configurando}
         aoFechar={() => setConfigurando(false)}
         nome={visaoAtiva?.name ?? padrao.preferencias.nome ?? t("Todas")}
-        tipo={visaoAtiva?.type ?? "tabela"}
+        tipo={tipoAtivo}
+        padraoMudaDeTipo
         tipos={TIPOS_DAS_CAMPANHAS}
         podeEditar={podeEditar && (visaoAtiva?.editavel ?? true)}
         ehPadrao={!visaoAtiva}
@@ -1251,7 +1233,11 @@ export function CampanhasDeDemanda() {
             ? void editarVisao(visaoAtiva.id, { name: nome })
             : padrao.atualizar((p) => ({ ...p, nome }))
         }
-        aoTrocarTipo={(tipo) => visaoAtiva && void editarVisao(visaoAtiva.id, { type: tipo })}
+        aoTrocarTipo={(tipo) =>
+          visaoAtiva
+            ? void editarVisao(visaoAtiva.id, { type: tipo })
+            : padrao.atualizar((p) => ({ ...p, visualizacao: tipo }))
+        }
         aoMoverAba={moverAba}
         podeMoverAba={{
           esquerda: indiceDaAba > 0,

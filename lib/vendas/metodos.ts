@@ -1,5 +1,5 @@
 /**
- * OS MÉTODOS DE VENDA (Vendas › Métodos): SPIN e CLOSER em lições curtas, cada uma com explicação, fala, erro
+ * OS MÉTODOS DE VENDA (Vendas › Métodos): SPIN, CLOSER, Sandler e Challenger em lições curtas, cada uma com explicação, fala, erro
  * comum, a etapa do roteiro onde entra e um exercício. Texto escrito para o app. A agência edita qualquer lição
  * pelo aplicativo, e a edição vale para todas as empresas (`metodos-guardados.ts`). O `id` vai para o banco: não se
  * troca. Funções PURAS.
@@ -7,6 +7,7 @@
 import { z } from "zod";
 
 import { normalizar } from "./banco";
+import { CHALLENGER, SANDLER } from "./metodos-sandler-e-challenger";
 import type { EtapaDoRoteiro } from "./roteiro";
 import { embaralhar, sorteador, type Opcao } from "./treino";
 
@@ -29,7 +30,7 @@ export type TextoDaLicao = z.infer<typeof textoDaLicaoSchema>;
 
 export interface Licao extends TextoDaLicao {
   id: string;
-  /** A letra do método. */
+  /** A letra do método, ou o número do passo quando o nome não é uma sigla. */
   letra: string;
   /** Em que etapa do roteiro ela entra. */
   etapa: string;
@@ -329,6 +330,8 @@ export const METODOS: readonly Metodo[] = [
       },
     ],
   },
+  SANDLER,
+  CHALLENGER,
 ];
 
 export const LICOES: readonly Licao[] = METODOS.flatMap((m) => m.licoes);
@@ -349,7 +352,7 @@ export function lerTextoDaLicao(bruto: string): TextoDaLicao | null {
 export const metodosEmVigor = (editadas: LicoesEditadas): Metodo[] =>
   METODOS.map((m) => ({ ...m, licoes: m.licoes.map((l) => ({ ...l, ...editadas[l.id] })) }));
 
-export const textoDe = (l: Licao): TextoDaLicao => ({
+export const textoDe = (l: TextoDaLicao): TextoDaLicao => ({
   nome: l.nome,
   ideia: l.ideia,
   explicacao: l.explicacao,
@@ -366,7 +369,7 @@ export const itemDaLicao = (id: string): string => PREFIXO + id;
 export const licaoDoItem = (item: string): string => item.slice(PREFIXO.length);
 
 /** As três opções do exercício, sempre na mesma ordem para a mesma lição. */
-export function opcoesDaLicao(l: Licao): Opcao[] {
+export function opcoesDaLicao(l: Pick<Licao, "id" | "certa" | "erradas">): Opcao[] {
   const semente = [...l.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
   return embaralhar(
     [{ ...l.certa, certa: true }, ...l.erradas.map((e) => ({ ...e, certa: false }))],

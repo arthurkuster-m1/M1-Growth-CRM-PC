@@ -40,22 +40,26 @@ describe("o que cada plano abre", () => {
 
   it("o Essencial abre as portas do menu e o que mora dentro delas", () => {
     for (const { href } of MENU_DO_ESSENCIAL) expect(planoPermite("essencial", href)).toBe(true);
-    for (const p of [
-      "/app",
-      "/app/contacts/1",
-      "/app/pipelines/1",
-      "/app/settings",
-      "/app/plano",
-    ]) {
+    for (const p of ["/app", "/app/contacts/1", "/app/site/1", "/app/settings", "/app/plano"]) {
       expect(planoPermite("essencial", p)).toBe(true);
     }
-    for (const p of ["/api/v1/agenda/tipos", "/api/v1/contacts", "/api/v1/leads/1/move"]) {
+    for (const p of [
+      "/api/v1/agenda/tipos",
+      "/api/v1/contacts",
+      "/api/v1/leads/1/move",
+      "/api/v1/marketing/landing-pages/1",
+      "/api/v1/marketing/pages",
+    ]) {
       expect(planoPermite("essencial", p)).toBe(true);
     }
   });
 
   it("o Essencial fecha o resto, inclusive área que ainda não existe", () => {
     for (const p of [
+      "/app/kanban",
+      "/app/pipelines/1",
+      "/api/v1/demand-campaigns",
+      "/api/v1/marketing/pages/estrategia",
       "/app/marketing/estrategia",
       "/app/settings/api-tokens",
       "/app/area-nova",
@@ -111,7 +115,7 @@ describe("a trava cobre o app inteiro", () => {
   // Todos passam por `requireRole`/`orgAtivaDaApi`, onde mora o portão do plano. A exceção é
   // `requireExtensionPlatform`: extensões são da instalação inteira, só o dono da plataforma entra.
   const PORTAO =
-    /requireRole\(|orgAtivaDaApi\(|resolveAuthDual\(|requireExtensionPlatform\(|portaDasListas\(|recusaDeLeitura\(|autorizar(Campanhas|Revisao|Financas|Guia|Conteudo|Cronograma)\(/;
+    /requireRole\(|orgAtivaDaApi\(|resolveAuthDual\(|requireExtensionPlatform\(|portaDasListas\(|recusaDeLeitura\(|portaDeVendas\(|autorizar(Campanhas|Revisao|Financas|Guia|Conteudo|Cronograma)\(/;
 
   it("toda API fechada no Essencial passa pelo portão", () => {
     const raiz = join(process.cwd(), "app/api/v1");
@@ -139,10 +143,8 @@ describe("a trava cobre o app inteiro", () => {
       "/app/contacts",
       "/app/inbox",
       "/app/inicio",
-      "/app/kanban",
       "/app/leads",
       "/app/lgpd",
-      "/app/pipelines",
       "/app/plano",
       "/app/settings",
       "/app/site",

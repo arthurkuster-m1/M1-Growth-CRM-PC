@@ -5,11 +5,7 @@ import { ContactDetailClient } from "./_client";
 
 export const dynamic = "force-dynamic";
 
-export default async function ContactDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ContactDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
@@ -26,5 +22,7 @@ export default async function ContactDetailPage({
     .eq("id", id)
     .maybeSingle();
   if (!contact) notFound();
+  // No Essencial a ficha é o pop-up da lista de clientes.
+  if (activeOrg.plano === "essencial") redirect(`/app/clientes?cliente=${contact.id}`);
   return <ContactDetailClient contactId={id} />;
 }

@@ -75,10 +75,11 @@ describe("resumo da campanha — as contas da planilha", () => {
       lp_views: 90,
     }),
   ];
-  const r = resumoDaCampanha(campanha(), dias, "2026-09-11");
+  // Visto no dia 12: são 11 dias fechados.
+  const r = resumoDaCampanha(campanha(), dias, "2026-09-12");
 
   it("período", () => {
-    expect(r.periodo).toMatchObject({ totais: 30, passados: 11, restantes: 19 });
+    expect(r.periodo).toMatchObject({ totais: 30, passados: 12, restantes: 18 });
   });
   it("investimento líquido e valor restante", () => {
     expect(r.investimentoLiquido).toBeCloseTo(533.33, 2);
@@ -98,6 +99,15 @@ describe("resumo da campanha — as contas da planilha", () => {
     expect(r.pace.mediaAtual).toBeCloseTo(12.59, 2);
     expect(r.pace.diferenca).toBeCloseTo(5.19, 2);
     expect(r.pace.novoOrcamentoDiario).toBeCloseTo(20.78, 2);
+  });
+  it("o dia de hoje, em andamento, fica fora dos ritmos", () => {
+    const comHoje = [...dias, dia({ day: "2026-09-12", spend: 1, leads: 1 })];
+    const h = resumoDaCampanha(campanha(), comHoje, "2026-09-12");
+    expect(h.hojeAberto).toBe(true);
+    expect(h.funil.leads).toBe(63);
+    expect(h.metas.adiantamento).toBe(r.metas.adiantamento);
+    expect(h.pace.mediaAtual).toBe(r.pace.mediaAtual);
+    expect(h.pace.ideal).toBe(r.pace.ideal);
   });
   it("funil", () => {
     expect(r.funil.cpm).toBeCloseTo(9.23, 2);
@@ -766,6 +776,14 @@ describe("ritmo de gasto do card", () => {
       sentido: "acima",
       nivel: "atencao",
     });
+  });
+
+  it("o dia em andamento não entra na média", () => {
+    expect(ritmoDeGasto(campanha, 290.39, "2026-12-30", 290.39)).toMatchObject({
+      mediaDiaria: null,
+      sentido: "em_andamento",
+    });
+    expect(ritmoDeGasto(campanha, 900, "2026-12-31", 66.67)!.sentido).toBe("no_ritmo");
   });
 
   it("sem verba ou antes de começar não há ritmo", () => {

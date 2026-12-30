@@ -15,14 +15,36 @@ interface Props {
   podeEditar: boolean;
   rotulo: string;
   aoMudar: (tags: string[]) => void;
+  /** Plano Essencial: a tag automática "Funil: …" não aparece (e não se perde ao editar as outras). */
+  semTagsDoFunil?: boolean;
+  /** O que mostrar sem nenhuma tag. */
+  vazio?: string;
+  className?: string;
 }
 
 /**
  * As tags editáveis no lugar, como a "seleção múltipla" do Notion: a célula mostra as
  * etiquetas; abrir o painel deixa tirar, escolher entre as que já existem ou criar uma nova.
  */
-export function CelulaDeEtiquetas({ tags, sugestoes, podeEditar, rotulo, aoMudar }: Props) {
+const ehDoFunil = (tag: string) => tag.startsWith("Funil: ");
+
+export function CelulaDeEtiquetas({
+  tags: todas,
+  sugestoes: todasAsSugestoes,
+  podeEditar,
+  rotulo,
+  aoMudar: aoMudarTodas,
+  semTagsDoFunil = false,
+  vazio = "—",
+  className,
+}: Props) {
   const t = useT();
+  const tags = semTagsDoFunil ? todas.filter((x) => !ehDoFunil(x)) : todas;
+  const sugestoes = semTagsDoFunil
+    ? todasAsSugestoes.filter((x) => !ehDoFunil(x))
+    : todasAsSugestoes;
+  const aoMudar = (novas: string[]) =>
+    aoMudarTodas(semTagsDoFunil ? [...todas.filter(ehDoFunil), ...novas] : novas);
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
 
@@ -47,10 +69,11 @@ export function CelulaDeEtiquetas({ tags, sugestoes, podeEditar, rotulo, aoMudar
           className={cn(
             "flex min-h-8 w-full min-w-0 flex-wrap items-center gap-1 rounded-md px-2 py-1 text-left",
             podeEditar && "hover:bg-secondary",
+            className,
           )}
         >
           {tags.length === 0 ? (
-            <span className="text-sm text-muted-foreground">—</span>
+            <span className="text-sm text-muted-foreground">{vazio}</span>
           ) : (
             tags.map((x) => (
               <Etiqueta key={x} cor="gray">

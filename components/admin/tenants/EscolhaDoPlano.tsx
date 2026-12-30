@@ -18,7 +18,7 @@ import { CheckCircle } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const DESCRICAO: Record<Plano, string> = {
-  essencial: "Início, Agenda, Inbox, Clientes, Kanban e Meu site.",
+  essencial: "Início, Agenda, Inbox, Clientes (com as vendas) e Meu site.",
   completo: "Tudo: marketing, Inbox, automações, IA, finanças e Google Agenda.",
 };
 
@@ -97,7 +97,7 @@ export function EscolhaDoPlano({
             <AlertDialogTitle>{t("Mudar para o Essencial?")}</AlertDialogTitle>
             <AlertDialogDescription>
               {t(
-                "A empresa deixa de abrir Inbox, marketing, automações, IA e finanças, e a sincronização com o Google para. Os dados ficam guardados. Automações, campanhas e agentes de IA que já estiverem ligados continuam rodando: desligue-os antes.",
+                "A empresa deixa de abrir funis, marketing, automações, IA e finanças, e a sincronização com o Google para. Os dados ficam guardados. Automações, campanhas e agentes de IA que já estiverem ligados continuam rodando: desligue-os antes.",
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

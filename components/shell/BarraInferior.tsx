@@ -133,7 +133,7 @@ export function BarraInferior() {
   const abas =
     activeOrg?.plano === "essencial"
       ? MENU_DO_ESSENCIAL.flatMap((porta) => {
-          const d = porta.foraDaBarra ? undefined : visiveis.get(porta.href);
+          const d = visiveis.get(porta.href);
           return d
             ? [{ ...d, label: porta.rotulo, aqui: portaDoEssencialAtiva(porta, pathname ?? "") }]
             : [];

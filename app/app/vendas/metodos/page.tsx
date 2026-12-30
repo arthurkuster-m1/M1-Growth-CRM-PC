@@ -22,7 +22,7 @@ export default async function MetodosPage({
       icone={<BookOpen weight="duotone" aria-hidden />}
       superior="Vendas"
       titulo="Métodos"
-      descricao="SPIN e CLOSER em lições curtas, com exemplo de fala e exercício."
+      descricao="SPIN, CLOSER, Sandler e Challenger em lições curtas, com fala e exercício."
     >
       <Metodos key={licao} inicial={licao} />
     </PaginaDeMarketing>

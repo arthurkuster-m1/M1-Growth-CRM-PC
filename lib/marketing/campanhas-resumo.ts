@@ -129,14 +129,18 @@ export function investimentoBrutoTotal(
 export interface RitmoDeGasto {
   /** O que a campanha tem para gastar no período (sem os impostos). */
   total: number;
-  mediaDiaria: number;
+  /** `null` no primeiro dia: ainda não há dia fechado para comparar. */
+  mediaDiaria: number | null;
   diariaIdeal: number;
   /** Até 10% de diferença é no ritmo; até 25%, atenção; acima disso, fora. */
-  nivel: "bom" | "atencao" | "ruim";
-  sentido: "no_ritmo" | "abaixo" | "acima";
+  nivel: "bom" | "atencao" | "ruim" | null;
+  sentido: "no_ritmo" | "abaixo" | "acima" | "em_andamento";
 }
 
-/** O gasto do card: a média por dia até `ate` contra o total dividido pelos dias do período. */
+/**
+ * O gasto do card: a média por dia fechado contra o total dividido pelos dias do período.
+ * `investidoHoje` presente = `ate` é hoje e o dia não acabou: ele fica fora da conta.
+ */
 export function ritmoDeGasto(
   c: Pick<
     CampanhaDeDemanda,
@@ -144,14 +148,19 @@ export function ritmoDeGasto(
   >,
   investido: number,
   ate: string,
+  investidoHoje?: number,
 ): RitmoDeGasto | null {
   const janela = janelaDoResumo(c, ate);
   if (!janela || janela.passados <= 0) return null;
   const bruto = investimentoBrutoTotal(c, janela.totais, janela.diasDoMes ?? undefined);
   if (bruto === null || bruto <= 0) return null;
   const total = investimentoLiquido(bruto, c.tax_pct);
-  const mediaDiaria = investido / janela.passados;
   const diariaIdeal = total / janela.totais;
+  const aberto = investidoHoje !== undefined;
+  const fechados = janela.passados - (aberto ? 1 : 0);
+  if (fechados <= 0)
+    return { total, mediaDiaria: null, diariaIdeal, nivel: null, sentido: "em_andamento" };
+  const mediaDiaria = (investido - (investidoHoje ?? 0)) / fechados;
   const desvio = mediaDiaria / diariaIdeal - 1;
   const modulo = Math.abs(desvio);
   return {
@@ -340,6 +349,8 @@ export interface Alerta {
 
 export interface ResumoDaCampanha {
   periodo: JanelaDoResumo | null;
+  /** Hoje está dentro da janela: os ritmos contam só até ontem. */
+  hojeAberto: boolean;
   investimentoBruto: number | null;
   investimentoLiquido: number | null;
   valorRestante: number | null;
@@ -379,6 +390,15 @@ export function resumoDaCampanha(
   const liquido = bruto === null ? null : investimentoLiquido(bruto, c.tax_pct);
   const restante = liquido === null ? null : liquido - funil.investido;
 
+  // Hoje ainda está acontecendo: os ritmos (leads e gasto) só contam os dias já fechados, e hoje
+  // entra como dia que ainda resta.
+  const hojeAberto = !!periodo && hoje >= periodo.de && hoje <= periodo.ate;
+  const deHoje = hojeAberto ? diasDaJanela.filter((d) => d.day === hoje) : [];
+  const leadsFechados = funil.leads - deHoje.reduce((s, d) => s + d.leads, 0);
+  const gastoFechado = funil.investido - deHoje.reduce((s, d) => s + d.spend, 0);
+  const fechados = periodo ? periodo.passados - (hojeAberto ? 1 : 0) : 0;
+  const aCumprir = periodo ? periodo.totais - fechados : 0;
+
   // A meta mensal de uma campanha que começou no meio do mês vale só pela fração dele.
   const metaDeLeads =
     c.goal_leads !== null
@@ -389,7 +409,7 @@ export function resumoDaCampanha(
   const faltam = metaDeLeads === null ? null : Math.max(0, metaDeLeads - funil.leads);
   const metaDeCpl = c.goal_cpl ?? (liquido !== null && metaDeLeads ? liquido / metaDeLeads : null);
   const porDia = metaDeLeads !== null && periodo ? metaDeLeads / periodo.totais : null;
-  const metaParaHoje = porDia !== null && periodo ? porDia * periodo.passados : null;
+  const metaParaHoje = porDia !== null && fechados > 0 ? porDia * fechados : null;
 
   const metas: MetasDaCampanha = {
     metaDeLeads,
@@ -400,10 +420,12 @@ export function resumoDaCampanha(
       faltam !== null && faltam > 0 && restante !== null && restante > 0 ? restante / faltam : null,
     porDia,
     metaParaHoje,
-    adiantamento: metaParaHoje === null ? null : funil.leads - metaParaHoje,
+    adiantamento: metaParaHoje === null ? null : leadsFechados - metaParaHoje,
     novaMetaDiaria:
-      faltam !== null && periodo && periodo.restantes > 0 ? faltam / periodo.restantes : null,
-    mediaPorDia: periodo && periodo.passados > 0 ? funil.leads / periodo.passados : null,
+      metaDeLeads !== null && aCumprir > 0
+        ? Math.max(0, metaDeLeads - leadsFechados) / aCumprir
+        : null,
+    mediaPorDia: fechados > 0 ? leadsFechados / fechados : null,
     previsaoTotal: null,
     diferencaDaPrevisao: null,
   };
@@ -412,29 +434,24 @@ export function resumoDaCampanha(
     metas.diferencaDaPrevisao = metas.previsaoTotal - metaDeLeads;
   }
 
-  // Os 2 últimos dias (até hoje) em que houve registro: a "velocidade" de gasto de agora.
+  // Os 2 últimos dias fechados em que houve registro: a "velocidade" de gasto de agora.
   const ultimos = dias
-    .filter((d) => d.day <= hoje)
+    .filter((d) => d.day < hoje)
     .sort((a, b) => b.day.localeCompare(a.day))
     .slice(0, 2);
   const atualUltimosDias =
     ultimos.length > 0 ? ultimos.reduce((soma, d) => soma + d.spend, 0) / ultimos.length : null;
-  const ideal =
-    restante !== null && periodo && periodo.restantes > 0 && restante > 0
-      ? restante / periodo.restantes
-      : null;
+  const aGastar = liquido === null ? null : liquido - gastoFechado;
+  const ideal = aGastar !== null && aCumprir > 0 && aGastar > 0 ? aGastar / aCumprir : null;
 
   const pace: PaceDeGastos = {
     metaDiaria: liquido !== null && periodo ? liquido / periodo.totais : null,
-    mediaAtual: periodo && periodo.passados > 0 ? funil.investido / periodo.passados : null,
+    mediaAtual: fechados > 0 ? gastoFechado / fechados : null,
     atualUltimosDias,
     ideal,
     ajusteDiario: ideal !== null && atualUltimosDias !== null ? ideal - atualUltimosDias : null,
     diferenca: null,
-    novoOrcamentoDiario:
-      restante !== null && periodo && periodo.restantes > 0 && restante > 0
-        ? restante / periodo.restantes
-        : null,
+    novoOrcamentoDiario: ideal,
   };
   if (pace.metaDiaria !== null && pace.mediaAtual !== null) {
     pace.diferenca = pace.metaDiaria - pace.mediaAtual;
@@ -442,6 +459,7 @@ export function resumoDaCampanha(
 
   return {
     periodo,
+    hojeAberto,
     investimentoBruto: bruto,
     investimentoLiquido: liquido,
     valorRestante: restante,

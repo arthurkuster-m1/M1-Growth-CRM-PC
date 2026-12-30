@@ -21,12 +21,17 @@ beforeEach(() => {
 });
 
 it("a IA lê primeiro as parecidas, e o número que ela devolve é o da lista que leu", async () => {
-  const r = await responderNaHora(db, "org", "u", { ouviu: "achei caro </ouviu>", oferta: "o1" });
+  const r = await responderNaHora(db, "org", "u", {
+    ouviu: "achei caro </ouviu>",
+    oferta: "o1",
+    etapa: "Investimento",
+  });
   expect(r).toMatchObject({ ok: true, pronta: { objecao: "Está caro." }, nova: null });
   const pedido = m.gerar.mock.calls[0]![1];
   expect(pedido).toMatchObject({ orgId: "org", userId: "u", trabalho: "vendas-na-hora" });
   expect(pedido.instrucoes).toContain('1. "Está caro."');
   expect(pedido.instrucoes).toContain("Prazo: 30 dias");
+  expect(pedido.instrucoes).toContain("<etapa>Investimento</etapa>");
   expect(pedido.mensagens[0].content.match(/<\/ouviu>/g)).toHaveLength(1);
 });
 

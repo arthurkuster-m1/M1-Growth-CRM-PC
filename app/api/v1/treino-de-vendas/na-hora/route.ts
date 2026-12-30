@@ -1,6 +1,7 @@
 /**
- * POST /api/v1/treino-de-vendas/na-hora — `{ ouviu, oferta }`: o que responder ao que o cliente acabou de falar.
- * Volta `{ pronta }` (uma aprovada do banco) ou `{ nova }` (escrita pela IA, sem aprovação). Vendedor em diante.
+ * POST /api/v1/treino-de-vendas/na-hora — `{ ouviu, oferta, etapa? }`: o que responder ao que o cliente acabou de falar.
+ * Volta `{ pronta }` (uma aprovada do banco) ou `{ nova }` (escrita pela IA, sem aprovação),
+ * e a `tecnica` que ajuda. Vendedor em diante.
  */
 import { fail, ok } from "@/lib/api/wrappers";
 import { falhaDeVendas, portaDeVendas } from "@/lib/vendas/guardado";
@@ -30,7 +31,7 @@ export async function POST(req: Request): Promise<Response> {
       const [mensagem, status] = RECUSAS[r.motivo];
       return fail(r.motivo, mensagem, status, { requestId });
     }
-    return ok({ pronta: r.pronta, nova: r.nova }, { requestId });
+    return ok({ pronta: r.pronta, nova: r.nova, tecnica: r.tecnica }, { requestId });
   } catch (e) {
     return falhaDeVendas(e, requestId);
   }

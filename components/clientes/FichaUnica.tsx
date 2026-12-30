@@ -2,11 +2,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ClienteDaLista } from "@/app/api/v1/clientes/route";
 import { BlocoRecolhivel } from "@/components/agenda/BlocoRecolhivel";
+import { CascaDaFicha } from "@/components/clientes/CascaDaFicha";
 import { ComentarioRapido } from "@/components/clientes/ComentarioRapido";
 import { CompromissosDoLead } from "@/components/agenda/CompromissosDoLead";
 import { BotaoWhatsApp } from "@/components/clientes/BotaoWhatsApp";
@@ -14,10 +15,7 @@ import { MenuDaFichaUnica } from "@/components/clientes/MenuDaFichaUnica";
 import { RegistrarAcaoEmMassaDialog } from "@/components/clientes/RegistrarAcaoEmMassaDialog";
 import { ResultadoRapidoDaLigacao } from "@/components/clientes/ResultadoRapidoDaLigacao";
 import { AnotacoesDoLead } from "@/components/contacts/ficha/AnotacoesDoLead";
-import {
-  AvisoDeNaoSalvoProvider,
-  useSairComAviso,
-} from "@/components/contacts/ficha/AvisoDeNaoSalvo";
+import { AvisoDeNaoSalvoProvider } from "@/components/contacts/ficha/AvisoDeNaoSalvo";
 import { BlocoDaFicha, CampoLido, EstiloDosBlocos } from "@/components/contacts/ficha/BlocoDaFicha";
 import { CadastroDoLead } from "@/components/contacts/ficha/CadastroDoLead";
 import { CampoInline } from "@/components/contacts/ficha/CampoInline";
@@ -30,7 +28,6 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { AbrirConversaDoLead } from "@/components/kanban/AbrirConversaDoLead";
 import { telefoneE164 } from "@/components/leads/FichaDoLead";
 import { Etiqueta } from "@/components/motor/Etiqueta";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { NumeroQueCabe } from "@/components/ui/NumeroQueCabe";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { TarefasDaOportunidade } from "@/components/vendas/BlocosDaOportunidade";
@@ -59,10 +56,7 @@ import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import type { ResultadoDaProspeccao } from "@/lib/leads/config-de-prospeccao";
 import type { Contact } from "@/lib/types/contacts";
-import { ATALHO_ANTERIOR, ATALHO_PROXIMO, direcaoDoAtalho } from "@/lib/ui/atalho-de-navegacao";
 import {
-  ArrowLeft,
-  ArrowRight,
   CalendarBlank,
   ChatCircle,
   CheckSquare,
@@ -114,9 +108,6 @@ const dia = (iso: string | null | undefined) =>
 const BOTAO =
   "inline-flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 text-sm font-medium hover:bg-secondary sm:h-10 sm:flex-row sm:gap-1.5 sm:px-3";
 
-const SETA =
-  "grid size-11 place-items-center rounded-xl border bg-card text-foreground hover:bg-secondary disabled:opacity-40";
-
 interface Props {
   /** O cliente como a lista o vê (já traz negócios, tentativas, LTV…): a ficha acompanha a lista. */
   cliente: ClienteDaLista;
@@ -159,7 +150,6 @@ function FichaAberta(props: Props) {
   const { cliente, negocioInicial = null, abaInicial = "atendimento", navegacao, aoFechar } = props;
   const t = useT();
   const queryClient = useQueryClient();
-  const sairComAviso = useSairComAviso();
   const contactId = cliente.contact_id;
   const contato = useContact(contactId);
   const [aba, setAba] = useState<AbaDaFicha>(abaInicial);
@@ -223,38 +213,6 @@ function FichaAberta(props: Props) {
     }
   }
 
-  const caixa = useRef<HTMLDivElement>(null);
-  const irPara = (passo: 1 | -1) => {
-    if (!navegacao) return;
-    const { posicao, total, aoIr } = navegacao;
-    if (posicao + passo < 1 || posicao + passo > total) return;
-    // Sair do campo grava o que foi digitado neste cliente, antes de trocar para o outro.
-    const campo = document.activeElement;
-    if (campo instanceof HTMLElement && caixa.current?.contains(campo)) campo.blur();
-    sairComAviso(() => aoIr(passo, aba));
-  };
-  const irParaRef = useRef(irPara);
-  useEffect(() => {
-    irParaRef.current = irPara;
-  });
-  useEffect(() => {
-    const aoTecla = (e: KeyboardEvent) => {
-      const direcao = direcaoDoAtalho(e);
-      if (direcao === 0) return;
-      e.preventDefault();
-      // Outra janela por cima da ficha (nova venda, reunião, uma lista aberta): ela vem primeiro.
-      const janela = (e.target as HTMLElement | null)?.closest?.(
-        "[role='dialog'], [role='alertdialog']",
-      );
-      if (janela && janela !== caixa.current) return;
-      if (!janela && document.querySelectorAll("[role='dialog'], [role='alertdialog']").length > 1)
-        return;
-      irParaRef.current(direcao);
-    };
-    document.addEventListener("keydown", aoTecla);
-    return () => document.removeEventListener("keydown", aoTecla);
-  }, []);
-
   const contact = contato.data?.data;
   const corpo = (partes: PartesDaOportunidade | null) =>
     contact ? (
@@ -274,79 +232,40 @@ function FichaAberta(props: Props) {
     ) : null;
 
   return (
-    <Dialog open onOpenChange={(a) => !a && sairComAviso(aoFechar)}>
-      <DialogContent
-        ref={caixa}
-        // Abre para ler: sem foco no primeiro campo, que levantaria o teclado no celular.
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="flex h-[94dvh] max-h-[94dvh] w-[calc(100vw-1rem)] max-w-5xl flex-col gap-0 overflow-hidden bg-background p-0 sm:w-[calc(100vw-3rem)] [&>button]:z-40"
-      >
-        <DialogTitle className="sr-only">{cliente.nome}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {t("Tudo do cliente: atendimento, vendas, dados e histórico.")}
-        </DialogDescription>
-        {navegacao ? (
-          <div
-            role="group"
-            aria-label={t("Trocar de cliente")}
-            className="absolute top-1.5 right-12 z-40 flex items-center gap-1"
-          >
-            <button
-              type="button"
-              onClick={() => irPara(-1)}
-              disabled={navegacao.posicao <= 1}
-              aria-label={t("Cliente anterior")}
-              title={`${t("Cliente anterior")} (${ATALHO_ANTERIOR})`}
-              aria-keyshortcuts={ATALHO_ANTERIOR}
-              className={SETA}
-            >
-              <ArrowLeft size={16} weight="bold" aria-hidden />
-            </button>
-            <span className="min-w-12 text-center text-sm text-muted-foreground tabular-nums max-sm:hidden">
-              {navegacao.posicao} {t("de")} {navegacao.total}
-            </span>
-            <button
-              type="button"
-              onClick={() => irPara(1)}
-              disabled={navegacao.posicao >= navegacao.total}
-              aria-label={t("Próximo cliente")}
-              title={`${t("Próximo cliente")} (${ATALHO_PROXIMO})`}
-              aria-keyshortcuts={ATALHO_PROXIMO}
-              className={SETA}
-            >
-              <ArrowRight size={16} weight="bold" aria-hidden />
-            </button>
-          </div>
-        ) : null}
-        {contato.isError || vendas.isError ? (
-          <div className="m-4 rounded-2xl border bg-card p-4 pr-12 text-sm text-error-fg">
-            {t("Não foi possível abrir a ficha. Feche e tente de novo.")}
-          </div>
-        ) : !contact || vendas.isLoading ? (
-          <div className="grid gap-3 p-4 pt-14" aria-busy="true" aria-label={t("Carregando")}>
-            <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
-            <div className="h-12 animate-pulse rounded-2xl bg-secondary" />
-            <div className="h-64 animate-pulse rounded-2xl bg-secondary" />
-          </div>
-        ) : venda ? (
-          <DialogoDaVenda
-            key={`${venda.id}:${versao}`}
-            venda={venda}
-            contatoInicial={{ contact_id: contactId, nome: cliente.nome }}
-            clientes={[]}
-            aoSalvar={async () => true}
-            aoFechar={() => void recarregar()}
-            // Um responsável só: enquanto houver um negócio, quem cuida dele cuida da pessoa.
-            aoTrocarResponsavel={(id) => {
-              if (cliente.participacoes.length <= 1) void mudarDono(id);
-            }}
-            embutir={corpo}
-          />
-        ) : (
-          corpo(null)
-        )}
-      </DialogContent>
-    </Dialog>
+    <CascaDaFicha
+      nome={cliente.nome}
+      descricao={t("Tudo do cliente: atendimento, vendas, dados e histórico.")}
+      navegacao={navegacao && { ...navegacao, aoIr: (passo: 1 | -1) => navegacao.aoIr(passo, aba) }}
+      aoFechar={aoFechar}
+    >
+      {contato.isError || vendas.isError ? (
+        <div className="m-4 rounded-2xl border bg-card p-4 pr-12 text-sm text-error-fg">
+          {t("Não foi possível abrir a ficha. Feche e tente de novo.")}
+        </div>
+      ) : !contact || vendas.isLoading ? (
+        <div className="grid gap-3 p-4 pt-14" aria-busy="true" aria-label={t("Carregando")}>
+          <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
+          <div className="h-12 animate-pulse rounded-2xl bg-secondary" />
+          <div className="h-64 animate-pulse rounded-2xl bg-secondary" />
+        </div>
+      ) : venda ? (
+        <DialogoDaVenda
+          key={`${venda.id}:${versao}`}
+          venda={venda}
+          contatoInicial={{ contact_id: contactId, nome: cliente.nome }}
+          clientes={[]}
+          aoSalvar={async () => true}
+          aoFechar={() => void recarregar()}
+          // Um responsável só: enquanto houver um negócio, quem cuida dele cuida da pessoa.
+          aoTrocarResponsavel={(id) => {
+            if (cliente.participacoes.length <= 1) void mudarDono(id);
+          }}
+          embutir={corpo}
+        />
+      ) : (
+        corpo(null)
+      )}
+    </CascaDaFicha>
   );
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { montarBanco, type LinhaDoBanco } from "./banco";
 import { acharNoBanco, daOferta, instrucoesNaHora, lerRespostaNaHora } from "./na-hora";
+import { TECNICAS } from "./tecnicas";
 
 const base = montarBanco({ linhas: [], ofertas: [], ouvidas: [] }).itens;
 const linha = (chave: string, extra: Partial<LinhaDoBanco> = {}): LinhaDoBanco => ({
@@ -51,6 +52,15 @@ describe("achar no banco pelo que o cliente falou", () => {
     expect(acharNoBanco(base, "asdf")).toEqual([]);
   });
 
+  it("uma recapitulação longa não abre resposta sozinha: quem acha a dúvida é a IA", () => {
+    const fala =
+      "então você me disse que hoje os pacientes chegam só por indicação, que a recepção demora para " +
+      "responder, que o investimento parece caro e que precisa conversar com o sócio antes, é isso?";
+    const achadas = acharNoBanco(base, fala);
+    expect(achadas.length).toBeGreaterThan(0);
+    expect(achadas.some((x) => x.certeza)).toBe(false);
+  });
+
   it("só entram as aprovadas, as gerais e as da oferta escolhida", () => {
     const { itens } = montarBanco({
       linhas: [
@@ -71,7 +81,11 @@ describe("achar no banco pelo que o cliente falou", () => {
 
 describe("a resposta da IA", () => {
   it("aponta uma pronta pelo número", () => {
-    expect(lerRespostaNaHora('{"pronta": 2}', base, null)).toEqual({ pronta: base[1], nova: null });
+    expect(lerRespostaNaHora('{"pronta": 2}', base, null)).toEqual({
+      pronta: base[1],
+      nova: null,
+      tecnica: null,
+    });
   });
   it("ou traz uma nova, ligada à oferta; número que não existe ou resposta vazia não vale", () => {
     const nova = { pronta: null, tipo: "tempo", objecao: "Demora?", resposta: "Vou confirmar." };
@@ -83,6 +97,12 @@ describe("a resposta da IA", () => {
     expect(lerRespostaNaHora('{"pronta": 999}', base, null)).toBeNull();
     expect(lerRespostaNaHora(JSON.stringify({ ...nova, resposta: "" }), base, null)).toBeNull();
     expect(lerRespostaNaHora("Não sei.", base, null)).toBeNull();
+  });
+  it("a técnica só vale quando existe", () => {
+    const ler = (tecnica: string) =>
+      lerRespostaNaHora(JSON.stringify({ pronta: 1, tecnica }), base, null)?.tecnica;
+    expect(ler(TECNICAS[0]!.id)).toBe(TECNICAS[0]!.id);
+    expect(ler("inventada")).toBeNull();
   });
   it("sem oferta escolhida, diz que não foi informada", () => {
     expect(instrucoesNaHora(null, base)).toContain("(não informado)");

@@ -3,21 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { FichaDaLp } from "@/components/marketing/lps/FichaDaLp";
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { exigirAgencia } from "@/lib/marketing/so-agencia";
-import { planoDaOrganizacao } from "@/lib/plano/servidor";
-import { createClient } from "@/lib/supabase/server";
+import { montaOSite } from "@/lib/marketing/so-agencia";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Landing page" };
 
-/** A ficha de uma página. Interna da agência; no Essencial, "Meu site" é só o site de uma página. */
+/** A ficha de uma página. Interna da agência: o cliente vê só a prévia, em "Meu site". */
 export default async function LandingPagePage({ params }: { params: Promise<{ id: string }> }) {
-  await exigirAgencia();
-  const org = await resolveActiveOrg(await requireAuth());
-  if (!org || (await planoDaOrganizacao(await createClient(), org.orgId)) === "essencial") {
-    redirect("/app/site");
-  }
+  if (!(await montaOSite())) redirect("/app/site");
   const { id } = await params;
   if (!z.string().uuid().safeParse(id).success) notFound();
   return (

@@ -8,6 +8,9 @@ import { CampoDeData } from "@/components/motor/CalendarioDePeriodo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { ehVendaDeVerdade } from "@/lib/crm/venda-simples";
+import { RegistrarVenda } from "@/components/crm-simples/RegistrarVenda";
+import { useClientesSimples } from "@/hooks/crm/useClientesSimples";
 import { SeletorDeFunis, type FunilDaBarra } from "@/components/clientes/BarraDeFunis";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -91,6 +94,20 @@ function rotuloDoStatusDaVenda(t: (s: string) => string, s: StatusDaVenda): stri
   }
 }
 
+/** O que não existe para um pequeno negócio (plano Essencial): funil e assinatura mensal. */
+const FORA_DO_ESSENCIAL: ReadonlySet<string> = new Set([
+  "funil",
+  "categoria",
+  "recorrente",
+  "recorrencia",
+  "valor_mensal",
+]);
+const STATUS_DO_ESSENCIAL: ReadonlySet<StatusDaVenda> = new Set([
+  "comprometida",
+  "concluida",
+  "cancelada",
+]);
+
 /**
  * VENDAS: o banco de todas as transações dos clientes. Cada venda pertence a um cliente (lead),
  * e os totais (primeira compra, LTV atual e previsto) refletem no cadastro dele; a origem da
@@ -109,6 +126,10 @@ export function VendasCRM() {
   const caminho = usePathname();
   const parametros = useSearchParams();
   const org = useActiveOrg();
+  /** O plano Essencial: sem funil nem campanha, e com o botão de registrar a venda aqui mesmo. */
+  const simples = org?.plano === "essencial";
+  const hojeDaEmpresa = useClientesSimples(simples).data?.hoje;
+  const [registrando, setRegistrando] = useState(false);
   const podeEditarVisoes = ROLE_RANK[org?.role ?? "viewer"] >= ROLE_RANK.agent;
   const marcarParcela = useMarcarParcela();
   const [configurando, setConfigurando] = useState(false);
@@ -170,7 +191,7 @@ export function VendasCRM() {
   }
   // ── Funis (como em Clientes): ver as vendas de cada funil/campanha ──
   // `?funil=` aceita um id, vários separados por vírgula, ou nada (= todos os funis).
-  const idsEscolhidos = (parametros.get("funil") ?? "")
+  const idsEscolhidos = (simples ? "" : (parametros.get("funil") ?? ""))
     .split(",")
     .map((x) => x.trim())
     .filter((x) => x && x !== "todos");
@@ -269,7 +290,11 @@ export function VendasCRM() {
     onError: showApiError,
   });
 
-  const vendas = useMemo(() => consulta.data ?? [], [consulta.data]);
+  const vendas = useMemo(
+    // No Essencial, cliente novo sem compra não é venda: só entra o que tem valor lançado.
+    () => (simples ? (consulta.data ?? []).filter(ehVendaDeVerdade) : (consulta.data ?? [])),
+    [consulta.data, simples],
+  );
   const confirmar = useMutation({
     mutationFn: ({ id, ...corpo }: { id: string } & Record<string, unknown>) =>
       apiClient.patch(`/api/v1/vendas/parcelas/${id}`, corpo),
@@ -345,7 +370,7 @@ export function VendasCRM() {
     [filtradas, soComRecebimento, mes],
   );
 
-  const opcoesDeStatus = STATUS_DA_VENDA.map((s) => ({
+  const opcoesDeStatus = STATUS_DA_VENDA.filter((s) => !simples || s !== "interesse").map((s) => ({
     id: s,
     rotulo: rotuloDoStatusDaVenda(t, s),
     cor: COR[s],
@@ -359,7 +384,7 @@ export function VendasCRM() {
     <span className={`block px-2 text-sm tabular-nums ${classe}`}>{reais(cents)}</span>
   );
   // Origem da oportunidade: só leitura aqui (muda na página da oportunidade).
-  const colunas: ColunaDoMotor<Venda>[] = [
+  const todasAsColunas: ColunaDoMotor<Venda>[] = [
     {
       id: "oportunidade",
       titulo: t("Venda"),
@@ -628,6 +653,8 @@ export function VendasCRM() {
     previsto: (ls) => dinheiro(somar(ls, (r) => r.previstoCents)),
     valor: (ls) => dinheiro(ls.reduce((s2, v) => s2 + v.amount_cents, 0)),
   };
+  const noPlano = (c: { id: string }) => !simples || !FORA_DO_ESSENCIAL.has(c.id);
+  const colunas = todasAsColunas.filter(noPlano);
   const colunasComTotal = colunas.map((c) => ({ ...c, total: totalDe[c.id] }));
   const resolvidas = resolverColunas(colunasComTotal, preferencias);
   const mostradas = resolvidas.filter((c) => c.visivel);
@@ -738,7 +765,7 @@ export function VendasCRM() {
       valorDe: (v) => (v.is_recurring ? v.amount_cents / 100 : null),
     },
   ];
-  const camposDaBarra: CampoDaBarra[] = campos.map((c) => ({
+  const camposDaBarra: CampoDaBarra[] = campos.filter(noPlano).map((c) => ({
     id: c.id,
     titulo: c.titulo,
     tipo: c.tipo,
@@ -763,7 +790,7 @@ export function VendasCRM() {
   });
 
   const fluxo = fluxoDoMes(vendas, mes);
-  const numeros: Array<[string, string, NonNullable<typeof destaque> | null]> = [
+  const todosOsNumeros: Array<[string, string, NonNullable<typeof destaque> | null]> = [
     [t("Recebido no mês"), reais(fluxo.recebido), "recebido"],
     [t("A receber no mês"), reais(fluxo.aReceber), "areceber"],
     [t("Em interesse"), reais(totais.interesse), "interesse"],
@@ -771,13 +798,14 @@ export function VendasCRM() {
     // O ticket médio é uma média, não um grupo de vendas: não filtra.
     [t("Ticket médio"), totais.ticketMedio === null ? "—" : reais(totais.ticketMedio), null],
   ];
+  const numeros = todosOsNumeros.filter(([, , filtro]) => !simples || filtro !== "interesse");
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
       {/* No celular o título, o subtítulo e o atalho para Clientes saem: a barra de abas do CRM já diz onde você está. */}
       {/* O período (mês) fica à direita do título; no celular o título some e o período continua. */}
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-sm:hidden">
+        <div className={simples ? "sr-only" : "max-sm:hidden"}>
           <h1 className="text-2xl font-semibold tracking-tight">{t("Vendas")}</h1>
           <p className="text-sm text-muted-foreground">
             {t(
@@ -785,6 +813,17 @@ export function VendasCRM() {
             )}
           </p>
         </div>
+        {simples && podeEditarVisoes ? (
+          <button
+            type="button"
+            disabled={!hojeDaEmpresa}
+            onClick={() => setRegistrando(true)}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50 max-sm:w-full sm:order-last"
+          >
+            <Plus size={16} weight="bold" aria-hidden />
+            {t("Registrar venda")}
+          </button>
+        ) : null}
         <div className="flex items-center gap-1 rounded-xl bg-secondary p-0.5 sm:ml-auto">
           <button
             type="button"
@@ -821,9 +860,11 @@ export function VendasCRM() {
             {t("Cobranças para confirmar")} ({cobrancas.length})
           </h2>
           <p className="text-xs text-muted-foreground">
-            {t(
-              "Venceu ou vence até amanhã. Confirme se o lead pagou e se o valor mudou — nada é dado como pago sozinho.",
-            )}
+            {simples
+              ? t("Venceu ou vence até amanhã. Confirme se o cliente pagou.")
+              : t(
+                  "Venceu ou vence até amanhã. Confirme se o lead pagou e se o valor mudou — nada é dado como pago sozinho.",
+                )}
           </p>
           <ul className="grid grid-cols-1 gap-2">
             {cobrancas.map(({ venda, parcela }) => (
@@ -893,7 +934,10 @@ export function VendasCRM() {
 
       <section
         aria-label={t("Resumo")}
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border max-sm:flex max-sm:[scrollbar-width:none] max-sm:gap-2 max-sm:overflow-x-auto max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent sm:grid-cols-3 xl:grid-cols-5 max-sm:[&::-webkit-scrollbar]:hidden"
+        className={cn(
+          "grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border max-sm:flex max-sm:[scrollbar-width:none] max-sm:gap-2 max-sm:overflow-x-auto max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:[&::-webkit-scrollbar]:hidden",
+          simples ? "sm:grid-cols-4" : "sm:grid-cols-3 xl:grid-cols-5",
+        )}
       >
         {numeros.map(([rotulo, valor, filtro]) => {
           const ativo = filtro !== null && destaque === filtro;
@@ -941,31 +985,33 @@ export function VendasCRM() {
         </p>
       ) : null}
 
-      <SeletorDeFunis
-        funis={funisNaOrdem}
-        arquivados={arquivadosDeFunis}
-        filtros={{
-          status: barraDeFunis.preferencias.funis?.status ?? [],
-          canais: barraDeFunis.preferencias.funis?.canais ?? [],
-        }}
-        aoFiltrar={(f) =>
-          salvarFunis((atual) => ({ ...atual, status: f.status, canais: f.canais }))
-        }
-        escolhidos={idsEscolhidos}
-        podeOrganizar={podeEditarVisoes}
-        aoEscolher={escolherFunis}
-        aoReordenar={(ids) => salvarFunis((f) => ({ ...f, ordem: ids }))}
-        aoArquivar={(ids, arquivar) =>
-          salvarFunis((f) => {
-            const atuais = new Set(f.arquivados ?? []);
-            for (const id of ids) {
-              if (arquivar) atuais.add(id);
-              else atuais.delete(id);
-            }
-            return { ...f, arquivados: [...atuais] };
-          })
-        }
-      />
+      {simples ? null : (
+        <SeletorDeFunis
+          funis={funisNaOrdem}
+          arquivados={arquivadosDeFunis}
+          filtros={{
+            status: barraDeFunis.preferencias.funis?.status ?? [],
+            canais: barraDeFunis.preferencias.funis?.canais ?? [],
+          }}
+          aoFiltrar={(f) =>
+            salvarFunis((atual) => ({ ...atual, status: f.status, canais: f.canais }))
+          }
+          escolhidos={idsEscolhidos}
+          podeOrganizar={podeEditarVisoes}
+          aoEscolher={escolherFunis}
+          aoReordenar={(ids) => salvarFunis((f) => ({ ...f, ordem: ids }))}
+          aoArquivar={(ids, arquivar) =>
+            salvarFunis((f) => {
+              const atuais = new Set(f.arquivados ?? []);
+              for (const id of ids) {
+                if (arquivar) atuais.add(id);
+                else atuais.delete(id);
+              }
+              return { ...f, arquivados: [...atuais] };
+            })
+          }
+        />
+      )}
 
       <AbasDeVisualizacao
         aoReordenar={reordenarAbasNaTela}
@@ -997,7 +1043,11 @@ export function VendasCRM() {
             <BuscaEmLupa
               valor={busca}
               aoMudar={setBusca}
-              placeholder={t("Buscar por cliente, produto ou campanha")}
+              placeholder={
+                simples
+                  ? t("Buscar por cliente ou serviço")
+                  : t("Buscar por cliente, produto ou campanha")
+              }
             />
             <BarraDeConsulta
               salvamento={salvamento}
@@ -1043,7 +1093,7 @@ export function VendasCRM() {
           >
             {t("Todas")}
           </button>
-          {STATUS_DA_VENDA.map((s) => (
+          {STATUS_DA_VENDA.filter((s) => !simples || STATUS_DO_ESSENCIAL.has(s)).map((s) => (
             <button
               key={s}
               type="button"
@@ -1098,7 +1148,9 @@ export function VendasCRM() {
           rotuloDaTabela={t("Vendas")}
           vazio={
             <p className="p-6 text-center text-sm text-muted-foreground">
-              {t("Nenhuma venda com esses filtros. Toda venda nasce de uma oportunidade.")}
+              {simples
+                ? t("Nenhuma venda aqui ainda. Toque em Registrar venda.")
+                : t("Nenhuma venda com esses filtros. Toda venda nasce de uma oportunidade.")}
             </p>
           }
         />
@@ -1168,6 +1220,10 @@ export function VendasCRM() {
             : undefined
         }
       />
+
+      {registrando && hojeDaEmpresa ? (
+        <RegistrarVenda hoje={hojeDaEmpresa} aoFechar={() => setRegistrando(false)} />
+      ) : null}
 
       {cancelando && cancelando.pipeline_id ? (
         <LoseLeadDialog

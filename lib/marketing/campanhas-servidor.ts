@@ -7,6 +7,9 @@ import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { podeMontarOSite } from "@/lib/marketing/so-agencia";
+import { MENSAGEM_DO_PLANO } from "@/lib/plano/planos";
+import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -37,6 +40,13 @@ export async function autorizarCampanhas(papel: "viewer" | "manager", escrita: b
     };
   }
   const supabase = await createClient();
+  // No Essencial, destas áreas só as landing pages abrem, e só para quem monta o site do cliente.
+  if (!podeMontarOSite(authz.user, await planoDaOrganizacao(supabase, authz.org.orgId))) {
+    return {
+      ok: false as const,
+      response: fail("forbidden", t(MENSAGEM_DO_PLANO), 403, { requestId }),
+    };
+  }
   const ehGestao =
     roleAtLeast(authz.org.role, "manager") || (authz.user.is_platform_admin && !authz.user.support);
   return {
