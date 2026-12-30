@@ -126,7 +126,10 @@ export function TabelaDeClientes({
 
   /** Uma coluna e o campo dela, declarados juntos: o que se vê é o que se filtra e ordena. */
   type Definicao = Omit<ColunaDoMotor<FichaDoCliente>, "id"> &
-    Pick<CampoDaTabela<FichaDoCliente>, "tipo" | "valorDe" | "opcoes" | "rotuloDoValor">;
+    Pick<
+      CampoDaTabela<FichaDoCliente>,
+      "tipo" | "valorDe" | "opcoes" | "daEquipe" | "rotuloDoValor"
+    >;
   const dinheiro = (
     titulo: string,
     valor: (c: FichaDoCliente) => number | null,
@@ -314,6 +317,7 @@ export function TabelaDeClientes({
       icone: I.texto,
       largura: 170,
       tipo: "pessoa",
+      daEquipe: true,
       opcoes: responsaveis.map((id) => ({ id, rotulo: nomeDe(id) || "Fora da equipe" })),
       valorDe: (c) => c.perfil?.responsavel_id ?? null,
       celula: (c) => <Texto>{nomeDe(c.perfil?.responsavel_id)}</Texto>,
@@ -327,12 +331,13 @@ export function TabelaDeClientes({
   const pares = Object.entries(definicoes) as Array<[ColunaDosClientes, Definicao]>;
   const colunas: ColunaDoMotor<FichaDoCliente>[] = pares.map(([id, d]) => ({ id, ...d }));
   const campos: CampoDaTabela<FichaDoCliente>[] = [
-    ...pares.map(([id, { titulo, tipo, valorDe, opcoes, rotuloDoValor }]) => ({
+    ...pares.map(([id, { titulo, tipo, valorDe, opcoes, daEquipe, rotuloDoValor }]) => ({
       id,
       titulo,
       tipo,
       valorDe,
       ...(opcoes ? { opcoes } : {}),
+      ...(daEquipe ? { daEquipe } : {}),
       ...(rotuloDoValor ? { rotuloDoValor } : {}),
     })),
     {

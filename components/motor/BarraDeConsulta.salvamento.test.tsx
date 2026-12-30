@@ -92,3 +92,42 @@ describe("BarraDeConsulta — filtro salvo vira o padrão da visualização", ()
     });
   });
 });
+
+describe('BarraDeConsulta — "Eu" no filtro de pessoa', () => {
+  const pessoas = [{ id: "u1", rotulo: "Ana" }];
+  const abrir = (daEquipe: boolean, valor?: string[]) => {
+    const aoMudar = vi.fn();
+    render(
+      <BarraDeConsulta
+        campos={[{ id: "quem", titulo: "Responsável", tipo: "opcao", opcoes: pessoas, daEquipe }]}
+        consulta={{ filtros: [{ campo: "quem", operador: "e", valor }] }}
+        aoMudar={aoMudar}
+      />,
+    );
+    return aoMudar;
+  };
+
+  it("vem antes das pessoas e guarda quem está logado, não um nome", async () => {
+    const aoMudar = abrir(true);
+    await userEvent.click(screen.getByRole("button", { name: /^Filtrar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Valor do filtro" }));
+    await userEvent.click(screen.getByRole("button", { name: "Eu" }));
+    expect(aoMudar).toHaveBeenCalledWith({
+      filtros: [{ campo: "quem", operador: "e", valor: ["__eu"] }],
+    });
+  });
+
+  it("escolhido, explica que cada pessoa vê o que é dela", async () => {
+    abrir(true, ["__eu"]);
+    await userEvent.click(screen.getByRole("button", { name: /^Filtrar/ }));
+    expect(screen.getByText(/cada pessoa vê o que é dela/)).toBeTruthy();
+  });
+
+  it("não aparece em campo que não é de pessoas", async () => {
+    abrir(false);
+    await userEvent.click(screen.getByRole("button", { name: /^Filtrar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Valor do filtro" }));
+    expect(screen.queryByRole("button", { name: "Eu" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ana" })).toBeTruthy();
+  });
+});

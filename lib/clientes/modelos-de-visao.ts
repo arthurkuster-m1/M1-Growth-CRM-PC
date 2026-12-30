@@ -1,3 +1,4 @@
+import { EU } from "@/lib/motor/consulta";
 import type { PreferenciasDaTabela } from "@/lib/motor/layout";
 import type { TipoDeVisualizacao } from "@/lib/motor/visualizacoes";
 
@@ -144,6 +145,36 @@ export const MODELO_RADAR: ModeloDeVisao = {
       { campo: "radar", direcao: "asc" },
       { campo: "sem-resposta", direcao: "desc" },
     ],
+  },
+};
+
+/**
+ * MEUS LEADS: o que é de quem está olhando. O filtro guarda "Eu", e não a pessoa, então a mesma aba
+ * serve para a equipe inteira: cada um vê os seus.
+ */
+export const MODELO_MEUS_LEADS: ModeloDeVisao = {
+  id: "meus-leads",
+  nome: "Meus leads",
+  descricao: "Só os leads de quem está logado: cada pessoa da equipe vê os dela.",
+  tipo: "tabela",
+  config: {
+    ...colunas([
+      "nome",
+      "cliente",
+      "telefone",
+      "etapa",
+      "proxima-acao",
+      "proxima-acao-em",
+      "ligar",
+      "inbox",
+      "acao",
+      "campanha",
+      "radar",
+      "op-ultima-atividade",
+      "previsto",
+      "responsavel",
+    ]),
+    filtros: [{ campo: "responsavel", operador: "e", valor: [EU] }],
   },
 };
 
@@ -313,6 +344,7 @@ export const VISOES_DE_FABRICA_DAS_OPORTUNIDADES: readonly ModeloDeVisao[] = [
 
 /** Os modelos que cada aba do CRM oferece no "+" (a pessoa cria com um clique e edita à vontade). */
 export const MODELOS_DAS_OPORTUNIDADES: readonly ModeloDeVisao[] = [
+  MODELO_MEUS_LEADS,
   ...VISOES_DE_FABRICA_DAS_OPORTUNIDADES,
   MODELO_RADAR,
 ];

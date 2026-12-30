@@ -883,7 +883,7 @@ export function TarefasMotorClient({
   // GARANTIA: a tarefa que a pessoa acabou de criar SEMPRE aparece. Normalmente ela já nasce
   // passando nos filtros; se por qualquer motivo não passar, ela fica à vista (e a tela avisa
   // em qual filtro) até a pessoa mudar os filtros — em vez de sumir como se não tivesse sido criada.
-  const contextoDaConsulta = { hoje: hojeNoFuso(agora, fuso) };
+  const contextoDaConsulta = { hoje: hojeNoFuso(agora, fuso), eu: usuarioId };
   const chaveDosFiltros = JSON.stringify(preferencias.filtros ?? []);
   const idsFixados = fixadas.chave === chaveDosFiltros ? fixadas.ids : SEM_IDS;
   const passamNosFiltros =
@@ -1026,9 +1026,7 @@ export function TarefasMotorClient({
   type OrigemDaNova = { dia?: string; grupo?: { campo: string; chave: string }; titulo?: string };
   function montarRascunho(origem?: OrigemDaNova): Tarefa {
     const herdados: Record<string, string | number | boolean | string[]> = {
-      ...valoresDeNascimento(preferencias.filtros, camposConsultaveis, {
-        hoje: hojeNoFuso(agora, fuso),
-      }),
+      ...valoresDeNascimento(preferencias.filtros, camposConsultaveis, contextoDaConsulta),
     };
     const grupo = origem?.grupo;
     if (grupo) {

@@ -168,6 +168,18 @@ export function intervaloDoPeriodo(
   }
 }
 
+/**
+ * "Eu" num filtro de pessoa: guarda o JEITO de contar, e não a pessoa (como "hoje" nas datas). A
+ * mesma visualização salva mostra, para cada um, o que é dele.
+ */
+export const EU = "__eu";
+
+/** As pessoas que o filtro pede, com "Eu" trocado por quem está logado. */
+const pessoasPedidas = (f: Filtro, contexto: ContextoDaConsulta): string[] =>
+  (Array.isArray(f.valor) ? f.valor : f.valor === undefined ? [] : [String(f.valor)]).map((v) =>
+    v === EU ? (contexto.eu ?? EU) : v,
+  );
+
 /** Operadores que não pedem valor. */
 export function semValor(operador: Operador): boolean {
   return (
@@ -232,6 +244,8 @@ export type ConsultaDaTabela = z.infer<typeof consultaSchema>;
 export interface ContextoDaConsulta {
   /** `YYYY-MM-DD` de hoje no fuso da organização — o que "hoje" significa. */
   hoje: string;
+  /** Quem está logado — o que "Eu" significa. Sem isto, "é Eu" não acha ninguém (nunca todo mundo). */
+  eu?: string | null;
 }
 
 /** Os filtros que sobram quando se tira o do índice `i`. */
@@ -303,7 +317,7 @@ function aprova(
     }
     case "opcao":
     case "pessoa": {
-      const alvo = Array.isArray(f.valor) ? f.valor : [String(f.valor)];
+      const alvo = pessoasPedidas(f, contexto);
       const esta = typeof valor === "string" && alvo.includes(valor);
       return op === "e" ? esta : !esta;
     }
@@ -553,7 +567,10 @@ export function valoresDeNascimento<T>(
     switch (campo.tipo) {
       case "opcao":
       case "pessoa":
-        if (f.operador === "e" && lista[0]) saida[campo.id] = lista[0];
+        if (f.operador === "e") {
+          const [primeira] = pessoasPedidas(f, contexto);
+          if (primeira && primeira !== EU) saida[campo.id] = primeira;
+        }
         break;
       case "multi":
         if (f.operador === "contem" && lista.length > 0) saida[campo.id] = lista;

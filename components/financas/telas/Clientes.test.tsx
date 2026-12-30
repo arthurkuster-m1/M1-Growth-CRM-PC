@@ -12,7 +12,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(rota.busca),
   useRouter: () => ({ push: rota.navegar, replace: rota.navegar }),
 }));
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => ({ role: "owner" }) }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  useActiveOrg: () => ({ role: "owner" }),
+  useUsuarioSeguro: () => ({ id: "u1" }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/motor/useCelular", () => ({ useCelular: () => false }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({

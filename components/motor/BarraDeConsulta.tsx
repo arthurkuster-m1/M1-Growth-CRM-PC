@@ -1,13 +1,14 @@
 "use client";
 
 import { CampoDeData } from "@/components/motor/CalendarioDePeriodo";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SeletorEmPopup, type OpcaoDoPopup } from "@/components/ui/SeletorEmPopup";
 import { useT } from "@/hooks/i18n/useT";
 import {
   DATAS_RELATIVAS,
+  EU,
   OPERADORES_DO_TIPO,
   PERIODOS_RELATIVOS,
   TIPOS_AGRUPAVEIS,
@@ -30,6 +31,8 @@ export interface CampoDaBarra {
   tipo: TipoDeCampo;
   /** Para campos de opção, pessoa e seleção: as escolhas possíveis. */
   opcoes?: readonly { id: string; rotulo: string; cor?: CorDaOpcao }[];
+  /** As escolhas são pessoas da equipe: o filtro oferece também "Eu" (quem está logado). */
+  daEquipe?: boolean;
 }
 
 interface Props {
@@ -300,21 +303,41 @@ export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento, painelD
         largura="w-40"
         rotuloVazio={t("Escolher…")}
         aoEscolher={(id) => alterar(id ? [id] : undefined)}
-        opcoes={campo.opcoes ?? []}
+        opcoes={[...(campo.daEquipe ? [{ id: EU, rotulo: t("Eu") }] : []), ...(campo.opcoes ?? [])]}
       />
     );
   }
 
+  // Os painéis são largos e abrem para a esquerda do ícone: param onde a tabela começa, em vez de
+  // entrar por cima do menu lateral.
+  const [fila, setFila] = useState<Element | null>(null);
+  const acharAFila = useCallback(
+    (el: HTMLDivElement | null) =>
+      setFila(el?.closest("[data-fila-da-tabela]") ?? el?.closest("main") ?? null),
+    [],
+  );
+  const margem = {
+    top: 8,
+    right: 8,
+    bottom: 8,
+    left: Math.max(8, fila?.getBoundingClientRect().left ?? 8),
+  };
+  const filtraPorEu = filtros.some((f) => Array.isArray(f.valor) && f.valor.includes(EU));
+
   return (
     // `contents`: os botões entram direto na fila de quem usa a barra, que decide rolar ou quebrar.
-    <div className="contents">
+    <div ref={acharAFila} className="contents">
       <Popover open={abertoFiltro} onOpenChange={setAbertoFiltro}>
         <Gatilho
           icone={<Funnel size={16} aria-hidden />}
           rotulo={t("Filtrar")}
           quantidade={filtros.length}
         />
-        <PopoverContent align="end" className="w-auto max-w-[min(92vw,640px)] p-3">
+        <PopoverContent
+          align="end"
+          collisionPadding={margem}
+          className="w-auto max-w-[min(var(--radix-popover-content-available-width),640px)] p-3"
+        >
           {filtros.length === 0 ? (
             <p className="px-2 pb-2 text-sm text-muted-foreground">
               {t("Nenhum filtro. Mostrando tudo.")}
@@ -385,6 +408,11 @@ export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento, painelD
               })}
             </ul>
           )}
+          {filtraPorEu ? (
+            <p className="px-2 pt-2 text-sm text-muted-foreground">
+              {t("“Eu” é quem está logado: cada pessoa vê o que é dela.")}
+            </p>
+          ) : null}
           <BotaoAdicionar rotulo={t("Adicionar filtro")} aoClicar={novoFiltro} />
           <BotaoAplicar rotulo={t("Aplicar")} aoClicar={() => setAbertoFiltro(false)} />
         </PopoverContent>
@@ -396,7 +424,11 @@ export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento, painelD
           rotulo={t("Ordenar")}
           quantidade={ordenacao.length}
         />
-        <PopoverContent align="end" className="w-auto max-w-[min(92vw,480px)] p-3">
+        <PopoverContent
+          align="end"
+          collisionPadding={margem}
+          className="w-auto max-w-[min(var(--radix-popover-content-available-width),480px)] p-3"
+        >
           {ordenacao.length === 0 ? (
             <p className="px-2 pb-2 text-sm text-muted-foreground">
               {t("Na ordem que você arrastou.")}
@@ -466,7 +498,7 @@ export function BarraDeConsulta({ campos, consulta, aoMudar, salvamento, painelD
           rotulo={t("Agrupar")}
           quantidade={consulta.agrupar ? 1 : 0}
         />
-        <PopoverContent align="end" className="w-64 p-3">
+        <PopoverContent align="end" collisionPadding={margem} className="w-64 p-3">
           <p className="mb-2 text-xs font-semibold tracking-wider text-text-subtle uppercase">
             {t("Agrupar por")}
           </p>
