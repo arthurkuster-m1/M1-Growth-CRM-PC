@@ -465,6 +465,15 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
+    href: "/app/vendas/metodos",
+    label: "Métodos",
+    description: "SPIN e CLOSER em lições curtas, com exemplo de fala e exercício.",
+    icon: "BookOpen",
+    group: "vendas",
+    minRole: "agent",
+    sidebar: true,
+  },
+  {
     href: "/app/vendas/roteiro",
     label: "Roteiro",
     description: "O roteiro de vendas da empresa e o treino para decorar, palavra por palavra.",

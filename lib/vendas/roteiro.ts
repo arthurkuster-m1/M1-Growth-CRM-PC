@@ -162,3 +162,37 @@ export const documentoDoRoteiroPronto = (): Documento =>
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: e.titulo }] },
     ...e.falas.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
   ]);
+
+// ─── os roteiros na tela ──────────────────────────────────────────────────────────────────────
+
+export interface RoteirosDaAgenda {
+  modelos: Record<string, ModeloDeAtendimentoDoTipo>;
+  tipos: { id: string; nome: string }[];
+}
+export interface RoteiroNaTela {
+  id: string;
+  nome: string;
+  modelo: ModeloDeAtendimentoDoTipo | null;
+  /** Ninguém escreveu o da empresa: o que aparece é o modelo pronto. */
+  pronto: boolean;
+  etapas: readonly EtapaDoRoteiro[];
+}
+
+/** Os roteiros da empresa, o de vendas primeiro. Nunca vem vazio: sem nenhum, é o modelo pronto. */
+export function roteirosDe({ modelos, tipos }: RoteirosDaAgenda): RoteiroNaTela[] {
+  const saida = tipos.flatMap(({ id, nome }): RoteiroNaTela[] => {
+    const modelo = modelos[id];
+    if (!modelo) return [];
+    const pronto = ehRoteiroPadrao(modelo);
+    const etapas = pronto ? ROTEIRO_PRONTO : etapasDoModelo(modelo);
+    if (etapas.length === 0 && modelo.modelo !== "vendas") return [];
+    return [{ id, nome, modelo, pronto, etapas }];
+  });
+  if (saida.length > 0)
+    return saida.sort(
+      (a, b) => Number(b.modelo?.modelo === "vendas") - Number(a.modelo?.modelo === "vendas"),
+    );
+  return [
+    { id: "pronto", nome: "Reunião de vendas", modelo: null, pronto: true, etapas: ROTEIRO_PRONTO },
+  ];
+}

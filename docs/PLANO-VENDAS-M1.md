@@ -35,7 +35,7 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 ## A ordem de construção
 
-**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Faltam:** as lições dos métodos, as partes 4 e 5 e a edição da base da agência pelo aplicativo (hoje ela está em `lib/vendas/base-de-objecoes.ts`).
+**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3. **Faltam:** as partes 4 e 5 e a edição da base da agência pelo aplicativo (hoje ela está em `lib/vendas/base-de-objecoes.ts`).
 
 | Parte                             | O que entra                                                                                                  | Banco |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |

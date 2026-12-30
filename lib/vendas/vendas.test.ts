@@ -16,6 +16,17 @@ import {
   type LinhaDoBanco,
 } from "./banco";
 import { BASE_DE_OBJECOES, ERROS_COMUNS } from "./base-de-objecoes";
+import {
+  LICOES,
+  METODOS,
+  falasDaEtapa,
+  lerTextoDaLicao,
+  licaoPorId,
+  metodosEmVigor,
+  opcoesDaLicao,
+  textoDaLicaoSchema,
+  textoDe,
+} from "./metodos";
 import { IDS_DAS_OBJECOES } from "./objecoes";
 import {
   ROTEIRO_PRONTO,
@@ -229,5 +240,65 @@ describe("o roteiro", () => {
     expect(marcaDoTexto([{ titulo: "", falas: ["a"] }])).not.toBe(
       marcaDoTexto([{ titulo: "", falas: ["b"] }]),
     );
+  });
+});
+
+describe("métodos", () => {
+  it("cada lição cabe no próprio limite de edição, tem id aceito pelo banco e fala simples", () => {
+    expect(new Set(LICOES.map((l) => l.id)).size).toBe(LICOES.length);
+    for (const l of LICOES) {
+      expect(textoDaLicaoSchema.safeParse(textoDe(l)).success, l.id).toBe(true);
+      // A mesma regra da tabela (0739): id e tamanho do texto.
+      expect(l.id).toMatch(/^[a-z][a-z0-9-]{1,59}$/);
+      expect(JSON.stringify(textoDe(l)).length).toBeGreaterThan(40);
+      expect(JSON.stringify(l), l.id).not.toMatch(/—/);
+    }
+    expect(METODOS.map((m) => m.licoes.map((l) => l.letra).join(""))).toEqual(["SPIN", "CLOSER"]);
+  });
+
+  it("o texto mais longo que a agência pode salvar cabe na tabela", () => {
+    const x = (n: number) => '"'.repeat(n); // aspas dobram de tamanho no JSON
+    const a = { texto: x(300), porque: x(300) };
+    const maior = {
+      nome: x(80),
+      ideia: x(160),
+      explicacao: x(1200),
+      fale: x(500),
+      evite: x(400),
+      cena: x(400),
+      certa: a,
+      erradas: [a, a],
+    };
+    expect(textoDaLicaoSchema.safeParse(maior).success).toBe(true);
+    expect(JSON.stringify(maior).length).toBeLessThanOrEqual(20_000);
+  });
+
+  it("a edição da agência vale por cima; texto estragado no banco não derruba a lição", () => {
+    const l = LICOES[0]!;
+    const editada = { ...textoDe(l), nome: "Do meu jeito" };
+    const lida = lerTextoDaLicao(JSON.stringify(editada))!;
+    expect(metodosEmVigor({ [l.id]: lida })[0]!.licoes[0]).toMatchObject({
+      nome: "Do meu jeito",
+      letra: "S",
+      etapa: l.etapa,
+    });
+    expect(lerTextoDaLicao("{")).toBeNull();
+    expect(lerTextoDaLicao('{"nome":"só isso"}')).toBeNull();
+  });
+
+  it("o exercício tem uma certa, na mesma ordem sempre, e a certa não cai sempre no mesmo lugar", () => {
+    for (const l of LICOES) {
+      expect(opcoesDaLicao(l).filter((o) => o.certa)).toHaveLength(1);
+      expect(opcoesDaLicao(l)).toEqual(opcoesDaLicao(l));
+    }
+    expect(new Set(LICOES.map((l) => opcoesDaLicao(l).findIndex((o) => o.certa))).size).toBe(3);
+  });
+
+  it("toda lição acha a sua etapa no roteiro pronto, e “Objeção” acha “Objeções”", () => {
+    for (const l of LICOES)
+      expect(falasDaEtapa(ROTEIRO_PRONTO, l.etapa).length, l.id).toBeGreaterThan(0);
+    expect(falasDaEtapa([{ titulo: "5. Objeções", falas: ["oi"] }], "Objeção")).toEqual(["oi"]);
+    expect(falasDaEtapa([{ titulo: "Outra", falas: ["oi"] }], "Objeção")).toEqual([]);
+    expect(licaoPorId("vendas-spin-problema")?.nome).toBe("Problema");
   });
 });
