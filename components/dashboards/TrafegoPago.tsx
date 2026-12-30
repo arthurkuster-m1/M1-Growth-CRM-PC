@@ -221,14 +221,14 @@ export function TrafegoPago({ dados }: { dados: DadosDeTrafego }) {
             rotulo={t("Lucro")}
             valor={brl(a.lucro)}
             variacao={<Variacao atual={a.lucro} anterior={p.lucro} />}
-            apoio={t("Recebido − investido")}
+            apoio={t("Recebido − Investido")}
           />
           <Kpi
             rotulo={t("ROAS")}
             valor={vezes(a.roas)}
             destaque
             variacao={<Variacao atual={a.roas} anterior={p.roas} />}
-            apoio={t("Recebido ÷ investido")}
+            apoio={t("Recebido ÷ Investido")}
           />
           <Kpi
             rotulo={t("Leads")}
@@ -240,7 +240,7 @@ export function TrafegoPago({ dados }: { dados: DadosDeTrafego }) {
             rotulo={t("CPL")}
             valor={brl(a.cpl)}
             variacao={<Variacao atual={a.cpl} anterior={p.cpl} menorEMelhor />}
-            apoio={t("Investido ÷ leads")}
+            apoio={t("Investido ÷ Leads")}
           />
           <Kpi
             rotulo={t("Vendas")}
@@ -252,7 +252,7 @@ export function TrafegoPago({ dados }: { dados: DadosDeTrafego }) {
             rotulo={t("CAC")}
             valor={brl(a.cac)}
             variacao={<Variacao atual={a.cac} anterior={p.cac} menorEMelhor />}
-            apoio={t("Investido ÷ vendas")}
+            apoio={t("Investido ÷ Vendas")}
           />
         </GradeDeKpis>
       ) : null}

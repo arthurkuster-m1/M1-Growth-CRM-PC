@@ -272,14 +272,14 @@ export function ProspeccaoAtiva({ dados }: { dados: DadosDeProspeccao }) {
           rotulo={t("Lucro")}
           valor={brl(a.lucro)}
           variacao={<Variacao atual={a.lucro} anterior={p.lucro} />}
-          apoio={t("Recebido − investido")}
+          apoio={t("Recebido − Investido")}
         />
         <Kpi
           rotulo={t("ROAS")}
           valor={vezes(a.roas)}
           destaque
           variacao={<Variacao atual={a.roas} anterior={p.roas} />}
-          apoio={t("Recebido ÷ investido")}
+          apoio={t("Recebido ÷ Investido")}
         />
         <Kpi
           rotulo={t("Leads abordados")}
@@ -305,7 +305,7 @@ export function ProspeccaoAtiva({ dados }: { dados: DadosDeProspeccao }) {
           rotulo={t("CAC")}
           valor={brl(a.cac)}
           variacao={<Variacao atual={a.cac} anterior={p.cac} menorEMelhor />}
-          apoio={t("Investido ÷ vendas")}
+          apoio={t("Investido ÷ Vendas")}
         />
       </GradeDeKpis>
 

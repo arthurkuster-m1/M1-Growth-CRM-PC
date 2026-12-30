@@ -91,12 +91,12 @@ function BlocosDoItem({ d, nome }: { d: DerivadasDeTrafego; nome: string }) {
     <GradeDeKpis className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 lg:grid-cols-4">
       <Kpi rotulo={t("Faturamento recebido")} valor={brl(d.recebido)} destaque apoio={nome} />
       <Kpi rotulo={t("Investido no período")} valor={reais(d.investimento)} apoio={nome} />
-      <Kpi rotulo={t("Lucro")} valor={brl(d.lucro)} apoio={t("Recebido − investido")} />
+      <Kpi rotulo={t("Lucro")} valor={brl(d.lucro)} apoio={t("Recebido − Investido")} />
       <Kpi rotulo={t("ROAS")} valor={d.roas === null ? "—" : vezes(d.roas)} destaque />
       <Kpi rotulo={t("Leads")} valor={inteiro(d.leads)} />
-      <Kpi rotulo={t("CPL")} valor={reais(d.cpl)} apoio={t("Investido ÷ leads")} />
+      <Kpi rotulo={t("CPL")} valor={reais(d.cpl)} apoio={t("Investido ÷ Leads")} />
       <Kpi rotulo={t("Vendas")} valor={inteiro(d.vendas)} />
-      <Kpi rotulo={t("CAC")} valor={reais(d.cac)} apoio={t("Investido ÷ vendas")} />
+      <Kpi rotulo={t("CAC")} valor={reais(d.cac)} apoio={t("Investido ÷ Vendas")} />
     </GradeDeKpis>
   );
 }
@@ -218,11 +218,16 @@ function Comparacao({
             </th>
             {itens.map((x) => (
               <th key={x.item.id} scope="col" className="max-w-56 px-3 py-2 text-right font-medium">
-                <span className="block text-foreground [overflow-wrap:anywhere]" title={x.item.nome}>
+                <span
+                  className="block [overflow-wrap:anywhere] text-foreground"
+                  title={x.item.nome}
+                >
                   {x.item.nome}
                 </span>
                 {x.item.apoio ? (
-                  <span className="block text-[10px] font-normal [overflow-wrap:anywhere]">{x.item.apoio}</span>
+                  <span className="block text-[10px] font-normal [overflow-wrap:anywhere]">
+                    {x.item.apoio}
+                  </span>
                 ) : null}
               </th>
             ))}
