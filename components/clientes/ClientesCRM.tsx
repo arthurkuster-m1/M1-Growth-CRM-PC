@@ -256,7 +256,6 @@ const SO_DE_OPORTUNIDADES: ReadonlySet<string> = new Set([
 /** Saíram da tabela de Oportunidades (ficam em Vendas ou em Clientes). */
 const FORA_DE_OPORTUNIDADES: ReadonlySet<string> = new Set([
   "funis",
-  "comentarios",
   "status-venda",
   "forma-de-pagamento",
   "parcelas",
@@ -296,6 +295,7 @@ const REPETIDAS_NA_UNICA: ReadonlySet<string> = new Set(["cliente", "op-tags", "
 const COLUNAS_DO_DIA: readonly string[] = [
   "nome",
   "etapa",
+  "comentarios",
   "op-valor",
   "proxima-acao",
   "proxima-acao-em",
@@ -1627,11 +1627,12 @@ export function ClientesCRM({
       ),
     },
     {
+      // O mesmo comentário de uma linha do alto da ficha e do Modo prospecção.
       id: "comentarios",
-      titulo: t("Comentários"),
+      titulo: t("Comentário"),
       icone: <TextAa size={14} aria-hidden />,
       largura: 280,
-      padrao: ehOportunidades,
+      padrao: false,
       colar: podeEditar
         ? (l, texto) => {
             const p = l.participacao;
@@ -1644,13 +1645,30 @@ export function ClientesCRM({
         : undefined,
       celula: (l) => {
         const p = l.participacao;
+        // Lista única, sem negócio nenhum: o primeiro comentário começa um, como na ficha.
+        if (!p && ehUnica) {
+          return (
+            <CelulaDeTexto
+              valor=""
+              rotulo={t("Comentário")}
+              vazioRotulo={t("Comentar…")}
+              podeEditar={podeEditar}
+              aoSalvar={(texto) => {
+                const notes = texto.trim();
+                if (!notes) return;
+                void comNegocioNovo(l, (id) => apiClient.patch(`/api/v1/vendas/${id}`, { notes }));
+              }}
+            />
+          );
+        }
         if (!p) return semValor;
         return (
           <CelulaDeTexto
             valor={p.comentarios}
-            rotulo={t("Comentários")}
-            vazioRotulo={t("Escrever um comentário…")}
+            rotulo={t("Comentário")}
+            vazioRotulo={t("Comentar…")}
             podeEditar={podeEditar}
+            permitirVazio
             aoSalvar={(texto) => {
               const novo = texto.trim();
               if (novo === p.comentarios) return;
@@ -2561,7 +2579,7 @@ export function ClientesCRM({
     },
     {
       id: "comentarios",
-      titulo: t("Comentários"),
+      titulo: t("Comentário"),
       tipo: "texto",
       valorDe: (l) => l.participacao?.comentarios ?? "",
     },
@@ -3436,9 +3454,16 @@ export function ClientesCRM({
               </span>
             ),
             ...Object.fromEntries(
-              ["op-valor", "op-titulo", "produtos", "tentativas", "radar", "pago", "previsto"].map(
-                (id) => [id, colunas.find((c) => c.id === id)?.celula(filha)],
-              ),
+              [
+                "op-valor",
+                "op-titulo",
+                "comentarios",
+                "produtos",
+                "tentativas",
+                "radar",
+                "pago",
+                "previsto",
+              ].map((id) => [id, colunas.find((c) => c.id === id)?.celula(filha)]),
             ),
             funis: (
               <span className="block truncate px-2 text-sm">
