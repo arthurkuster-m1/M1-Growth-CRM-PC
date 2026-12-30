@@ -11,6 +11,8 @@ interface InviteResult {
       invite_id: string;
       expires_at: string;
       email_dispatched: boolean;
+      /** Por que o e-mail não saiu (vocabulário de `lib/email/roteador.ts`). */
+      email_error?: string;
       accept_url: string;
     }>;
     failed: Array<{ email: string; reason: string }>;

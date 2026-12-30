@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { ConvitesDaAgencia } from "@/components/agencia/ConvitesDaAgencia";
 import { MatrizDaEquipe } from "@/components/agencia/MatrizDaEquipe";
 import { PaginaDaAgencia } from "@/components/agencia/PaginaDaAgencia";
 import { clientesDaAgencia, ehSuperAdminPleno } from "@/lib/agencia/acesso";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { ROLE_RANK } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Users } from "@/lib/ui/icons";
 
@@ -73,8 +75,10 @@ export default async function EquipeDaAgenciaPage() {
       tom="brown"
       icone={<Users weight="duotone" aria-hidden />}
       titulo="Equipe e clientes"
-      descricao="Escolha quais clientes cada pessoa da equipe gere. Ela escolhe, entre os dela, o que quer ver em cada momento."
+      descricao="Convide funcionários e escolha quais clientes cada pessoa da equipe gere. Ela escolhe, entre os dela, o que quer ver em cada momento."
     >
+      {/* A rota do convite exige admin da empresa ativa. */}
+      {ROLE_RANK[org.role] >= ROLE_RANK.admin ? <ConvitesDaAgencia agencia={org.name} /> : null}
       <MatrizDaEquipe
         equipe={equipe}
         clientes={clientes.map((c) => ({ id: c.id, name: c.name }))}
