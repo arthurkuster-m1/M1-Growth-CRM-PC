@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
+import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { DialogoDaVenda, type DadosDaVenda } from "@/components/vendas/DialogoDaVenda";
@@ -12,13 +13,7 @@ import type { Venda } from "@/lib/vendas";
  * Abre a oportunidade (o pop-up de sempre) por cima da tela em que o operador está,
  * em vez de levá-lo à página antiga do funil. Fechar volta para onde ele estava.
  */
-export function AbrirOportunidade({
-  leadId,
-  aoFechar,
-}: {
-  leadId: string;
-  aoFechar: () => void;
-}) {
+export function AbrirOportunidade({ leadId, aoFechar }: { leadId: string; aoFechar: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["venda-da-oportunidade", leadId],
@@ -34,6 +29,12 @@ export function AbrirOportunidade({
       aoFechar();
     }
   }, [q.isError, q.error, aoFechar]);
+  const sumiu = q.data === null;
+  React.useEffect(() => {
+    if (!sumiu) return;
+    toast.info("Este negócio não está mais no CRM.", { id: leadId });
+    aoFechar();
+  }, [sumiu, leadId, aoFechar]);
 
   if (!venda) return null;
   return (

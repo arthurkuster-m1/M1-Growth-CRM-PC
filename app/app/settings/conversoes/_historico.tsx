@@ -235,7 +235,7 @@ export function HistoricoDeEnvios({
                     <div className="flex flex-wrap gap-2">
                       <a
                         className="underline underline-offset-2"
-                        href={`/app/kanban?lead=${l.leadId}`}
+                        href={`/app/leads/${l.leadId}`}
                       >
                         {t("Abrir negócio")}
                       </a>

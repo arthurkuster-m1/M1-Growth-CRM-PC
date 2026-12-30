@@ -3,6 +3,7 @@
 import { TituloDaSecao } from "@/components/marketing/campanhas/visual/Pecas";
 import { Plus, WebhooksLogo } from "@/lib/ui/icons";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { Switch } from "@/components/ui/switch";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -15,6 +16,8 @@ interface Fonte {
   id: string;
   name: string;
   ativa: boolean;
+  /** Chegou lead novo por aqui: a equipe recebe a notificação. */
+  avisa: boolean;
   desta_campanha: boolean;
   de_outra_campanha: boolean;
   ultimo_recebimento: string | null;
@@ -87,6 +90,18 @@ export function WebhooksDaCampanha({
     }
   }
 
+  async function avisar(f: Fonte, avisa: boolean) {
+    const marcar = (v: boolean) =>
+      setFontes((atuais) => atuais?.map((x) => (x.id === f.id ? { ...x, avisa: v } : x)) ?? null);
+    marcar(avisa);
+    try {
+      await apiClient.patch(`/api/v1/webhook-sources/${f.id}`, { avisar_lead_novo: avisa });
+    } catch (e) {
+      marcar(!avisa);
+      showApiError(e);
+    }
+  }
+
   async function copiar(url: string) {
     try {
       await navigator.clipboard.writeText(url);
@@ -152,6 +167,21 @@ export function WebhooksDaCampanha({
                   {t("Desligar da campanha")}
                 </button>
               </div>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t pt-2">
+                <span className="min-w-0 text-sm">
+                  <span className="block font-medium">Notificar quando chegar lead novo</span>
+                  <span className="block text-muted-foreground">
+                    {f.avisa
+                      ? "A equipe recebe o aviso na tela e no celular, e ele abre o lead no CRM."
+                      : "Desligado: os leads continuam entrando no CRM, só que sem aviso."}
+                  </span>
+                </span>
+                <Switch
+                  checked={f.avisa}
+                  onCheckedChange={(v) => void avisar(f, v)}
+                  aria-label={`Notificar quando chegar lead novo por ${f.name}`}
+                />
+              </label>
             </li>
           ))}
         </ul>

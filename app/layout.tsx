@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { headers } from "next/headers";
+import type { CSSProperties } from "react";
 import { Toaster } from "sonner";
 import { coresDaBarraDoNavegador } from "@/lib/branding/barra-do-navegador";
 import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
@@ -397,6 +398,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             richColors
             closeButton
             duration={4000}
+            style={{ "--border-radius": "1rem" } as CSSProperties}
             mobileOffset={{
               bottom:
                 "calc(0.5rem + max(0.5rem, env(safe-area-inset-bottom, 0px), var(--rodape-ocupado, 0px)))",

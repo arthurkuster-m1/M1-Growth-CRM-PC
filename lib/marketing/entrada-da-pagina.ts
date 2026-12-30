@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { funilDeClientesComEtapa } from "@/lib/webhooks/destino-do-lead";
+import { paginaDoFormulario } from "@/lib/marketing/origem-da-campanha";
 import { primeiraEtapaDoFunil } from "@/lib/marketing/origem-da-campanha-servidor";
 import {
   criarEntradaAutomatica,
@@ -241,6 +242,21 @@ export async function paginaDoWebhook(
     .limit(1)
     .maybeSingle();
   return data ? { id: data.id as string, url: (data.url as string | null) ?? "" } : null;
+}
+
+/** De qual landing page da campanha veio o formulário que não a disse (`paginaDoFormulario`). */
+export async function paginaPeloFormulario(
+  db: Db,
+  organizationId: string,
+  campanhaId: string,
+  site: string | null,
+): Promise<string | null> {
+  const { data } = await db
+    .from("demand_campaign_landing_pages")
+    .select("id, url")
+    .eq("organization_id", organizationId)
+    .eq("campaign_id", campanhaId);
+  return paginaDoFormulario((data ?? []) as Array<{ id: string; url: string }>, site);
 }
 
 /** A página como landing page desta campanha: vale mesmo antes de ela ter um link. */

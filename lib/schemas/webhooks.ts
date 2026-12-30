@@ -150,11 +150,15 @@ export const MENSAGEM_DO_LACO_DE_LEAD =
  * barrar, chegando pela porta dos fundos. Quem descobre é UMA função, usada
  * pelo schema (recusa na porta) e pelo motor (defesa em profundidade).
  */
-function tiposDeAcao(actions: readonly { type: string; config?: Record<string, unknown> }[] | undefined): string[] {
+function tiposDeAcao(
+  actions: readonly { type: string; config?: Record<string, unknown> }[] | undefined,
+): string[] {
   const tipos: string[] = [];
   for (const a of actions ?? []) {
     if (a.type === "ai_decide") {
-      const opcoes = Array.isArray(a.config?.opcoes) ? (a.config.opcoes as Array<{ acao?: { type?: unknown } }>) : [];
+      const opcoes = Array.isArray(a.config?.opcoes)
+        ? (a.config.opcoes as Array<{ acao?: { type?: unknown } }>)
+        : [];
       for (const opcao of opcoes) {
         const alvo = typeof opcao?.acao?.type === "string" ? opcao.acao.type : null;
         if (alvo) tipos.push(alvo);
@@ -171,8 +175,11 @@ export function acoesQueFechamLaco(
   triggerEvent: string | undefined,
   actions: readonly { type: string; config?: Record<string, unknown> }[] | undefined,
 ): string[] {
-  if (!triggerEvent || !(GATILHOS_DO_TRIGGER_DE_LEAD as readonly string[]).includes(triggerEvent)) return [];
-  return tiposDeAcao(actions).filter((t) => (ACOES_QUE_REGRAVAM_O_LEAD as readonly string[]).includes(t));
+  if (!triggerEvent || !(GATILHOS_DO_TRIGGER_DE_LEAD as readonly string[]).includes(triggerEvent))
+    return [];
+  return tiposDeAcao(actions).filter((t) =>
+    (ACOES_QUE_REGRAVAM_O_LEAD as readonly string[]).includes(t),
+  );
 }
 
 function recusarLacoDeLead(
@@ -210,13 +217,19 @@ export const conditionSchema = z.object({
  * Os objetos são os MESMOS de sempre, byte a byte — só mudou onde moram.
  */
 const acoesFixas = [
-  z.object({ type: z.literal("create_or_move_lead"), config: z.object({ pipeline_id: z.string().uuid(), stage_id: z.string().uuid() }) }),
-  z.object({ type: z.literal("send_whatsapp_message"), config: z.object({
-    channel_session_id: z.string().uuid(),
-    template: z.string().min(1).max(2000),
-    /** Para quem vai: um número ou uma variável (`{{telefone}}`). Ausente = o próprio lead. */
-    para: z.string().trim().max(200).optional(),
-  }) }),
+  z.object({
+    type: z.literal("create_or_move_lead"),
+    config: z.object({ pipeline_id: z.string().uuid(), stage_id: z.string().uuid() }),
+  }),
+  z.object({
+    type: z.literal("send_whatsapp_message"),
+    config: z.object({
+      channel_session_id: z.string().uuid(),
+      template: z.string().min(1).max(2000),
+      /** Para quem vai: um número ou uma variável (`{{telefone}}`). Ausente = o próprio lead. */
+      para: z.string().trim().max(200).optional(),
+    }),
+  }),
   z.object({
     type: z.literal("add_tag"),
     config: z.object({
@@ -274,10 +287,7 @@ const acoesFixas = [
       /** Título com `{{lead.title}}` e `{{contact.name}}`. */
       titulo: z.string().min(1).max(200),
       vence_em_dias: z.number().int().min(0).max(365),
-      atribuir_a: z.union([
-        z.literal("dono_do_lead"),
-        z.object({ usuario_id: z.string().uuid() }),
-      ]),
+      atribuir_a: z.union([z.literal("dono_do_lead"), z.object({ usuario_id: z.string().uuid() })]),
       prioridade: z.enum(["low", "medium", "high", "urgent"]),
     }),
   }),
@@ -359,7 +369,8 @@ export const aiDecideSchema = z.object({
             ctx.addIssue({
               code: "custom",
               path: [indice, "id"],
-              message: "Cada opção precisa de um id único: é o id que a IA escolhe e o que a execução acerta.",
+              message:
+                "Cada opção precisa de um id único: é o id que a IA escolhe e o que a execução acerta.",
             });
           }
           vistos.add(opcao.id);
@@ -387,6 +398,7 @@ export const createWebhookSourceSchema = z.object({
 export const updateWebhookSourceSchema = createWebhookSourceSchema.partial().extend({
   is_active: z.boolean().optional(),
   authorize_ai_on_capture: z.boolean().optional(),
+  avisar_lead_novo: z.boolean().optional(),
 });
 
 export const createAutomationRuleSchema = z
@@ -432,7 +444,8 @@ function exigirConfigDosGatilhosDeTempo(
     ctx.addIssue({
       code: "custom",
       path: ["trigger_config"],
-      message: "Escolha há quantos dias de silêncio e de quem é o silêncio (equipe, cliente ou qualquer).",
+      message:
+        "Escolha há quantos dias de silêncio e de quem é o silêncio (equipe, cliente ou qualquer).",
     });
     return;
   }
@@ -484,7 +497,10 @@ export const updateAutomationRuleSchema = z
     // O PATCH que troca o gatilho PARA um dos gatilhos por tempo, sem mandar a
     // configuração, produz o mesmo calado da criação (#1540): regra salva que
     // a varredura não sabe avaliar.
-    exigirConfigDosGatilhosDeTempo(patch as { trigger_event: string; trigger_config?: Record<string, unknown> }, ctx);
+    exigirConfigDosGatilhosDeTempo(
+      patch as { trigger_event: string; trigger_config?: Record<string, unknown> },
+      ctx,
+    );
   })
   // Só vê o laço quando o PATCH traz gatilho E ações; o PATCH parcial é
   // conferido contra a regra gravada na rota.

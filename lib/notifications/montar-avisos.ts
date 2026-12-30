@@ -346,6 +346,20 @@ export async function montarAvisoDeGrupo(
   };
 }
 
+/** O webhook da campanha está com o aviso de lead novo desligado (`avisar_lead_novo`, 0750)? */
+async function webhookSemAviso(admin: Admin, org: string, metadata: Record<string, unknown>) {
+  if (metadata.actor_type !== "webhook_source" || typeof metadata.actor_id !== "string")
+    return false;
+  const { data } = await admin
+    .from("webhook_sources")
+    .select("avisar_lead_novo, demand_campaign_id")
+    .eq("organization_id", org)
+    .eq("id", metadata.actor_id)
+    .maybeSingle();
+  // A escolha é da campanha: fora de uma, o webhook sempre avisa. Sem a coluna também.
+  return data?.avisar_lead_novo === false && data.demand_campaign_id !== null;
+}
+
 /** Lead que nasceu (`lead.created`). Importação de planilha não avisa (seriam centenas). */
 export async function montarAvisoDeLeadNovo(
   admin: Admin,
@@ -353,7 +367,7 @@ export async function montarAvisoDeLeadNovo(
   leadId: string,
   metadata: Record<string, unknown>,
 ): Promise<Entrega | null> {
-  if (metadata.via) return null;
+  if (metadata.via || (await webhookSemAviso(admin, org, metadata))) return null;
   const lead = await lerLead(admin, org, leadId);
   if (!lead) return null;
   const { l, contato } = await dadosDoLead(admin, org, lead);

@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { custom: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("./emit", () => ({ emitNotification: vi.fn() }));
 
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { entregarAviso } from "./deliver";
 import { emitNotification } from "./emit";
 import { gravarCanal } from "./prefs";
 
-type OpcoesDoToast = {
-  action?: { label: string; onClick: () => void };
-  cancel?: { label: string; onClick: () => void };
-};
+/** Desenha o pop-up que foi para a tela. */
+const desenhar = () => render(vi.mocked(toast.custom).mock.calls.at(-1)![0]("aviso-1"));
 
 describe("entregarAviso", () => {
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     window.localStorage.clear();
     vi.clearAllMocks();
@@ -27,42 +27,42 @@ describe("entregarAviso", () => {
       title: "Lead atribuído",
       body: "Carlos",
     });
-    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.custom).toHaveBeenCalledTimes(1);
     expect(emitNotification).toHaveBeenCalledTimes(1);
   });
 
   it("omite a notificação do navegador quando o canal está desligado", () => {
     gravarCanal("lead_novo", "push", false);
     entregarAviso({ category: "lead_novo", kind: "lead_new", title: "Novo lead: Ana", body: "ok" });
-    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.custom).toHaveBeenCalledTimes(1);
     expect(emitNotification).not.toHaveBeenCalled();
   });
 
-  it("os dois botões do aviso viram os dois botões do toast, cada um com o seu destino", () => {
+  it("cada botão leva ao seu destino, o texto leva ao do primeiro e o X fecha", () => {
     const assign = vi.fn();
-    vi.stubGlobal("window", {
-      location: { assign, origin: "https://app.teste" },
-      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-    });
-
+    vi.stubGlobal("location", { assign, origin: "https://app.teste" });
     entregarAviso({
-      category: "mensagem",
-      kind: "message_inbound",
-      title: "Maria Souza",
-      body: "oi",
+      category: "lead_novo",
+      kind: "lead_new",
+      title: "Novo lead: Maria Souza",
+      body: "Vendas › Novo",
+      tag: "lead:lead-1",
       acoes: [
-        { rotulo: "Responder", href: "/app/inbox?id=conv-1" },
         { rotulo: "Abrir no CRM", href: "/app/leads/lead-1" },
+        { rotulo: "Abrir conversa", href: "/app/inbox?id=conv-1" },
       ],
     });
-
-    const [, opcoes] = vi.mocked(toast).mock.calls.at(-1) as unknown as [string, OpcoesDoToast];
-    expect(opcoes.action?.label).toBe("Responder");
-    expect(opcoes.cancel?.label).toBe("Abrir no CRM");
-    opcoes.action!.onClick();
-    expect(assign).toHaveBeenCalledWith("/app/inbox?id=conv-1");
-    opcoes.cancel!.onClick();
-    expect(assign).toHaveBeenCalledWith("/app/leads/lead-1");
+    desenhar();
+    fireEvent.click(screen.getByText("Maria Souza"));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir no CRM" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir conversa" }));
+    expect(assign.mock.calls.map((c) => c[0])).toEqual([
+      "/app/leads/lead-1",
+      "/app/leads/lead-1",
+      "/app/inbox?id=conv-1",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar notificação" }));
+    expect(toast.dismiss).toHaveBeenCalledWith("aviso-1");
   });
 
   it("aviso sem destino não ganha botão — botão morto não é conserto", () => {
@@ -72,8 +72,7 @@ describe("entregarAviso", () => {
       title: "Lead atribuído",
       body: "Carlos",
     });
-    const [, opcoes] = vi.mocked(toast).mock.calls.at(-1) as unknown as [string, OpcoesDoToast];
-    expect(opcoes?.action).toBeUndefined();
-    expect(opcoes?.cancel).toBeUndefined();
+    desenhar();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 });
