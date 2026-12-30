@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MODELO_PADRAO } from "@/lib/crm/modelo";
 
 let listaUnica = false;
+let avancado = true;
 let visao: string | null = null;
 let papel: "admin" | "agent" = "admin";
 const redirect = vi.hoisted(() => vi.fn());
@@ -19,7 +20,11 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuthOpcional: () => ({ user: { is_platform_admin: false }, activeOrg: { role: papel } }),
 }));
 vi.mock("@/hooks/crm/useModeloDeCrm", () => ({
-  useModeloDeCrm: () => ({ ...MODELO_PADRAO, lista_unica: listaUnica }),
+  useModeloDeCrm: () => ({
+    ...MODELO_PADRAO,
+    recursos: { ...MODELO_PADRAO.recursos, avancado },
+    lista_unica: listaUnica,
+  }),
 }));
 vi.mock("@/components/clientes/ClientesCRM", () => ({
   ClientesCRM: ({ modo }: { modo: string }) => <div data-testid="tela">{modo}</div>,
@@ -37,6 +42,7 @@ const abas = () => screen.getAllByRole("tab").map((a) => a.textContent);
 describe("as abas do CRM", () => {
   beforeEach(() => {
     listaUnica = false;
+    avancado = true;
     visao = null;
     papel = "admin";
     redirect.mockClear();
@@ -78,6 +84,23 @@ describe("as abas do CRM", () => {
     visao = "oportunidades";
     render(<PaginaDoCRM />);
     expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Avançado");
+    expect(screen.getByTestId("tela").textContent).toBe("oportunidades");
+  });
+
+  it("com Avançado desligado, a aba some e o link antigo abre a lista de clientes", () => {
+    listaUnica = true;
+    avancado = false;
+    visao = "oportunidades";
+    render(<PaginaDoCRM />);
+    expect(abas()).toEqual(["Clientes", "Vendas", "Listas", "Lixeira"]);
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Clientes");
+    expect(screen.getByTestId("tela").textContent).toBe("unica");
+  });
+
+  it("sem a lista única, desligar Avançado não tira a tela de Oportunidades", () => {
+    avancado = false;
+    render(<PaginaDoCRM />);
+    expect(abas()).toContain("Oportunidades");
     expect(screen.getByTestId("tela").textContent).toBe("oportunidades");
   });
 });

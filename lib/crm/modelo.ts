@@ -19,6 +19,7 @@ export const TIPOS_DE_CRM = ["completo", "simples"] as const;
 export type TipoDeCrm = (typeof TIPOS_DE_CRM)[number];
 
 export const RECURSOS_DO_CRM = [
+  "avancado",
   "vendas",
   "importar",
   "prospeccao",
@@ -52,10 +53,20 @@ export interface DescricaoDoRecurso {
   descricao: string;
   /** Em quais modelos o recurso existe. */
   tipos: readonly TipoDeCrm[];
+  /** Só faz sentido com a lista única ligada (sem ela, a tela de Oportunidades é a principal). */
+  so_com_lista_unica?: true;
 }
 
 /** O que a agência liga e desliga em cada modelo, na ordem em que a tela mostra. */
 export const CATALOGO_DE_RECURSOS: readonly DescricaoDoRecurso[] = [
+  {
+    id: "avancado",
+    nome: "Aba Avançado",
+    descricao:
+      "A tela completa de Oportunidades. Desligada, a aba some do CRM e nada é apagado: os negócios continuam na lista de clientes.",
+    tipos: ["completo"],
+    so_com_lista_unica: true,
+  },
   {
     id: "vendas",
     nome: "Aba Vendas",
@@ -100,8 +111,10 @@ export const CATALOGO_DE_RECURSOS: readonly DescricaoDoRecurso[] = [
   },
 ];
 
-export function recursosDoTipo(tipo: TipoDeCrm): readonly DescricaoDoRecurso[] {
-  return CATALOGO_DE_RECURSOS.filter((r) => r.tipos.includes(tipo));
+export function recursosDoTipo(tipo: TipoDeCrm, listaUnica = false): readonly DescricaoDoRecurso[] {
+  return CATALOGO_DE_RECURSOS.filter(
+    (r) => r.tipos.includes(tipo) && (listaUnica || !r.so_com_lista_unica),
+  );
 }
 
 export const MODELO_PADRAO: ModeloDeCrm = {

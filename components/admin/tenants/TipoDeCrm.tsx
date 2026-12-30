@@ -101,8 +101,7 @@ export function TipoDeCrm({
                   <span className="block text-sm font-medium">Lista única de clientes (novo)</span>
                   <span className="block text-sm text-muted-foreground">
                     Uma linha por cliente, já com a etapa, o valor e a próxima ação do negócio
-                    atual, e uma ficha só com tudo. As Oportunidades de hoje continuam na aba
-                    “Avançado”.
+                    atual, e uma ficha só com tudo.
                   </span>
                 </span>
                 <Switch
@@ -113,7 +112,7 @@ export function TipoDeCrm({
               </label>
             </li>
           ) : null}
-          {recursosDoTipo(rascunho.tipo).map((r) => (
+          {recursosDoTipo(rascunho.tipo, rascunho.lista_unica).map((r) => (
             <li key={r.id} className="py-2">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
                 <span className="min-w-0">

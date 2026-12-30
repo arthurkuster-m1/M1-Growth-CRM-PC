@@ -71,5 +71,10 @@ describe("modelo de CRM da empresa", () => {
   it("prospecção é só do completo; sumidos, só do simples", () => {
     expect(recursosDoTipo("simples").some((r) => r.id === "prospeccao")).toBe(false);
     expect(recursosDoTipo("completo").some((r) => r.id === "sumidos")).toBe(false);
+    // "Aba Avançado" só existe com a lista única ligada, e nasce ligada.
+    expect(recursosDoTipo("completo").some((r) => r.id === "avancado")).toBe(false);
+    expect(recursosDoTipo("completo", true)[0]?.id).toBe("avancado");
+    expect(recursosDoTipo("simples", true).some((r) => r.id === "avancado")).toBe(false);
+    expect(lerModeloDeCrm({ crm_modelo: { recursos: {} } }).recursos.avancado).toBe(true);
   });
 });

@@ -304,11 +304,11 @@ Organiza a produção, da ideia ao resultado.
 - **Uma pessoa, uma ficha.** O telefone identifica o cliente, que pode estar em vários funis.
 - **Três formas de usar**, escolhidas pela agência para cada empresa:
 
-| Forma                    | Como fica                                                                                    |
-| ------------------------ | -------------------------------------------------------------------------------------------- |
-| Completo                 | Oportunidades em quadro ou lista, vendas e clientes em páginas separadas                     |
-| Completo com lista única | Uma linha por cliente, já com a etapa e a próxima ação. As oportunidades ficam em "Avançado" |
-| Simples                  | Só clientes e as vendas de cada um. Sem funil nem oportunidade                               |
+| Forma                    | Como fica                                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Completo                 | Oportunidades em quadro ou lista, vendas e clientes em páginas separadas                                                      |
+| Completo com lista única | Uma linha por cliente, já com a etapa e a próxima ação. As oportunidades ficam em "Avançado", aba que a agência pode esconder |
+| Simples                  | Só clientes e as vendas de cada um. Sem funil nem oportunidade                                                                |
 
 - **Tabela no estilo do Notion:** clicar no título da coluna ordena, filtra, agrupa, move ou oculta. Tem edição em massa, copiar, colar e desfazer.
 - **Avançar etapa** com um botão ao lado do status.
@@ -538,7 +538,7 @@ São números do que existe no app, não de resultado de cliente.
 | 15 motores               | Formas de trazer cliente que o Guia avalia |
 | 6 tipos de campanha      | De tráfego pago a indicação                |
 | 6 estilos de página      | De página normal a conversa de WhatsApp    |
-| 6 painéis                | Do tráfego ao faturamento           |
+| 6 painéis                | Do tráfego ao faturamento                  |
 | 27 modelos               | Automações prontas para adaptar            |
 | 21 objeções              | Com a resposta pronta para o vendedor      |
 | 10 lições e 10 situações | O treino da equipe de vendas               |

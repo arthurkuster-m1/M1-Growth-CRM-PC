@@ -51,7 +51,7 @@ Tudo aproveita a escolha por empresa que já existe, então dá para ligar num c
 
 Pedido do Arthur: cliente e oportunidade numa coisa só no dia a dia, sem perder nenhuma propriedade; o que for complexo fica em "Avançado". Liga por empresa em Empresas › a empresa › Configurações › Tipo de CRM › **"Lista única de clientes (novo)"** (`crm_modelo.lista_unica`; só `true` liga). Desligar volta às telas de antes; os dados são os mesmos.
 
-**Abas com ela ligada:** Clientes (abre primeiro), Vendas, Avançado (a tela de Oportunidades inteira) e Lixeira. Link antigo `?visao=oportunidades` cai em Avançado.
+**Abas com ela ligada:** Clientes (abre primeiro), Vendas, Avançado (a tela de Oportunidades inteira) e Lixeira. Link antigo `?visao=oportunidades` cai em Avançado. A agência pode desligar a aba em "Tipo de CRM" (`recursos.avancado`, 30/12/2026); aí o link antigo abre Clientes.
 
 **Lista (`ClientesCRM modo="unica"`):**
 - Uma linha por pessoa, com o **negócio atual** (`lib/clientes/negocio-atual.ts`): o que casa com o filtro de campanha ou funil; entre os abertos, o da próxima ação mais próxima; sem aberto, o último. O "+1" abre os outros embaixo.

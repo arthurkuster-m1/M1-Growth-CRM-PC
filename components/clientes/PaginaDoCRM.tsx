@@ -32,7 +32,7 @@ const VISOES_DA_UNICA = ["clientes", "vendas", "listas", "avancado", "lixeira"] 
  * Cada visão tem as próprias visualizações salvas, filtros e colunas (o motor das Tarefas).
  *
  * Empresa com a LISTA ÚNICA ligada (`lista_unica`) vê Clientes primeiro — uma linha por pessoa, já com
- * o negócio atual — e as Oportunidades completas em "Avançado".
+ * o negócio atual — e as Oportunidades completas em "Avançado", aba que a agência pode desligar.
  *
  * Empresa com o CRM SIMPLES (escolha da agência, `lib/crm/modelo.ts`) vê outra página: só clientes
  * e as vendas de cada um.
@@ -66,13 +66,15 @@ function CrmCompleto() {
   const pedida = parametros.get("visao");
   const visoes: readonly Visao[] = unica ? VISOES_DA_UNICA : VISOES;
   const inicial = visoes[0]!;
-  // Um link antigo para as Oportunidades continua chegando nelas, agora em "Avançado".
+  // Um link antigo para as Oportunidades continua chegando nelas, agora em "Avançado". Com essa aba
+  // desligada pela agência, ele abre a lista de clientes, que entende os mesmos filtros (`?funil=`).
   const alvo = unica && pedida === "oportunidades" ? "avancado" : pedida;
   const visao: Visao =
     visoes.find(
       (v) =>
         v === alvo &&
         (v !== "vendas" || podeVerVendas) &&
+        (v !== "avancado" || recursos.avancado) &&
         (v !== "lixeira" || daEquipe) &&
         (v !== "listas" || podeVerListas),
     ) ?? inicial;
@@ -89,6 +91,7 @@ function CrmCompleto() {
     .filter(
       (v) =>
         (v !== "vendas" || podeVerVendas) &&
+        (v !== "avancado" || recursos.avancado) &&
         (v !== "lixeira" || daEquipe) &&
         (v !== "listas" || podeVerListas),
     )
