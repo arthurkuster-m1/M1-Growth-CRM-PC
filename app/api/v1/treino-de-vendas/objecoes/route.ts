@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { acaoNoBancoSchema, montarBanco } from "@/lib/vendas/banco";
+import { acaoNoBancoSchema, montarBanco, paraVendedor } from "@/lib/vendas/banco";
 import {
   falhaDeVendas,
   faltaOBanco,
@@ -34,7 +34,7 @@ export async function GET(): Promise<Response> {
     const { itens, escondidas } = montarBanco({ linhas, ofertas, ouvidas });
     return ok(
       {
-        itens,
+        itens: gerente ? itens : itens.filter(paraVendedor),
         escondidas: gerente ? escondidas : [],
         ofertas: ofertas.map(({ chave, titulo }) => ({ chave, titulo })),
         podeEditar: gerente,

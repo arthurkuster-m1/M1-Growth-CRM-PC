@@ -1,11 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
+import type { AcaoNaSituacao, OQueCriar, SituacaoDaEmpresa } from "@/lib/vendas/criar-com-ia";
 import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
@@ -165,4 +167,51 @@ export function useSimulacao() {
       onSuccess: () => qc.invalidateQueries({ queryKey: RESPOSTAS }),
     }),
   };
+}
+
+const SITUACOES_DA_EMPRESA = ["vendas", "situacoes"] as const;
+
+export const useSituacoesDaEmpresa = () =>
+  useQuery({
+    queryKey: SITUACOES_DA_EMPRESA,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: { situacoes: SituacaoDaEmpresa[]; semBanco: boolean } }>(
+          "/api/v1/treino-de-vendas/situacoes",
+        )
+      ).data,
+  });
+
+export function useAcaoNaSituacao() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: AcaoNaSituacao) => apiClient.post("/api/v1/treino-de-vendas/situacoes", a),
+    onError: showApiError,
+    onSettled: () => qc.invalidateQueries({ queryKey: SITUACOES_DA_EMPRESA }),
+  });
+}
+
+/** A IA cria a partir de uma oferta. O aviso sai daqui: vale mesmo se a pessoa fechar a janela antes. */
+export function useCriarComIa(oque: OQueCriar) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (oferta: string) =>
+      (
+        await apiClient.post<{ data: { criadas: number } }>(
+          "/api/v1/treino-de-vendas/criar",
+          { oque, oferta },
+          { timeoutMs: 125_000 },
+        )
+      ).data,
+    onSuccess: ({ criadas: n }) => {
+      const [uma, varias] =
+        oque === "cartoes"
+          ? ["cartão novo", "cartões novos"]
+          : ["situação nova", "situações novas"];
+      toast.success(`${n} ${n === 1 ? uma : varias}. Leia e aprove para entrar no treino.`);
+    },
+    onError: showApiError,
+    onSettled: () =>
+      qc.invalidateQueries({ queryKey: oque === "cartoes" ? BANCO : SITUACOES_DA_EMPRESA }),
+  });
 }

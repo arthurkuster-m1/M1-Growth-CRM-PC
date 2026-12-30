@@ -21,7 +21,7 @@ beforeEach(() => {
       ? { itens: montarBanco({ linhas: [], ofertas: [], ouvidas: [] }).itens, ofertas: [] }
       : url.endsWith("/simulacao")
         ? { impedimento }
-        : { respostas: [], semBanco: false },
+        : { respostas: [], situacoes: [], semBanco: false },
   }));
   api.post.mockReset();
 });

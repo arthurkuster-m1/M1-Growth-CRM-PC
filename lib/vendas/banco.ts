@@ -161,5 +161,11 @@ export function montarBanco({
 export const respostaCompleta = (i: Pick<ItemDoBanco, "resposta" | "pergunta">): string =>
   [i.resposta.trim(), i.pergunta.trim()].filter(Boolean).join(" ").slice(0, 600);
 
+/** O começo da chave dos cartões novos que a IA criou. */
+export const CHAVE_DA_IA = "minha:ia-";
+/** O vendedor não vê o que a IA escreveu antes de o gerente ler; a sugestão de um colega, sim. */
+export const paraVendedor = (i: ItemDoBanco): boolean =>
+  i.situacao !== "sugestao" || (i.origem === "minha" && !i.chave.startsWith(CHAVE_DA_IA));
+
 export const aprovadas = (itens: readonly ItemDoBanco[]): ItemDoBanco[] =>
   itens.filter((i) => i.situacao === "aprovada");
