@@ -10,6 +10,7 @@ import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
 import type { AcaoNaSituacao, OQueCriar, SituacaoDaEmpresa } from "@/lib/vendas/criar-com-ia";
 import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
+import type { PedidoNaHora, RespostaNaHora } from "@/lib/vendas/na-hora";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
 import type { Avaliacao, DesfechoDaConversa, PedidoDaSimulacao } from "@/lib/vendas/simulacao";
 import type { Resultado, RespostaDoTreino } from "@/lib/vendas/treino";
@@ -215,3 +216,14 @@ export function useCriarComIa(oque: OQueCriar) {
       qc.invalidateQueries({ queryKey: oque === "cartoes" ? BANCO : SITUACOES_DA_EMPRESA }),
   });
 }
+
+/** O que responder agora. O erro aparece na própria janela, e não num aviso que some. */
+export const useRespostaNaHora = () =>
+  useMutation({
+    mutationFn: async (p: PedidoNaHora) =>
+      (
+        await apiClient.post<{ data: RespostaNaHora }>("/api/v1/treino-de-vendas/na-hora", p, {
+          timeoutMs: 38_000,
+        })
+      ).data,
+  });

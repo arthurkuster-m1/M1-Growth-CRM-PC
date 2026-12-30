@@ -52,6 +52,7 @@ import {
   usePessoasDaEquipe,
 } from "./FormularioDeNovoCompromisso";
 import { MeetDoCompromisso, type MeetingDetail } from "./MeetDoCompromisso";
+import { ResponderObjecao } from "@/components/vendas/treino/RespostaNaHora";
 import { SincronizacaoDoCompromisso, type SyncDetail } from "./SincronizacaoDoCompromisso";
 
 type Detalhe = {
@@ -1039,6 +1040,9 @@ function PaginaExistente({
                   void qc.invalidateQueries({ queryKey: ["agenda", "detalhe", a.id] })
                 }
               />
+              {cfg.modelo === "vendas" && cfg.blocos.ia && a.contact_id && !encerrado ? (
+                <ResponderObjecao />
+              ) : null}
             </div>
           </>
         )}

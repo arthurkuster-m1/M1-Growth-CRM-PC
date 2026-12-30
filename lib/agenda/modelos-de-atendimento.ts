@@ -22,7 +22,7 @@ export interface BlocosDoAtendimento {
   anotacoes: boolean;
   /** A oportunidade, a venda e as parcelas dentro do compromisso. */
   oportunidade: boolean;
-  /** As recomendações da IA ao vivo (em breve). */
+  /** O botão "Responder objeção", que mostra a resposta na hora (`RespostaNaHora.tsx`). */
   ia: boolean;
 }
 

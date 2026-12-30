@@ -75,7 +75,11 @@ export const chaveDaOferta = (oferta: string, objecao: string): string =>
 /** A objeção da oferta não diz o tipo: as palavras dela dão um palpite, e o gerente pode trocar. */
 export function tipoPeloTexto(frase: string): TipoDeObjecao {
   const s = ` ${normalizar(frase)} `;
-  if (/ (caro|preco|valor|dinheiro|desconto|barato|pagar|parcel\w*|orcamento) /.test(s))
+  if (
+    / (caro|cara|salgado|grana|custa|preco|valor|dinheiro|desconto|barato|pagar|parcel\w*|orcamento) /.test(
+      s,
+    )
+  )
     return "preco";
   if (/ (socio|socia|marido|esposa|mulher|familia|casa|chefe|decido|decide) /.test(s))
     return "decisor";

@@ -35,7 +35,7 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 ## A ordem de construção
 
-**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. Da parte 5, está pronto em 30/12/2026 o **cliente com IA** (dentro do Treino): conversa por mensagem e avaliação no fim; e o **Criar com IA**, que escreve cartões (em Objeções) e situações (em Treino) a partir de uma oferta publicada, para o gerente aprovar. **Falta:** da parte 5, sugerir a resposta na hora da reunião; e a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
+**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. Da parte 5, está pronto em 30/12/2026 o **cliente com IA** (dentro do Treino): conversa por mensagem e avaliação no fim; e o **Criar com IA**, que escreve cartões (em Objeções) e situações (em Treino) a partir de uma oferta publicada, para o gerente aprovar; e o **Responder objeção**, botão que acompanha o roteiro na página da reunião (Agenda) e mostra a resposta aprovada na hora, ou uma sugestão da IA marcada como não aprovada. Com isso a parte 5 fecha. **Falta** a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
 
 | Parte                             | O que entra                                                                                                  | Banco |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |
@@ -51,7 +51,7 @@ Por que nesta ordem: os jogos precisam de conteúdo, e o conteúdo é o banco. A
 
 - **Base da agência + ajuste do cliente.** A agência mantém métodos e objeções comuns, que valem para todas as empresas. Cada empresa acrescenta e ajusta as suas sem mexer na base.
 - **Quem faz o quê:** vendedor consulta e treina; gerente edita e vê a equipe.
-- **Resposta aprovada:** só o que o gerente aprovou vai para a oferta, para os jogos e para a IA que atende.
+- **Resposta aprovada:** só o que o gerente aprovou vai para a oferta, para os jogos e para a IA que atende. Na reunião, a aprovada vem primeiro; a da IA só aparece se a pessoa pedir, com o aviso de que ninguém aprovou.
 - **Ética na resposta:** esclarecer, não pressionar. Respostas que fazem a pessoa esconder a compra do sócio ou do cônjuge não entram na base.
 - **Texto próprio.** As lições são escritas para o app, com as palavras da M1. Material de curso e das skills não é copiado para cá: este repositório é público.
 - **Sem nome de cliente** em exemplo nenhum.

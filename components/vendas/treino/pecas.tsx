@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 
 import {
   Dialog,
@@ -25,12 +25,15 @@ export function Janela({
   aoFechar,
   children,
   rodape,
+  foco,
 }: {
   titulo: string;
   descricao: string;
   aoFechar: () => void;
   children: ReactNode;
   rodape: ReactNode;
+  /** O campo que recebe o foco ao abrir, só onde há teclado de verdade. */
+  foco?: RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog open onOpenChange={(abre) => !abre && aoFechar()}>
@@ -38,7 +41,8 @@ export function Janela({
         // O foco vai para a janela: num campo, o celular abriria o teclado sozinho.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
-          (e.currentTarget as HTMLElement).focus();
+          const campo = window.matchMedia?.("(pointer: fine)").matches ? foco?.current : null;
+          (campo ?? (e.currentTarget as HTMLElement)).focus();
         }}
         className="flex max-h-[calc(100dvh-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0"
       >
@@ -46,7 +50,8 @@ export function Janela({
           <DialogTitle className="text-left text-xl font-bold">{titulo}</DialogTitle>
           <DialogDescription className="text-left text-base">{descricao}</DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-4 sm:p-6">
+        {/* `auto-rows-max`: sem ele, uma lista com cantos cortados encolhe em vez de rolar. */}
+        <div className="grid min-h-0 flex-1 auto-rows-max content-start gap-5 overflow-y-auto p-4 sm:p-6">
           {children}
         </div>
         <div className="grid gap-2 border-t p-3 sm:px-6 sm:py-4">{rodape}</div>

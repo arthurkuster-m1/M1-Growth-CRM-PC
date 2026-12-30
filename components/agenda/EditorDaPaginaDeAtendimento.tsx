@@ -35,8 +35,8 @@ const BLOCOS: Array<{
   },
   {
     id: "ia",
-    rotulo: "Recomendações da IA ao vivo",
-    dica: "Sugestões durante a reunião (em breve).",
+    rotulo: "Responder objeções",
+    dica: "Um botão na reunião que mostra o que responder ao que o cliente falou.",
   },
 ];
 

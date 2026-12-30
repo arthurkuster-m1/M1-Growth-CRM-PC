@@ -357,7 +357,7 @@ function Linha({
 }
 
 /** A resposta por partes: usada no banco e no verso dos cartões. */
-export function RespostaDaObjecao({ item: i }: { item: ItemDoBanco }) {
+export function RespostaDaObjecao({ item: i }: { item: ConteudoDaObjecao }) {
   const partes = [
     { rotulo: "O que a pessoa quer dizer", texto: i.significado },
     { rotulo: "O que responder", texto: i.resposta, destaque: true },
