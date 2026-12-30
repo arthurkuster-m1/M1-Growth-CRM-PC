@@ -467,8 +467,17 @@ export const NAV_CATALOG = [
   {
     href: "/app/vendas/metodos",
     label: "Métodos",
-    description: "SPIN e CLOSER em lições curtas, com exemplo de fala e exercício.",
+    description: "SPIN, CLOSER, Sandler e Challenger em lições curtas, com fala e exercício.",
     icon: "BookOpen",
+    group: "vendas",
+    minRole: "agent",
+    sidebar: true,
+  },
+  {
+    href: "/app/vendas/tecnicas",
+    label: "Técnicas",
+    description: "Jogadas prontas para abrir, descobrir, falar o preço, fechar e retomar.",
+    icon: "Lightning",
     group: "vendas",
     minRole: "agent",
     sidebar: true,

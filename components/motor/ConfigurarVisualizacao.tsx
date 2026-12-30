@@ -26,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/i18n/useT";
 import { useCelular } from "@/hooks/motor/useCelular";
 import type { TipoDeVisualizacao } from "@/lib/motor/visualizacoes";
-import { Archive, CaretDown, CaretUp, Copy, DotsSixVertical, Trash } from "@/lib/ui/icons";
+import { Archive, Copy, DotsSixVertical, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface PropriedadeDaConfiguracao {
@@ -66,6 +66,8 @@ interface Props {
    */
   aoMoverAba?: (direcao: -1 | 1) => void;
   podeMoverAba?: { esquerda: boolean; direita: boolean };
+  /** A visualização de fábrica desta tela também troca de tipo. */
+  padraoMudaDeTipo?: boolean;
   /** Os tipos que a tela sabe desenhar (padrão: todos). */
   tipos?: readonly TipoDeVisualizacao[];
   /** Uma frase sob o título "Propriedades", quando a lista serve a uma visualização específica. */
@@ -94,8 +96,7 @@ function useRotuloDoTipo() {
  * configurações da visualização" do Notion). Tem o nome, o tipo e as PROPRIEDADES: quais
  * aparecem e em que ordem. Vale para qualquer visualização, a de fábrica inclusive.
  *
- * A ordem muda de três jeitos, para funcionar com mouse, teclado e dedo: arrastando a alça,
- * com as setas ↑↓ ao lado de cada propriedade, ou arrastando o cabeçalho na própria tabela.
+ * A ordem muda arrastando a alça (mouse, dedo ou teclado) ou o cabeçalho na própria tabela.
  *
  * Só desenha e avisa; quem guarda é a tela (a configuração da aba ou o layout pessoal).
  */
@@ -158,8 +159,11 @@ function Corpo({
   podeMoverAba,
   tipos = TIPOS,
   dicaDasPropriedades,
+  padraoMudaDeTipo,
   aoFechar,
 }: Props) {
+  const celular = useCelular();
+  const [procura, setProcura] = useState("");
   const t = useT();
   const rotuloDoTipo = useRotuloDoTipo();
   const idDoDnd = useId();
@@ -181,6 +185,14 @@ function Corpo({
 
   const opcionais = propriedades.filter((p) => !p.obrigatoria);
   const todasLigadas = opcionais.every((p) => p.visivel);
+  const semAcento = (x: string) =>
+    x
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  const achadas = propriedades.filter((p) =>
+    semAcento(p.titulo).includes(semAcento(procura.trim())),
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -202,7 +214,31 @@ function Corpo({
         />
       </div>
 
-      {aoMoverAba && podeEditar ? (
+      {(!ehPadrao || padraoMudaDeTipo) && podeEditar && tipos.length > 1 ? (
+        <div>
+          <p className="mb-1 text-xs text-muted-foreground">{t("Tipo de visualização")}</p>
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup">
+            {tipos.map((x) => (
+              <button
+                key={x}
+                type="button"
+                role="radio"
+                aria-checked={tipo === x}
+                onClick={() => tipo !== x && aoTrocarTipo(x)}
+                className={cn(
+                  "flex h-10 items-center gap-2 rounded-xl border px-3 text-sm transition-colors",
+                  tipo === x ? "border-primary bg-primary/10 font-medium" : "hover:bg-secondary",
+                )}
+              >
+                {iconeDoTipo(x)}
+                {rotuloDoTipo(x)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {celular && aoMoverAba && podeEditar ? (
         <div>
           <p className="mb-1 text-xs text-muted-foreground">
             {t("Posição da aba (a primeira é a que a página abre)")}
@@ -228,30 +264,6 @@ function Corpo({
         </div>
       ) : null}
 
-      {!ehPadrao && podeEditar && tipos.length > 1 ? (
-        <div>
-          <p className="mb-1 text-xs text-muted-foreground">{t("Tipo de visualização")}</p>
-          <div className="grid grid-cols-2 gap-1.5" role="radiogroup">
-            {tipos.map((x) => (
-              <button
-                key={x}
-                type="button"
-                role="radio"
-                aria-checked={tipo === x}
-                onClick={() => tipo !== x && aoTrocarTipo(x)}
-                className={cn(
-                  "flex h-10 items-center gap-2 rounded-xl border px-3 text-sm transition-colors",
-                  tipo === x ? "border-primary bg-primary/10 font-medium" : "hover:bg-secondary",
-                )}
-              >
-                {iconeDoTipo(x)}
-                {rotuloDoTipo(x)}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
       {propriedades.length > 0 ? (
         <div>
           <div className="mb-1 flex items-center justify-between">
@@ -269,6 +281,19 @@ function Corpo({
           {dicaDasPropriedades ? (
             <p className="mb-2 text-xs text-muted-foreground">{dicaDasPropriedades}</p>
           ) : null}
+          <input
+            type="search"
+            value={procura}
+            onChange={(e) => setProcura(e.target.value)}
+            placeholder={t("Buscar propriedade")}
+            aria-label={t("Buscar propriedade")}
+            className="mb-2 h-11 w-full rounded-xl border bg-card px-3 text-base outline-hidden focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+          />
+          {achadas.length === 0 ? (
+            <p className="rounded-2xl bg-secondary/60 px-4 py-3 text-sm text-muted-foreground">
+              {t("Nenhuma propriedade com esse nome.")}
+            </p>
+          ) : null}
           <DndContext
             id={idDoDnd}
             sensors={sensores}
@@ -277,20 +302,16 @@ function Corpo({
             onDragEnd={aoSoltar}
           >
             <SortableContext
-              items={propriedades.map((p) => p.id)}
+              items={achadas.map((p) => p.id)}
               strategy={verticalListSortingStrategy}
             >
               <ul className="divide-y rounded-2xl bg-secondary/60">
-                {propriedades.map((p, i) => (
+                {achadas.map((p) => (
                   <Linha
                     key={p.id}
                     propriedade={p}
-                    primeira={i === 0}
-                    ultima={i === propriedades.length - 1}
                     podeEditar={podeEditar}
                     aoAlternar={() => aoAlternar(p.id)}
-                    aoSubir={() => aoMover(p.id, propriedades[i - 1]!.id)}
-                    aoDescer={() => aoMover(p.id, propriedades[i + 1]!.id)}
                   />
                 ))}
               </ul>
@@ -358,20 +379,12 @@ function Corpo({
 
 function Linha({
   propriedade,
-  primeira,
-  ultima,
   podeEditar,
   aoAlternar,
-  aoSubir,
-  aoDescer,
 }: {
   propriedade: PropriedadeDaConfiguracao;
-  primeira: boolean;
-  ultima: boolean;
   podeEditar: boolean;
   aoAlternar: () => void;
-  aoSubir: () => void;
-  aoDescer: () => void;
 }) {
   const t = useT();
   const {
@@ -411,28 +424,6 @@ function Linha({
           {propriedade.titulo}
         </span>
       </span>
-      {podeEditar ? (
-        <>
-          <button
-            type="button"
-            disabled={primeira}
-            aria-label={`${t("Mover para cima")}: ${propriedade.titulo}`}
-            onClick={aoSubir}
-            className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-secondary disabled:opacity-30"
-          >
-            <CaretUp size={14} aria-hidden />
-          </button>
-          <button
-            type="button"
-            disabled={ultima}
-            aria-label={`${t("Mover para baixo")}: ${propriedade.titulo}`}
-            onClick={aoDescer}
-            className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-secondary disabled:opacity-30"
-          >
-            <CaretDown size={14} aria-hidden />
-          </button>
-        </>
-      ) : null}
       <Switch
         checked={ligada}
         disabled={!podeEditar || propriedade.obrigatoria}

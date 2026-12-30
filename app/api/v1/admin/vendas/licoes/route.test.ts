@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { LICOES, textoDe } from "@/lib/vendas/metodos";
+import { TECNICAS, textoDaTecnica } from "@/lib/vendas/tecnicas";
 
 import { PUT } from "./route";
 
@@ -44,4 +45,13 @@ it("recusa quem não é da agência, id que não é de lição e texto incomplet
   escrita.mockRejectedValue(new Error("não"));
   expect((await pedir({ id, texto })).status).toBe(403);
   expect(upsert).not.toHaveBeenCalled();
+});
+
+it("a técnica se salva com os campos dela, e uma não passa pelo formato da outra", async () => {
+  const t = TECNICAS[0]!;
+  expect((await pedir({ id: t.id, texto: textoDaTecnica(t) })).status).toBe(200);
+  expect(JSON.parse(upsert.mock.calls[0]![0].texto)).toEqual(textoDaTecnica(t));
+  expect((await pedir({ id: t.id, texto: null })).status).toBe(200);
+  expect((await pedir({ id: t.id, texto })).status).toBe(422);
+  expect((await pedir({ id, texto: textoDaTecnica(t) })).status).toBe(422);
 });

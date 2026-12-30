@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CampanhaDeDemanda } from "@/lib/marketing/campanhas";
 import {
+  ritmoDeGasto,
   colunasDoDiaAdia,
   funilDeTrafego,
   investimentoBrutoTotal,
@@ -738,5 +739,37 @@ describe("campanha contínua: o mês recomeça todo mês", () => {
     expect(investimentoBrutoTotal({ budget: 3100, budget_period: "mensal" }, 13, 31)).toBeCloseTo(
       1300,
     );
+  });
+});
+
+describe("ritmo de gasto do card", () => {
+  const campanha = {
+    start_date: "2026-12-30",
+    end_date: "2027-01-22",
+    continuous: false,
+    budget: 20000,
+    budget_period: "total" as const,
+    tax_pct: 0,
+  };
+
+  it("compara a média por dia com o total dividido pelos dias", () => {
+    const r = ritmoDeGasto(campanha, 290.39, "2026-12-30")!;
+    expect(r.diariaIdeal).toBeCloseTo(833.33, 2);
+    expect(r).toMatchObject({
+      total: 20000,
+      mediaDiaria: 290.39,
+      sentido: "abaixo",
+      nivel: "ruim",
+    });
+    expect(ritmoDeGasto(campanha, 1600, "2026-12-31")!.sentido).toBe("no_ritmo");
+    expect(ritmoDeGasto(campanha, 2000, "2026-12-31")!).toMatchObject({
+      sentido: "acima",
+      nivel: "atencao",
+    });
+  });
+
+  it("sem verba ou antes de começar não há ritmo", () => {
+    expect(ritmoDeGasto({ ...campanha, budget: null }, 10, "2026-12-30")).toBeNull();
+    expect(ritmoDeGasto(campanha, 0, "2026-12-29")).toBeNull();
   });
 });

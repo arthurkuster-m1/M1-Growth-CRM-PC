@@ -1,5 +1,6 @@
 /**
- * PUT /api/v1/admin/vendas/licoes — a agência edita uma lição de Vendas › Métodos (`{ id, texto }`) ou volta ao
+ * PUT /api/v1/admin/vendas/licoes — a agência edita uma lição de Vendas › Métodos ou uma técnica de
+ * Vendas › Técnicas (`{ id, texto }`) ou volta ao
  * original (`{ id, texto: null }`). Só platform admin com escrita; vale para todas as empresas.
  */
 import { randomUUID } from "node:crypto";
@@ -16,15 +17,16 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { falhaDeVendas } from "@/lib/vendas/guardado";
 import { LICOES, textoDaLicaoSchema } from "@/lib/vendas/metodos";
+import { TECNICAS, textoDaTecnicaSchema } from "@/lib/vendas/tecnicas";
 
 export const dynamic = "force-dynamic";
 
-const corpoSchema = z
-  .object({
-    id: z.enum(LICOES.map((l) => l.id) as [string, ...string[]]),
-    texto: textoDaLicaoSchema.nullable(),
-  })
-  .strict();
+const ids = (de: ReadonlyArray<{ id: string }>) =>
+  z.enum(de.map((x) => x.id) as [string, ...string[]]);
+const corpoSchema = z.union([
+  z.object({ id: ids(LICOES), texto: textoDaLicaoSchema.nullable() }).strict(),
+  z.object({ id: ids(TECNICAS), texto: textoDaTecnicaSchema.nullable() }).strict(),
+]);
 
 export async function PUT(req: Request): Promise<Response> {
   const requestId = randomUUID();

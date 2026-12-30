@@ -49,6 +49,7 @@ import {
   type CampanhaDeDemanda,
 } from "@/lib/marketing/campanhas";
 import { FUSO_DO_CRONOGRAMA } from "@/lib/marketing/cronograma";
+import { ritmoDeGasto } from "@/lib/marketing/campanhas-resumo";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { aplicarConsulta, type CampoConsultavel } from "@/lib/motor/consulta";
 import { proximaOrdenacao } from "@/lib/motor/ordenar-por-coluna";
@@ -61,16 +62,7 @@ import {
 import { alternarId, faixaEntre, podarSelecao } from "@/lib/motor/selecao";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import { cn } from "@/lib/utils";
-import {
-  ArrowRight,
-  CalendarBlank,
-  Check,
-  Copy,
-  Megaphone,
-  Plus,
-  TextAa,
-  Trash,
-} from "@/lib/ui/icons";
+import { CalendarBlank, Check, Copy, Megaphone, Plus, TextAa, Trash } from "@/lib/ui/icons";
 import { toast } from "sonner";
 
 const ID_DA_PADRAO = "padrao";
@@ -126,14 +118,12 @@ export function CampanhasDeDemanda() {
     }
   };
   const ativaId = visaoAtiva?.id ?? ID_DA_PADRAO;
-  // O jeito de ver (Tabela, Cards ou Linha do tempo) é da aba salva, como no Notion; a aba
-  // "Todas" é sempre a tabela.
+  // O jeito de ver (Tabela, Cards ou Linha do tempo) é de cada aba, como no Notion; o da aba
+  // "Todas" fica nas preferências da pessoa.
+  const tipoDaPadrao = padrao.preferencias.visualizacao ?? "tabela";
+  const tipoAtivo = visaoAtiva?.type ?? tipoDaPadrao;
   const vista: Vista =
-    visaoAtiva?.type === "galeria"
-      ? "cards"
-      : visaoAtiva?.type === "timeline"
-        ? "timeline"
-        : "tabela";
+    tipoAtivo === "galeria" ? "cards" : tipoAtivo === "timeline" ? "timeline" : "tabela";
   const preferenciasSalvas: PreferenciasDaTabela = visaoAtiva
     ? visaoAtiva.config
     : padrao.preferencias;
@@ -379,12 +369,33 @@ export function CampanhasDeDemanda() {
       titulo: t("Estado atual"),
       icone: <TextAa size={14} aria-hidden />,
       largura: 330,
+      // O botão fica no canto, por cima do texto quando a coluna é estreita.
       celula: (c) => (
-        <span
-          className="block truncate px-2 text-sm tabular-nums"
-          title={textoDoEstado(t, c.estado)}
-        >
-          {textoDoEstado(t, c.estado)}
+        <span className="relative block min-w-0 pr-9">
+          <span
+            className="block truncate px-2 text-sm tabular-nums"
+            title={textoDoEstado(t, c.estado)}
+          >
+            {textoDoEstado(t, c.estado)}
+          </span>
+          {c.estado ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void copiarEstado(c);
+              }}
+              aria-label={t("Copiar o estado atual")}
+              title={t("Copiar o estado atual")}
+              className="absolute top-1/2 right-0 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-lg border bg-card hover:bg-secondary"
+            >
+              {copiadoId === c.id ? (
+                <Check size={14} weight="bold" aria-hidden />
+              ) : (
+                <Copy size={14} aria-hidden />
+              )}
+            </button>
+          ) : null}
         </span>
       ),
     },
@@ -661,7 +672,7 @@ export function CampanhasDeDemanda() {
   const abasPorId = new Map([
     [
       ID_DA_PADRAO,
-      { id: ID_DA_PADRAO, nome: padrao.preferencias.nome ?? t("Todas"), tipo: "tabela" as const },
+      { id: ID_DA_PADRAO, nome: padrao.preferencias.nome ?? t("Todas"), tipo: tipoDaPadrao },
     ],
     ...visoes.map((v) => [v.id, { id: v.id, nome: v.name, tipo: v.type }] as const),
   ]);
@@ -773,6 +784,11 @@ export function CampanhasDeDemanda() {
     atencao: { fundo: "bg-warning-bg", texto: "text-warning-fg", rotulo: "Perto do limite" },
     ruim: { fundo: "bg-error-bg", texto: "text-error-fg", rotulo: "Acima da meta" },
   } as const;
+  const ROTULO_DO_RITMO = {
+    no_ritmo: "No ritmo",
+    abaixo: "Gastando abaixo",
+    acima: "Gastando acima",
+  } as const;
   const situacaoDoCpl = (c: CampanhaDeDemanda) => {
     if (!c.estado || !c.goal_cpl || c.goal_cpl <= 0) return null;
     if (c.estado.leads <= 0 || c.estado.investido <= 0) return null;
@@ -864,23 +880,41 @@ export function CampanhasDeDemanda() {
                     { id: "cpl", rotulo: t("CPL") },
                   ].map((m) => {
                     const situacao = m.id === "cpl" ? situacaoDoCpl(c) : null;
+                    const ritmo =
+                      m.id === "investido" && c.estado
+                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate)
+                        : null;
+                    const nivel = situacao?.nivel ?? ritmo?.nivel;
                     return (
                       <div
                         key={m.id}
                         className={cn(
                           "min-w-0 rounded-2xl px-4 py-3",
-                          situacao ? SITUACAO_DO_CPL[situacao.nivel].fundo : "bg-secondary/60",
+                          nivel ? SITUACAO_DO_CPL[nivel].fundo : "bg-secondary/60",
                         )}
                       >
                         <p className="text-sm font-medium text-muted-foreground">{m.rotulo}</p>
                         <p
                           className={cn(
                             "mt-0.5 text-xl font-bold [overflow-wrap:anywhere] tabular-nums",
-                            situacao && SITUACAO_DO_CPL[situacao.nivel].texto,
+                            nivel && SITUACAO_DO_CPL[nivel].texto,
                           )}
                         >
                           {valorDoCartao(m.id, c)}
                         </p>
+                        {ritmo ? (
+                          <p
+                            className={cn(
+                              "mt-0.5 text-sm font-medium",
+                              SITUACAO_DO_CPL[ritmo.nivel].texto,
+                            )}
+                          >
+                            {t(ROTULO_DO_RITMO[ritmo.sentido])} · {t("média")}{" "}
+                            {dinheiro(ritmo.mediaDiaria)}/{t("dia")} · {t("ideal")}{" "}
+                            {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
+                            {dinheiro(ritmo.total)}
+                          </p>
+                        ) : null}
                         {situacao ? (
                           <p
                             className={cn(
@@ -956,19 +990,6 @@ export function CampanhasDeDemanda() {
                 ))}
               </dl>
             ) : null}
-
-            <Link
-              href={`${BASE}/${c.id}`}
-              className="group mt-auto inline-flex h-10 w-fit items-center gap-2 rounded-full bg-accent-soft px-4 text-sm font-bold text-primary transition-colors hover:bg-accent-100"
-            >
-              {t("Abrir")}
-              <ArrowRight
-                size={14}
-                weight="bold"
-                className="transition-transform group-hover:translate-x-1"
-                aria-hidden
-              />
-            </Link>
           </div>
         </li>
       ))}
@@ -1192,7 +1213,8 @@ export function CampanhasDeDemanda() {
         aberto={configurando}
         aoFechar={() => setConfigurando(false)}
         nome={visaoAtiva?.name ?? padrao.preferencias.nome ?? t("Todas")}
-        tipo={visaoAtiva?.type ?? "tabela"}
+        tipo={tipoAtivo}
+        padraoMudaDeTipo
         tipos={TIPOS_DAS_CAMPANHAS}
         podeEditar={podeEditar && (visaoAtiva?.editavel ?? true)}
         ehPadrao={!visaoAtiva}
@@ -1206,7 +1228,11 @@ export function CampanhasDeDemanda() {
             ? void editarVisao(visaoAtiva.id, { name: nome })
             : padrao.atualizar((p) => ({ ...p, nome }))
         }
-        aoTrocarTipo={(tipo) => visaoAtiva && void editarVisao(visaoAtiva.id, { type: tipo })}
+        aoTrocarTipo={(tipo) =>
+          visaoAtiva
+            ? void editarVisao(visaoAtiva.id, { type: tipo })
+            : padrao.atualizar((p) => ({ ...p, visualizacao: tipo }))
+        }
         aoMoverAba={moverAba}
         podeMoverAba={{
           esquerda: indiceDaAba > 0,
