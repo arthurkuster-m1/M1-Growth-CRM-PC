@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { BOTAO, BOTAO_PRINCIPAL, CAMPO, copiarTexto } from "@/components/conteudo/Pecas";
-import { inteiro } from "@/components/marketing/lps/comum";
+import { inteiro, useComCampanhas } from "@/components/marketing/lps/comum";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { useCampanhasDeDemanda } from "@/hooks/marketing/useCampanhasDeDemanda";
 import { usePipelines, usePipelineStages } from "@/hooks/webhooks/useWebhookSources";
@@ -25,6 +25,8 @@ export function EntradaDaLp({
   podeEditar: boolean;
   aoMudar: (escolha: EscolhaDaEntrada, criar: boolean) => Promise<void>;
 }) {
+  // No Essencial não há campanha nem funil para escolher: tudo entra em Clientes.
+  const comCampanhas = useComCampanhas();
   const [ocupado, setOcupado] = useState(false);
   const [campanhaNova, setCampanhaNova] = useState("");
   async function mudar(escolha: EscolhaDaEntrada, criar = false) {
@@ -82,19 +84,29 @@ export function EntradaDaLp({
           </div>
         ) : null}
       </div>
-      {entrada ? (
+      {entrada && !comCampanhas ? (
+        <p className="text-sm text-muted-foreground">
+          Quem preenche a página entra em Clientes, e o horário marcado nela entra na Agenda.
+        </p>
+      ) : entrada ? (
         <Destino entrada={entrada} travado={travado} mudar={mudar} />
       ) : podeEditar ? (
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Campanha (opcional)</span>
-            <SeletorDeCampanha
-              valor={campanhaNova}
-              vazio="Nenhuma por enquanto"
-              travado={ocupado}
-              aoMudar={setCampanhaNova}
-            />
-          </div>
+          {comCampanhas ? (
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium">Campanha (opcional)</span>
+              <SeletorDeCampanha
+                valor={campanhaNova}
+                vazio="Nenhuma por enquanto"
+                travado={ocupado}
+                aoMudar={setCampanhaNova}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Quem preencher a página vai entrar em Clientes.
+            </p>
+          )}
           <button
             type="button"
             disabled={ocupado}

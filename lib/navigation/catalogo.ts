@@ -271,8 +271,8 @@ export const NAV_CATALOG = [
     sidebar: true,
   },
   {
-    // Completo: a central de landing pages (o atalho em Posicionamento traz para cá). Essencial, e
-    // quem não é da agência: o site de uma página da empresa.
+    // Agência: a central de landing pages (o atalho em Posicionamento traz para cá). Quem não é da
+    // agência: a prévia da página (Essencial) ou o site de uma página da empresa (Completo).
     href: "/app/site",
     label: "Meu site",
     description:

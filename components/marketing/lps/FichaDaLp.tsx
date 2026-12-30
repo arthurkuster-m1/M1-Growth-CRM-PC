@@ -21,6 +21,7 @@ import {
   pct,
   PeriodoDasLps,
   reais,
+  useComCampanhas,
   usePeriodoDasLps,
 } from "@/components/marketing/lps/comum";
 import { AgendaDaLp } from "@/components/marketing/lps/AgendaDaLp";
@@ -105,6 +106,7 @@ export function FichaDaLp({ id }: { id: string }) {
 
 function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNode }) {
   const { landing_page: guardada, pode_editar: podeEditar } = dados;
+  const comCampanhas = useComCampanhas();
   const { editar, apagar, salvarTextos, mudarEntrada } = useAcoesDasLandingPages();
   const { confirmar, dialogo } = useConfirmar();
   const router = useRouter();
@@ -244,7 +246,29 @@ function FichaAberta({ dados, periodo }: { dados: DadosDaFicha; periodo: ReactNo
         </div>
       </section>
 
-      <Resultados dados={dados} periodo={periodo} />
+      {comCampanhas ? (
+        <Resultados dados={dados} periodo={periodo} />
+      ) : (
+        <section className={cn(CARTAO, "grid grid-cols-2 gap-2 sm:gap-3")}>
+          <h2 className="col-span-full text-base font-semibold">Resultados</h2>
+          <Bloco
+            icone={UserPlus}
+            tom="violet"
+            rotulo="Leads recebidos"
+            valor={inteiro(dados.entrada?.recebidos ?? 0)}
+          />
+          <Bloco
+            icone={Star}
+            tom="amber"
+            rotulo="Último lead"
+            valor={
+              dados.entrada?.ultimo
+                ? new Date(dados.entrada.ultimo).toLocaleDateString("pt-BR")
+                : "—"
+            }
+          />
+        </section>
+      )}
 
       <section className={cn(CARTAO, "grid grid-cols-1 gap-5")}>
         <div

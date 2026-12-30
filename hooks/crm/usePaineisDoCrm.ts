@@ -18,7 +18,9 @@ function assinar(avisar: () => void) {
  * O OLHO do CRM: aberto mostra os números e os funis; fechado deixa só as ações e a lista. A
  * escolha é de cada tela (oportunidades, clientes) e fica lembrada neste navegador.
  */
-export function usePaineisDoCrm(tela: "oportunidades" | "clientes" | "clientes-unica") {
+export function usePaineisDoCrm(
+  tela: "oportunidades" | "clientes" | "clientes-unica" | "clientes-essencial",
+) {
   const chave = chaveDe(tela);
   const visiveis = useSyncExternalStore(
     assinar,

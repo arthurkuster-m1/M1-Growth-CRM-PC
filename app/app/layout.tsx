@@ -166,10 +166,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       // Mesma linha de `settings` já lida acima — nenhuma consulta a mais.
       capacidades_ligadas: capacidadesLigadas(orgRow?.settings, modulos),
       // Completo ou simples, e o que a agência ligou nele. A mesma linha de `settings`.
-      crm_modelo: lerModeloDeCrm(
-        orgRow?.settings,
-        activeOrg.plano === "essencial" ? DIAS_PARA_SUMIDO_NO_ESSENCIAL : undefined,
-      ),
+      // No Essencial vale sempre o simples: a venda entra direto no cliente, em todas as telas.
+      crm_modelo:
+        activeOrg.plano === "essencial"
+          ? {
+              ...lerModeloDeCrm(orgRow?.settings, DIAS_PARA_SUMIDO_NO_ESSENCIAL),
+              tipo: "simples" as const,
+            }
+          : lerModeloDeCrm(orgRow?.settings),
     };
 
     // `marcaDaInstalacao()` é memoizada por TTL no PROCESSO (`lib/branding/

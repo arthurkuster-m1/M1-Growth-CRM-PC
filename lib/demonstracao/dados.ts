@@ -150,7 +150,7 @@ export function dadosDaDemonstracao(agora: Date) {
   return {
     clientes,
     atendimentos: [...visitas, ...marcados],
-    /** Quem está no Kanban sem ter comprado ainda. */
+    /** Quem já falou com a empresa, sem ter comprado ainda. */
     oportunidades: [
       { cliente: 14, etapa: "novo", servico: 0 },
       { cliente: 17, etapa: "novo", servico: 4 },

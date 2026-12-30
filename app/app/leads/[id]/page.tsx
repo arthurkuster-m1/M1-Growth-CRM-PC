@@ -39,7 +39,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     .eq("id", activeOrg.orgId)
     .maybeSingle();
   const soContato =
-    lerModeloDeCrm(empresa?.settings).tipo === "simples" || !roleAtLeast(activeOrg.role, "agent");
+    activeOrg.plano === "essencial" ||
+    lerModeloDeCrm(empresa?.settings).tipo === "simples" ||
+    !roleAtLeast(activeOrg.role, "agent");
   redirect(
     soContato && lead.contact_id
       ? `/app/contacts/${lead.contact_id}`
