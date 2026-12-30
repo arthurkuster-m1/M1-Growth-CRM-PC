@@ -52,7 +52,9 @@ import {
   usePessoasDaEquipe,
 } from "./FormularioDeNovoCompromisso";
 import { MeetDoCompromisso, type MeetingDetail } from "./MeetDoCompromisso";
+import { IniciarReuniao } from "@/components/vendas/treino/ModoReuniao";
 import { ResponderObjecao } from "@/components/vendas/treino/RespostaNaHora";
+import { enderecoDaChamada, etapasDaReuniao } from "@/lib/vendas/reuniao";
 import { SincronizacaoDoCompromisso, type SyncDetail } from "./SincronizacaoDoCompromisso";
 
 type Detalhe = {
@@ -550,6 +552,24 @@ function PaginaExistente({
                   }
                 />
               </div>
+              {podeEditar && !encerrado && cfg.blocos.roteiro ? (
+                <IniciarReuniao
+                  id={a.id}
+                  titulo={a.title}
+                  quando={new Intl.DateTimeFormat(tag, {
+                    timeZone: a.time_zone,
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: "h23",
+                  }).format(new Date(a.starts_at))}
+                  cliente={a.cliente}
+                  link={link ?? enderecoDaChamada(a.location_details)}
+                  etapas={etapasDaReuniao(a.blocos, cfg)}
+                  vendas={cfg.modelo === "vendas" && cfg.blocos.ia && Boolean(a.contact_id)}
+                />
+              ) : null}
             </header>
 
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 sm:px-6">

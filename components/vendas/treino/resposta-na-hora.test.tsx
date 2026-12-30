@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/types";
 import { montarBanco } from "@/lib/vendas/banco";
@@ -14,7 +14,22 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
 }));
 vi.mock("@/hooks/auth/usePlano", () => ({ usePlanoAbre: () => quem.plano }));
 
+import { IniciarReuniao } from "./ModoReuniao";
 import { ResponderObjecao } from "./RespostaNaHora";
+
+/** O reconhecimento de voz do navegador, de mentira. */
+class Voz {
+  static ligadas: Voz[] = [];
+  onresult: ((e: { results: { transcript: string }[][] }) => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  start = vi.fn(() => Voz.ligadas.push(this));
+  stop = vi.fn(() => this.onend?.());
+  abort = vi.fn(() => this.onend?.());
+  fala(...pedacos: string[]) {
+    act(() => this.onresult?.({ results: pedacos.map((transcript) => [{ transcript }]) }));
+  }
+}
 
 const NOVA = {
   tipo: "outra",
@@ -25,14 +40,21 @@ const NOVA = {
   evitar: "",
   oferta: "o1",
 };
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  localStorage.clear();
+});
 let ofertas: { chave: string; titulo: string }[];
 beforeEach(() => {
   quem.role = "agent";
   quem.plano = true;
   ofertas = [{ chave: "o1", titulo: "Plano mensal" }];
   const { itens } = montarBanco({ linhas: [], ofertas: [], ouvidas: [] });
-  api.get.mockReset().mockImplementation(async () => ({
-    data: { itens, escondidas: [], ofertas, podeEditar: false, semBanco: false },
+  api.get.mockReset().mockImplementation(async (url: string) => ({
+    data: url.includes("metodos")
+      ? { editadas: {}, tecnicasEditadas: {} }
+      : { itens, escondidas: [], ofertas, podeEditar: false, semBanco: false },
   }));
   api.post.mockReset();
 });
@@ -81,7 +103,7 @@ it("sem nada parecido, a IA sugere com aviso, e o vendedor manda para o gerente"
   screen.getByText(/Ninguém da empresa aprovou/);
   expect(api.post).toHaveBeenCalledWith(
     "/api/v1/treino-de-vendas/na-hora",
-    { ouviu: "tem fidelidade?", oferta: "o1" },
+    { ouviu: "tem fidelidade?", oferta: "o1", etapa: undefined },
     { timeoutMs: 38_000 },
   );
   api.post.mockResolvedValueOnce({ data: { chave: "minha:1" } });
@@ -129,4 +151,118 @@ it("quem só acompanha, ou o plano sem Vendas, não vê o botão", () => {
   quem.plano = false;
   montar();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+const campo = () => screen.getByLabelText<HTMLTextAreaElement>("O que o cliente falou");
+
+it("ditado: a fala vira texto, e o Enter pede a resposta à IA", async () => {
+  Voz.ligadas = [];
+  vi.stubGlobal("SpeechRecognition", Voz);
+  await abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Ouvir" }));
+  const voz = Voz.ligadas[0]!;
+  voz.fala("então você me disse que precisa ver com o seu sócio", "é isso?");
+  expect(campo().value).toBe("então você me disse que precisa ver com o seu sócio é isso?");
+  api.post.mockResolvedValueOnce({ data: { pronta: null, nova: NOVA, tecnica: null } });
+  fireEvent.keyDown(campo(), { key: "Enter" });
+  await screen.findByText(NOVA.resposta);
+  expect(voz.abort).toHaveBeenCalled();
+  // O que o navegador ainda manda depois de desligado não troca a pergunta.
+  voz.fala("outra coisa");
+  expect(campo().value).toContain("sócio é isso?");
+  screen.getByText(NOVA.resposta);
+});
+
+it("ditado: o navegador se desliga no silêncio, e a escuta continua de onde estava", async () => {
+  Voz.ligadas = [];
+  vi.stubGlobal("SpeechRecognition", Voz);
+  await abrir();
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole("button", { name: "Ouvir" }));
+  Voz.ligadas[0]!.fala("achei caro");
+  act(() => Voz.ligadas[0]!.onend?.());
+  act(() => void vi.advanceTimersByTime(300));
+  Voz.ligadas[1]!.fala("e preciso pensar");
+  expect(campo().value).toBe("achei caro e preciso pensar");
+  // Só silêncio: não fica religando para sempre.
+  for (let i = 1; i < 20 && Voz.ligadas[i]; i++) {
+    act(() => Voz.ligadas[i]!.onend?.());
+    act(() => void vi.advanceTimersByTime(300));
+  }
+  screen.getByRole("button", { name: "Ouvir" });
+  expect(Voz.ligadas.length).toBeLessThan(10);
+});
+
+it("ditado: sem permissão do microfone, diz o que fazer; sem suporte, não mostra o botão", async () => {
+  Voz.ligadas = [];
+  vi.stubGlobal("SpeechRecognition", Voz);
+  await abrir();
+  fireEvent.click(screen.getByRole("button", { name: "Ouvir" }));
+  act(() => Voz.ligadas[0]!.onerror?.({ error: "not-allowed" }));
+  screen.getByText(/Libere no cadeado/);
+  screen.getByRole("button", { name: "Ouvir" });
+  vi.unstubAllGlobals();
+  ouvir("caro");
+  expect(screen.queryByRole("button", { name: "Ouvir" })).toBeNull();
+  screen.getByText(/abra o app no Chrome/);
+});
+
+const reuniao = (extra: object = {}) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <IniciarReuniao
+      id="c1"
+      titulo="Reunião"
+      quando="hoje"
+      cliente={{ nome: "Ana Souza", telefone: "5511999990000" }}
+      link="https://meet.google.com/abc"
+      etapas={[
+        { titulo: "Abertura", falas: ["Oi, [nome], tudo bem?"] },
+        { titulo: "Investimento", falas: ["O investimento é de [valor]."] },
+      ]}
+      vendas
+      {...extra}
+    />
+  </QueryClientProvider>
+);
+
+it("modo reunião: chama o cliente, segue o roteiro etapa por etapa e continua depois de fechar", async () => {
+  render(reuniao());
+  fireEvent.click(screen.getByRole("button", { name: "Modo reunião" }));
+  expect(screen.getByRole("link", { name: "Entrar na chamada" })).toHaveAttribute(
+    "href",
+    "https://meet.google.com/abc",
+  );
+  expect(screen.getByRole("link", { name: "Mandar no WhatsApp" }).getAttribute("href")).toContain(
+    encodeURIComponent("https://meet.google.com/abc"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar reunião" }));
+  screen.getByText("Oi, Ana, tudo bem?");
+  fireEvent.click(screen.getByRole("button", { name: "Já falei, próxima" }));
+  screen.getByText("O investimento é de [valor].");
+  await screen.findByText("Técnicas para esta hora");
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar reunião" }));
+  screen.getByText("O investimento é de [valor].");
+  fireEvent.click(screen.getByRole("button", { name: "Já falei, concluir" }));
+  fireEvent.click(screen.getByRole("button", { name: "Voltar para a ficha" }));
+  screen.getByRole("button", { name: "Modo reunião" });
+});
+
+it("modo reunião: a IA fica sabendo a etapa; quem só acompanha vê o roteiro sem ela", async () => {
+  const { unmount } = render(reuniao());
+  fireEvent.click(screen.getByRole("button", { name: "Modo reunião" }));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar reunião" }));
+  fireEvent.click(screen.getByRole("button", { name: /O cliente falou/ }));
+  await screen.findByText("Ou toque no assunto");
+  ouvir("tem fidelidade?");
+  api.post.mockResolvedValueOnce({ data: { pronta: null, nova: NOVA, tecnica: null } });
+  fireEvent.keyDown(campo(), { key: "Enter" });
+  await screen.findByText(NOVA.resposta);
+  expect(api.post.mock.calls[0]![1]).toMatchObject({ etapa: "Abertura" });
+  unmount();
+  quem.role = "viewer";
+  render(reuniao());
+  fireEvent.click(screen.getByRole("button", { name: "Continuar reunião" }));
+  screen.getByText("Oi, Ana, tudo bem?");
+  expect(screen.queryByRole("button", { name: /O cliente falou/ })).toBeNull();
 });
