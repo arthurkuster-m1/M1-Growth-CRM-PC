@@ -25,12 +25,17 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   if (!a.ok) return a.response;
   const { id } = await ctx.params;
   if (!uuid.safeParse(id).success) return campanhaNaoEncontrada(a.t, a.requestId);
-  const { data, error } = await a.supabase
-    .from("webhook_sources")
-    .select("id, name, is_active, demand_campaign_id, last_received_at, path_token")
-    .eq("organization_id", a.orgId)
-    .order("name", { ascending: true })
-    .limit(200);
+  const ler = (colunas: string) =>
+    a.supabase
+      .from("webhook_sources")
+      .select(colunas)
+      .eq("organization_id", a.orgId)
+      .order("name", { ascending: true })
+      .limit(200);
+  const colunas = "id, name, is_active, demand_campaign_id, last_received_at, path_token";
+  let { data, error } = await ler(`${colunas}, avisar_lead_novo`);
+  // Sem a migration 0750: todo webhook avisa.
+  if (error) ({ data, error } = await ler(colunas));
   if (error) {
     return fail("internal_error", a.t("Erro ao carregar as fontes de formulário."), 500, {
       requestId: a.requestId,
@@ -39,11 +44,12 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   const base = basePublicaDaInstalacao(req);
   return ok(
     {
-      fontes: (data ?? []).map((f) => ({
+      fontes: ((data ?? []) as unknown as Array<Record<string, unknown>>).map((f) => ({
         url: `${base}/api/v1/webhooks/in/${f.path_token as string}`,
         id: f.id as string,
         name: f.name as string,
         ativa: f.is_active === true,
+        avisa: f.avisar_lead_novo !== false,
         desta_campanha: f.demand_campaign_id === id,
         de_outra_campanha: f.demand_campaign_id !== null && f.demand_campaign_id !== id,
         ultimo_recebimento: (f.last_received_at as string | null) ?? null,

@@ -47,7 +47,7 @@ export interface AvisoPessoal {
 /** Os destinos. Um link só por coisa, para todo aviso levar ao mesmo lugar. */
 export const LINKS = {
   conversa: (id: string) => `/app/inbox?id=${id}`,
-  /** URL estável do lead: resolve o funil na hora e abre o card (`app/app/leads/[id]`). */
+  /** URL estável do lead: abre a ficha dele no CRM (`app/app/leads/[id]`). */
   lead: (id: string) => `/app/leads/${id}`,
   contato: (id: string) => `/app/contacts/${id}`,
   proposta: (id: string) => `/app/proposals/${id}`,
@@ -97,9 +97,9 @@ function acoesDoLead(input: {
   contatoId: string | null;
 }): AcaoDoAviso[] {
   const acoes: AcaoDoAviso[] = [];
+  if (input.leadId) acoes.push({ rotulo: "Abrir no CRM", href: LINKS.lead(input.leadId) });
   if (input.conversaId)
     acoes.push({ rotulo: "Abrir conversa", href: LINKS.conversa(input.conversaId) });
-  if (input.leadId) acoes.push({ rotulo: "Abrir no CRM", href: LINKS.lead(input.leadId) });
   if (acoes.length < 2 && input.contatoId)
     acoes.push({ rotulo: "Ver contato", href: LINKS.contato(input.contatoId) });
   return acoes.slice(0, 2);

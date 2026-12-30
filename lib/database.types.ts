@@ -9828,6 +9828,7 @@ export type Database = {
       webhook_sources: {
         Row: {
           authorize_ai_on_capture: boolean
+          avisar_lead_novo: boolean
           created_at: string
           created_by_user_id: string | null
           default_pipeline_id: string
@@ -9848,6 +9849,7 @@ export type Database = {
         }
         Insert: {
           authorize_ai_on_capture?: boolean
+          avisar_lead_novo?: boolean
           created_at?: string
           created_by_user_id?: string | null
           default_pipeline_id: string
@@ -9868,6 +9870,7 @@ export type Database = {
         }
         Update: {
           authorize_ai_on_capture?: boolean
+          avisar_lead_novo?: boolean
           created_at?: string
           created_by_user_id?: string | null
           default_pipeline_id?: string

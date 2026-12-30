@@ -61,7 +61,11 @@ import { autorizarCaptacaoParaIA, camposDaCaptacao } from "@/lib/ai/elegibilidad
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
 import { kickLocalPipeline } from "@/lib/dev/kick-local-pipeline";
 import { completarLeadDaCaptacao } from "@/lib/webhooks/completar-lead";
-import { paginaDoWebhook, paginaNaCampanha } from "@/lib/marketing/entrada-da-pagina";
+import {
+  paginaDoWebhook,
+  paginaNaCampanha,
+  paginaPeloFormulario,
+} from "@/lib/marketing/entrada-da-pagina";
 import { destinoDoWebhook } from "@/lib/webhooks/destino-do-lead";
 import {
   estamparOrigemMetaDaCaptacao,
@@ -619,17 +623,24 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     campanhaDeDemandaId:
       (source as unknown as { demand_campaign_id?: string | null }).demand_campaign_id ?? null,
   });
-  // Página ainda sem link cadastrado: o webhook já diz qual ela é.
+  // Página ainda sem link cadastrado: o webhook já diz qual ela é; sem isso, a única da campanha ou
+  // do site de onde o envio veio. O formulário nativo da Meta (`leadgen_id`) não passa por página.
   const origemDaCampanha =
-    casada?.campanhaId && !casada.landingPageId && pagina
+    casada?.campanhaId && !casada.landingPageId
       ? {
           ...casada,
-          landingPageId: await paginaNaCampanha(
-            admin,
-            source.organization_id,
-            pagina.id,
-            casada.campanhaId,
-          ),
+          landingPageId:
+            (pagina
+              ? await paginaNaCampanha(admin, source.organization_id, pagina.id, casada.campanhaId)
+              : null) ??
+            (payload.leadgen_id
+              ? null
+              : await paginaPeloFormulario(
+                  admin,
+                  source.organization_id,
+                  casada.campanhaId,
+                  sinais.paginaUrl ?? origemDaCaptacao.origin,
+                )),
         }
       : casada;
   // O formulário vence a conversa: se o contato já tinha lead nascido de conversa, ele é

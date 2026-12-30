@@ -21,7 +21,7 @@ const TOM: Record<string, TomDoAlerta> = { atendimento: "media", sistema: "media
  * (`lib/notifications/aviso-pessoal.ts` e `montar-avisos.ts`); aqui ela é desmontada pelos moldes
  * de lá. Frase de outro molde não se perde: vira o título, com o nome da categoria ao lado.
  */
-export function partesDaNotificacao(n: Pick<NotificacaoDaPessoa, "categoria" | "titulo">): {
+export function partesDaNotificacao(n: { categoria: string; titulo: string }): {
   titulo: string;
   rotulo: string;
 } {

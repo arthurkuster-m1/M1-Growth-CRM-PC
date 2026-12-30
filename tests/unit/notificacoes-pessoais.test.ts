@@ -193,7 +193,24 @@ describe("lead novo e lead atribuído", () => {
     expect(e?.aviso.titulo).toBe("Novo lead: Maria Souza");
     expect(e?.aviso.corpo).toContain("Vendas › Novo");
     expect(e?.aviso.corpo).toMatch(/98888/);
-    expect(e?.aviso.acoes.map((a) => a.rotulo)).toEqual(["Abrir conversa", "Abrir no CRM"]);
+    expect(e?.aviso.acoes.map((a) => a.rotulo)).toEqual(["Abrir no CRM", "Abrir conversa"]);
+  });
+
+  it("webhook com o aviso desligado na campanha não avisa; fora de campanha, sempre avisa", async () => {
+    const chegou = (fonte: Linha) =>
+      montarAvisoDeLeadNovo(
+        mundo({
+          crm_leads: [lead()],
+          webhook_sources: [{ id: "wh-1", organization_id: ORG, ...fonte }],
+        }),
+        ORG,
+        "ld-1",
+        { actor_type: "webhook_source", actor_id: "wh-1" },
+      );
+    expect(await chegou({ avisar_lead_novo: false, demand_campaign_id: "ca-1" })).toBeNull();
+    expect(await chegou({ avisar_lead_novo: true, demand_campaign_id: "ca-1" })).not.toBeNull();
+    expect(await chegou({ avisar_lead_novo: false, demand_campaign_id: null })).not.toBeNull();
+    expect(await chegou({ demand_campaign_id: "ca-1" })).not.toBeNull();
   });
 
   it("lead novo com dono → só o dono", async () => {

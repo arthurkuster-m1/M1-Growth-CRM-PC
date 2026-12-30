@@ -31,6 +31,7 @@ import {
 import { criarNegocio } from "@/lib/clientes/criar-negocio";
 import { idsPedidosPeloFiltro, negocioAtual, negociosEmOrdem } from "@/lib/clientes/negocio-atual";
 import { FichaUnica, type AbaDaFicha } from "@/components/clientes/FichaUnica";
+import { AbrirOportunidade } from "@/components/vendas/AbrirOportunidade";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
 import { useCadenciaAtiva } from "@/hooks/marketing/useCadenciaAtiva";
 import { rotuloDaCadencia } from "@/lib/cadencia/hoje";
@@ -3620,8 +3621,30 @@ export function ClientesCRM({
   }
 
   // A ficha acompanha a lista: some se o cliente for excluído, atualiza se um dado dele mudar.
-  const fichaDoCliente = ficha
-    ? (dados?.clientes.find((c) => c.contact_id === ficha.contactId) ?? null)
+  // `?lead=` (notificação, aviso, link colado): abre a ficha do cliente naquele negócio.
+  const leadDoLink = parametros.get("lead");
+  const clienteDoLink =
+    ehUnica && leadDoLink
+      ? dados?.clientes.find((c) => c.participacoes.some((x) => x.lead_id === leadDoLink))
+      : undefined;
+  const fichaDaTela =
+    ficha ??
+    (clienteDoLink
+      ? { contactId: clienteDoLink.contact_id, negocioId: leadDoLink, aba: "atendimento" as const }
+      : null);
+  /** Fora da lista (ou sem lista única): o pop-up do negócio, depois que a lista chegou. */
+  const abrirSoONegocio =
+    leadDoLink && !fichaDaTela && !consulta.isFetching && !vendaAberta ? leadDoLink : null;
+  function fecharFicha() {
+    setFicha(null);
+    if (!leadDoLink) return;
+    const p = new URLSearchParams(parametros.toString());
+    p.delete("lead");
+    const qs = p.toString();
+    router.replace(qs ? `${caminho}?${qs}` : caminho, { scroll: false });
+  }
+  const fichaDoCliente = fichaDaTela
+    ? (dados?.clientes.find((c) => c.contact_id === fichaDaTela.contactId) ?? null)
     : null;
 
   // Com o olho fechado, o filtro que mora num painel escondido continua à vista numa linha só.
@@ -4050,12 +4073,16 @@ export function ClientesCRM({
         />
       ) : null}
 
-      {fichaDoCliente && ficha ? (
+      {abrirSoONegocio ? (
+        <AbrirOportunidade leadId={abrirSoONegocio} aoFechar={fecharFicha} />
+      ) : null}
+
+      {fichaDoCliente && fichaDaTela ? (
         <FichaUnica
-          key={ficha.contactId}
+          key={`${fichaDaTela.contactId}:${leadDoLink ?? ""}`}
           cliente={fichaDoCliente}
-          negocioInicial={ficha.negocioId}
-          abaInicial={ficha.aba}
+          negocioInicial={fichaDaTela.negocioId}
+          abaInicial={fichaDaTela.aba}
           radarDe={(leadId) => {
             const balde = radarPorLead ? (radarPorLead.get(leadId) ?? "em_dia") : null;
             return balde ? { rotulo: ROTULO_DO_RADAR[balde], cor: COR_DO_RADAR[balde] } : null;
@@ -4065,7 +4092,7 @@ export function ClientesCRM({
             return c ? rotuloDaCadencia(c) : null;
           }}
           nomeDaCampanha={(id) => (id ? (campanhasPorId.get(id) ?? "") : "")}
-          aoFechar={() => setFicha(null)}
+          aoFechar={fecharFicha}
         />
       ) : null}
 

@@ -75,7 +75,7 @@ import { ListaDeLeadsDaCampanha } from "@/components/marketing/campanhas/ListaDe
 import { CadenciaDaCampanha } from "@/components/marketing/campanhas/CadenciaDaCampanha";
 import { MotorDaCampanha } from "@/components/marketing/campanhas/MotorDaCampanha";
 import { AbasDaCampanha } from "@/components/marketing/campanhas/AbasDaCampanha";
-import { hojeIso } from "@/lib/marketing/campanhas-resumo";
+import { hojeIso, periodoComDados } from "@/lib/marketing/campanhas-resumo";
 import { periodoPadraoDaCampanha } from "@/lib/marketing/periodo-da-campanha";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import type { Documento } from "@/lib/anotacoes/documento";
@@ -328,7 +328,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
       </p>
     );
   }
-  const periodoPadrao = periodoPadraoDaCampanha(c, hojeIso());
+  const periodoPadrao = periodoComDados(periodoPadraoDaCampanha(c, hojeIso()), c, dias.dias);
   const grava = (patch: EdicaoDeCampanha) => void editar([c.id], patch);
   const bloqueado = !podeEditar;
   const periodoCompleto = Boolean(c.start_date) && (c.continuous || Boolean(c.end_date));
@@ -426,7 +426,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
             podeEditar={podeEditar}
             aoGravarComentarios={(comments) => grava({ comments })}
           />
-          <OrigemDosLeads campanhaId={c.id} campanha={c} />
+          <OrigemDosLeads campanhaId={c.id} campanha={c} periodoPadrao={periodoPadrao} />
         </>
       ) : null}
 

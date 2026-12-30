@@ -11,7 +11,6 @@ import {
   useOrigemDosLeads,
 } from "@/hooks/marketing/useCampanhasDeDemanda";
 import type { CampanhaDeDemanda } from "@/lib/marketing/campanhas";
-import { periodoPadraoDaCampanha } from "@/lib/marketing/periodo-da-campanha";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import { cn } from "@/lib/utils";
 
@@ -81,18 +80,15 @@ function Lista({
 export function OrigemDosLeads({
   campanhaId,
   campanha,
+  periodoPadrao,
 }: {
   campanhaId: string;
-  campanha?: CampanhaDeDemanda;
+  campanha: CampanhaDeDemanda;
+  /** O período da campanha, esticado até os dias de fora que têm lead ou gasto. */
+  periodoPadrao: { de: string; ate: string };
 }) {
   const t = useT();
-  const hoje = new Intl.DateTimeFormat("en-CA").format(new Date());
-  const periodo = usePeriodoDaCampanha(
-    periodoPadraoDaCampanha(
-      campanha ?? { start_date: null, end_date: null, continuous: true },
-      hoje,
-    ),
-  );
+  const periodo = usePeriodoDaCampanha(periodoPadrao);
   const janela = periodo.janela;
   const { origem, carregando } = useOrigemDosLeads(campanhaId, janela);
   const { criativos } = useCriativosDaCampanha(campanhaId);

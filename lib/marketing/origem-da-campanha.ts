@@ -165,6 +165,22 @@ export function casarOrigemDaCampanha(
   return vazio;
 }
 
+const sitioDe = (url: string | null | undefined) => chaveDoLink(url ?? "").split("/")[0] ?? "";
+
+/**
+ * A página de um FORMULÁRIO cujo envio não disse de qual veio (ou disse um endereço não cadastrado):
+ * a única da campanha ou, havendo várias, a única daquele site.
+ */
+export function paginaDoFormulario(
+  lps: readonly Omit<LpParaCasar, "campaign_id">[],
+  site: string | null | undefined,
+): string | null {
+  if (lps.length === 1) return lps[0]!.id;
+  const alvo = sitioDe(site);
+  const doSite = alvo ? lps.filter((l) => sitioDe(l.url) === alvo) : [];
+  return doSite.length === 1 ? doSite[0]!.id : null;
+}
+
 /** Lê os sinais de origem de um payload cru de formulário (UTMs, ids da Meta, página). */
 export function sinaisDoPayload(payload: Record<string, unknown>): SinaisDeOrigem {
   const baixo = new Map<string, unknown>(

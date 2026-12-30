@@ -1,4 +1,7 @@
+import { createElement } from "react";
 import { toast } from "sonner";
+
+import { CartaoDeNotificacao } from "@/components/notificacoes/CartaoDeNotificacao";
 
 import type { AcaoDoAviso } from "./aviso-pessoal";
 import { emitNotification } from "./emit";
@@ -26,22 +29,25 @@ function botoes(input: EntregarAvisoInput): AcaoDoAviso[] {
 }
 
 /**
- * O aviso na TELA: o toast do canto (com os botões) e, se a pessoa ligou, a notificação do
+ * O aviso na TELA: o pop-up do canto (`CartaoDeNotificacao`) e, se a pessoa ligou, a notificação do
  * navegador. Sem destino não inventa botão: um botão morto é pior que nenhum.
  */
 export function entregarAviso(input: EntregarAvisoInput): void {
   const acoes = botoes(input);
-  const ir = (href: string) => () => {
-    window.location.assign(href);
-  };
-
   if (canalLigado(input.category, "in_app")) {
-    const [primeiro, segundo] = acoes;
-    toast(input.title, {
-      description: input.body,
-      action: primeiro ? { label: primeiro.rotulo, onClick: ir(primeiro.href) } : undefined,
-      cancel: segundo ? { label: segundo.rotulo, onClick: ir(segundo.href) } : undefined,
-    });
+    // A mesma marca (a mesma conversa, o mesmo lead) troca o pop-up aberto em vez de empilhar outro.
+    toast.custom(
+      (id) =>
+        createElement(CartaoDeNotificacao, {
+          categoria: input.category,
+          titulo: input.title,
+          corpo: input.body,
+          acoes,
+          aoAbrir: (href: string) => window.location.assign(href),
+          aoFechar: () => toast.dismiss(id),
+        }),
+      { id: input.tag, duration: 8000 },
+    );
   }
   if (canalLigado(input.category, "push")) {
     emitNotification({
