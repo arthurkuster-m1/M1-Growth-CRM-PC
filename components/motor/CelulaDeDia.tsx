@@ -57,7 +57,16 @@ export function CelulaDeDia({ valor, tag, aoSalvar, podeEditar, rotulo }: Props)
           {texto}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[288px] space-y-2 p-3">
+      <PopoverContent
+        align="start"
+        className="w-[288px] space-y-2 p-3"
+        onKeyDown={(e) => {
+          // Enter na data digitada grava e volta para a célula.
+          if (e.key !== "Enter" || !(e.target as HTMLElement).closest("input")) return;
+          e.preventDefault();
+          abrirOuFechar(false);
+        }}
+      >
         <CalendarioDoDia valor={rascunho} aoMudar={setRascunho} />
         <button
           type="button"

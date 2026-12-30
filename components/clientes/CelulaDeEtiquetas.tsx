@@ -108,7 +108,9 @@ export function CelulaDeEtiquetas({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              adicionar(texto);
+              // Sem nada escrito, Enter sai da célula.
+              if (texto.trim()) adicionar(texto);
+              else setAberto(false);
             }
           }}
           className="h-8 w-full rounded-xl border bg-card px-2 text-sm outline-hidden focus:border-primary/50 focus:ring-2 focus:ring-primary/20"

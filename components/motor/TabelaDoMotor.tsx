@@ -147,7 +147,7 @@ interface Props<T> {
   /**
    * MODO PLANILHA (estilo Excel): clicar numa célula a seleciona, arrastar (ou Shift+clique/setas)
    * seleciona uma faixa; Ctrl+C copia, Ctrl+V cola (um valor sobre a faixa preenche tudo), Delete
-   * apaga, Enter edita. Só as colunas com `colar` aceitam o que se cola.
+   * apaga; Enter edita e, de novo, salva e volta à seleção; Tab vai para a célula ao lado. Só as colunas com `colar` aceitam o que se cola.
    */
   planilha?: boolean;
 }
@@ -157,6 +157,10 @@ const LARGURA_DA_SELECAO_NO_CELULAR = 44;
 const LARGURA_DO_ARRASTE = 32;
 const LARGURA_DAS_ACOES = 44;
 const LARGURA_DO_FIM = 44;
+
+/** O que abre por cima da página: clicar ali não é sair da tabela. */
+const CAMADAS_DE_CIMA =
+  "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [data-sonner-toaster]";
 
 /** A linha só desliza no eixo vertical, e o cabeçalho só no horizontal, como no Notion. */
 const soVertical: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -626,12 +630,47 @@ export function TabelaDoMotor<T>({
     setSel((atual) => (atual ? { ancora: atual.ancora, foco: p } : atual));
   }
 
+  /** Anda com o seletor e traz o teclado de volta para a tabela (fora do botão ou campo antigo). */
+  function irParaCelula(foco: Posicao, estender = false) {
+    if (!sel) return;
+    setSel({ ancora: estender ? sel.ancora : foco, foco });
+    raiz.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      celulaEl(foco.l, foco.c)?.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
+    );
+  }
+
   function aoTeclar(e: EventoDeTecla<HTMLDivElement>) {
-    if (!planilha || !sel || !faixa) return;
-    const alvo = e.target as HTMLElement;
-    // Janelas e menus (portais) não são da tabela; campos de texto são de quem está digitando.
-    if (!raiz.current?.contains(alvo)) return;
-    if (alvo.closest("input, textarea, select, [contenteditable='true']")) return;
+    // Janelas e menus (portais) não são da tabela.
+    if (raiz.current?.contains(e.target as Node)) tratarTecla(e, e.target as HTMLElement);
+  }
+
+  function tratarTecla(
+    e: Pick<
+      KeyboardEvent,
+      "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "defaultPrevented" | "preventDefault"
+    >,
+    alvo: HTMLElement,
+  ) {
+    if (!planilha || !sel || !faixa || e.defaultPrevented) return;
+    const naCelula = alvo.closest("[data-pl]");
+    // Campo aberto na célula: as teclas são de quem digita. Ao sair dele (Enter e Esc são do próprio
+    // campo), a célula continua escolhida e as setas seguem dali.
+    if (alvo.closest("input, textarea, select, [contenteditable='true']")) {
+      if (!naCelula) return;
+      if (e.key === "Tab") {
+        const foco = moverFoco(sel.foco, e.shiftKey ? "ArrowLeft" : "ArrowRight", limites);
+        e.preventDefault();
+        alvo.blur();
+        irParaCelula(foco);
+      } else if (e.key === "Enter" || e.key === "Escape") {
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            raiz.current?.focus({ preventScroll: true });
+        });
+      }
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
     if (
@@ -646,12 +685,24 @@ export function TabelaDoMotor<T>({
         "PageDown",
       ].includes(k)
     ) {
+      if (e.altKey) return;
       e.preventDefault();
-      const foco = moverFoco(sel.foco, k, limites, mod);
-      setSel({ ancora: e.shiftKey ? sel.ancora : foco, foco });
-      requestAnimationFrame(() =>
-        celulaEl(foco.l, foco.c)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-      );
+      let foco = moverFoco(sel.foco, k, limites, mod);
+      // Linhas de um grupo recolhido não estão na tela: o seletor passa por cima delas.
+      while ((k === "ArrowUp" || k === "ArrowDown") && !celulaEl(foco.l, foco.c)) {
+        const seguinte = moverFoco(foco, k, limites);
+        if (seguinte.l === foco.l) return;
+        foco = seguinte;
+      }
+      irParaCelula(foco, e.shiftKey);
+      return;
+    }
+    if (k === "Tab" && (!naCelula || naCelula === celulaEl(sel.foco.l, sel.foco.c))) {
+      const foco = moverFoco(sel.foco, e.shiftKey ? "ArrowLeft" : "ArrowRight", limites);
+      // Na ponta da linha o Tab sai da tabela, como em qualquer lugar da página.
+      if (foco.c === sel.foco.c) return;
+      e.preventDefault();
+      irParaCelula(foco);
       return;
     }
     if (k === "Escape") {
@@ -674,17 +725,47 @@ export function TabelaDoMotor<T>({
       void aplicar(alvos, t("Apagar células"));
       return;
     }
-    if (k === "Enter" || k === "F2") {
+    // Com um botão ou link em foco, o Enter é dele.
+    if ((k === "Enter" && !alvo.closest("button, a, [role='button']")) || k === "F2") {
       const controle = celulaEl(sel.foco.l, sel.foco.c)?.querySelector<HTMLElement>(
-        "input, textarea, select, button, [role='combobox']",
+        "input:not(:disabled), textarea:not(:disabled), select:not(:disabled), button:not(:disabled)",
       );
-      if (controle && alvo !== controle) {
+      if (controle) {
         e.preventDefault();
         controle.click();
         controle.focus();
       }
     }
   }
+
+  // Fechar o editor de uma célula tira o campo da tela e deixa o teclado "solto" na página: a seta
+  // rolava a tela. Com uma célula escolhida, a tecla volta para a tabela. Clicar fora solta a célula.
+  const teclaSolta = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    teclaSolta.current = (e) => {
+      const alvo = e.target as HTMLElement;
+      const tabela = raiz.current;
+      if (!sel || !tabela || alvo === tabela || !alvo.contains(tabela)) return;
+      if (document.querySelector("[role='dialog'][data-state='open'], [role='menu']")) return;
+      tabela.focus({ preventScroll: true });
+      tratarTecla(e, tabela);
+    };
+  });
+  useEffect(() => {
+    if (!planilha) return;
+    const tecla = (e: KeyboardEvent) => teclaSolta.current(e);
+    const clique = (e: MouseEvent) => {
+      const alvo = e.target as HTMLElement;
+      if (raiz.current?.contains(alvo) || alvo.closest(CAMADAS_DE_CIMA)) return;
+      setSel(null);
+    };
+    document.addEventListener("keydown", tecla);
+    document.addEventListener("mousedown", clique);
+    return () => {
+      document.removeEventListener("keydown", tecla);
+      document.removeEventListener("mousedown", clique);
+    };
+  }, [planilha]);
 
   function aoCopiar(e: EventoDeCopia<HTMLDivElement>, cortar: boolean) {
     if (!planilha || !faixa || !raiz.current?.contains(e.target as Node)) return;

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Etiqueta } from "@/components/motor/Etiqueta";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
+import { andarNaLista, focarOpcaoAtual } from "@/lib/motor/teclado-da-lista";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
 import { Check } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -63,12 +64,13 @@ export function SeletorDeOpcao({
     <button
       key={opcao.id}
       type="button"
+      data-atual={opcao.id === valorId}
       onClick={() => {
         aoEscolher(opcao.id);
         setAberto(false);
       }}
       className={cn(
-        "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-secondary",
+        "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none! focus-visible:ring-inset",
         opcao.id === valorId && "bg-secondary",
       )}
     >
@@ -100,7 +102,12 @@ export function SeletorDeOpcao({
           {children}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1.5">
+      <PopoverContent
+        align="start"
+        className="w-72 p-1.5"
+        onOpenAutoFocus={focarOpcaoAtual}
+        onKeyDown={(e) => andarNaLista(e, () => setAberto(false))}
+      >
         {editando && renderizarEditor ? (
           renderizarEditor(() => setEditando(false))
         ) : (

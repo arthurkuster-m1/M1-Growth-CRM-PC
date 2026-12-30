@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
+import { andarNaLista, focarOpcaoAtual } from "@/lib/motor/teclado-da-lista";
 import { Check, UserPlus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -87,12 +88,18 @@ export function CelulaDePessoa({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1.5">
+      <PopoverContent
+        align="start"
+        className="w-64 p-1.5"
+        onOpenAutoFocus={focarOpcaoAtual}
+        onKeyDown={(e) => andarNaLista(e, () => setAberto(false))}
+      >
         <div className="max-h-72 space-y-0.5 overflow-y-auto">
           <button
             type="button"
+            data-atual={!valorId}
             onClick={() => escolher(null)}
-            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary"
+            className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none! focus-visible:ring-inset"
           >
             {t("Ninguém")}
             {!valorId ? <Check size={14} className="text-primary" aria-hidden /> : null}
@@ -101,8 +108,9 @@ export function CelulaDePessoa({
             <button
               key={m.id}
               type="button"
+              data-atual={m.id === valorId}
               onClick={() => escolher(m.id)}
-              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-secondary"
+              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-secondary focus-visible:bg-secondary focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none! focus-visible:ring-inset"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Avatar nome={m.nome} />
