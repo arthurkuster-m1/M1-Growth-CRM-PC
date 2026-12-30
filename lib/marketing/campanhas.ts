@@ -95,6 +95,8 @@ export interface EstadoDaCampanha {
   ate: string;
   investido: number;
   leads: number;
+  /** Só quando `ate` é hoje (dia em andamento): o que já se gastou hoje. */
+  investidoHoje?: number;
 }
 
 export const COLUNAS_DA_CAMPANHA =

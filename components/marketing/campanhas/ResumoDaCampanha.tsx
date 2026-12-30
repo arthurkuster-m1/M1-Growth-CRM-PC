@@ -539,16 +539,16 @@ export function ResumoDaCampanha({
             <FunilEmColunas
               colunas={[
                 {
-                  rotulo: t("Meta de leads até hoje"),
+                  rotulo: t("Meta de leads até ontem"),
                   valor: r.metas.metaParaHoje === null ? "—" : inteiro(r.metas.metaParaHoje),
                   itens: [
                     { rotulo: t("Leads captados"), valor: inteiro(r.metas.captados) },
                     {
                       rotulo: t("Quantos faltam"),
                       valor:
-                        r.metas.metaParaHoje === null
+                        r.metas.adiantamento === null
                           ? "—"
-                          : inteiro(Math.max(0, r.metas.metaParaHoje - r.metas.captados)),
+                          : inteiro(Math.max(0, -r.metas.adiantamento)),
                     },
                   ],
                 },
@@ -642,6 +642,12 @@ export function ResumoDaCampanha({
             </p>
           </div>
         </SecaoRecolhivel>
+      ) : null}
+
+      {r.hojeAberto ? (
+        <p className="rounded-2xl border bg-card p-4 text-sm text-muted-foreground">
+          {t("Hoje ainda está em andamento: os ritmos de leads e de gasto contam só até ontem.")}
+        </p>
       ) : null}
 
       <SecaoRecolhivel

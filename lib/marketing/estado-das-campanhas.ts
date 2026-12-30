@@ -33,6 +33,21 @@ export async function estadoDasCampanhas(
       leads: Number(e.leads) || 0,
     });
   }
+  // O dia de hoje ainda está correndo: quem calcula o ritmo precisa separar o gasto dele.
+  const hoje = new Intl.DateTimeFormat("en-CA", {
+    timeZone: org.timezone || "America/Sao_Paulo",
+  }).format(new Date());
+  const { data: deHoje } = await db
+    .from("demand_campaign_days")
+    .select("campaign_id, spend")
+    .eq("organization_id", org.id)
+    .in("campaign_id", [...campanhaIds])
+    .eq("day", hoje);
+  for (const e of saida.values()) if (e.ate === hoje) e.investidoHoje = 0;
+  for (const d of (deHoje ?? []) as Array<{ campaign_id: string; spend: number | string }>) {
+    const e = saida.get(d.campaign_id);
+    if (e?.investidoHoje !== undefined) e.investidoHoje += Number(d.spend) || 0;
+  }
   if (origemDosLeads(org.settings) !== "meta") return saida;
 
   const { data: dias } = await db

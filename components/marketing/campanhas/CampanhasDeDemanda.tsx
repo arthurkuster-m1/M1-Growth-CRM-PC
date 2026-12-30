@@ -788,6 +788,7 @@ export function CampanhasDeDemanda() {
     no_ritmo: "No ritmo",
     abaixo: "Gastando abaixo",
     acima: "Gastando acima",
+    em_andamento: "Primeiro dia em andamento",
   } as const;
   const situacaoDoCpl = (c: CampanhaDeDemanda) => {
     if (!c.estado || !c.goal_cpl || c.goal_cpl <= 0) return null;
@@ -882,9 +883,9 @@ export function CampanhasDeDemanda() {
                     const situacao = m.id === "cpl" ? situacaoDoCpl(c) : null;
                     const ritmo =
                       m.id === "investido" && c.estado
-                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate)
+                        ? ritmoDeGasto(c, c.estado.investido, c.estado.ate, c.estado.investidoHoje)
                         : null;
-                    const nivel = situacao?.nivel ?? ritmo?.nivel;
+                    const nivel = situacao?.nivel ?? ritmo?.nivel ?? null;
                     return (
                       <div
                         key={m.id}
@@ -906,12 +907,16 @@ export function CampanhasDeDemanda() {
                           <p
                             className={cn(
                               "mt-0.5 text-sm font-medium",
-                              SITUACAO_DO_CPL[ritmo.nivel].texto,
+                              ritmo.nivel
+                                ? SITUACAO_DO_CPL[ritmo.nivel].texto
+                                : "text-muted-foreground",
                             )}
                           >
-                            {t(ROTULO_DO_RITMO[ritmo.sentido])} · {t("média")}{" "}
-                            {dinheiro(ritmo.mediaDiaria)}/{t("dia")} · {t("ideal")}{" "}
-                            {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
+                            {t(ROTULO_DO_RITMO[ritmo.sentido])}
+                            {ritmo.mediaDiaria === null
+                              ? ""
+                              : ` · ${c.estado?.investidoHoje === undefined ? t("média") : t("média até ontem")} ${dinheiro(ritmo.mediaDiaria)}/${t("dia")}`}{" "}
+                            · {t("ideal")} {dinheiro(ritmo.diariaIdeal)}/{t("dia")} · {t("total")}{" "}
                             {dinheiro(ritmo.total)}
                           </p>
                         ) : null}
