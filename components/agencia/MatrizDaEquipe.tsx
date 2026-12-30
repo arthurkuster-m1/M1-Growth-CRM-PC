@@ -83,15 +83,15 @@ export function MatrizDaEquipe({
   const t = useT();
   if (equipe.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
-        {t("Nenhuma outra pessoa na equipe. Convide alguém em Equipe e volte aqui.")}
+      <p className="rounded-2xl border border-dashed bg-card px-3 py-6 text-center text-sm text-muted-foreground">
+        {t("Nenhuma outra pessoa na equipe ainda. Convide alguém no botão acima.")}
       </p>
     );
   }
   return (
     // No celular cada pessoa vira um cartão com os clientes embaixo: na tabela, a coluna do nome (presa)
     // tomava a tela e os acessos ficavam escondidos à direita.
-    <div className="overflow-x-auto rounded-2xl border max-md:overflow-visible max-md:border-0">
+    <div className="overflow-x-auto rounded-2xl border bg-card max-md:overflow-visible max-md:border-0 max-md:bg-transparent">
       <table className="w-full text-sm max-md:block">
         <thead className="bg-secondary/50 text-left text-xs text-muted-foreground max-md:hidden">
           <tr>
