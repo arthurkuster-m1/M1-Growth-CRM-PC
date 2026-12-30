@@ -49,7 +49,8 @@ function comBlocos(m: ModeloDeAtendimentoDoTipo): ModeloDeAtendimentoDoTipo {
   return m.blocos_do_modelo ? m : { ...m, blocos_do_modelo: blocosDoModelo(m) };
 }
 
-function EditorDoTipo({
+/** Também usado em Vendas › Roteiro: é o mesmo roteiro, editado de dois lugares. */
+export function EditorDoTipo({
   tipoId,
   atual,
   podeEditar,

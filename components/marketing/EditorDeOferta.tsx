@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { CampoDeMoeda } from "@/components/marketing/CampoDeMoeda";
 import { SeletorDeImagem } from "@/components/marketing/SeletorDeImagem";
+import { PuxarDoBanco } from "@/components/vendas/treino/PuxarDoBanco";
 import { useT } from "@/hooks/i18n/useT";
 import { ETAPAS_DA_OFERTA, TIPOS_DE_PRECO, type Bloco } from "@/lib/marketing/blocos";
 import { ofertaParaTexto, type Oferta } from "@/lib/marketing/oferta";
@@ -484,6 +485,11 @@ export function EditorDeOferta({
                 { chave: "objecao", rotulo: t("A objeção (como o cliente fala)") },
                 { chave: "resposta", rotulo: t("A resposta aprovada"), longo: true },
               ]}
+            />
+            <PuxarDoBanco
+              itens={bloco.objecoes}
+              maximo={10}
+              aoAdicionar={(novo) => set("objecoes", [...bloco.objecoes, novo])}
             />
           </Grupo>
         </>

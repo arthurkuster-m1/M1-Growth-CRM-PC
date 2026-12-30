@@ -35,6 +35,8 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 ## A ordem de construção
 
+**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Faltam:** as lições dos métodos, as partes 4 e 5 e a edição da base da agência pelo aplicativo (hoje ela está em `lib/vendas/base-de-objecoes.ts`).
+
 | Parte                             | O que entra                                                                                                  | Banco |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |
 | **1. Banco de objeções**          | Menu "Vendas", tela Objeções, ligação com a oferta e com a validação do Guia                                 | Sim   |
@@ -54,6 +56,6 @@ Por que nesta ordem: os jogos precisam de conteúdo, e o conteúdo é o banco. A
 - **Texto próprio.** As lições são escritas para o app, com as palavras da M1. Material de curso e das skills não é copiado para cá: este repositório é público.
 - **Sem nome de cliente** em exemplo nenhum.
 
-## A confirmar com o Arthur
+## Confirmado pelo Arthur
 
-- "Método do Ramos" foi lido como **Hormozi** (CLOSER). Se for outro, muda só a Parte 3.
+- "Método do Ramos" é o do **Hormozi** (CLOSER).

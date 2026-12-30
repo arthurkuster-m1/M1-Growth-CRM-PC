@@ -17,6 +17,7 @@ import {
   CurrencyDollar,
   FlowArrow,
   Gear,
+  Handshake,
   House,
   Inbox,
   Kanban,
@@ -47,6 +48,7 @@ const ICONE_DO_GRUPO: Record<string, IconeDoApp> = {
   marketing: Megaphone,
   atendimento: Inbox,
   crm: Kanban,
+  vendas: Handshake,
   ia: Robot,
   canais: PlugsConnected,
   organizacao: Buildings,
@@ -271,6 +273,7 @@ export function SidebarContent({
   const itensDeAtendimento = ["/app/inbox", "/app/agenda", "/app/clientes"]
     .map(itemDe)
     .filter((i): i is NonNullable<typeof i> => Boolean(i));
+  const vendas = todos.find((g) => g.group.id === "vendas");
   const conteudo = todos.find((g) => g.group.id === "conteudo");
   const grupos = [
     ...(marketing
@@ -291,6 +294,7 @@ export function SidebarContent({
           },
         ]
       : []),
+    ...(vendas ? [vendas] : []),
     ...(conteudo ? [conteudo] : []),
   ];
   // Financeiro: um grupo com as telas das Finanças, na ordem do app da família. Fica depois de Conexões

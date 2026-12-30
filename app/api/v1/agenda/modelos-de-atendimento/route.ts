@@ -38,7 +38,14 @@ export async function GET() {
       slug: t.slug as string,
     });
   }
-  return ok({ modelos }, { requestId });
+  // `tipos`: a mesma lista com o nome, para quem mostra o roteiro fora da Agenda (Vendas › Roteiro).
+  return ok(
+    {
+      modelos,
+      tipos: (tipos ?? []).map((t) => ({ id: t.id as string, nome: t.name as string })),
+    },
+    { requestId },
+  );
 }
 
 const corpo = z.object({

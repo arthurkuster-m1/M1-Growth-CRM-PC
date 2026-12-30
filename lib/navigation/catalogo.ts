@@ -18,7 +18,7 @@ import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
  */
 
 export type NavGroupId =
-  "atendimento" | "marketing" | "crm" | "conteudo" | "ia" | "canais" | "organizacao";
+  "atendimento" | "marketing" | "crm" | "vendas" | "conteudo" | "ia" | "canais" | "organizacao";
 
 export interface NavGroup {
   id: NavGroupId;
@@ -98,6 +98,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   { id: "atendimento", label: "Atendimento" },
   { id: "crm", label: "CRM" },
+  { id: "vendas", label: "Vendas" },
   { id: "conteudo", label: "Produção de conteúdo" },
   { id: "ia", label: "Agente de IA", hub: { href: "/app/ai", label: "Ver tudo em IA" } },
   { id: "canais", label: "Canais" },
@@ -444,6 +445,34 @@ export const NAV_CATALOG = [
     modulo: "crm_b2b",
   },
 
+  // ---- Vendas — o vendedor consulta, treina e ensaia ----
+  {
+    href: "/app/vendas/objecoes",
+    label: "Objeções",
+    description: "O que o cliente fala para não comprar e a melhor resposta para cada caso.",
+    icon: "ChatsCircle",
+    group: "vendas",
+    minRole: "agent",
+    sidebar: true,
+  },
+  {
+    href: "/app/vendas/treino",
+    label: "Treino",
+    description: "Jogos de cartões e de múltipla escolha para treinar a quebra de objeções.",
+    icon: "Cards",
+    group: "vendas",
+    minRole: "agent",
+    sidebar: true,
+  },
+  {
+    href: "/app/vendas/roteiro",
+    label: "Roteiro",
+    description: "O roteiro de vendas da empresa e o treino para decorar, palavra por palavra.",
+    icon: "Microphone",
+    group: "vendas",
+    minRole: "agent",
+    sidebar: true,
+  },
   // PRODUÇÃO DE CONTEÚDO: um toggle próprio no menu, logo abaixo de Atendimento (pedido do Arthur).
   {
     href: "/app/conteudo/calendario",

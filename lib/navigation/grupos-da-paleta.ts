@@ -13,6 +13,7 @@ export type GrupoDaPaleta =
   | "geral"
   | "marketing"
   | "atendimento"
+  | "vendas"
   | "conteudo"
   | "automacoes"
   | "ia"
@@ -24,6 +25,7 @@ export const GRUPOS_DA_PALETA: ReadonlyArray<{ id: GrupoDaPaleta; label: string 
   { id: "geral", label: "Início e Tarefas" },
   { id: "marketing", label: "Marketing" },
   { id: "atendimento", label: "Atendimento" },
+  { id: "vendas", label: "Vendas" },
   { id: "conteudo", label: "Produção de conteúdo" },
   { id: "automacoes", label: "Automações" },
   { id: "ia", label: "Agentes de IA" },
@@ -56,6 +58,8 @@ export function grupoDaPaleta(d: { href: string; group: NavGroupId }): GrupoDaPa
     case "atendimento":
     case "crm":
       return "atendimento";
+    case "vendas":
+      return "vendas";
     case "conteudo":
       return "conteudo";
     case "ia":

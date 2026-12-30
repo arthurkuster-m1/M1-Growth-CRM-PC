@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { CampoDeCentavos } from "@/components/ui/CampoDeMoeda";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  CAMPO,
+  Escolha,
+  Janela,
+  PRIMARIO,
+  Rotulado,
+  SECUNDARIO,
+} from "@/components/vendas/treino/pecas";
 import { useContactList } from "@/hooks/contacts/useContactList";
 import { useSalvarValidacaoDoGuia } from "@/hooks/guia/useSalvarRespostaDoGuia";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -44,13 +45,6 @@ import {
 } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { TIPOS_DE_OBJECAO, rotuloDaObjecao, type TipoDeObjecao } from "@/lib/vendas/objecoes";
-
-const CAMPO =
-  "w-full rounded-xl border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const PRIMARIO =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground disabled:opacity-50";
-const SECUNDARIO =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border bg-card px-4 text-base font-semibold hover:bg-secondary disabled:opacity-50";
 
 const COR_DA_RESPOSTA: Record<RespostaDaOferta, string> = {
   comprou: "bg-success",
@@ -351,96 +345,6 @@ function Linha({ conversa: c, aoAbrir }: { conversa: ConversaDeValidacao; aoAbri
 }
 
 // ─── as janelas ───────────────────────────────────────────────────────────────────────────────
-
-function Janela({
-  titulo,
-  descricao,
-  aoFechar,
-  children,
-  rodape,
-}: {
-  titulo: string;
-  descricao: string;
-  aoFechar: () => void;
-  children: ReactNode;
-  rodape: ReactNode;
-}) {
-  return (
-    <Dialog open onOpenChange={(abre) => !abre && aoFechar()}>
-      <DialogContent
-        // O foco vai para a janela: num campo, o celular abriria o teclado sozinho.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          (e.currentTarget as HTMLElement).focus();
-        }}
-        className="flex max-h-[calc(100dvh-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0"
-      >
-        <DialogHeader className="border-b px-4 pt-5 pr-14 pb-4 sm:px-6">
-          <DialogTitle className="text-left text-xl font-bold">{titulo}</DialogTitle>
-          <DialogDescription className="text-left text-base">{descricao}</DialogDescription>
-        </DialogHeader>
-        <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-4 sm:p-6">
-          {children}
-        </div>
-        <div className="grid gap-2 border-t p-3 sm:px-6 sm:py-4">{rodape}</div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Rotulado({ rotulo, children }: { rotulo: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-base font-medium">
-        {rotulo}
-      </label>
-      {children(id)}
-    </div>
-  );
-}
-
-/** Uma escolha entre poucas, em botões grandes. Tocar de novo na escolhida limpa, quando pode. */
-function Escolha<T extends string>({
-  rotulo,
-  opcoes,
-  valor,
-  aoEscolher,
-  limpa = false,
-}: {
-  rotulo: string;
-  opcoes: ReadonlyArray<{ id: T; rotulo: string }>;
-  valor: T | null;
-  aoEscolher: (v: T | null) => void;
-  limpa?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <span id={id} className="text-base font-medium">
-        {rotulo}
-      </span>
-      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
-        {opcoes.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            aria-pressed={valor === o.id}
-            onClick={() => aoEscolher(limpa && valor === o.id ? null : o.id)}
-            className={cn(
-              "min-h-11 rounded-full border px-4 py-2 text-base font-medium",
-              valor === o.id
-                ? "border-primary bg-accent-soft text-primary"
-                : "bg-card hover:bg-secondary",
-            )}
-          >
-            {o.rotulo}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const SIM_OU_NAO = [
   { id: "sim", rotulo: "Sim" },
