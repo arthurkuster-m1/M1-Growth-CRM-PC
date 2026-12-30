@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { Switch } from "@/components/ui/switch";
 import { useCampanhasDeDemanda } from "@/hooks/marketing/useCampanhasDeDemanda";
+import { salvarTelaDoTipo, type TelaDoTipo } from "@/hooks/vendas/useRoteiros";
 import { resumoDaJornada } from "@/lib/agenda/editor-de-jornada";
 import {
   eventoJaPassou,
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { nomeDe, useConfiguracaoDaAgenda } from "./dados";
 import { EditorDoEvento, eventoValido } from "./EditorDoEvento";
 import { avisoForaDaFaixa, camposDosLembretes, Lembretes, lembretesParaEditar } from "./Lembretes";
+import { TelaDoAtendimento } from "./TelaDoAtendimento";
 
 const DURACOES = [15, 30, 45, 60, 90];
 const ANTECEDENCIAS = [
@@ -358,6 +360,8 @@ function FormularioDoTipo({
   );
   const [local, setLocal] = React.useState(tipo?.location_kind ?? "google_meet");
   const [detalhe, setDetalhe] = React.useState(tipo?.location_details ?? "");
+  /** `null` = ninguém mexeu na tela do atendimento: nada dela é gravado. */
+  const [tela, setTela] = React.useState<TelaDoTipo | null>(null);
   const [mais, setMais] = React.useState(false);
   const [categoria, setCategoria] = React.useState(tipo?.category ?? "reuniao");
   const [antecedencia, setAntecedencia] = React.useState(
@@ -419,6 +423,7 @@ function FormularioDoTipo({
           return priority === undefined ? { user_id } : { user_id, priority };
         }),
       });
+      if (tela) await salvarTelaDoTipo(id, tela);
       // Por último e sozinha: se o banco ainda não souber ligar campanha, o resto já está salvo.
       if (campanha !== campanhaAntes)
         await apiClient.patch("/api/v1/agenda/tipos", {
@@ -443,7 +448,7 @@ function FormularioDoTipo({
       <DialogContent className={CAIXA}>
         <DialogTitle>{tipo ? "Editar tipo" : "Novo tipo de agendamento"}</DialogTitle>
         <DialogDescription className="sr-only">
-          Nome, duração, quem atende e em quais horários.
+          Nome, duração, quem atende, em quais horários e o que aparece no atendimento.
         </DialogDescription>
         <form
           data-testid="form-do-tipo"
@@ -607,6 +612,7 @@ function FormularioDoTipo({
               />
             ) : null}
           </Rotulo>
+          <TelaDoAtendimento tipoId={idCriado} nome={nome} valor={tela} aoMudar={setTela} />
           <div className="rounded-2xl border border-border">
             <button
               type="button"

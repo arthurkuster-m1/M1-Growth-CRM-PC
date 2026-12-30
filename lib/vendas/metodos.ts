@@ -380,5 +380,6 @@ export function opcoesDaLicao(l: Pick<Licao, "id" | "certa" | "erradas">): Opcao
 /** As falas da empresa na etapa em que a lição entra; vazio = o roteiro não tem uma etapa com esse nome. */
 export function falasDaEtapa(etapas: readonly EtapaDoRoteiro[], etapa: string): string[] {
   const procurada = normalizar(etapa).slice(0, -2); // "objecao" também acha "objecoes"
-  return etapas.find((e) => normalizar(e.titulo).includes(procurada))?.falas ?? [];
+  // Um roteiro pode ter "Diagnóstico: situação" e "Diagnóstico: problema".
+  return etapas.filter((e) => normalizar(e.titulo).includes(procurada)).flatMap((e) => e.falas);
 }

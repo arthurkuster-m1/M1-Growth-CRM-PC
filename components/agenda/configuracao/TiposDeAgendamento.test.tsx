@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Profissional, Servico } from "@/components/agenda/essencial/dados";
+import { padraoDoModelo } from "@/lib/agenda/modelos-de-atendimento";
 import { apiClient } from "@/lib/api/client";
 
 import { camposDosLembretes, lembretesParaEditar } from "./Lembretes";
@@ -18,6 +19,14 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
   apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}));
+
+vi.mock("@/components/anotacoes/EditorDeTexto", () => ({
+  EditorDeTexto: ({ aoMudar }: { aoMudar: (d: unknown[]) => void }) => (
+    <button type="button" onClick={() => aoMudar([{ type: "paragraph" }])}>
+      escrever
+    </button>
+  ),
 }));
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -55,7 +64,13 @@ function servir({
   tipos = [TIPO],
   equipe = [pessoa(ANA, "Ana"), pessoa(BIA, "Bia")],
   atende = [ANA],
-}: { tipos?: Servico[] | Error; equipe?: Profissional[]; atende?: string[] } = {}) {
+  roteiros = null,
+}: {
+  tipos?: Servico[] | Error;
+  equipe?: Profissional[];
+  atende?: string[];
+  roteiros?: (() => object) | null;
+} = {}) {
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
     if (url === "/api/v1/agenda/tipos") {
       if (tipos instanceof Error) throw tipos;
@@ -77,6 +92,7 @@ function servir({
           com_google: [],
         },
       };
+    if (url === "/api/v1/agenda/modelos-de-atendimento" && roteiros) return { data: roteiros() };
     throw new Error(`rota inesperada: ${url}`);
   });
 }
@@ -219,6 +235,83 @@ describe("o formulário", () => {
     expect(screen.getByTestId("lembrete-texto-1")).toHaveValue("Falta pouco");
     await userEvent.click(screen.getByTestId("adicionar-lembrete"));
     expect(screen.getByTestId("lembrete-texto-2")).toHaveValue("");
+  });
+});
+
+describe("a tela do atendimento, dentro do tipo", () => {
+  const NOVO = { id: "r9", nome: "Roteiro SPIN", metodo: "spin", documento: [] };
+  const vendas = padraoDoModelo("vendas");
+  const dados = (lista: object[] = []) => ({
+    roteiros: lista,
+    tipos: [{ id: ID, nome: "Reunião" }],
+    modelos: { [ID]: { ...vendas, roteiro: [], roteiro_id: "pronto-basico" } },
+  });
+  const TELA = "/api/v1/agenda/modelos-de-atendimento";
+  const abrirTipo = async () => {
+    montar();
+    await userEvent.click(await screen.findByTestId(`editar-${ID}`));
+    return within(await screen.findByTestId("tela-do-atendimento"));
+  };
+
+  it("escolher outro roteiro e o que aparece é gravado ao salvar o tipo", async () => {
+    servir({ roteiros: dados });
+    const tela = await abrirTipo();
+    expect(tela.getByText("1. Abertura")).toBeInTheDocument();
+    await userEvent.click(tela.getByRole("button", { name: /^Roteiro/ }));
+    await userEvent.click(await screen.findByText("Sandler (modelo pronto)"));
+    expect(tela.getByText("2. Abertura: o combinado")).toBeInTheDocument();
+    await userEvent.click(tela.getByRole("checkbox", { name: /Oportunidade e venda/ }));
+    await userEvent.click(screen.getByTestId("salvar-tipo"));
+    await waitFor(() =>
+      expect(apiClient.put).toHaveBeenCalledWith(TELA, {
+        event_type_id: ID,
+        modelo: "vendas",
+        blocos: { ...vendas.blocos, oportunidade: false },
+        roteiro_id: "pronto-sandler",
+      }),
+    );
+  });
+
+  it("ninguém mexeu na tela: nada dela é gravado", async () => {
+    servir({ roteiros: dados });
+    await abrirTipo();
+    await userEvent.click(screen.getByTestId("salvar-tipo"));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+    expect(apiClient.put).not.toHaveBeenCalledWith(TELA, expect.anything());
+  });
+
+  it("cria o roteiro sem sair do tipo, a partir de um método, e já fica com ele", async () => {
+    let lista: object[] = [];
+    servir({ roteiros: () => dados(lista) });
+    vi.mocked(apiClient.post).mockImplementation(async () => {
+      lista = [NOVO];
+      return { data: { id: "r9" } };
+    });
+    const tela = await abrirTipo();
+    await userEvent.click(tela.getByRole("button", { name: "Criar roteiro" }));
+    const janela = within(screen.getByRole("dialog", { name: "Novo roteiro" }));
+    await userEvent.click(janela.getByRole("button", { name: /^SPIN/ }));
+    expect(janela.getByLabelText("Nome do roteiro")).toHaveValue("Roteiro SPIN");
+    await userEvent.click(janela.getByRole("button", { name: "Criar roteiro" }));
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/api/v1/agenda/roteiros",
+      expect.objectContaining({ nome: "Roteiro SPIN", metodo: "spin" }),
+    );
+    await waitFor(() =>
+      expect(tela.getByRole("button", { name: /^Roteiro/ })).toHaveTextContent("Roteiro SPIN"),
+    );
+    // Criar o roteiro não salva nem fecha o tipo.
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  it("ver como fica abre o modo reunião sem guardar andamento", async () => {
+    servir({ roteiros: dados });
+    const tela = await abrirTipo();
+    await userEvent.click(tela.getByRole("button", { name: "Ver como fica" }));
+    const previa = within(await screen.findByTestId("modo-reuniao"));
+    await userEvent.click(previa.getByRole("button", { name: "Iniciar reunião" }));
+    expect(previa.getByText(/Que bom falar com você/)).toBeInTheDocument();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("vendas:reuniao"))).toEqual([]);
   });
 });
 

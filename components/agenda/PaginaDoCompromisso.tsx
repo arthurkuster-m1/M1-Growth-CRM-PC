@@ -1050,17 +1050,22 @@ function PaginaExistente({
 
             {/* O editor de blocos: abre com o modelo do tipo e se adapta só neste compromisso */}
             <div className="border-t border-border px-4 pt-4 pb-6 sm:px-8">
-              <EditorDoCompromisso
-                key={a.id}
-                id={a.id}
-                salvos={a.blocos ?? null}
-                modelo={blocosDoModelo(cfg)}
-                notasAntigas={a.notes}
-                podeEditar={podeEditar}
-                aoSalvar={() =>
-                  void qc.invalidateQueries({ queryKey: ["agenda", "detalhe", a.id] })
-                }
-              />
+              {a.tipo && !a.blocos && modelosDosTipos.isPending ? (
+                // O editor lê o roteiro uma vez, ao abrir: antes dele chegar, abriria com o errado.
+                <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
+              ) : (
+                <EditorDoCompromisso
+                  key={a.id}
+                  id={a.id}
+                  salvos={a.blocos ?? null}
+                  modelo={blocosDoModelo(cfg)}
+                  notasAntigas={a.notes}
+                  podeEditar={podeEditar}
+                  aoSalvar={() =>
+                    void qc.invalidateQueries({ queryKey: ["agenda", "detalhe", a.id] })
+                  }
+                />
+              )}
               {cfg.modelo === "vendas" && cfg.blocos.ia && a.contact_id && !encerrado ? (
                 <ResponderObjecao />
               ) : null}

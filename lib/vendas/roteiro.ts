@@ -1,6 +1,6 @@
 /**
  * TREINAR O ROTEIRO: a pessoa lê em voz alta, apaga uma palavra, lê de novo completando o espaço, e segue até não
- * sobrar nenhuma. O roteiro é o da Agenda (a página de atendimento de cada tipo), nunca uma cópia. Funções PURAS.
+ * sobrar nenhuma. De onde vêm os roteiros: `roteiros.ts`. Funções PURAS.
  */
 import { ROTEIRO_DE_VENDAS } from "@/lib/agenda/atendimentos";
 import {
@@ -104,7 +104,7 @@ export const ROTEIRO_PRONTO: readonly EtapaDoRoteiro[] = [
   {
     titulo: "Abertura",
     falas: [
-      "Oi, [nome], tudo bem? Obrigado por separar esse tempo. A ideia é simples: primeiro eu entendo o seu momento, depois te digo se consigo ajudar. Se fizer sentido, te mostro como. Pode ser assim?",
+      "Oi, [nome], tudo bem? Que bom falar com você. A ideia é simples: primeiro eu entendo o seu momento, depois te digo se consigo ajudar. Se fizer sentido, te mostro como. Pode ser assim?",
     ],
   },
   {
@@ -156,43 +156,9 @@ export const ROTEIRO_PRONTO: readonly EtapaDoRoteiro[] = [
   },
 ];
 
-/** O roteiro com falas, no formato do editor da Agenda. */
-export const documentoDoRoteiroPronto = (): Documento =>
-  ROTEIRO_PRONTO.flatMap((e): Documento => [
+/** As etapas no formato do editor: cada título é uma etapa, e embaixo ficam as falas. */
+export const documentoDasEtapas = (etapas: readonly EtapaDoRoteiro[]): Documento =>
+  etapas.flatMap((e): Documento => [
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: e.titulo }] },
     ...e.falas.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
   ]);
-
-// ─── os roteiros na tela ──────────────────────────────────────────────────────────────────────
-
-export interface RoteirosDaAgenda {
-  modelos: Record<string, ModeloDeAtendimentoDoTipo>;
-  tipos: { id: string; nome: string }[];
-}
-export interface RoteiroNaTela {
-  id: string;
-  nome: string;
-  modelo: ModeloDeAtendimentoDoTipo | null;
-  /** Ninguém escreveu o da empresa: o que aparece é o modelo pronto. */
-  pronto: boolean;
-  etapas: readonly EtapaDoRoteiro[];
-}
-
-/** Os roteiros da empresa, o de vendas primeiro. Nunca vem vazio: sem nenhum, é o modelo pronto. */
-export function roteirosDe({ modelos, tipos }: RoteirosDaAgenda): RoteiroNaTela[] {
-  const saida = tipos.flatMap(({ id, nome }): RoteiroNaTela[] => {
-    const modelo = modelos[id];
-    if (!modelo) return [];
-    const pronto = ehRoteiroPadrao(modelo);
-    const etapas = pronto ? ROTEIRO_PRONTO : etapasDoModelo(modelo);
-    if (etapas.length === 0 && modelo.modelo !== "vendas") return [];
-    return [{ id, nome, modelo, pronto, etapas }];
-  });
-  if (saida.length > 0)
-    return saida.sort(
-      (a, b) => Number(b.modelo?.modelo === "vendas") - Number(a.modelo?.modelo === "vendas"),
-    );
-  return [
-    { id: "pronto", nome: "Reunião de vendas", modelo: null, pronto: true, etapas: ROTEIRO_PRONTO },
-  ];
-}

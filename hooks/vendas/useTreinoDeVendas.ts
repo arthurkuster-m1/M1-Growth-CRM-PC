@@ -12,7 +12,6 @@ import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
 import type { Tecnica, TecnicaNova, TecnicasEditadas, TextoDaTecnica } from "@/lib/vendas/tecnicas";
 import type { PedidoNaHora, RespostaNaHora } from "@/lib/vendas/na-hora";
-import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
 import type { Avaliacao, DesfechoDaConversa, PedidoDaSimulacao } from "@/lib/vendas/simulacao";
 import type { Resultado, RespostaDoTreino } from "@/lib/vendas/treino";
 
@@ -80,16 +79,6 @@ export function useGuardarResposta() {
     );
   };
 }
-
-/** O roteiro de cada tipo de reunião, como está na Agenda. */
-export const useRoteiros = () =>
-  useQuery({
-    // Começa igual à da Agenda: salvar em qualquer um dos lugares atualiza os dois.
-    queryKey: ["agenda", "modelos-de-atendimento", "com-nome"],
-    queryFn: async () =>
-      (await apiClient.get<{ data: RoteirosDaAgenda }>("/api/v1/agenda/modelos-de-atendimento"))
-        .data,
-  });
 
 interface LicoesDaPessoa {
   editadas: LicoesEditadas;

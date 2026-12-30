@@ -21,9 +21,12 @@ const CONTINUA = "";
 /** Os slides de um tipo de reunião: subir o PDF e dizer em qual slide cada etapa do roteiro começa. */
 export function ApresentacaoDoTipo({
   tipo,
+  nome,
   etapas,
 }: {
   tipo: string;
+  /** O nome do tipo, onde a tela não diz de quem é. */
+  nome?: string;
   etapas: readonly EtapaDoRoteiro[];
 }) {
   const consulta = useApresentacao(tipo);
@@ -58,8 +61,8 @@ export function ApresentacaoDoTipo({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h2 className="flex items-center gap-2 text-xl font-bold">
-            <Presentation size={22} aria-hidden />
-            Apresentação
+            <Presentation size={22} aria-hidden className="shrink-0" />
+            Apresentação{nome ? `: ${nome}` : ""}
           </h2>
           <p className="text-base break-words text-muted-foreground">
             {atual

@@ -41,6 +41,7 @@ export function ConfiguracaoDaAgenda({
 }) {
   const { podeGerenciar, podeAdministrar, google, fuso } = props;
   const [guia, setGuia] = React.useState(false);
+  const [aba, setAba] = React.useState<string | null>(null);
   const abas = [
     ...(podeGerenciar
       ? [
@@ -64,12 +65,19 @@ export function ConfiguracaoDaAgenda({
           podeAdministrar={podeAdministrar}
           colegasPodemMexer={props.colegasPodemMexer}
           colegasPodemVer={props.colegasPodemVer}
+          aoAbrirTipos={() => setAba("tipos")}
         />
       ),
     },
   ];
   const configurar = useSearchParams().get("configurar");
   const pedida = abas.find((a) => a.id === configurar)?.id;
+  const [vista, setVista] = React.useState(pedida);
+  // O endereço pediu outra aba: vale o pedido, e não a que a pessoa tinha aberto.
+  if (vista !== pedida) {
+    setVista(pedida);
+    setAba(null);
+  }
   const bloco = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (pedida && recolhida) bloco.current?.scrollIntoView();
@@ -99,7 +107,7 @@ export function ConfiguracaoDaAgenda({
           </Button>
         </div>
       ) : null}
-      <Tabs key={pedida ?? "sem-pedido"} defaultValue={pedida ?? abas[0]!.id}>
+      <Tabs value={aba ?? pedida ?? abas[0]!.id} onValueChange={setAba}>
         <TabsList className="grid h-auto w-full grid-cols-2 rounded-2xl sm:flex sm:w-fit">
           {abas.map((a) => (
             <TabsTrigger key={a.id} value={a.id} className="min-h-11 rounded-xl px-4 text-sm">

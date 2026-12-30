@@ -39,8 +39,11 @@ import { PRIMARIO, SECUNDARIO } from "./pecas";
 import { JanelaNaHora, useAjudaDeVendas } from "./RespostaNaHora";
 import { TecnicasRapidas } from "./TecnicasRapidas";
 
+/** "Ver como fica", no tipo de agendamento: não é uma reunião, e nada do andamento fica guardado. */
+const PREVIA = "previa";
 const chave = (id: string) => `vendas:reuniao:${id}`;
 function guardado(id: string, total: number): Andamento | null {
+  if (id === PREVIA) return null;
   try {
     return lerAndamento(localStorage.getItem(chave(id)), total, Date.now());
   } catch {
@@ -48,6 +51,7 @@ function guardado(id: string, total: number): Andamento | null {
   }
 }
 function guardar(id: string, a: Andamento | null) {
+  if (id === PREVIA) return;
   try {
     if (a) localStorage.setItem(chave(id), JSON.stringify(a));
     else localStorage.removeItem(chave(id));
@@ -88,6 +92,25 @@ export function IniciarReuniao(p: DadosDaReuniao) {
       </button>
       {aberto ? <ModoReuniao {...p} ajuda={ajuda} aoFechar={() => setAberto(false)} /> : null}
     </>
+  );
+}
+
+/** O modo reunião como ele abre neste tipo, sem cliente e sem reunião. */
+export function PreviaDaReuniao({
+  aoFechar,
+  ...p
+}: Pick<DadosDaReuniao, "tipo" | "titulo" | "etapas" | "vendas"> & { aoFechar: () => void }) {
+  const ajuda = useAjudaDeVendas() && p.vendas;
+  return (
+    <ModoReuniao
+      {...p}
+      id={PREVIA}
+      quando="Só para ver como fica"
+      cliente={null}
+      link={null}
+      ajuda={ajuda}
+      aoFechar={aoFechar}
+    />
   );
 }
 
@@ -189,7 +212,7 @@ function ModoReuniao({
                 aoFechar();
               }}
             >
-              Voltar para a ficha
+              {p.id === PREVIA ? "Fechar" : "Voltar para a ficha"}
             </button>
             <button type="button" className={SECUNDARIO} onClick={() => setFim(false)}>
               Rever a última etapa

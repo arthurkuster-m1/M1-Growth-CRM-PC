@@ -31,6 +31,11 @@ export interface ModeloDeAtendimentoDoTipo {
   blocos: BlocosDoAtendimento;
   roteiro: PassoDoRoteiro[];
   /**
+   * O roteiro escolhido para este tipo, da biblioteca de Vendas › Roteiro (`lib/vendas/roteiros.ts`), ou `null` =
+   * sem roteiro. O texto NÃO fica gravado aqui: quem lê recebe o do roteiro em `blocos_do_modelo`.
+   */
+  roteiro_id?: string | null;
+  /**
    * O MODELO DE BLOCOS do tipo: o que o editor da página do compromisso traz já preenchido (cada
    * compromisso pode adaptá-lo só para si). Ausente = deriva-se do roteiro (`blocosDoModelo`).
    */
@@ -103,13 +108,22 @@ const titulo = (text: string) => ({
   content: [{ type: "text", text }],
 });
 
+const ehTituloDeAnotacoes = (n: Documento[number]) =>
+  n.type === "heading" && /^anota/i.test(n.content?.[0]?.text?.trim() ?? "");
+
 /**
  * O documento com que a página do compromisso ABRE: o modelo do tipo e, sem ele, um que sai do
  * roteiro (cada passo vira um título com a dica, e um espaço para escrever) ou, no atendimento
  * simples, um espaço de anotações.
  */
 export function blocosDoModelo(cfg: ModeloDeAtendimentoDoTipo): Documento {
-  if (cfg.blocos_do_modelo) return cfg.blocos_do_modelo;
+  if (cfg.blocos_do_modelo) {
+    const doc = cfg.blocos_do_modelo;
+    // O roteiro serve a vários tipos: o espaço de anotações é do tipo, e entra depois das falas.
+    return cfg.roteiro_id && cfg.blocos.anotacoes && !doc.some(ehTituloDeAnotacoes)
+      ? [...doc, titulo("Anotações"), { type: "paragraph" }]
+      : doc;
+  }
   const saida: Documento = [];
   if (cfg.blocos.roteiro) {
     for (const passo of cfg.roteiro) {

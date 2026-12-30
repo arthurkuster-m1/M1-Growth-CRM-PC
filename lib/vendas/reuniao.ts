@@ -2,7 +2,10 @@
  * O MODO REUNIÃO: o roteiro do compromisso, uma etapa por vez, para ficar ao lado da chamada. O texto é o mesmo da
  * página do compromisso (ou o modelo do tipo), nunca uma cópia. Funções PURAS.
  */
-import type { ModeloDeAtendimentoDoTipo } from "@/lib/agenda/modelos-de-atendimento";
+import {
+  padraoDoModelo,
+  type ModeloDeAtendimentoDoTipo,
+} from "@/lib/agenda/modelos-de-atendimento";
 import { lerDocumento } from "@/lib/anotacoes/documento";
 
 import { normalizar } from "./banco";
@@ -17,20 +20,22 @@ import type { Momento, Tecnica } from "./tecnicas";
 
 const raizDoTitulo = (s: string) => normalizar(s).slice(0, 5);
 
-/** O que foi adaptado neste compromisso vale mais que o modelo; sem nada escrito pela empresa, o roteiro pronto. */
+/** O padrão antigo só tinha dicas ("Cumprimente, confirme o tempo…"); há compromissos salvos com elas. */
+const DICAS = etapasDoModelo(padraoDoModelo("vendas"));
+
+/** O que foi adaptado neste compromisso vale mais que o roteiro do tipo. Dica nunca aparece como fala. */
 export function etapasDaReuniao(
   salvos: readonly unknown[] | null | undefined,
   modelo: ModeloDeAtendimentoDoTipo,
 ): readonly EtapaDoRoteiro[] {
-  const doModelo = etapasDoModelo(modelo);
-  const minhas = salvos ? etapasDoDocumento(lerDocumento(salvos)) : doModelo;
-  if (!ehRoteiroPadrao(modelo)) return minhas;
-  // O padrão só tem dicas ("Cumprimente, confirme o tempo…"), e no meio da conversa a pessoa precisa da fala.
-  if (JSON.stringify(minhas) === JSON.stringify(doModelo)) return ROTEIRO_PRONTO;
+  const doTipo = ehRoteiroPadrao(modelo) ? ROTEIRO_PRONTO : etapasDoModelo(modelo);
+  if (!salvos) return doTipo;
+  const minhas = etapasDoDocumento(lerDocumento(salvos));
+  if (JSON.stringify(minhas) === JSON.stringify(DICAS)) return doTipo;
   return minhas.map((e) => {
-    const dica = modelo.roteiro.find((p) => p.titulo === e.titulo)?.dica;
+    const dica = DICAS.find((d) => d.titulo === e.titulo)?.falas[0];
     const pronta = ROTEIRO_PRONTO.find((p) => raizDoTitulo(p.titulo) === raizDoTitulo(e.titulo));
-    return dica && pronta
+    return dica && pronta && e.falas.includes(dica)
       ? { ...e, falas: e.falas.flatMap((f) => (f === dica ? pronta.falas : [f])) }
       : e;
   });

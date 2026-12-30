@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useEditarLicao, useRoteiros } from "@/hooks/vendas/useTreinoDeVendas";
+import { useRoteiros } from "@/hooks/vendas/useRoteiros";
+import { useEditarLicao } from "@/hooks/vendas/useTreinoDeVendas";
 import { cn } from "@/lib/utils";
 import { falasDaEtapa, textoDaLicaoSchema, type TextoDaLicao } from "@/lib/vendas/metodos";
-import { roteirosDe } from "@/lib/vendas/roteiro";
+import { roteiroPrincipal } from "@/lib/vendas/roteiros";
 import {
   MOMENTOS,
   tecnicaNovaSchema,
@@ -23,7 +24,7 @@ type Texto = TextoDaLicao | TextoDaTecnica | TecnicaNova;
 /** A mesma etapa, no roteiro que a empresa usa. */
 export function NoRoteiro({ etapa }: { etapa: string }) {
   const roteiros = useRoteiros();
-  const roteiro = roteiros.data ? roteirosDe(roteiros.data)[0] : undefined;
+  const roteiro = roteiros.data ? roteiroPrincipal(roteiros.data) : undefined;
   const falas = roteiro ? falasDaEtapa(roteiro.etapas, etapa) : [];
   return (
     <div className="grid gap-1.5 rounded-xl border px-4 py-3">

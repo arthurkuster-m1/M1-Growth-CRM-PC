@@ -24,7 +24,7 @@ beforeEach(() => {
   api.get.mockReset().mockImplementation(async (url: string) => ({
     data: url.endsWith("/metodos")
       ? doServidor
-      : { modelos: {}, tipos: [], respostas: [], semBanco: false },
+      : { modelos: {}, tipos: [], roteiros: [], respostas: [], semBanco: false },
   }));
   api.post.mockReset().mockResolvedValue({ data: {} });
   api.put.mockReset().mockResolvedValue({ data: {} });

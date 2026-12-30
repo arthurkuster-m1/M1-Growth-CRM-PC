@@ -22,7 +22,7 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 1. **Início:** o que treinar hoje, a sequência de dias e o que a equipe mais erra.
 2. **Objeções:** o banco. Cada item tem a objeção, o tipo, o que a pessoa quer dizer de verdade, a resposta em três passos (reconhecer, aproximar, perguntar), o que não dizer e a oferta a que pertence.
-3. **Roteiro:** o que a empresa usa agora, etapa por etapa, com as objeções de cada etapa. Editar aqui ou na Agenda é a mesma coisa.
+3. **Roteiro:** os roteiros da empresa em cartões, para ler, editar e treinar, e um modelo pronto para cada método (SPIN, CLOSER, Sandler e Challenger). Cada tipo de agendamento aponta para um deles: o que se estuda aqui é o que aparece na reunião. Dá para criar e editar também dentro do tipo de agendamento. Pronto em 30/12/2026.
 4. **Métodos:** a teoria, em lições curtas com exemplo e um exercício: SPIN, CLOSER (Hormozi), Sandler e Challenger. Cada lição mostra em que parte do roteiro ela entra.
 5. **Técnicas:** jogadas para um momento da conversa (abrir, descobrir, apresentar, falar o preço, tratar a dúvida, fechar, retomar), com a fala pronta, quando usar, quando não usar e um exercício.
 6. **Treino:** os três jogos abaixo.

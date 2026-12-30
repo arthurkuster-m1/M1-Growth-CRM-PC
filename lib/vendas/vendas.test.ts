@@ -30,7 +30,7 @@ import {
 import { IDS_DAS_OBJECOES } from "./objecoes";
 import {
   ROTEIRO_PRONTO,
-  documentoDoRoteiroPronto,
+  documentoDasEtapas,
   ehRoteiroPadrao,
   etapasDoDocumento,
   etapasDoModelo,
@@ -217,7 +217,7 @@ describe("o treino", () => {
 
 describe("o roteiro", () => {
   it("o modelo pronto passa pelo editor da Agenda e volta igual", () => {
-    const doc = lerDocumento(JSON.parse(JSON.stringify(documentoDoRoteiroPronto())));
+    const doc = lerDocumento(JSON.parse(JSON.stringify(documentoDasEtapas(ROTEIRO_PRONTO))));
     expect(etapasDoDocumento(doc)).toEqual(ROTEIRO_PRONTO);
     const padrao = padraoDoModelo("vendas");
     expect(ehRoteiroPadrao(padrao)).toBe(true);
