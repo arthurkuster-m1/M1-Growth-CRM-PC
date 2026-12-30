@@ -3,6 +3,9 @@
  * cliente e o porquê; a conversa continua sempre pelo melhor caminho. Texto escrito para o app, sem cliente real.
  * O `id` vai para o banco: não se troca. Funções PURAS.
  */
+import { DECISAO_E_DEPOIS } from "./casos/decisao-e-depois";
+import { NA_REUNIAO } from "./casos/na-reuniao";
+import { PRIMEIRO_CONTATO } from "./casos/primeiro-contato";
 import { embaralhar, sorteador, type Opcao, type Resultado } from "./treino";
 
 interface Caminho {
@@ -742,6 +745,9 @@ export const SITUACOES: readonly Situacao[] = [
     desfecho: "A dúvida passou, e ela já começou a separar o que você pediu.",
     licao: "vendas-closer-reforco",
   },
+  ...PRIMEIRO_CONTATO,
+  ...NA_REUNIAO,
+  ...DECISAO_E_DEPOIS,
 ];
 
 /** Onde a resposta fica em `vendas_treinos`. */

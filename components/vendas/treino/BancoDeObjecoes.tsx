@@ -29,6 +29,7 @@ import {
   Cartao,
   Escolha,
   Janela,
+  Partes,
   PRIMARIO,
   Rotulado,
   SECUNDARIO,
@@ -366,24 +367,7 @@ export function RespostaDaObjecao({ item: i }: { item: ConteudoDaObjecao }) {
   ].filter((p) => p.texto.trim());
   if (partes.length === 0)
     return <p className="text-base">Ninguém escreveu a resposta desta objeção ainda.</p>;
-  return (
-    <dl className="grid gap-3">
-      {partes.map((p) => (
-        <div key={p.rotulo} className="grid gap-0.5">
-          <dt className="text-sm font-medium text-muted-foreground">{p.rotulo}</dt>
-          <dd
-            className={cn(
-              "text-base leading-relaxed break-words whitespace-pre-line",
-              p.destaque && "font-semibold",
-              p.ruim && "text-error-fg",
-            )}
-          >
-            {p.texto}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <Partes partes={partes} />;
 }
 
 function JanelaDaObjecao({

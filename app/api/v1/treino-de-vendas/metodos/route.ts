@@ -30,6 +30,8 @@ export async function GET(): Promise<Response> {
         .eq("organization_id", org)
         .eq("user_id", userId)
         .eq("resultado", 2)
+        // No cartão a própria pessoa se dá a nota: não vale como lição feita.
+        .eq("jogo", "escolha")
         // Todas as lições e técnicas, inclusive as que a agência criou.
         .like("item", `${itemDaLicao("vendas-")}%`)
         .limit(1000),

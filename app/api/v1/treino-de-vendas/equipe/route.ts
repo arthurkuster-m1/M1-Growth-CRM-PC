@@ -51,6 +51,7 @@ export async function GET(): Promise<Response> {
           .select("user_id, item")
           .eq("organization_id", org)
           .eq("resultado", 2)
+          .eq("jogo", "escolha")
           .in(
             "item",
             LICOES.map((l) => itemDaLicao(l.id)),

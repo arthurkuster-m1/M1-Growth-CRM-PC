@@ -132,6 +132,32 @@ export function Cartao({ className, children }: { className?: string; children: 
   );
 }
 
+/** Um texto dividido em partes com nome: a resposta de uma objeção, o verso de um cartão. */
+export function Partes({
+  partes,
+}: {
+  partes: ReadonlyArray<{ rotulo: string; texto: string; destaque?: boolean; ruim?: boolean }>;
+}) {
+  return (
+    <dl className="grid gap-3">
+      {partes.map((p) => (
+        <div key={p.rotulo} className="grid gap-0.5">
+          <dt className="text-sm font-medium text-muted-foreground">{p.rotulo}</dt>
+          <dd
+            className={cn(
+              "text-base leading-relaxed break-words whitespace-pre-line",
+              p.destaque && "font-semibold",
+              p.ruim && "text-error-fg",
+            )}
+          >
+            {p.texto}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Aviso({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="rounded-xl bg-warning-bg px-4 py-3 text-base text-warning-fg">

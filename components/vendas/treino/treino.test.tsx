@@ -40,7 +40,9 @@ beforeEach(() => {
   doBanco = banco();
   semBanco = false;
   api.get.mockReset().mockImplementation(async (url: string) => ({
-    data: url.endsWith("/objecoes") ? doBanco : { respostas: [], situacoes: [], semBanco },
+    data: url.endsWith("/objecoes")
+      ? doBanco
+      : { respostas: [], situacoes: [], semBanco, editadas: {}, feitas: [] },
   }));
   api.post.mockReset().mockResolvedValue({ data: { chave: "minha:1" } });
 });
@@ -83,10 +85,13 @@ describe("banco de objeções", () => {
   });
 });
 
+const jogo = async (lista: string, nome: RegExp) =>
+  within(await screen.findByRole("list", { name: lista })).findByRole("button", { name: nome });
+
 describe("os jogos", () => {
   it("cartões: vira, avalia e guarda cada resposta", async () => {
     abrir(<Treino />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Cartões/ }));
+    fireEvent.click(await jogo("Jogos das objeções", /^Cartões/));
     for (let i = 0; i < 10; i++) {
       fireEvent.click(screen.getByRole("button", { name: "Virar o cartão" }));
       fireEvent.click(screen.getByRole("button", { name: i === 0 ? "Não sabia" : "Sabia" }));
@@ -99,7 +104,7 @@ describe("os jogos", () => {
   it("múltipla escolha: explica as quatro e segue; sem o banco, nada é enviado", async () => {
     semBanco = true;
     abrir(<Treino />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Múltipla escolha/ }));
+    fireEvent.click(await jogo("Jogos das objeções", /^Múltipla escolha/));
     const opcoes = within(screen.getByRole("list")).getAllByRole("button");
     expect(opcoes).toHaveLength(4);
     fireEvent.click(opcoes[0]!);
@@ -107,6 +112,24 @@ describe("os jogos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     expect(screen.getByText("2 de 10")).toBeTruthy();
     expect(api.post).not.toHaveBeenCalled();
+  });
+  it("métodos: escolhe um só, joga em cartões e guarda sem marcar lição", async () => {
+    abrir(<Treino />);
+    const cartoes = await jogo("Jogos dos métodos", /^Cartões/);
+    expect(cartoes.textContent).toContain("de 200 exemplos");
+    fireEvent.click(screen.getByRole("button", { name: "Challenger" }));
+    await waitFor(() => expect(cartoes.textContent).toContain("de 30 exemplos"));
+    fireEvent.click(cartoes);
+    expect(screen.getByText(/^Challenger · /)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Virar o cartão" }));
+    screen.getByText("Por que funciona");
+    fireEvent.click(screen.getByRole("button", { name: "Sabia" }));
+    expect(api.post).toHaveBeenCalledWith("/api/v1/treino-de-vendas/respostas", {
+      jogo: "cartoes",
+      item: expect.stringMatching(/^(exemplo|licao):vendas-challenger-/),
+      tipo: null,
+      resultado: 2,
+    });
   });
 });
 

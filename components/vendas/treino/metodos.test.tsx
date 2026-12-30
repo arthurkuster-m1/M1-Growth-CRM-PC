@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { LICOES, textoDe } from "@/lib/vendas/metodos";
+import { cartasDaLicao } from "@/lib/vendas/exemplos";
+import { LICOES, METODOS, textoDe } from "@/lib/vendas/metodos";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ apiClient: api }));
@@ -21,7 +22,9 @@ const abrir = () =>
 beforeEach(() => {
   doServidor = { editadas: {}, feitas: ["vendas-spin-problema"], podeEditar: false };
   api.get.mockReset().mockImplementation(async (url: string) => ({
-    data: url.endsWith("/metodos") ? doServidor : { modelos: {}, tipos: [] },
+    data: url.endsWith("/metodos")
+      ? doServidor
+      : { modelos: {}, tipos: [], respostas: [], semBanco: false },
   }));
   api.post.mockReset().mockResolvedValue({ data: {} });
   api.put.mockReset().mockResolvedValue({ data: {} });
@@ -54,6 +57,46 @@ it("errar mostra o porquê e não marca a lição", async () => {
   screen.getByText(errada.porque);
   fireEvent.click(screen.getByRole("button", { name: "Métodos" }));
   await screen.findByText("1 de 4 feitas");
+});
+
+it("a lição tem dez exemplos para ler e para treinar, e acertar o dela marca a lição", async () => {
+  abrir();
+  fireEvent.click(await screen.findByRole("button", { name: /Situação/ }));
+  const cartas = cartasDaLicao(METODOS[0]!, LICOES[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Ler os 10 exemplos" }));
+  for (const c of cartas) expect(screen.getAllByText(c.certa.texto).length).toBeGreaterThan(0);
+  const grupo = screen.getByRole("group", { name: "10 exemplos para treinar" });
+  const jogar = within(grupo).getByRole<HTMLButtonElement>("button", { name: "Múltipla escolha" });
+  await waitFor(() => expect(jogar.disabled).toBe(false));
+  fireEvent.click(jogar);
+  for (let i = 0; i < 10; i++) {
+    const cena = screen.getByRole("heading", { level: 2 }).textContent;
+    const c = cartas.find((x) => x.cena === cena)!;
+    fireEvent.click(screen.getByText(c.certa.texto));
+    fireEvent.click(screen.getByRole("button", { name: i < 9 ? "Próxima" : "Ver o resultado" }));
+  }
+  screen.getByRole("heading", { name: "10 de 10" });
+  const guardados = api.post.mock.calls.map((c) => (c[1] as { item: string }).item);
+  expect(new Set(guardados)).toEqual(new Set(cartas.map((c) => c.chave)));
+  fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+  screen.getByText("Você já sabe 10 de 10");
+  fireEvent.click(screen.getByRole("button", { name: "Métodos" }));
+  await screen.findByText("2 de 4 feitas");
+});
+
+it("em cartões a nota é da própria pessoa: não marca a lição", async () => {
+  abrir();
+  const grupo = await screen.findByRole("group", { name: "Treinar o SPIN" });
+  const jogar = within(grupo).getByRole<HTMLButtonElement>("button", { name: "Cartões" });
+  await waitFor(() => expect(jogar.disabled).toBe(false));
+  fireEvent.click(jogar);
+  for (let i = 0; i < 10; i++) {
+    fireEvent.click(screen.getByRole("button", { name: "Virar o cartão" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sabia" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
+  screen.getByText("Você já sabe 10 de 40");
+  screen.getByText("1 de 4 feitas");
 });
 
 it("só a agência edita, e volta ao original quando já editou", async () => {

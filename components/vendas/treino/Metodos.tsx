@@ -1,12 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useFazerLicao, useLicoes } from "@/hooks/vendas/useTreinoDeVendas";
 import { CaretLeft, CaretRight, CheckCircle, PencilSimple } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+import { cartasDaLicao, cartasDoMetodo } from "@/lib/vendas/exemplos";
 import { metodosEmVigor, opcoesDaLicao, textoDe, type Metodo } from "@/lib/vendas/metodos";
 
+import {
+  JogosDasCartas,
+  LerExemplos,
+  TreinarCartas,
+  type TreinoDasCartas,
+} from "./CartasDosMetodos";
 import { JanelaDaLicao, NoRoteiro } from "./licao";
 import { MultiplaEscolha } from "./MultiplaEscolha";
 import { Cartao, SECUNDARIO } from "./pecas";
@@ -15,6 +22,9 @@ import { Cartao, SECUNDARIO } from "./pecas";
 export function Metodos({ inicial }: { inicial?: string }) {
   const licoes = useLicoes();
   const [aberta, setAberta] = useState<string | null>(inicial ?? null);
+  const [treino, setTreino] = useState<TreinoDasCartas | null>(null);
+  /** Saiu do treino da lição: volta para a parte dos exemplos, e não para o começo. */
+  const [voltou, setVoltou] = useState(false);
   const topo = useRef<HTMLDivElement>(null);
 
   if (licoes.isPending)
@@ -35,29 +45,53 @@ export function Metodos({ inicial }: { inicial?: string }) {
 
   const metodos = metodosEmVigor(licoes.data.editadas);
   const feitas = new Set(licoes.data.feitas);
-  const ir = (id: string | null) => {
-    setAberta(id);
-    // A lição é longa: a próxima começa do começo.
+  // A lição é longa: a próxima, e o treino, começam do começo.
+  const subir = () => {
     if ((topo.current?.getBoundingClientRect().top ?? 0) < 0)
       topo.current?.scrollIntoView({ block: "start" });
+  };
+  const ir = (id: string | null) => {
+    setAberta(id);
+    setVoltou(false);
+    subir();
+  };
+  const treinar = (t: TreinoDasCartas) => {
+    setTreino(t);
+    subir();
   };
   const metodo = metodos.find((m) => m.licoes.some((l) => l.id === aberta));
 
   return (
     <div ref={topo} className="grid min-w-0 scroll-mt-20 gap-5">
-      {metodo ? (
+      {treino ? (
+        <TreinarCartas
+          {...treino}
+          aoSair={() => {
+            setTreino(null);
+            setVoltou(true);
+          }}
+        />
+      ) : metodo ? (
         <LicaoAberta
           key={aberta}
           metodo={metodo}
           posicao={metodo.licoes.findIndex((l) => l.id === aberta)}
           editada={aberta! in licoes.data.editadas}
           podeEditar={licoes.data.podeEditar}
+          voltou={voltou}
           aoIr={ir}
+          aoTreinar={treinar}
         />
       ) : (
         <div className="grid items-start gap-5 xl:grid-cols-2">
           {metodos.map((m) => (
-            <CartaoDoMetodo key={m.id} metodo={m} feitas={feitas} aoAbrir={ir} />
+            <CartaoDoMetodo
+              key={m.id}
+              metodo={m}
+              feitas={feitas}
+              aoAbrir={ir}
+              aoTreinar={treinar}
+            />
           ))}
         </div>
       )}
@@ -80,10 +114,12 @@ function CartaoDoMetodo({
   metodo: m,
   feitas,
   aoAbrir,
+  aoTreinar,
 }: {
   metodo: Metodo;
   feitas: ReadonlySet<string>;
   aoAbrir: (id: string) => void;
+  aoTreinar: (t: TreinoDasCartas) => void;
 }) {
   const quantas = m.licoes.filter((l) => feitas.has(l.id)).length;
   return (
@@ -126,6 +162,11 @@ function CartaoDoMetodo({
           </li>
         ))}
       </ol>
+      <JogosDasCartas
+        titulo={`Treinar o ${m.nome}`}
+        cartas={cartasDoMetodo(m)}
+        aoComecar={aoTreinar}
+      />
     </Cartao>
   );
 }
@@ -135,18 +176,27 @@ function LicaoAberta({
   posicao,
   editada,
   podeEditar,
+  voltou,
   aoIr,
+  aoTreinar,
 }: {
   metodo: Metodo;
   posicao: number;
   editada: boolean;
   podeEditar: boolean;
+  voltou: boolean;
   aoIr: (id: string | null) => void;
+  aoTreinar: (t: TreinoDasCartas) => void;
 }) {
   const fazer = useFazerLicao();
   const [editando, setEditando] = useState(false);
   const l = metodo.licoes[posicao]!;
   const proxima = metodo.licoes[posicao + 1];
+  const cartas = cartasDaLicao(metodo, l);
+  const exemplos = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (voltou) exemplos.current?.scrollIntoView?.({ block: "center" });
+  }, [voltou]);
   return (
     <Cartao className="mx-auto w-full max-w-3xl gap-5">
       <div className="flex items-center justify-between gap-3">
@@ -194,6 +244,15 @@ function LicaoAberta({
           seguir={proxima ? `Próxima: ${proxima.nome}` : "Concluir"}
         />
       </section>
+
+      <div ref={exemplos} className="grid gap-3 border-t pt-5">
+        <JogosDasCartas
+          titulo={`${cartas.length} exemplos para treinar`}
+          cartas={cartas}
+          aoComecar={aoTreinar}
+        />
+        <LerExemplos cartas={cartas} />
+      </div>
 
       {podeEditar ? (
         <button type="button" className={cn(SECUNDARIO, "w-fit")} onClick={() => setEditando(true)}>
