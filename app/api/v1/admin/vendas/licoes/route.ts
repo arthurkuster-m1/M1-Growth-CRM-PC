@@ -1,7 +1,7 @@
 /**
  * PUT /api/v1/admin/vendas/licoes — a agência edita uma lição de Vendas › Métodos ou uma técnica de
- * Vendas › Técnicas (`{ id, texto }`) ou volta ao
- * original (`{ id, texto: null }`). Só platform admin com escrita; vale para todas as empresas.
+ * Vendas › Técnicas (`{ id, texto }`) ou volta ao original (`{ id, texto: null }`). Na técnica que a agência criou,
+ * `null` apaga. POST cria uma técnica (`{ texto }`). Só platform admin com escrita; vale para todas as empresas.
  */
 import { randomUUID } from "node:crypto";
 
@@ -17,7 +17,13 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { falhaDeVendas } from "@/lib/vendas/guardado";
 import { LICOES, textoDaLicaoSchema } from "@/lib/vendas/metodos";
-import { TECNICAS, textoDaTecnicaSchema } from "@/lib/vendas/tecnicas";
+import {
+  ID_DE_TECNICA_NOVA,
+  TECNICAS,
+  idDeTecnicaNova,
+  tecnicaNovaSchema,
+  textoDaTecnicaSchema,
+} from "@/lib/vendas/tecnicas";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +32,25 @@ const ids = (de: ReadonlyArray<{ id: string }>) =>
 const corpoSchema = z.union([
   z.object({ id: ids(LICOES), texto: textoDaLicaoSchema.nullable() }).strict(),
   z.object({ id: ids(TECNICAS), texto: textoDaTecnicaSchema.nullable() }).strict(),
+  z
+    .object({ id: z.string().regex(ID_DE_TECNICA_NOVA), texto: tecnicaNovaSchema.nullable() })
+    .strict(),
 ]);
+const novaSchema = z.object({ texto: tecnicaNovaSchema }).strict();
 
-export async function PUT(req: Request): Promise<Response> {
+export const PUT = (req: Request): Promise<Response> =>
+  gravar(req, (corpo) => corpoSchema.safeParse(corpo).data);
+
+export const POST = (req: Request): Promise<Response> =>
+  gravar(req, (corpo) => {
+    const nova = novaSchema.safeParse(corpo).data;
+    return nova && { id: idDeTecnicaNova(randomUUID()), texto: nova.texto };
+  });
+
+async function gravar(
+  req: Request,
+  ler: (corpo: unknown) => { id: string; texto: object | null } | undefined,
+): Promise<Response> {
   const requestId = randomUUID();
   let userId: string;
   try {
@@ -38,9 +60,9 @@ export async function PUT(req: Request): Promise<Response> {
   }
   const negado = await requireSupportWrite();
   if (negado) return negado;
-  const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
-  if (!corpo.success) return fail("validation_error", "Dados inválidos.", 422, { requestId });
-  const { id, texto } = corpo.data;
+  const lido = ler(await req.json().catch(() => null));
+  if (!lido) return fail("validation_error", "Dados inválidos.", 422, { requestId });
+  const { id, texto } = lido;
 
   const tabela = createAdminClient().from("plataforma_guia_prompts");
   const { error } =
@@ -65,7 +87,10 @@ export async function PUT(req: Request): Promise<Response> {
     requestId,
     resourceType: "plataforma_guia_prompts",
     resourceId: userId,
-    metadata: { licao: id, acao: texto === null ? "voltou_ao_original" : "editada" },
+    metadata: {
+      licao: id,
+      acao: texto === null ? "retirada" : req.method === "POST" ? "criada" : "editada",
+    },
   });
-  return ok({ id }, { requestId });
+  return ok({ id }, { requestId, status: req.method === "POST" ? 201 : 200 });
 }

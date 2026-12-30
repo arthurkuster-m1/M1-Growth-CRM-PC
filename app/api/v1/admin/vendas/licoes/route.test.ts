@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 import { LICOES, textoDe } from "@/lib/vendas/metodos";
 import { TECNICAS, textoDaTecnica } from "@/lib/vendas/tecnicas";
 
-import { PUT } from "./route";
+import { POST, PUT } from "./route";
 
 const pedir = (corpo: unknown) =>
   PUT(new Request("http://x/api", { method: "PUT", body: JSON.stringify(corpo) }));
@@ -54,4 +54,26 @@ it("a técnica se salva com os campos dela, e uma não passa pelo formato da out
   expect((await pedir({ id: t.id, texto: null })).status).toBe(200);
   expect((await pedir({ id: t.id, texto })).status).toBe(422);
   expect((await pedir({ id, texto: textoDaTecnica(t) })).status).toBe(422);
+});
+
+it("cria uma técnica com id próprio, edita e apaga; sem o momento, não entra", async () => {
+  const nova = { ...textoDaTecnica(TECNICAS[0]!), momento: "fechar" };
+  const criar = (corpo: unknown) =>
+    POST(new Request("http://x/api", { method: "POST", body: JSON.stringify(corpo) }));
+  const r = await criar({ texto: nova });
+  expect(r.status).toBe(201);
+  const idNovo = (await r.json()).data.id as string;
+  // O formato que a tabela aceita.
+  expect(idNovo).toMatch(/^[a-z][a-z0-9-]{1,59}$/);
+  expect(upsert.mock.calls[0]![0]).toMatchObject({ id: idNovo, texto: JSON.stringify(nova) });
+  expect((await pedir({ id: idNovo, texto: { ...nova, nome: "Outra" } })).status).toBe(200);
+  expect((await pedir({ id: idNovo, texto: null })).status).toBe(200);
+  expect(eq).toHaveBeenCalledWith("id", idNovo);
+
+  upsert.mockClear();
+  expect((await criar({ texto: textoDaTecnica(TECNICAS[0]!) })).status).toBe(422);
+  expect((await pedir({ id: "vendas-tecnica-nova-x", texto: nova })).status).toBe(422);
+  escrita.mockRejectedValue(new Error("não"));
+  expect((await criar({ texto: nova })).status).toBe(403);
+  expect(upsert).not.toHaveBeenCalled();
 });

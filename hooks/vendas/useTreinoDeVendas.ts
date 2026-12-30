@@ -10,7 +10,7 @@ import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
 import type { AcaoNaSituacao, OQueCriar, SituacaoDaEmpresa } from "@/lib/vendas/criar-com-ia";
 import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
-import type { TecnicasEditadas, TextoDaTecnica } from "@/lib/vendas/tecnicas";
+import type { Tecnica, TecnicaNova, TecnicasEditadas, TextoDaTecnica } from "@/lib/vendas/tecnicas";
 import type { PedidoNaHora, RespostaNaHora } from "@/lib/vendas/na-hora";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
 import type { Avaliacao, DesfechoDaConversa, PedidoDaSimulacao } from "@/lib/vendas/simulacao";
@@ -94,6 +94,8 @@ export const useRoteiros = () =>
 interface LicoesDaPessoa {
   editadas: LicoesEditadas;
   tecnicasEditadas: TecnicasEditadas;
+  /** As que a agência criou no aplicativo. */
+  tecnicasNovas: Tecnica[];
   /** Os ids das lições e das técnicas cujo exercício a pessoa já acertou. */
   feitas: string[];
   podeEditar: boolean;
@@ -119,16 +121,40 @@ export function useFazerLicao() {
   };
 }
 
-/** A agência edita uma lição ou uma técnica, ou volta ao original (`texto: null`). Vale para todas as empresas. */
+/**
+ * A agência edita uma lição ou uma técnica, ou volta ao original (`texto: null`, que apaga a que ela criou).
+ * Sem `id`, cria uma técnica. Vale para todas as empresas.
+ */
 export function useEditarLicao() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (x: { id: string; texto: TextoDaLicao | TextoDaTecnica | null }) =>
-      apiClient.put("/api/v1/admin/vendas/licoes", x),
+    mutationFn: async ({
+      id,
+      texto,
+    }: {
+      id: string | null;
+      texto: TextoDaLicao | TextoDaTecnica | TecnicaNova | null;
+    }) =>
+      id
+        ? apiClient.put("/api/v1/admin/vendas/licoes", { id, texto })
+        : apiClient.post("/api/v1/admin/vendas/licoes", { texto }),
     onError: showApiError,
     onSettled: () => qc.invalidateQueries({ queryKey: METODOS }),
   });
 }
+
+/** A IA põe a anotação no formato das técnicas. O erro aparece na própria janela, para a anotação não se perder. */
+export const useEscreverTecnica = () =>
+  useMutation({
+    mutationFn: async (anotacao: string) =>
+      (
+        await apiClient.post<{ data: { tecnicas: TecnicaNova[] } }>(
+          "/api/v1/admin/vendas/tecnicas/escrever",
+          { anotacao },
+          { timeoutMs: 125_000 },
+        )
+      ).data.tecnicas,
+  });
 
 /** O painel do gerente. */
 export const usePainelDaEquipe = () =>

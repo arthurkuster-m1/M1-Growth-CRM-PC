@@ -8,9 +8,17 @@ import { useEditarLicao, useRoteiros } from "@/hooks/vendas/useTreinoDeVendas";
 import { cn } from "@/lib/utils";
 import { falasDaEtapa, textoDaLicaoSchema, type TextoDaLicao } from "@/lib/vendas/metodos";
 import { roteirosDe } from "@/lib/vendas/roteiro";
-import { textoDaTecnicaSchema, type TextoDaTecnica } from "@/lib/vendas/tecnicas";
+import {
+  MOMENTOS,
+  tecnicaNovaSchema,
+  textoDaTecnicaSchema,
+  type TecnicaNova,
+  type TextoDaTecnica,
+} from "@/lib/vendas/tecnicas";
 
-import { CAMPO, Janela, PRIMARIO, Rotulado, SECUNDARIO } from "./pecas";
+import { CAMPO, Escolha, Janela, PRIMARIO, Rotulado, SECUNDARIO } from "./pecas";
+
+type Texto = TextoDaLicao | TextoDaTecnica | TecnicaNova;
 
 /** A mesma etapa, no roteiro que a empresa usa. */
 export function NoRoteiro({ etapa }: { etapa: string }) {
@@ -37,31 +45,56 @@ export function NoRoteiro({ etapa }: { etapa: string }) {
   );
 }
 
-/** A janela em que a agência edita uma lição ou uma técnica (que tem dois campos a mais). */
+/**
+ * A janela em que a agência edita uma lição ou uma técnica (que tem dois campos a mais). A técnica que ela criou tem
+ * também o momento; sem `id`, é uma nova, e `aoSalvar` recebe o texto guardado.
+ */
 export function JanelaDaLicao({
   id: idDaLicao,
   texto,
-  editada,
+  editada = false,
+  titulo,
+  descricao = "A mudança vale para todas as empresas da agência.",
+  aoSalvar,
+  aoApagar,
   aoFechar,
+  outraAcao,
 }: {
-  id: string;
-  texto: TextoDaLicao | TextoDaTecnica;
-  editada: boolean;
+  id: string | null;
+  texto: Texto;
+  editada?: boolean;
+  titulo?: string;
+  descricao?: string;
+  /** Depois de salvar. Sem ele, a janela fecha. */
+  aoSalvar?: () => void;
+  aoApagar?: () => void;
   aoFechar: () => void;
+  outraAcao?: { rotulo: string; aoTocar: () => void };
 }) {
   const editar = useEditarLicao();
-  const [x, setX] = useState<TextoDaLicao | TextoDaTecnica>(texto);
+  const [x, setX] = useState<Texto>(texto);
+  const [apagando, setApagando] = useState(false);
   const daTecnica = "quando" in x ? x : null;
-  const vale = (daTecnica ? textoDaTecnicaSchema : textoDaLicaoSchema).safeParse(x).success;
-  const gravar = (novo: TextoDaLicao | TextoDaTecnica | null) =>
+  const nova = "momento" in x ? x : null;
+  const vale = (
+    nova ? tecnicaNovaSchema : daTecnica ? textoDaTecnicaSchema : textoDaLicaoSchema
+  ).safeParse(x).success;
+  const gravar = (novo: Texto | null) =>
     editar.mutate(
       { id: idDaLicao, texto: novo },
       {
         onSuccess: () => {
           toast.success(
-            novo ? (daTecnica ? "Técnica salva." : "Lição salva.") : "Voltou ao texto original.",
+            novo
+              ? daTecnica
+                ? "Técnica salva."
+                : "Lição salva."
+              : nova
+                ? "Técnica apagada."
+                : "Voltou ao texto original.",
           );
-          aoFechar();
+          if (novo) (aoSalvar ?? aoFechar)();
+          else (aoApagar ?? aoFechar)();
         },
       },
     );
@@ -89,8 +122,8 @@ export function JanelaDaLicao({
     setX({ ...x, erradas: x.erradas.map((e, k) => (k === i ? { ...e, ...novo } : e)) });
   return (
     <Janela
-      titulo={daTecnica ? "Editar técnica" : "Editar lição"}
-      descricao="A mudança vale para todas as empresas da agência."
+      titulo={titulo ?? (daTecnica ? "Editar técnica" : "Editar lição")}
+      descricao={descricao}
       aoFechar={aoFechar}
       rodape={
         <>
@@ -118,9 +151,37 @@ export function JanelaDaLicao({
               Voltar ao original
             </button>
           ) : null}
+          {nova && idDaLicao ? (
+            <button
+              type="button"
+              className={SECUNDARIO}
+              disabled={editar.isPending}
+              onClick={() => (apagando ? gravar(null) : setApagando(true))}
+            >
+              {apagando ? "Apagar mesmo?" : "Apagar técnica"}
+            </button>
+          ) : null}
+          {outraAcao ? (
+            <button
+              type="button"
+              className={SECUNDARIO}
+              disabled={editar.isPending}
+              onClick={outraAcao.aoTocar}
+            >
+              {outraAcao.rotulo}
+            </button>
+          ) : null}
         </>
       }
     >
+      {nova ? (
+        <Escolha
+          rotulo="Momento da conversa"
+          opcoes={MOMENTOS}
+          valor={nova.momento}
+          aoEscolher={(momento) => momento && setX({ ...nova, momento })}
+        />
+      ) : null}
       {campo("Nome", x.nome, 80, 1, (nome) => setX({ ...x, nome }))}
       {campo("A ideia em uma frase", x.ideia, 160, 2, (ideia) => setX({ ...x, ideia }))}
       {daTecnica ? (

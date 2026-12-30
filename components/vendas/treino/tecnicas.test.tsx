@@ -11,6 +11,9 @@ import { Tecnicas } from "./Tecnicas";
 
 const NOTA = TECNICAS.find((t) => t.id === "vendas-tecnica-zero-a-dez")!;
 let podeEditar: boolean;
+let tecnicasNovas: object[];
+const ID_NOVA = "vendas-tecnica-nova-00000000-0000-4000-8000-000000000001";
+const nova = (nome: string) => ({ ...textoDaTecnica(NOTA), momento: "preco", nome });
 const abrir = (inicial?: string) =>
   render(
     <QueryClientProvider
@@ -21,9 +24,10 @@ const abrir = (inicial?: string) =>
   );
 beforeEach(() => {
   podeEditar = false;
+  tecnicasNovas = [];
   api.get.mockReset().mockImplementation(async (url: string) => ({
     data: url.endsWith("/metodos")
-      ? { editadas: {}, tecnicasEditadas: {}, feitas: [], podeEditar }
+      ? { editadas: {}, tecnicasEditadas: {}, tecnicasNovas, feitas: [], podeEditar }
       : { modelos: {}, tipos: [] },
   }));
   api.post.mockReset().mockResolvedValue({ data: {} });
@@ -73,4 +77,74 @@ it("a agência edita também quando usar e quando não usar", async () => {
       texto: { ...textoDaTecnica(NOTA), naoUse: "Nunca cedo" },
     }),
   );
+});
+
+it("cola a anotação, revisa uma por vez, pula uma e salva a outra", async () => {
+  podeEditar = true;
+  abrir();
+  fireEvent.click(await screen.findByRole("button", { name: "Nova técnica" }));
+  const ia = screen.getByRole("button", { name: "Escrever com IA" });
+  expect(ia).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Sua anotação"), {
+    target: { value: "Anotação da aula sobre preço e ancoragem." },
+  });
+  api.post.mockResolvedValueOnce({ data: { tecnicas: [nova("Primeira"), nova("Segunda")] } });
+  fireEvent.click(ia);
+  await screen.findByRole("heading", { name: "Técnica 1 de 2" });
+  // Fechou sem querer: o que a IA escreveu continua lá.
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar o que a IA escreveu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pular esta" }));
+  screen.getByRole("heading", { name: "Técnica 2 de 2" });
+  expect(screen.getByLabelText("Nome")).toHaveValue("Segunda");
+  const momentos = within(screen.getByRole("dialog")).getByRole("group", {
+    name: "Momento da conversa",
+  });
+  fireEvent.click(within(momentos).getByRole("button", { name: "Fechar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Salvar técnica" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.post).toHaveBeenLastCalledWith("/api/v1/admin/vendas/licoes", {
+    texto: { ...nova("Segunda"), momento: "fechar" },
+  });
+  screen.getByRole("button", { name: "Nova técnica" });
+});
+
+it("a IA não achou nada: avisa, e a anotação continua na tela", async () => {
+  podeEditar = true;
+  abrir();
+  fireEvent.click(await screen.findByRole("button", { name: "Nova técnica" }));
+  const texto = "Uma anotação que não tem técnica nenhuma.";
+  fireEvent.change(screen.getByLabelText("Sua anotação"), { target: { value: texto } });
+  api.post.mockRejectedValueOnce(new Error("Não achei uma técnica nova nessa anotação."));
+  fireEvent.click(screen.getByRole("button", { name: "Escrever com IA" }));
+  await screen.findByText("Não achei uma técnica nova nessa anotação.");
+  expect(screen.getByLabelText("Sua anotação")).toHaveValue(texto);
+  fireEvent.click(screen.getByRole("button", { name: "Preencher à mão" }));
+  expect(screen.getByRole("button", { name: "Preencha todos os campos" })).toBeDisabled();
+});
+
+it("a técnica criada aparece no momento dela e se apaga com confirmação; o vendedor só lê", async () => {
+  tecnicasNovas = [{ id: ID_NOVA, ...nova("Minha jogada") }];
+  podeEditar = true;
+  abrir(ID_NOVA);
+  await screen.findByRole("heading", { name: "Minha jogada" });
+  screen.getByText("Momento: falar o preço");
+  fireEvent.click(screen.getByRole("button", { name: "Editar técnica" }));
+  expect(screen.queryByRole("button", { name: "Voltar ao original" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Apagar técnica" }));
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Apagar mesmo?" }));
+  await waitFor(() =>
+    expect(api.put).toHaveBeenCalledWith("/api/v1/admin/vendas/licoes", {
+      id: ID_NOVA,
+      texto: null,
+    }),
+  );
+  await screen.findByLabelText("Buscar técnica");
+});
+
+it("quem não é da agência não vê o botão de criar", async () => {
+  abrir();
+  await screen.findByLabelText("Buscar técnica");
+  expect(screen.queryByRole("button", { name: "Nova técnica" })).toBeNull();
 });

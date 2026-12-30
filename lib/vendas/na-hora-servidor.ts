@@ -7,6 +7,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { montarBanco } from "./banco";
 import { lerLinhas, lerOfertas } from "./guardado";
+import { lerLicoesEditadas } from "./metodos-guardados";
 import {
   acharNoBanco,
   daOferta,
@@ -16,6 +17,7 @@ import {
   type RespostaNaHora,
 } from "./na-hora";
 import { lerOfertaParaIa } from "./oferta-para-ia";
+import { tecnicasEmVigor } from "./tecnicas";
 
 const TRABALHO = "vendas-na-hora";
 /** Por pessoa, em 24 horas. */
@@ -36,12 +38,15 @@ export async function responderNaHora(
   userId: string,
   { ouviu, oferta, etapa }: PedidoNaHora,
 ): Promise<ResultadoNaHora> {
-  const [chamadas, venda, { linhas }, ofertas] = await Promise.all([
+  const [chamadas, venda, { linhas }, ofertas, textos] = await Promise.all([
     chamadasDoDia(db, org, [TRABALHO], userId),
     oferta ? lerOfertaParaIa(db, org, oferta) : null,
     lerLinhas(db, org),
     lerOfertas(db, org),
+    // Sem elas, valem as técnicas do aplicativo: a resposta não pode esperar por isso.
+    lerLicoesEditadas().catch(() => null),
   ]);
+  const tecnicas = tecnicasEmVigor(textos?.tecnicasEditadas ?? {}, textos?.tecnicasNovas);
   if (chamadas >= LIMITE_DO_DIA) return { ok: false, motivo: "limite_do_dia" };
   if (oferta && !venda) return { ok: false, motivo: "sem_oferta" };
 
@@ -52,7 +57,7 @@ export async function responderNaHora(
     orgId: org,
     userId,
     trabalho: TRABALHO,
-    instrucoes: instrucoesNaHora(venda, prontas, etapa),
+    instrucoes: instrucoesNaHora(venda, prontas, etapa, tecnicas),
     mensagens: [{ role: "user", content: `<ouviu>${ouviu.replace(/[<>]/g, " ")}</ouviu>` }],
     maximo: 3000,
     prazoMs: 30_000,
@@ -60,6 +65,6 @@ export async function responderNaHora(
     esforco: "low",
   });
   if (!r.ok) return r;
-  const lida = lerRespostaNaHora(r.texto, prontas, oferta);
+  const lida = lerRespostaNaHora(r.texto, prontas, oferta, tecnicas);
   return lida ? { ok: true, ...lida } : { ok: false, motivo: "ia_falhou" };
 }
