@@ -1,23 +1,17 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import type { ModeloDeAtendimentoDoTipo } from "@/lib/agenda/modelos-de-atendimento";
+import { useRoteiros } from "@/hooks/vendas/useTreinoDeVendas";
 import { apiClient } from "@/lib/api/client";
 import { Microphone, PencilSimple } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
-import {
-  ROTEIRO_PRONTO,
-  documentoDoRoteiroPronto,
-  ehRoteiroPadrao,
-  etapasDoModelo,
-  type EtapaDoRoteiro,
-} from "@/lib/vendas/roteiro";
+import { documentoDoRoteiroPronto, roteirosDe, type RoteiroNaTela } from "@/lib/vendas/roteiro";
 
 import { Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
 import { TreinarRoteiro } from "./TreinarRoteiro";
@@ -27,46 +21,10 @@ const EditorDoTipo = dynamic(
   { ssr: false, loading: () => <p className="text-base text-muted-foreground">Carregando…</p> },
 );
 
-interface Resposta {
-  modelos: Record<string, ModeloDeAtendimentoDoTipo>;
-  tipos: { id: string; nome: string }[];
-}
-interface RoteiroNaTela {
-  id: string;
-  nome: string;
-  modelo: ModeloDeAtendimentoDoTipo | null;
-  /** Ninguém escreveu o da empresa: o que aparece é o modelo pronto. */
-  pronto: boolean;
-  etapas: readonly EtapaDoRoteiro[];
-}
-
-function roteirosDe({ modelos, tipos }: Resposta): RoteiroNaTela[] {
-  const saida = tipos.flatMap(({ id, nome }): RoteiroNaTela[] => {
-    const modelo = modelos[id];
-    if (!modelo) return [];
-    const pronto = ehRoteiroPadrao(modelo);
-    const etapas = pronto ? ROTEIRO_PRONTO : etapasDoModelo(modelo);
-    if (etapas.length === 0 && modelo.modelo !== "vendas") return [];
-    return [{ id, nome, modelo, pronto, etapas }];
-  });
-  if (saida.length > 0)
-    return saida.sort(
-      (a, b) => Number(b.modelo?.modelo === "vendas") - Number(a.modelo?.modelo === "vendas"),
-    );
-  return [
-    { id: "pronto", nome: "Reunião de vendas", modelo: null, pronto: true, etapas: ROTEIRO_PRONTO },
-  ];
-}
-
 /** ROTEIRO (Vendas › Roteiro): o mesmo roteiro da Agenda, para ler, editar e treinar até decorar. */
 export function Roteiro({ podeEditar }: { podeEditar: boolean }) {
   const qc = useQueryClient();
-  const roteiros = useQuery({
-    // Começa igual à da Agenda: salvar em qualquer um dos lugares atualiza os dois.
-    queryKey: ["agenda", "modelos-de-atendimento", "com-nome"],
-    queryFn: async () =>
-      (await apiClient.get<{ data: Resposta }>("/api/v1/agenda/modelos-de-atendimento")).data,
-  });
+  const roteiros = useRoteiros();
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [modo, setModo] = useState<"ler" | "editar" | "treinar">("ler");
   const usarPronto = useMutation({

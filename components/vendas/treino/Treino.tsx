@@ -8,7 +8,7 @@ import {
   useGuardarResposta,
   useRespostasDoTreino,
 } from "@/hooks/vendas/useTreinoDeVendas";
-import { ArrowRight, Cards, CheckCircle, ListChecks, Microphone, XCircle } from "@/lib/ui/icons";
+import { ArrowRight, Cards, CheckCircle, ListChecks, Microphone } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { aprovadas, type ItemDoBanco } from "@/lib/vendas/banco";
 import { TIPOS_DE_OBJECAO, rotuloDaObjecao, type TipoDeObjecao } from "@/lib/vendas/objecoes";
@@ -18,12 +18,12 @@ import {
   opcoesDaObjecao,
   resumoDoTreino,
   sorteador,
-  type Opcao,
   type RespostaDoTreino,
   type Resultado,
 } from "@/lib/vendas/treino";
 
 import { RespostaDaObjecao } from "./BancoDeObjecoes";
+import { MultiplaEscolha } from "./MultiplaEscolha";
 import { AVISO_SEM_BANCO, Aviso, Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
 
 type JogoDeObjecao = "cartoes" | "escolha";
@@ -385,60 +385,16 @@ function Multipla({
   aoSeguir: () => void;
   ultima: boolean;
 }) {
-  const [opcoes] = useState<Opcao[]>(() => opcoesDaObjecao(item, sorteador(semente)));
-  const [escolhida, setEscolhida] = useState<number | null>(null);
-  const acertou = escolhida !== null && opcoes[escolhida]!.certa;
+  const [opcoes] = useState(() => opcoesDaObjecao(item, sorteador(semente)));
   return (
     <>
       <p className="text-base font-medium">Qual caminho faz mais sentido?</p>
-      <ul className="grid gap-2">
-        {opcoes.map((o, i) => (
-          <li key={o.texto}>
-            <button
-              type="button"
-              aria-pressed={escolhida === i}
-              disabled={escolhida !== null}
-              onClick={() => {
-                setEscolhida(i);
-                aoResponder(o.certa ? 2 : 0);
-              }}
-              className={cn(
-                "grid w-full gap-2 rounded-xl border px-4 py-3 text-left text-base leading-relaxed",
-                escolhida === null && "hover:border-primary hover:bg-secondary/40",
-                escolhida !== null && o.certa && "border-success-fg bg-success-bg",
-                escolhida === i && !o.certa && "border-error-fg bg-error-bg",
-              )}
-            >
-              <span>{o.texto}</span>
-              {escolhida !== null ? (
-                <span
-                  className={cn(
-                    "flex items-start gap-1.5 text-sm font-medium",
-                    o.certa ? "text-success-fg" : "text-error-fg",
-                  )}
-                >
-                  {o.certa ? (
-                    <CheckCircle size={18} weight="fill" aria-hidden className="mt-px shrink-0" />
-                  ) : (
-                    <XCircle size={18} weight="fill" aria-hidden className="mt-px shrink-0" />
-                  )}
-                  {o.porque}
-                </span>
-              ) : null}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {escolhida !== null ? (
-        <>
-          <p role="status" className="text-center text-lg font-semibold">
-            {acertou ? "Isso mesmo!" : "Ainda não. Veja o porquê de cada uma."}
-          </p>
-          <button type="button" className={PRIMARIO} onClick={aoSeguir}>
-            {ultima ? "Ver o resultado" : "Próxima"}
-          </button>
-        </>
-      ) : null}
+      <MultiplaEscolha
+        opcoes={opcoes}
+        aoResponder={aoResponder}
+        aoSeguir={aoSeguir}
+        seguir={ultima ? "Ver o resultado" : "Próxima"}
+      />
     </>
   );
 }

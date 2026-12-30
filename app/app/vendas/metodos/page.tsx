@@ -1,0 +1,25 @@
+import type { Metadata } from "next";
+
+import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
+import { Metodos } from "@/components/vendas/treino/Metodos";
+import { BookOpen } from "@/lib/ui/icons";
+import { exigirVendedor } from "@/lib/vendas/pagina";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Métodos · Vendas" };
+
+export default async function MetodosPage() {
+  await exigirVendedor();
+  return (
+    <PaginaDeMarketing
+      larga
+      tom="orange"
+      icone={<BookOpen weight="duotone" aria-hidden />}
+      superior="Vendas"
+      titulo="Métodos"
+      descricao="SPIN e CLOSER em lições curtas, com exemplo de fala e exercício."
+    >
+      <Metodos />
+    </PaginaDeMarketing>
+  );
+}

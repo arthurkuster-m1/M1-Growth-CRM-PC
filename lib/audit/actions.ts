@@ -1291,9 +1291,10 @@ export const AUDIT_ACTIONS = [
   "auth.email_change_requested",
   "auth.email_change_failed",
   "auth.email_changed",
-  // Banco de objeções da área de Vendas.
+  // Área de Vendas: banco de objeções e lições dos métodos.
   "vendas.objecao_salva",
   "vendas.objecao_retirada",
+  "vendas.licao_alterada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

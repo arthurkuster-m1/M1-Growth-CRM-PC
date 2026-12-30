@@ -6,10 +6,13 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
-import type { RespostaDoTreino } from "@/lib/vendas/treino";
+import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
+import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
+import type { Resultado, RespostaDoTreino } from "@/lib/vendas/treino";
 
 const BANCO = ["vendas", "objecoes"] as const;
 const RESPOSTAS = ["vendas", "treino"] as const;
+const METODOS = ["vendas", "metodos"] as const;
 
 export interface BancoDeObjecoes {
   itens: ItemDoBanco[];
@@ -70,4 +73,52 @@ export function useGuardarResposta() {
       },
     );
   };
+}
+
+/** O roteiro de cada tipo de reunião, como está na Agenda. */
+export const useRoteiros = () =>
+  useQuery({
+    // Começa igual à da Agenda: salvar em qualquer um dos lugares atualiza os dois.
+    queryKey: ["agenda", "modelos-de-atendimento", "com-nome"],
+    queryFn: async () =>
+      (await apiClient.get<{ data: RoteirosDaAgenda }>("/api/v1/agenda/modelos-de-atendimento"))
+        .data,
+  });
+
+interface LicoesDaPessoa {
+  editadas: LicoesEditadas;
+  /** Os ids das lições cujo exercício a pessoa já acertou. */
+  feitas: string[];
+  podeEditar: boolean;
+}
+
+export const useLicoes = () =>
+  useQuery({
+    queryKey: METODOS,
+    queryFn: async () =>
+      (await apiClient.get<{ data: LicoesDaPessoa }>("/api/v1/treino-de-vendas/metodos")).data,
+  });
+
+/** Guarda a resposta do exercício; acertou, a lição fica feita na hora. */
+export function useFazerLicao() {
+  const qc = useQueryClient();
+  const guardar = useGuardarResposta();
+  return (id: string, resultado: Resultado) => {
+    guardar({ jogo: "escolha", item: itemDaLicao(id), tipo: null, resultado });
+    if (resultado === 2)
+      qc.setQueryData<LicoesDaPessoa>(METODOS, (antes) =>
+        antes && !antes.feitas.includes(id) ? { ...antes, feitas: [...antes.feitas, id] } : antes,
+      );
+  };
+}
+
+/** A agência edita uma lição, ou volta ao original (`texto: null`). Vale para todas as empresas. */
+export function useEditarLicao() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (x: { id: string; texto: TextoDaLicao | null }) =>
+      apiClient.put("/api/v1/admin/vendas/licoes", x),
+    onError: showApiError,
+    onSettled: () => qc.invalidateQueries({ queryKey: METODOS }),
+  });
 }
