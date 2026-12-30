@@ -142,7 +142,7 @@ export function DistribuicaoDeLeads({
         <div className="h-16 animate-pulse rounded-xl bg-secondary" aria-busy="true" />
       ) : !config.disponivel ? (
         <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
-          Falta atualizar o banco de dados para usar a distribuição (migration 0751).
+          Falta atualizar o banco de dados para usar a distribuição (migration 0752).
         </p>
       ) : (
         <>

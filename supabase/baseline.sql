@@ -64084,9 +64084,41 @@ update public.crm_leads l set demand_landing_page_id = u.id
 
 notify pgrst, 'reload schema';
 
--- manifest: **Distribuição automática de leads por campanha (0751).** `lead_distribuicoes` guarda se a campanha distribui os leads que chegam e como (`igual`: rodízio pelo peso de cada um; `menos_abertos`: quem tem menos negócios abertos), e `lead_distribuicao_membros` guarda quem participa, o peso, a pausa e quantos já recebeu. O gatilho em `crm_leads` dá um responsável ao lead sem dono que entra na campanha, por qualquer porta; quem já tem responsável continua com ele. Desligada por padrão: sem configurar, nada muda. Idempotente.
+-- 0751 — SITUAÇÕES DE TREINO DA EMPRESA
 
--- 0751 — DISTRIBUIÇÃO AUTOMÁTICA DE LEADS POR CAMPANHA
+create table if not exists public.vendas_situacoes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  oferta text,
+  conteudo jsonb not null,
+  aprovada boolean not null default false,
+  criada_por uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists vendas_situacoes_org_idx
+  on public.vendas_situacoes (organization_id, created_at desc);
+
+alter table public.vendas_situacoes enable row level security;
+
+drop policy if exists vendas_situacoes_select on public.vendas_situacoes;
+create policy vendas_situacoes_select on public.vendas_situacoes
+  for select to authenticated using (
+    public.fn_is_platform_admin()
+    or (organization_id in (select public.fn_user_org_ids())
+        and (aprovada or public.fn_role_at_least(organization_id, 'manager')))
+  );
+
+revoke all on public.vendas_situacoes from anon;
+revoke insert, update, delete on public.vendas_situacoes from authenticated;
+grant select on public.vendas_situacoes to authenticated;
+grant select, insert, update, delete on public.vendas_situacoes to service_role;
+
+notify pgrst, 'reload schema';
+
+-- manifest: **Distribuição automática de leads por campanha (0752).** `lead_distribuicoes` guarda se a campanha distribui os leads que chegam e como (`igual`: rodízio pelo peso de cada um; `menos_abertos`: quem tem menos negócios abertos), e `lead_distribuicao_membros` guarda quem participa, o peso, a pausa e quantos já recebeu. O gatilho em `crm_leads` dá um responsável ao lead sem dono que entra na campanha, por qualquer porta; quem já tem responsável continua com ele. Desligada por padrão: sem configurar, nada muda. Idempotente.
+
+-- 0752 — DISTRIBUIÇÃO AUTOMÁTICA DE LEADS POR CAMPANHA
 create table if not exists public.lead_distribuicoes (
   campaign_id uuid primary key references public.demand_campaigns(id) on delete cascade,
   organization_id uuid not null references public.organizations(id) on delete cascade,

@@ -7,6 +7,7 @@ import {
   useBancoDeObjecoes,
   useGuardarResposta,
   useRespostasDoTreino,
+  useSituacoesDaEmpresa,
 } from "@/hooks/vendas/useTreinoDeVendas";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/vendas/treino";
 
 import { RespostaDaObjecao } from "./BancoDeObjecoes";
+import { SituacoesDaEmpresa } from "./CriarComIa";
 import { MultiplaEscolha } from "./MultiplaEscolha";
 import { AVISO_SEM_BANCO, Aviso, Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
 import { ClienteComIa } from "./Simulacao";
@@ -74,7 +76,6 @@ function novaRodada(
   };
 }
 
-const COM_CHAVE = SITUACOES.map((s) => ({ ...s, chave: itemDaSituacao(s.id) }));
 const CARTAO_DE_JOGO =
   "grid h-full w-full content-start gap-2 rounded-xl border p-4 text-left hover:border-primary hover:bg-secondary/40 disabled:opacity-50";
 
@@ -83,10 +84,14 @@ interface VezDaSituacao {
   semente: number;
 }
 /** A que a pessoa errou, a nunca vista ou a mais antiga; nunca a mesma duas vezes seguidas. */
-function novaSituacao(respostas: readonly RespostaDoTreino[], anterior?: string): VezDaSituacao {
+function novaSituacao(
+  todas: readonly Situacao[],
+  respostas: readonly RespostaDoTreino[],
+  anterior?: string,
+): VezDaSituacao {
   const agora = Date.now();
   const [situacao] = escolherRodada(
-    COM_CHAVE.filter((s) => s.id !== anterior),
+    todas.filter((s) => s.id !== anterior).map((s) => ({ ...s, chave: itemDaSituacao(s.id) })),
     respostas,
     agora,
     sorteador(agora),
@@ -100,6 +105,7 @@ export function Treino() {
   const banco = useBancoDeObjecoes();
   const treino = useRespostasDoTreino();
   const guardar = useGuardarResposta();
+  const daEmpresa = useSituacoesDaEmpresa();
   const [tipo, setTipo] = useState<TipoDeObjecao | null>(null);
   const [rodada, setRodada] = useState<Rodada | null>(null);
   const [vez, setVez] = useState<VezDaSituacao | null>(null);
@@ -130,6 +136,11 @@ export function Treino() {
 
   const { respostas } = treino.data;
   const prontas = aprovadas(banco.data.itens);
+  // Sem as da empresa (carregando, falhou ou falta a 0751), as da agência bastam.
+  const situacoes = [
+    ...(daEmpresa.data?.situacoes ?? []).filter((s) => s.aprovada).map((s) => s.situacao),
+    ...SITUACOES,
+  ];
   const daVez = tipo ? prontas.filter((i) => i.tipo === tipo) : prontas;
   const comecar = (jogo: JogoDeObjecao, itens?: ItemDoBanco[]) => {
     setRodada(novaRodada(jogo, daVez, respostas, itens));
@@ -159,7 +170,7 @@ export function Treino() {
             resultado,
           })
         }
-        aoProxima={() => setVez(novaSituacao(respostas, vez.situacao.id))}
+        aoProxima={() => setVez(novaSituacao(situacoes, respostas, vez.situacao.id))}
         aoRefazer={() => setVez({ ...vez, semente: vez.semente + 1000 })}
         aoSair={() => setVez(null)}
       />
@@ -240,7 +251,7 @@ export function Treino() {
           <li>
             <button
               type="button"
-              onClick={() => setVez(novaSituacao(respostas))}
+              onClick={() => setVez(novaSituacao(situacoes, respostas))}
               className={CARTAO_DE_JOGO}
             >
               <ChatsCircle size={28} weight="duotone" aria-hidden className="text-primary" />
@@ -249,7 +260,7 @@ export function Treino() {
                 Um cliente, uma cena e três decisões. Veja como ele reage a cada uma.
               </span>
               <span className="text-sm font-medium text-primary">
-                {SITUACOES.length} situações para treinar
+                {situacoes.length} situações para treinar
               </span>
             </button>
           </li>
@@ -264,6 +275,7 @@ export function Treino() {
           </li>
         </ul>
       </Cartao>
+      {banco.data.podeEditar ? <SituacoesDaEmpresa ofertas={banco.data.ofertas} /> : null}
     </>
   );
 }

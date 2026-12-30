@@ -1,6 +1,6 @@
--- manifest: **Distribuição automática de leads por campanha (0751).** `lead_distribuicoes` guarda se a campanha distribui os leads que chegam e como (`igual`: rodízio pelo peso de cada um; `menos_abertos`: quem tem menos negócios abertos), e `lead_distribuicao_membros` guarda quem participa, o peso, a pausa e quantos já recebeu. O gatilho em `crm_leads` dá um responsável ao lead sem dono que entra na campanha, por qualquer porta; quem já tem responsável continua com ele. Desligada por padrão: sem configurar, nada muda. Idempotente.
+-- manifest: **Distribuição automática de leads por campanha (0752).** `lead_distribuicoes` guarda se a campanha distribui os leads que chegam e como (`igual`: rodízio pelo peso de cada um; `menos_abertos`: quem tem menos negócios abertos), e `lead_distribuicao_membros` guarda quem participa, o peso, a pausa e quantos já recebeu. O gatilho em `crm_leads` dá um responsável ao lead sem dono que entra na campanha, por qualquer porta; quem já tem responsável continua com ele. Desligada por padrão: sem configurar, nada muda. Idempotente.
 
--- 0751 — DISTRIBUIÇÃO AUTOMÁTICA DE LEADS POR CAMPANHA
+-- 0752 — DISTRIBUIÇÃO AUTOMÁTICA DE LEADS POR CAMPANHA
 create table if not exists public.lead_distribuicoes (
   campaign_id uuid primary key references public.demand_campaigns(id) on delete cascade,
   organization_id uuid not null references public.organizations(id) on delete cascade,

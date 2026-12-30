@@ -121,7 +121,17 @@ export interface OQueSeVende {
   detalhes: string;
 }
 
-const semMarcas = (s: string) => s.replace(/[<>]/g, " ");
+/** Texto de gente entra nas instruções sem poder fechar as marcas que o separam delas. */
+export const semMarcas = (s: string) => s.replace(/[<>]/g, " ");
+
+/** O JSON dentro do que a IA escreveu, com ou sem texto em volta. `null` = não dá para ler. */
+export function jsonDoTexto(bruto: string): unknown {
+  try {
+    return JSON.parse(bruto.slice(bruto.indexOf("{"), bruto.lastIndexOf("}") + 1));
+  } catch {
+    return null;
+  }
+}
 
 export function instrucoesDoCliente(
   cliente: ClienteSimulado,
@@ -269,13 +279,7 @@ export const conversaEmTexto = (conversa: readonly Fala[]): string =>
 
 /** O que a IA devolveu → a avaliação. `null` = não dá para ler. Trecho que o vendedor não escreveu sai. */
 export function lerAvaliacao(bruto: string, conversa: readonly Fala[]): Avaliacao | null {
-  let lido: unknown;
-  try {
-    lido = JSON.parse(bruto.slice(bruto.indexOf("{"), bruto.lastIndexOf("}") + 1));
-  } catch {
-    return null;
-  }
-  const r = avaliacaoSchema.safeParse(lido);
+  const r = avaliacaoSchema.safeParse(jsonDoTexto(bruto));
   if (!r.success) return null;
   const ditas = conversa.filter((f) => f.de === "vendedor").map((f) => normalizar(f.texto));
   const conferida = (fala: string) => {

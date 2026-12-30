@@ -1295,6 +1295,9 @@ export const AUDIT_ACTIONS = [
   "vendas.objecao_salva",
   "vendas.objecao_retirada",
   "vendas.licao_alterada",
+  "vendas.criado_com_ia",
+  "vendas.situacao_aprovada",
+  "vendas.situacao_apagada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

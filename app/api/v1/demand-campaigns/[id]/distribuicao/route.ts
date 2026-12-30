@@ -3,7 +3,7 @@
  * entre os atendentes, com a equipe da empresa e quantos cada um já recebeu (manager+).
  * PUT — grava: ligada ou não, o jeito de dividir e quem participa.
  *
- * Quem divide é o banco (`fn_lead_reparte_na_campanha`, migration 0751), para valer igual em todas
+ * Quem divide é o banco (`fn_lead_reparte_na_campanha`, migration 0752), para valer igual em todas
  * as portas de entrada: webhook, formulário da Meta, WhatsApp, importação e cadastro à mão.
  */
 import { type NextRequest } from "next/server";
@@ -68,7 +68,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
       .neq("role", "viewer")
       .order("created_at", { ascending: true }),
   ]);
-  // Sem a migration 0751 a tela avisa que falta atualizar o banco.
+  // Sem a migration 0752 a tela avisa que falta atualizar o banco.
   if (config.error || membros.error) return ok({ disponivel: false }, { requestId: a.requestId });
   if (equipe.error) {
     return fail("internal_error", a.t("Não consegui carregar a equipe."), 500, {

@@ -40,7 +40,7 @@ beforeEach(() => {
   doBanco = banco();
   semBanco = false;
   api.get.mockReset().mockImplementation(async (url: string) => ({
-    data: url.endsWith("/objecoes") ? doBanco : { respostas: [], semBanco },
+    data: url.endsWith("/objecoes") ? doBanco : { respostas: [], situacoes: [], semBanco },
   }));
   api.post.mockReset().mockResolvedValue({ data: { chave: "minha:1" } });
 });

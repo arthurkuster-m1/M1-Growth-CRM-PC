@@ -29,7 +29,7 @@ let pagina: object | null = null;
 const db = {
   from: (tabela: string) => {
     const q: Record<string, unknown> = {};
-    for (const f of ["select", "eq", "gte", "not"]) q[f] = () => q;
+    for (const f of ["select", "eq", "in", "gte", "not"]) q[f] = () => q;
     q.maybeSingle = async () => ({ data: pagina, error: null });
     q.then = (ok: (v: object) => void) =>
       ok(tabela === "guia_estudos_ia_uso" ? { count: chamadas, error: null } : { error: null });

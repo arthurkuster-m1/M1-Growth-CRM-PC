@@ -8,4 +8,4 @@ titulo: Leads divididos sozinhos entre os atendentes
 
 ## Requer atenção
 
-Aplique a migration `0751_distribuicao_de_leads` no banco. Sem ela, o cartão avisa que falta atualizar e os leads continuam chegando sem responsável.
+Aplique a migration `0752_distribuicao_de_leads` no banco. Sem ela, o cartão avisa que falta atualizar e os leads continuam chegando sem responsável.

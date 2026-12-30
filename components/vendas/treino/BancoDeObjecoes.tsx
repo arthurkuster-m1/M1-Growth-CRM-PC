@@ -13,6 +13,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { CaretDown, Copy, MagnifyingGlass, PencilSimple, Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import {
+  CHAVE_DA_IA,
   normalizar,
   respostaCompleta,
   type ConteudoDaObjecao,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/vendas/banco";
 import { TIPOS_DE_OBJECAO, rotuloDaObjecao, type TipoDeObjecao } from "@/lib/vendas/objecoes";
 
+import { CriarComIa } from "./CriarComIa";
 import {
   AVISO_SEM_BANCO,
   Aviso,
@@ -130,6 +132,15 @@ function Lista({ banco }: { banco: Banco }) {
           aberta={aberta === i.chave}
           aoAbrir={() => setAberta(aberta === i.chave ? null : i.chave)}
           aoEditar={podeEditar && !semBanco ? () => setEditando(i) : undefined}
+          aoAprovar={
+            podeEditar && !semBanco && i.situacao === "sugestao"
+              ? () =>
+                  acao.mutate(
+                    { acao: "salvar", chave: i.chave, ...conteudoDe(i) },
+                    { onSuccess: () => toast.success("Aprovada. Já entra no treino.") },
+                  )
+              : undefined
+          }
           aoRetirar={
             podeEditar && !semBanco
               ? (qual) => {
@@ -168,6 +179,7 @@ function Lista({ banco }: { banco: Banco }) {
               {podeEditar ? "Nova objeção" : "Sugerir objeção"}
             </button>
           )}
+          {podeEditar && !semBanco ? <CriarComIa oque="cartoes" ofertas={ofertas} /> : null}
         </div>
         <div role="group" aria-label="Tipo de objeção" className="flex flex-wrap gap-2">
           {TIPOS_DE_OBJECAO.map((o) => {
@@ -253,6 +265,7 @@ function Linha({
   aberta,
   aoAbrir,
   aoEditar,
+  aoAprovar,
   aoRetirar,
 }: {
   item: ItemDoBanco;
@@ -260,10 +273,14 @@ function Linha({
   aberta: boolean;
   aoAbrir: () => void;
   aoEditar?: () => void;
+  aoAprovar?: () => void;
   aoRetirar?: (qual: "esconder" | "tirar") => void;
 }) {
   const situacao = SITUACAO[i.situacao];
-  const origem = oferta ?? (i.origem === "validacao" ? "Ouvida na validação" : null);
+  const origem = [
+    oferta ?? (i.origem === "validacao" ? "Ouvida na validação" : null),
+    i.situacao === "sugestao" && i.chave.startsWith(CHAVE_DA_IA) ? "Criada pela IA" : null,
+  ];
   return (
     <li>
       <button
@@ -275,7 +292,7 @@ function Linha({
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="text-base font-semibold break-words">“{i.objecao}”</span>
           <span className="text-sm text-muted-foreground">
-            {[rotuloDaObjecao(i.tipo), origem].filter(Boolean).join(" · ")}
+            {[rotuloDaObjecao(i.tipo), ...origem].filter(Boolean).join(" · ")}
           </span>
         </span>
         {situacao ? (
@@ -293,6 +310,11 @@ function Linha({
         <div className="grid gap-4 border-t bg-secondary/30 px-4 py-4">
           <RespostaDaObjecao item={i} />
           <div className="flex flex-wrap gap-2">
+            {aoAprovar ? (
+              <button type="button" className={PRIMARIO} onClick={aoAprovar}>
+                Aprovar
+              </button>
+            ) : null}
             {i.resposta ? (
               <button
                 type="button"
