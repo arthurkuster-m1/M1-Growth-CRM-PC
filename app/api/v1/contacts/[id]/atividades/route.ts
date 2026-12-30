@@ -27,6 +27,7 @@ import {
   listarTagsAutomaticas,
   tagsAutomaticasDaAbordagem,
 } from "@/lib/leads/tags-automaticas";
+import { levarParaAEtapaDoResultado } from "@/lib/leads/etapa-do-resultado";
 import { registrarTentativaNaRemarcacao } from "@/lib/agenda/remarcacao";
 import { iniciarAbordagemDosLeads } from "@/lib/cadencia/iniciar-abordagem";
 import { subirDeEtapaAoResponder } from "@/lib/cadencia/subir-de-etapa";
@@ -52,6 +53,10 @@ const corpoSchema = z.object({
   meio: z.enum(["ligacao", "whatsapp", "instagram", "email", "outro"]).optional(),
   /** A abordagem (roteiro) usada, da campanha do lead. */
   abordagem_id: z.string().uuid().optional(),
+  /** O status (etapa do funil do lead) para onde o resultado o leva. */
+  etapa_id: z.string().uuid().optional(),
+  /** Aceita voltar para uma etapa anterior; de fábrica, só avança. */
+  etapa_pode_voltar: z.boolean().optional(),
 });
 
 export async function POST(
@@ -254,6 +259,18 @@ export async function POST(
     }
   }
 
+  // O status que o resultado pede. Vem depois da cadência, que também pode ter movido o lead.
+  let etapa: { atual: string | null; recusa: string | null } | undefined;
+  if (corpo.data.etapa_id) {
+    etapa = await levarParaAEtapaDoResultado(createAdminClient(), {
+      organizationId: orgId,
+      leadId: (lead as { id: string }).id,
+      etapaId: corpo.data.etapa_id,
+      podeVoltar: corpo.data.etapa_pode_voltar === true,
+      userId: authz.user.id,
+    });
+  }
+
   // A tag de uma ação é da categoria "Ação": as conhecidas já se reconhecem pelo nome; a que a
   // pessoa digitou ganha a categoria aqui (uma vez), para ter a cor da categoria.
   if (corpo.data.tag && categoriaPorRegra(corpo.data.tag) === null) {
@@ -285,5 +302,8 @@ export async function POST(
     }
   }
 
-  return ok({ registrado: true, tag: tagFinal }, { requestId, status: 201 });
+  return ok(
+    { registrado: true, tag: tagFinal, ...(etapa ? { etapa } : {}) },
+    { requestId, status: 201 },
+  );
 }

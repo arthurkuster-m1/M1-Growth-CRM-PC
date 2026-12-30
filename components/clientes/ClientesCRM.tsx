@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { DialogoDaVenda, type DadosDaVenda } from "@/components/vendas/DialogoDaVenda";
@@ -47,6 +47,7 @@ import { ModoProspeccao, type LeadDaProspeccao } from "@/components/clientes/Mod
 import {
   carregarConfigDaProspeccao,
   CONFIG_PADRAO_DA_PROSPECCAO,
+  resultadosAtivosDaConfig,
   salvarConfigDaProspeccao,
   type ConfigDaProspeccao,
 } from "@/lib/leads/config-de-prospeccao";
@@ -68,6 +69,7 @@ import { CelulaDeTexto } from "@/components/motor/CelulaDeTexto";
 import { CelulaDeDia } from "@/components/motor/CelulaDeDia";
 import { ConfigurarVisualizacao } from "@/components/motor/ConfigurarVisualizacao";
 import { Etiqueta } from "@/components/motor/Etiqueta";
+import { MenuDaColuna } from "@/components/motor/MenuDaColuna";
 import {
   COR_DO_CICLO,
   CICLOS_DE_VIDA,
@@ -76,7 +78,6 @@ import {
   ROTULO_PLURAL_DO_CICLO,
 } from "@/lib/ciclo-de-vida";
 import { BASE_DA_COR } from "@/lib/motor/cores";
-import { proximaOrdenacao } from "@/lib/motor/ordenar-por-coluna";
 import { SeletorDeOpcao } from "@/components/motor/SeletorDeOpcao";
 import { AcoesEmMassaDeClientes } from "@/components/clientes/AcoesEmMassaDeClientes";
 import {
@@ -101,7 +102,14 @@ import { apiClient } from "@/lib/api/client";
 import { pedirPagamentoDaOportunidade } from "@/lib/vendas-cliente";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { lerNumero } from "@/lib/marketing/calculadora";
-import { aplicarConsulta, intervaloDoPeriodo, type CampoConsultavel } from "@/lib/motor/consulta";
+import {
+  aplicarConsulta,
+  intervaloDoPeriodo,
+  OPERADORES_DO_TIPO,
+  TIPOS_AGRUPAVEIS,
+  type CampoConsultavel,
+} from "@/lib/motor/consulta";
+import { etapaEmAndamento, proximaEtapa } from "@/lib/leads/proxima-etapa";
 import {
   moverColuna,
   resolverColunas,
@@ -136,6 +144,12 @@ interface Funil {
   name: string;
   is_default: boolean;
 }
+/** Um lugar na fila da ficha: o cliente e o negócio que a linha mostra. */
+interface PassoDaFila {
+  contactId: string;
+  negocioId: string | null;
+}
+
 interface Etapa {
   id: string;
   pipeline_id: string;
@@ -386,6 +400,9 @@ export function ClientesCRM({
   );
   // A configuração fica neste navegador: lê depois da hidratação, não no useState.
   useEffect(() => setConfigDaProspeccao(carregarConfigDaProspeccao()), []);
+  /** Os botões de ligação da tabela e da ficha: os mesmos (e com as mesmas mudanças) do modo prospecção. */
+  const resultadosDaLigacao = resultadosAtivosDaConfig({ ...configDaProspeccao, tipo: "ligacao" });
+  const [filtrando, setFiltrando] = useState(false);
   /** A próxima ação foi escrita: pede a confirmação da data (a atual já vem escolhida). */
   const [confirmandoAcao, setConfirmandoAcao] = useState<{
     /** Nulo = o cliente ainda não tem negócio aberto: ele nasce ao confirmar. */
@@ -396,6 +413,7 @@ export function ClientesCRM({
   } | null>(null);
   /** Lista única: a ficha aberta (o cliente, o negócio e a aba em que ela começa). */
   const [ficha, setFicha] = useState<{
+    fila?: PassoDaFila[];
     contactId: string;
     negocioId: string | null;
     aba: AbaDaFicha;
@@ -701,8 +719,14 @@ export function ClientesCRM({
     return { pago, comprometido, aReceber: Math.max(0, comprometido - pago), interesse };
   };
   function abrirFicha(l: Linha, negocioId: string | null = null, aba: AbaDaFicha = "atendimento") {
-    setFicha({ contactId: l.contact_id, negocioId, aba });
+    setFicha({ contactId: l.contact_id, negocioId, aba, fila: filaDaTela() });
   }
+  /** Os leads na ordem em que estão na tela: é por ela que a ficha anda para o próximo. */
+  const filaDaTela = (): PassoDaFila[] =>
+    (grupos ? grupos.flatMap((g) => g.linhas) : resultado.linhas).map((l) => ({
+      contactId: l.contact_id,
+      negocioId: l.participacao?.lead_id ?? null,
+    }));
   /** Abre a oportunidade (ou a ficha, na lista única). */
   async function abrirVenda(l: Linha, vendaId: string) {
     if (ehUnica) {
@@ -739,6 +763,8 @@ export function ClientesCRM({
       showApiError(e);
     }
   }
+  /** Negócios mudando de etapa agora: o botão de avançar espera a gravação de um para o outro. */
+  const [avancando, setAvancando] = useState<ReadonlySet<string>>(new Set());
   async function moverEtapa(p: ParticipacaoDoCliente, etapaId: string) {
     try {
       await apiClient.post(`/api/v1/leads/${p.lead_id}/move`, {
@@ -746,10 +772,10 @@ export function ClientesCRM({
         position_in_stage: new Date().getTime(),
         expected_updated_at: p.atualizado_em,
       });
-      await queryClient.invalidateQueries({ queryKey: ["clientes"] });
     } catch (e) {
       showApiError(e);
     }
+    await queryClient.invalidateQueries({ queryKey: ["clientes"] });
   }
 
   /** Os negócios que a linha mostra: o do funil escolhido, ou um por funil em "Todos". */
@@ -957,7 +983,7 @@ export function ClientesCRM({
   /** Etapa de quem está em andamento (nem ganho, nem perda, nem desqualificado). */
   const emAndamento = (id: string) => {
     const e = etapasPorId.get(id);
-    return Boolean(e) && !e!.is_won && !e!.is_lost && e!.qualification !== "disqualified";
+    return e !== undefined && etapaEmAndamento(e);
   };
   /** Muda a etapa de uma oportunidade (tabela ou quadro) respeitando perda, desqualificação e ganho. */
   const escolherEtapa = (l: Linha, p: ParticipacaoDoCliente, id: string) => {
@@ -978,10 +1004,16 @@ export function ClientesCRM({
     }
     // Etapa de ganho: fecha como venda (o banco efetiva a venda e abre o pop-up).
     if (etapasPorId.get(id)?.is_won) {
-      void ganhar(l, p);
-      return;
+      return ganhar(l, p);
     }
-    void moverEtapa(p, id);
+    return moverEtapa(p, id);
+  };
+  /** O botão de avançar: a próxima etapa do funil, já aparecendo na linha enquanto grava. */
+  const avancarEtapa = async (l: Linha, p: ParticipacaoDoCliente, id: string) => {
+    setAvancando((s) => new Set(s).add(p.lead_id));
+    if (emAndamento(id)) otimistaNegocio(l.contact_id, p.lead_id, (x) => ({ ...x, etapa_id: id }));
+    await escolherEtapa(l, p, id);
+    setAvancando((s) => new Set([...s].filter((x) => x !== p.lead_id)));
   };
   const levarParaFunil = (p: ParticipacaoDoCliente, destinoId: string) => {
     const destino = funisPorId.get(destinoId)?.name ?? "";
@@ -1233,9 +1265,8 @@ export function ClientesCRM({
           lista.map((p) => {
             const atual = etapasPorId.get(p.etapa_id);
             const prefixo = lista.length > 1 ? `${funisPorId.get(p.funil_id)?.name ?? "—"} - ` : "";
-            return (
+            const seletor = (
               <SeletorDeOpcao
-                key={p.lead_id}
                 opcoes={etapasDoFunil(p.funil_id)}
                 valorId={atual?.id}
                 podeEditar={podeEditar}
@@ -1249,6 +1280,29 @@ export function ClientesCRM({
                   {`${prefixo}${atual?.name ?? "—"}`}
                 </Etiqueta>
               </SeletorDeOpcao>
+            );
+            const seguinte =
+              podeEditar && p.status === "open"
+                ? proximaEtapa(dados?.etapas ?? [], p.etapa_id)
+                : null;
+            if (!seguinte) return <Fragment key={p.lead_id}>{seletor}</Fragment>;
+            return (
+              <div key={p.lead_id} className="flex min-w-0 items-center gap-1 pr-1">
+                <div className="min-w-0">{seletor}</div>
+                <button
+                  type="button"
+                  disabled={avancando.has(p.lead_id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void avancarEtapa(l, p, seguinte.id);
+                  }}
+                  aria-label={`${t("Avançar para")} ${seguinte.name}`}
+                  title={`${t("Avançar para")} ${seguinte.name}`}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg border bg-card text-primary hover:bg-primary/10 disabled:opacity-40 max-md:size-11"
+                >
+                  <ArrowRight size={14} weight="bold" aria-hidden />
+                </button>
+              </div>
             );
           }),
         );
@@ -1491,6 +1545,8 @@ export function ClientesCRM({
             contactId={l.contact_id}
             aberta={p.status === "open"}
             podeEditar={podeEditar}
+            resultados={resultadosDaLigacao}
+            etapas={etapasDoFunil(p.funil_id)}
             aoPerder={() => setPerdendo({ leadId: p.lead_id, funilId: p.funil_id })}
           />
         );
@@ -3081,6 +3137,100 @@ export function ClientesCRM({
   const colunasComTotal = colunasDaVisao.map((c) => ({ ...c, total: totalDe[c.id] }));
   const resolvidas = resolverColunas(colunasComTotal, preferencias);
   const mostradas = resolvidas.filter((c) => c.visivel);
+  /** Clicar no título da coluna abre tudo o que se faz com ela. */
+  const menuDaColuna = (c: ColunaDoMotor<Linha>, titulo: React.ReactNode) => {
+    const campo = camposDaBarra.find((x) => x.id === c.id);
+    const consultaAtual = {
+      filtros: preferencias.filtros,
+      ordenacao: preferencias.ordenacao,
+      agrupar: preferencias.agrupar,
+      agruparPor: preferencias.agruparPor,
+      ordemDosGrupos: preferencias.ordemDosGrupos,
+    };
+    const primeira = preferencias.ordenacao?.[0];
+    const agrupada = preferencias.agrupar === c.id;
+    const lugar = mostradas.findIndex((x) => x.id === c.id);
+    const irParaOLugarDe = (vizinha: (typeof mostradas)[number] | undefined) =>
+      c.fixa || !vizinha || vizinha.fixa
+        ? undefined
+        : () =>
+            atualizar((p) => ({
+              ...p,
+              ordem: moverColuna(
+                resolvidas.filter((x) => !x.fixa).map((x) => x.id),
+                c.id,
+                vizinha.id,
+              ),
+            }));
+    return (
+      <MenuDaColuna
+        titulo={titulo}
+        ordenacao={
+          campo
+            ? {
+                atual: primeira?.campo === c.id ? primeira.direcao : null,
+                aoEscolher: (direcao) =>
+                  mudarConsulta({
+                    ...consultaAtual,
+                    ordenacao: direcao ? [{ campo: c.id, direcao }] : undefined,
+                  }),
+              }
+            : undefined
+        }
+        aoFiltrar={
+          campo
+            ? () => {
+                // Já há um filtro desta coluna: abre o painel para mexer nele.
+                if (!preferencias.filtros?.some((f) => f.campo === c.id)) {
+                  mudarConsulta({
+                    ...consultaAtual,
+                    filtros: [
+                      ...(preferencias.filtros ?? []),
+                      { campo: c.id, operador: OPERADORES_DO_TIPO[campo.tipo][0]! },
+                    ],
+                  });
+                }
+                setFiltrando(true);
+              }
+            : undefined
+        }
+        agrupamento={
+          campo && TIPOS_AGRUPAVEIS.includes(campo.tipo)
+            ? {
+                ativo: agrupada,
+                aoAlternar: () =>
+                  mudarConsulta({
+                    ...consultaAtual,
+                    agrupar: agrupada ? undefined : c.id,
+                    agruparPor: undefined,
+                    ordemDosGrupos: undefined,
+                  }),
+              }
+            : undefined
+        }
+        aoMover={{
+          esquerda: irParaOLugarDe(mostradas[lugar - 1]),
+          direita: irParaOLugarDe(mostradas[lugar + 1]),
+        }}
+        aoLarguraPadrao={
+          preferencias.larguras?.[c.id]
+            ? () =>
+                atualizar((p) => ({
+                  ...p,
+                  larguras: Object.fromEntries(
+                    Object.entries(p.larguras ?? {}).filter(([id]) => id !== c.id),
+                  ),
+                }))
+            : undefined
+        }
+        aoOcultar={
+          c.fixa || c.semOcultar
+            ? undefined
+            : () => atualizar((p) => alternarVisibilidade(p, resolvidas, c.id))
+        }
+      />
+    );
+  };
 
   const termo = semAcento(busca);
   const buscadas = termo
@@ -3643,6 +3793,19 @@ export function ClientesCRM({
     const qs = p.toString();
     router.replace(qs ? `${caminho}?${qs}` : caminho, { scroll: false });
   }
+  // A fila é a de quando a ficha abriu: mudar o status tira o lead do filtro, mas não perde o lugar.
+  const naLista = new Set(dados?.clientes.map((c) => c.contact_id));
+  const fila = fichaDaTela
+    ? (ficha?.fila ?? filaDaTela()).filter((x) => naLista.has(x.contactId))
+    : [];
+  const lugarNaFila = fichaDaTela
+    ? Math.max(
+        fila.findIndex(
+          (x) => x.contactId === fichaDaTela.contactId && x.negocioId === fichaDaTela.negocioId,
+        ),
+        fila.findIndex((x) => x.contactId === fichaDaTela.contactId),
+      )
+    : -1;
   const fichaDoCliente = fichaDaTela
     ? (dados?.clientes.find((c) => c.contact_id === fichaDaTela.contactId) ?? null)
     : null;
@@ -4023,6 +4186,7 @@ export function ClientesCRM({
             ),
           ]}
           nomeDaCampanha={(id) => campanhasPorId.get(id) ?? ""}
+          etapas={(dados?.etapas ?? []).filter(etapaEmAndamento)}
           aoSalvar={(c) => {
             setConfigDaProspeccao(c);
             salvarConfigDaProspeccao(c);
@@ -4079,7 +4243,21 @@ export function ClientesCRM({
 
       {fichaDoCliente && fichaDaTela ? (
         <FichaUnica
-          key={`${fichaDaTela.contactId}:${leadDoLink ?? ""}`}
+          key={`${fichaDaTela.contactId}:${fichaDaTela.negocioId ?? ""}`}
+          navegacao={
+            lugarNaFila >= 0 && fila.length > 1
+              ? {
+                  posicao: lugarNaFila + 1,
+                  total: fila.length,
+                  aoIr: (passo, aba) => {
+                    const destino = fila[lugarNaFila + passo];
+                    if (destino) setFicha({ ...destino, aba, fila });
+                  },
+                }
+              : undefined
+          }
+          resultadosDaLigacao={resultadosDaLigacao}
+          etapasDoFunil={etapasDoFunil}
           cliente={fichaDoCliente}
           negocioInicial={fichaDaTela.negocioId}
           abaInicial={fichaDaTela.aba}
@@ -4288,6 +4466,7 @@ export function ClientesCRM({
                         ordemDosGrupos: preferencias.ordemDosGrupos,
                       }}
                       aoMudar={mudarConsulta}
+                      painelDeFiltro={{ aberto: filtrando, aoMudar: setFiltrando }}
                     />
                   </>
                 )
@@ -4347,17 +4526,8 @@ export function ClientesCRM({
               ) : (
                 <TabelaDoMotor
                   planilha
-                  aoOrdenarPor={(coluna) =>
-                    mudarConsulta({
-                      filtros: preferencias.filtros,
-                      ordenacao: proximaOrdenacao(preferencias.ordenacao, coluna),
-                      agrupar: preferencias.agrupar,
-                      agruparPor: preferencias.agruparPor,
-                      ordemDosGrupos: preferencias.ordemDosGrupos,
-                    })
-                  }
+                  menuDaColuna={menuDaColuna}
                   ordenacao={preferencias.ordenacao}
-                  colunasOrdenaveis={new Set(camposDaBarra.map((c) => c.id))}
                   linhas={resultado.linhas}
                   idDe={(l) => l.chave}
                   colunas={mostradas}

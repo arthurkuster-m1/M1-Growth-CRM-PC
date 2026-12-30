@@ -8,20 +8,25 @@ import { CampoDeData } from "@/components/motor/CalendarioDePeriodo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
 import { aplicarResultadoRapido } from "@/lib/leads/aplicar-resultado-rapido";
-import { RESULTADOS_RAPIDOS, somarDiasUteis } from "@/lib/leads/resultados-rapidos";
+import type { ResultadoDaProspeccao } from "@/lib/leads/config-de-prospeccao";
+import { etapaDoResultado } from "@/lib/leads/proxima-etapa";
+import { somarDiasUteis } from "@/lib/leads/resultados-rapidos";
 import { cn } from "@/lib/utils";
 
 const hojeIso = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 
 /**
  * O RESULTADO RÁPIDO da ligação: um clique registra a ação na linha do tempo da oportunidade e já
- * deixa o próximo passo marcado (ex.: "Não atendeu" → tentar de novo em 1 dia útil).
+ * deixa o próximo passo marcado (ex.: "Não atendeu" → tentar de novo em 1 dia útil). São os botões
+ * de "Configurar a prospecção", com a mesma tag e o mesmo status que cada um muda.
  */
 export function ResultadoRapidoDaLigacao({
   leadId,
   contactId,
   aberta,
   podeEditar,
+  resultados,
+  etapas,
   aoPerder,
   aoFeito,
 }: {
@@ -29,26 +34,47 @@ export function ResultadoRapidoDaLigacao({
   contactId: string;
   aberta: boolean;
   podeEditar: boolean;
+  resultados: readonly ResultadoDaProspeccao[];
+  /** As etapas do funil deste negócio. */
+  etapas: ReadonlyArray<{ id: string; rotulo: string }>;
   /** "Sem interesse": abre o motivo da perda. */
   aoPerder: () => void;
   aoFeito?: () => void;
 }) {
   const t = useT();
   const qc = useQueryClient();
-  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
   const [dataDoRetorno, setDataDoRetorno] = useState(somarDiasUteis(hojeIso(), 1));
-  const [retornoAberto, setRetornoAberto] = useState(false);
+  const [retornoAberto, setRetornoAberto] = useState<string | null>(null);
 
-  async function aplicar(id: string, resultado: string, proximo?: { texto: string; em: string }) {
-    setOcupado(id);
+  async function aplicar(r: ResultadoDaProspeccao, em?: string) {
+    setOcupado(true);
     try {
-      await aplicarResultadoRapido({ leadId, contactId, resultado, proximo });
+      const etapa = r.perde
+        ? null
+        : etapaDoResultado(
+            r.etapa,
+            etapas.map((e) => ({ id: e.id, nome: e.rotulo })),
+          );
+      const proximo = r.proximo?.trim();
+      await aplicarResultadoRapido({
+        leadId,
+        contactId,
+        resultado: r.resultado?.trim() || r.rotulo,
+        meio: r.meio,
+        tag: r.tag,
+        etapa: etapa ? { id: etapa.id, podeVoltar: r.podeVoltar } : undefined,
+        proximo: proximo
+          ? { texto: t(proximo), em: em ?? somarDiasUteis(hojeIso(), r.diasUteis ?? 0) }
+          : undefined,
+      });
       await qc.invalidateQueries({ queryKey: ["clientes"] });
       aoFeito?.();
+      if (r.perde) aoPerder();
     } catch (e) {
       showApiError(e);
     } finally {
-      setOcupado(null);
+      setOcupado(false);
     }
   }
 
@@ -60,13 +86,23 @@ export function ResultadoRapidoDaLigacao({
     "h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-secondary disabled:opacity-50";
 
   return (
-    <div className="flex flex-wrap items-center gap-1 px-1.5 py-1" role="group" aria-label={t("Resultado da ligação")}>
-      {RESULTADOS_RAPIDOS.map((r) => {
-        if ("pedeData" in r && r.pedeData) {
-          return (
-            <Popover key={r.id} open={retornoAberto} onOpenChange={setRetornoAberto}>
+    <div
+      className="flex flex-wrap items-center gap-1 px-1.5 py-1"
+      role="group"
+      aria-label={t("Resultado da ligação")}
+    >
+      {/* Marcar reunião abre a agenda: tem botão próprio na ficha e no modo prospecção. */}
+      {resultados
+        .filter((r) => !r.agenda)
+        .map((r) =>
+          r.pedeData ? (
+            <Popover
+              key={r.id}
+              open={retornoAberto === r.id}
+              onOpenChange={(a) => setRetornoAberto(a ? r.id : null)}
+            >
               <PopoverTrigger asChild>
-                <button type="button" disabled={!podeEditar || ocupado !== null} className={botao}>
+                <button type="button" disabled={!podeEditar || ocupado} className={botao}>
                   {t(r.rotulo)}
                 </button>
               </PopoverTrigger>
@@ -81,10 +117,10 @@ export function ResultadoRapidoDaLigacao({
                 />
                 <button
                   type="button"
-                  disabled={ocupado !== null || !dataDoRetorno}
+                  disabled={ocupado || !dataDoRetorno}
                   onClick={() => {
-                    setRetornoAberto(false);
-                    void aplicar(r.id, r.resultado, { texto: t(r.proximo), em: dataDoRetorno });
+                    setRetornoAberto(null);
+                    void aplicar(r, dataDoRetorno);
                   }}
                   className="h-8 w-full rounded-lg bg-primary text-xs font-medium text-primary-foreground disabled:opacity-50"
                 >
@@ -92,32 +128,19 @@ export function ResultadoRapidoDaLigacao({
                 </button>
               </PopoverContent>
             </Popover>
-          );
-        }
-        return (
-          <button
-            key={r.id}
-            type="button"
-            disabled={!podeEditar || ocupado !== null}
-            title={"proximo" in r ? t(r.proximo) : undefined}
-            className={cn(botao, "perde" in r && r.perde && "text-error-fg")}
-            onClick={() => {
-              if ("perde" in r && r.perde) {
-                void aplicar(r.id, r.resultado).then(aoPerder);
-                return;
-              }
-              if (!("proximo" in r)) return;
-              const dias = "diasUteis" in r ? r.diasUteis : 0;
-              void aplicar(r.id, r.resultado, {
-                texto: t(r.proximo),
-                em: somarDiasUteis(hojeIso(), dias),
-              });
-            }}
-          >
-            {t(r.rotulo)}
-          </button>
-        );
-      })}
+          ) : (
+            <button
+              key={r.id}
+              type="button"
+              disabled={!podeEditar || ocupado}
+              title={r.proximo ? t(r.proximo) : undefined}
+              className={cn(botao, r.perde && "text-error-fg")}
+              onClick={() => void aplicar(r)}
+            >
+              {t(r.rotulo)}
+            </button>
+          ),
+        )}
     </div>
   );
 }

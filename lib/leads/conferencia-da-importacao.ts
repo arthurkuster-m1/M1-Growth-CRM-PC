@@ -16,6 +16,8 @@ export interface SituacaoDaLinha {
   destino?: string | null;
   lpNova?: string | null;
   campanhaNova?: string | null;
+  /** Ao ATUALIZAR: quantas informações mudam. Ausente = a linha não acha ninguém e fica de fora. */
+  mudancas?: number;
 }
 
 export interface ConferenciaDaImportacao {
@@ -67,4 +69,15 @@ export function resumirConferencia(linhas: SituacaoDaLinha[]): ResumoDaConferenc
     .map(([destino, quantidade]) => ({ destino, quantidade }))
     .sort((a, b) => b.quantidade - a.quantidade);
   return r;
+}
+
+/** O resumo de uma ATUALIZAÇÃO: quem muda, quem já estava igual e quem não foi encontrado. */
+export function resumirAtualizacao(linhas: SituacaoDaLinha[]) {
+  const validas = linhas.filter((l) => l.tom !== "ign" && l.tom !== "erro");
+  return {
+    mudam: validas.filter((l) => (l.mudancas ?? 0) > 0).length,
+    iguais: validas.filter((l) => l.mudancas === 0).length,
+    deFora: validas.filter((l) => l.mudancas === undefined).length,
+    comErro: linhas.filter((l) => l.tom === "erro").length,
+  };
 }

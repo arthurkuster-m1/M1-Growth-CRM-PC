@@ -35,7 +35,9 @@ import {
   resultadosAtivosDaConfig,
   type ResultadoDaProspeccao,
 } from "@/lib/leads/config-de-prospeccao";
+import { etapaDoResultado } from "@/lib/leads/proxima-etapa";
 import { somarDiasUteis } from "@/lib/leads/resultados-rapidos";
+import { ATALHO_ANTERIOR, ATALHO_PROXIMO, direcaoDoAtalho } from "@/lib/ui/atalho-de-navegacao";
 import {
   ArrowLeft,
   ArrowRight,
@@ -88,7 +90,7 @@ const MEIO_DO_TIPO = {
  * No alto, sempre: status, telefone, e-mail e o comentário de uma linha. Embaixo, fixa, a barra
  * verde de Voltar e Avançar.
  *
- * Atalhos: 1–9 resultado · → ou N próximo · ← ou P anterior.
+ * Atalhos: 1–9 e 0 (o décimo) resultado · Alt+J, → ou N próximo · Alt+K, ← ou P anterior.
  */
 export function ModoProspeccao({
   itens: itensDaLista,
@@ -187,12 +189,20 @@ export function ModoProspeccao({
     try {
       const comPasso = Boolean(r.proximo);
       const dias = r.diasUteis ?? 0;
-      await aplicarResultadoRapido({
+      const etapa = r.perde
+        ? null
+        : etapaDoResultado(
+            r.etapa,
+            etapasDe(item.funilId).map((e) => ({ id: e.id, nome: e.rotulo })),
+          );
+      const { etapaId } = await aplicarResultadoRapido({
         leadId: item.leadId,
         contactId: item.contactId,
         resultado: r.resultado?.trim() || r.rotulo,
         comentario,
-        meio: config.tipo === "outro" ? "ligacao" : config.tipo,
+        meio: r.meio ?? (config.tipo === "outro" ? "ligacao" : config.tipo),
+        tag: r.tag,
+        etapa: etapa ? { id: etapa.id, podeVoltar: r.podeVoltar } : undefined,
         abordagemId: passoDaCadencia?.abordagem?.id ?? abordagem?.id,
         proximo: comPasso
           ? { texto: t(r.proximo ?? ""), em: dataEscolhida ?? somarDiasUteis(hojeIso(), dias) }
@@ -200,6 +210,7 @@ export function ModoProspeccao({
       });
       await qc.invalidateQueries({ queryKey: ["clientes"] });
       setRegistrado((m) => ({ ...m, [item.chave]: t(r.rotulo) }));
+      if (etapaId) setSalvos((o) => ({ ...o, [item.chave]: { ...o[item.chave], etapaId } }));
       if (comPasso) {
         // A cadência marcou o próximo passo: já aparece no campo, para ajustar se preciso.
         const texto = t(r.proximo ?? "");
@@ -248,6 +259,18 @@ export function ModoProspeccao({
   useEffect(() => {
     const aoTecla = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
+      const direcao = direcaoDoAtalho(e);
+      if (direcao !== 0) {
+        e.preventDefault();
+        if (pedindo || agendando || confirmando !== null || ocupado) return;
+        // Sair do campo grava o que foi digitado NESTE lead, antes de trocar para o outro.
+        if (alvo?.closest("input, textarea")) alvo.blur();
+        if (alvo === campoDoPasso.current && passo.trim() !== (item?.proximaAcao ?? "").trim())
+          return;
+        if (direcao === 1) proximo();
+        else anterior();
+        return;
+      }
       if (
         alvo?.closest(
           "input, textarea, select, [contenteditable='true'], [role='dialog'] [role='dialog']",
@@ -256,7 +279,7 @@ export function ModoProspeccao({
         return;
       if (pedindo || agendando || confirmando !== null) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const n = Number(e.key);
+      const n = e.key === "0" ? 10 : Number(e.key);
       if (n >= 1 && n <= resultadosAtivos.length) {
         e.preventDefault();
         iniciarRef.current(resultadosAtivos[n - 1]!);
@@ -570,6 +593,7 @@ export function ModoProspeccao({
                     key={r.id}
                     type="button"
                     disabled={ocupado}
+                    title={r.tag ? `${t("Soma a tag")} ${r.tag}` : undefined}
                     onClick={() => iniciar(r)}
                     className={cn(
                       botao,
@@ -579,7 +603,7 @@ export function ModoProspeccao({
                     )}
                   >
                     <kbd className="mr-1.5 rounded-md border px-1 text-[10px] text-muted-foreground">
-                      {i + 1}
+                      {i === 9 ? 0 : i + 1}
                     </kbd>
                     {r.agenda ? <CalendarPlus size={16} aria-hidden className="mr-1.5" /> : null}
                     {t(r.rotulo)}
@@ -644,11 +668,24 @@ export function ModoProspeccao({
             data-testid="barra-da-prospeccao"
             className="grid shrink-0 grid-cols-2 gap-2 border-t bg-card p-3 sm:gap-3 sm:px-5"
           >
-            <button type="button" onClick={anterior} disabled={idx === 0} className={verde}>
+            <button
+              type="button"
+              onClick={anterior}
+              disabled={idx === 0}
+              title={ATALHO_ANTERIOR}
+              aria-keyshortcuts={ATALHO_ANTERIOR}
+              className={verde}
+            >
               <ArrowLeft size={18} weight="bold" aria-hidden />
               {t("Voltar")}
             </button>
-            <button type="button" onClick={ultimo ? aoFechar : proximo} className={verde}>
+            <button
+              type="button"
+              onClick={ultimo ? aoFechar : proximo}
+              title={ultimo ? undefined : ATALHO_PROXIMO}
+              aria-keyshortcuts={ATALHO_PROXIMO}
+              className={verde}
+            >
               {ultimo ? t("Concluir") : t("Avançar")}
               {ultimo ? (
                 <Check size={18} weight="bold" aria-hidden />

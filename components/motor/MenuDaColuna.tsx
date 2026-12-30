@@ -15,6 +15,8 @@ interface Props {
   /** O nome do tipo ("Texto", "Seleção"…), só para informar. */
   tipo?: string;
   aoOcultar?: () => void;
+  /** Leva a coluna uma casa para o lado (o mesmo que arrastar o título). */
+  aoMover?: { esquerda?: () => void; direita?: () => void };
   aoLarguraPadrao?: () => void;
   aoApagar?: () => void;
   /**
@@ -73,6 +75,7 @@ export function MenuDaColuna({
   nome,
   tipo,
   aoOcultar,
+  aoMover,
   aoLarguraPadrao,
   aoApagar,
   ordenacao,
@@ -98,6 +101,7 @@ export function MenuDaColuna({
     renderizarEditor ||
     aoLarguraPadrao ||
     aoOcultar ||
+    aoMover ||
     aoApagar,
   );
   if (!nome && !temAcoes) return <>{titulo}</>;
@@ -184,6 +188,12 @@ export function MenuDaColuna({
             ) : null}
             {renderizarEditor ? (
               <Item onClick={() => setEditando(true)}>{t("Editar opções")}</Item>
+            ) : null}
+            {aoMover?.esquerda ? (
+              <Item onClick={fechando(aoMover.esquerda)}>{t("Mover para a esquerda")}</Item>
+            ) : null}
+            {aoMover?.direita ? (
+              <Item onClick={fechando(aoMover.direita)}>{t("Mover para a direita")}</Item>
             ) : null}
             {aoLarguraPadrao ? (
               <Item onClick={fechando(aoLarguraPadrao)}>{t("Largura padrão")}</Item>

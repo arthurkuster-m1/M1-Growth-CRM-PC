@@ -84,13 +84,6 @@ export function nomeComTelefone(p: PessoaDoAviso): string {
   return `${p.nome} · ${p.telefone}`;
 }
 
-function juntar(...partes: Array<string | null | undefined>): string {
-  return partes
-    .map((p) => (p ?? "").trim())
-    .filter(Boolean)
-    .join(" · ");
-}
-
 function acoesDoLead(input: {
   conversaId: string | null;
   leadId: string | null;
@@ -136,7 +129,7 @@ export function avisoDeMensagem(input: {
   if (input.leadId) acoes.push({ rotulo: "Abrir no CRM", href: LINKS.lead(input.leadId) });
   return fechar({
     categoria: "mensagem",
-    titulo: input.leadNovo ? `Novo lead: ${nomeComTelefone(input.pessoa)}` : input.pessoa.nome,
+    titulo: input.leadNovo ? `Novo lead: ${input.pessoa.nome}` : input.pessoa.nome,
     corpo: texto,
     acoes,
     tag: `conversa:${input.conversaId}`,
@@ -172,22 +165,21 @@ export interface LeadDoAviso {
   funil: string | null;
   etapa: string | null;
   origem: string | null;
+  campanha?: string | null;
+  criativo?: string | null;
 }
 
-function ondeEsta(l: LeadDoAviso): string {
-  if (l.funil && l.etapa) return `${l.funil} › ${l.etapa}`;
-  return l.funil ?? l.etapa ?? "";
+/** De onde o lead veio, para bater o olho: "Campanha - Criativo". Sem campanha, a origem ou o funil. */
+function deOndeVeio(l: LeadDoAviso): string {
+  if (l.campanha) return l.criativo ? `${l.campanha} - ${l.criativo}` : l.campanha;
+  return l.origem ?? l.funil ?? "";
 }
 
 export function avisoDeLeadNovo(l: LeadDoAviso): AvisoPessoal {
   return fechar({
     categoria: "lead_novo",
     titulo: `Novo lead: ${l.pessoa.nome}`,
-    corpo: juntar(
-      l.pessoa.telefone !== l.pessoa.nome ? l.pessoa.telefone : "",
-      ondeEsta(l),
-      l.origem ? `Origem: ${l.origem}` : "",
-    ),
+    corpo: deOndeVeio(l),
     acoes: acoesDoLead(l),
     // Mesma marca da conversa quando há uma: o "novo lead" e a primeira mensagem não viram dois.
     tag: l.conversaId ? `conversa:${l.conversaId}` : `lead:${l.leadId}`,
@@ -198,7 +190,7 @@ export function avisoDeLeadAtribuido(l: LeadDoAviso): AvisoPessoal {
   return fechar({
     categoria: "lead_atribuido",
     titulo: `Lead atribuído a você: ${l.pessoa.nome}`,
-    corpo: juntar(l.pessoa.telefone !== l.pessoa.nome ? l.pessoa.telefone : "", ondeEsta(l)),
+    corpo: deOndeVeio(l),
     acoes: acoesDoLead(l),
     tag: `lead:${l.leadId}`,
   });

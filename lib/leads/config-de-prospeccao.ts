@@ -3,6 +3,7 @@ import {
   RESULTADOS_RAPIDOS,
   type CriteriosDaFila,
 } from "@/lib/leads/resultados-rapidos";
+import type { EtapaDoResultado } from "@/lib/leads/proxima-etapa";
 
 /**
  * A CONFIGURAÇÃO da prospecção (fila "Ligar hoje" e modo prospecção). Fica guardada neste
@@ -47,6 +48,69 @@ export interface ResultadoDaProspeccao {
   perde?: boolean;
   /** Abre a Agenda para marcar com o cliente; o resultado só se registra depois de marcado. */
   agenda?: boolean;
+  /** O status (etapa do funil) para onde o lead vai. */
+  etapa?: EtapaDoResultado;
+  /** Deixa o resultado trazer o lead de volta para uma etapa anterior (de fábrica, só avança). */
+  podeVoltar?: boolean;
+  /** Tag somada ao cliente, com contagem: "Não atendeu", "Não atendeu: 2x"… */
+  tag?: string;
+  /** Por onde foi, quando não é o meio do tipo de prospecção (ex.: mensagem depois da ligação). */
+  meio?: "whatsapp";
+}
+
+const EM_CONTATO: EtapaDoResultado = { ids: [], nomes: ["Em contato", "Contatado", "Abordagem"] };
+const CONVERSANDO: EtapaDoResultado = { ids: [], nomes: ["Em contato", "Contatado", "Contato"] };
+const QUALIFICADO: EtapaDoResultado = {
+  ids: [],
+  nomes: ["Qualificado", "Lead qualificado", "MQL", "Contato com decisor"],
+};
+
+/** O que os resultados de fábrica mudam no lead sozinhos (a pessoa troca na configuração). */
+const AUTOMACOES_DE_FABRICA: Record<string, Partial<ResultadoDaProspeccao>> = {
+  nao_atendeu: { tag: "Não atendeu", etapa: EM_CONTATO },
+  caixa_postal: { tag: "Caixa postal", etapa: EM_CONTATO },
+  sem_resposta: { tag: "Sem resposta", etapa: EM_CONTATO },
+  dm_enviada: { tag: "Mensagem enviada", etapa: EM_CONTATO },
+  mensagem_enviada: { tag: "Mensagem enviada", etapa: EM_CONTATO },
+  conversa: { etapa: CONVERSANDO },
+  decisor: { etapa: QUALIFICADO },
+  qualificado: { etapa: QUALIFICADO },
+};
+const comAutomacao = (r: ResultadoDaProspeccao): ResultadoDaProspeccao => ({
+  ...AUTOMACOES_DE_FABRICA[r.id],
+  ...r,
+});
+
+/** "Mensagem enviada" e "Lead qualificado", para o tipo que ainda não os tem. */
+function comMensagemEQualificado(
+  lista: readonly ResultadoDaProspeccao[],
+  tipo: TipoDeProspeccao,
+): ResultadoDaProspeccao[] {
+  const nova = [...lista];
+  const porLigacao = tipo === "ligacao" || tipo === "outro";
+  if (!nova.some((r) => r.id === "mensagem_enviada" || r.id === "dm_enviada")) {
+    const i = nova.findIndex((r) => r.id === "numero_errado" || r.id === "sem_whatsapp");
+    nova.splice(i >= 0 ? i : nova.length, 0, {
+      id: "mensagem_enviada",
+      rotulo: "Mensagem enviada",
+      ativo: true,
+      proximo: "Ver se respondeu a mensagem",
+      diasUteis: 1,
+      ...(porLigacao ? { meio: "whatsapp" as const } : {}),
+    });
+  }
+  if (!nova.some((r) => r.id === "qualificado")) {
+    const i = nova.findIndex((r) => r.id === "conversa");
+    nova.splice(i >= 0 ? i : nova.length, 0, {
+      id: "qualificado",
+      rotulo: "Lead qualificado",
+      ativo: true,
+      resultado: `${porLigacao ? "Atendeu" : "Respondeu"} — lead qualificado`,
+      proximo: "Marcar a reunião",
+      diasUteis: 1,
+    });
+  }
+  return nova;
 }
 
 /** O botão "Fazer agendamento", igual em todos os tipos de prospecção. */
@@ -90,7 +154,9 @@ const tudo = <K extends string>(chaves: readonly K[], v: boolean) =>
   Object.fromEntries(chaves.map((k) => [k, v])) as Record<K, boolean>;
 
 /** As propriedades que fazem sentido para cada tipo de prospecção. */
-export function propriedadesDoTipo(tipo: TipoDeProspeccao): Record<PropriedadeDaProspeccao, boolean> {
+export function propriedadesDoTipo(
+  tipo: TipoDeProspeccao,
+): Record<PropriedadeDaProspeccao, boolean> {
   const base = {
     ...tudo(PROPRIEDADES_DA_PROSPECCAO, false),
     ficha: true,
@@ -98,7 +164,8 @@ export function propriedadesDoTipo(tipo: TipoDeProspeccao): Record<PropriedadeDa
     proximaAcao: true,
     comentarios: true,
   };
-  if (tipo === "ligacao") return { ...base, telefone: true, ligar: true, inbox: true, melhorHorario: true };
+  if (tipo === "ligacao")
+    return { ...base, telefone: true, ligar: true, inbox: true, melhorHorario: true };
   if (tipo === "whatsapp") return { ...base, telefone: true, whatsapp: true, inbox: true };
   if (tipo === "instagram") return { ...base, instagram: true, whatsapp: true };
   return { ...base, telefone: true, ligar: true, whatsapp: true, instagram: true, inbox: true };
@@ -109,27 +176,109 @@ const dosPadroes = (): ResultadoDaProspeccao[] =>
 
 /** Os resultados de partida de cada tipo (o usuário muda à vontade na configuração). */
 export function resultadosPadraoDoTipo(tipo: TipoDeProspeccao): ResultadoDaProspeccao[] {
-  return comAgendamento(semAgendamento(tipo), tipo);
+  return comMensagemEQualificado(comAgendamento(semAgendamento(tipo), tipo), tipo).map(
+    comAutomacao,
+  );
 }
 
 function semAgendamento(tipo: TipoDeProspeccao): ResultadoDaProspeccao[] {
   if (tipo === "whatsapp") {
     return [
-      { id: "sem_resposta", rotulo: "Sem resposta", ativo: true, proximo: "Chamar de novo no WhatsApp", diasUteis: 1 },
-      { id: "sem_whatsapp", rotulo: "Sem WhatsApp", ativo: true, proximo: "Conferir o telefone do lead", diasUteis: 0 },
-      { id: "decisor", rotulo: "Falou o decisor", ativo: true, resultado: "Respondeu — falou com o decisor", proximo: "Seguir o combinado na conversa", diasUteis: 1, exigeComentario: true },
-      { id: "conversa", rotulo: "Respondeu", ativo: true, resultado: "Respondeu — conversa positiva", proximo: "Seguir o combinado na conversa", diasUteis: 1, exigeComentario: true },
-      { id: "retornar", rotulo: "Pediu retorno", ativo: true, resultado: "Respondeu — pediu para retornar", proximo: "Retornar a conversa", pedeData: true, exigeComentario: true },
-      { id: "sem_interesse", rotulo: "Sem interesse", ativo: true, resultado: "Respondeu — sem interesse", perde: true, exigeComentario: true },
+      {
+        id: "sem_resposta",
+        rotulo: "Sem resposta",
+        ativo: true,
+        proximo: "Chamar de novo no WhatsApp",
+        diasUteis: 1,
+      },
+      {
+        id: "sem_whatsapp",
+        rotulo: "Sem WhatsApp",
+        ativo: true,
+        proximo: "Conferir o telefone do lead",
+        diasUteis: 0,
+      },
+      {
+        id: "decisor",
+        rotulo: "Falou o decisor",
+        ativo: true,
+        resultado: "Respondeu — falou com o decisor",
+        proximo: "Seguir o combinado na conversa",
+        diasUteis: 1,
+        exigeComentario: true,
+      },
+      {
+        id: "conversa",
+        rotulo: "Respondeu",
+        ativo: true,
+        resultado: "Respondeu — conversa positiva",
+        proximo: "Seguir o combinado na conversa",
+        diasUteis: 1,
+        exigeComentario: true,
+      },
+      {
+        id: "retornar",
+        rotulo: "Pediu retorno",
+        ativo: true,
+        resultado: "Respondeu — pediu para retornar",
+        proximo: "Retornar a conversa",
+        pedeData: true,
+        exigeComentario: true,
+      },
+      {
+        id: "sem_interesse",
+        rotulo: "Sem interesse",
+        ativo: true,
+        resultado: "Respondeu — sem interesse",
+        perde: true,
+        exigeComentario: true,
+      },
     ];
   }
   if (tipo === "instagram") {
     return [
-      { id: "dm_enviada", rotulo: "Mensagem enviada", ativo: true, proximo: "Ver se respondeu no Instagram", diasUteis: 2 },
-      { id: "decisor", rotulo: "Falou o decisor", ativo: true, resultado: "Respondeu — falou com o decisor", proximo: "Seguir o combinado na conversa", diasUteis: 1, exigeComentario: true },
-      { id: "conversa", rotulo: "Respondeu", ativo: true, resultado: "Respondeu — conversa positiva", proximo: "Seguir o combinado na conversa", diasUteis: 1, exigeComentario: true },
-      { id: "retornar", rotulo: "Pediu retorno", ativo: true, resultado: "Respondeu — pediu para retornar", proximo: "Retornar a conversa", pedeData: true, exigeComentario: true },
-      { id: "sem_interesse", rotulo: "Sem interesse", ativo: true, resultado: "Respondeu — sem interesse", perde: true, exigeComentario: true },
+      {
+        id: "dm_enviada",
+        rotulo: "Mensagem enviada",
+        ativo: true,
+        proximo: "Ver se respondeu no Instagram",
+        diasUteis: 2,
+      },
+      {
+        id: "decisor",
+        rotulo: "Falou o decisor",
+        ativo: true,
+        resultado: "Respondeu — falou com o decisor",
+        proximo: "Seguir o combinado na conversa",
+        diasUteis: 1,
+        exigeComentario: true,
+      },
+      {
+        id: "conversa",
+        rotulo: "Respondeu",
+        ativo: true,
+        resultado: "Respondeu — conversa positiva",
+        proximo: "Seguir o combinado na conversa",
+        diasUteis: 1,
+        exigeComentario: true,
+      },
+      {
+        id: "retornar",
+        rotulo: "Pediu retorno",
+        ativo: true,
+        resultado: "Respondeu — pediu para retornar",
+        proximo: "Retornar a conversa",
+        pedeData: true,
+        exigeComentario: true,
+      },
+      {
+        id: "sem_interesse",
+        rotulo: "Sem interesse",
+        ativo: true,
+        resultado: "Respondeu — sem interesse",
+        perde: true,
+        exigeComentario: true,
+      },
     ];
   }
   return dosPadroes();
@@ -157,8 +306,11 @@ export const CONFIG_PADRAO_DA_PROSPECCAO: ConfigDaProspeccao = {
 };
 
 const CHAVE = "m1.prospeccao.config.v1";
-/** 2 = já ganhou o "Fazer agendamento" (quem o apagou depois disso fica sem ele). */
-const VERSAO = 2;
+/**
+ * 2 = já ganhou o "Fazer agendamento"; 3 = já ganhou "Mensagem enviada", "Lead qualificado" e o que
+ * cada resultado muda sozinho (quem tirou algo depois disso fica sem ele).
+ */
+const VERSAO = 3;
 
 export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
   try {
@@ -173,17 +325,28 @@ export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
       const lista = guardados?.[tipo];
       if (Array.isArray(lista)) {
         resultadosPorTipo[tipo] = lista.filter(
-          (r): r is ResultadoDaProspeccao => Boolean(r) && typeof r.id === "string" && typeof r.rotulo === "string",
+          (r): r is ResultadoDaProspeccao =>
+            Boolean(r) && typeof r.id === "string" && typeof r.rotulo === "string",
         );
       } else if (antigo && (tipo === "ligacao" || tipo === "outro")) {
         // Versão anterior: só ligava e desligava os seis botões fixos.
-        resultadosPorTipo[tipo] = resultadosPorTipo[tipo].map((r) => ({ ...r, ativo: antigo[r.id] !== false }));
+        resultadosPorTipo[tipo] = resultadosPorTipo[tipo].map((r) => ({
+          ...r,
+          ativo: antigo[r.id] !== false,
+        }));
       }
     }
     // Quem já tinha a lista guardada ganha, uma vez só, o "Fazer agendamento".
-    if (((o as { versao?: number }).versao ?? 1) < VERSAO) {
+    const versao = (o as { versao?: number }).versao ?? 1;
+    if (versao < 2) {
       for (const tipo of TIPOS_DE_PROSPECCAO)
         resultadosPorTipo[tipo] = comAgendamento(resultadosPorTipo[tipo], tipo);
+    }
+    if (versao < 3) {
+      for (const tipo of TIPOS_DE_PROSPECCAO)
+        resultadosPorTipo[tipo] = comMensagemEQualificado(resultadosPorTipo[tipo], tipo).map(
+          comAutomacao,
+        );
     }
     // Quem já tinha a lista guardada ganha o botão do decisor (a Prospecção conta decisores).
     for (const tipo of TIPOS_DE_PROSPECCAO) {
@@ -199,7 +362,9 @@ export function carregarConfigDaProspeccao(): ConfigDaProspeccao {
     return {
       fila: { ...d.fila, ...(o.fila ?? {}) },
       quantidade: Number.isFinite(o.quantidade) ? Math.max(0, Number(o.quantidade)) : d.quantidade,
-      tipo: TIPOS_DE_PROSPECCAO.includes(o.tipo as TipoDeProspeccao) ? (o.tipo as TipoDeProspeccao) : d.tipo,
+      tipo: TIPOS_DE_PROSPECCAO.includes(o.tipo as TipoDeProspeccao)
+        ? (o.tipo as TipoDeProspeccao)
+        : d.tipo,
       abordagemId: typeof o.abordagemId === "string" ? o.abordagemId : d.abordagemId,
       propriedades: { ...d.propriedades, ...(o.propriedades ?? {}) },
       resultadosPorTipo,

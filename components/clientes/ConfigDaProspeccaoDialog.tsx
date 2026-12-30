@@ -16,6 +16,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { ArrowDown, ArrowUp, Plus, Trash } from "@/lib/ui/icons";
 import { apiClient } from "@/lib/api/client";
+import { nomeDaEtapaNormalizado } from "@/lib/leads/proxima-etapa";
 import {
   propriedadesDoTipo,
   PROPRIEDADES_DA_PROSPECCAO,
@@ -74,12 +75,15 @@ export function ConfigDaProspeccaoDialog({
   config,
   campanhaIds,
   nomeDaCampanha,
+  etapas,
   aoSalvar,
   aoFechar,
 }: {
   config: ConfigDaProspeccao;
   campanhaIds: readonly string[];
   nomeDaCampanha: (id: string) => string;
+  /** As etapas em andamento de todos os funis: para onde um resultado pode levar o lead. */
+  etapas: ReadonlyArray<{ id: string; name: string }>;
   aoSalvar: (c: ConfigDaProspeccao) => void;
   aoFechar: () => void;
 }) {
@@ -106,6 +110,26 @@ export function ConfigDaProspeccaoDialog({
     comentarios: t("Comentários"),
   };
 
+  // Etapas de mesmo nome em funis diferentes são uma opção só: vale a do funil do lead.
+  const etapasPorNome = new Map<string, { nome: string; ids: string[] }>();
+  for (const e of etapas) {
+    const chave = nomeDaEtapaNormalizado(e.name);
+    const grupo = etapasPorNome.get(chave) ?? { nome: e.name.trim(), ids: [] };
+    grupo.ids.push(e.id);
+    etapasPorNome.set(chave, grupo);
+  }
+  const opcoesDeStatus = [...etapasPorNome].map(([id, g]) => ({ id, rotulo: g.nome }));
+  /** O status escolhido no botão; vazio quando não há, ou quando nenhum funil tem mais a etapa. */
+  const statusDe = (r: ResultadoDaProspeccao) => {
+    if (!r.etapa) return "";
+    const { ids, nomes } = r.etapa;
+    return (
+      [...etapasPorNome].find(([, g]) => g.ids.some((id) => ids.includes(id)))?.[0] ??
+      nomes.map(nomeDaEtapaNormalizado).find((n) => etapasPorNome.has(n)) ??
+      ""
+    );
+  };
+
   const lista = c.resultadosPorTipo[c.tipo] ?? [];
   const setLista = (nova: ResultadoDaProspeccao[]) =>
     setC({ ...c, resultadosPorTipo: { ...c.resultadosPorTipo, [c.tipo]: nova } });
@@ -121,7 +145,10 @@ export function ConfigDaProspeccaoDialog({
 
   /** Um interruptor com o texto ao lado, no padrão das telas de configuração do app. */
   const caixa = (rotulo: string, valor: boolean, aoMudar: (v: boolean) => void) => (
-    <label key={rotulo} className="flex items-center justify-between gap-3 rounded-xl px-1 py-1 text-sm">
+    <label
+      key={rotulo}
+      className="flex items-center justify-between gap-3 rounded-xl px-1 py-1 text-sm"
+    >
       <span className="min-w-0">{rotulo}</span>
       <Switch checked={valor} onCheckedChange={aoMudar} aria-label={rotulo} />
     </label>
@@ -151,11 +178,13 @@ export function ConfigDaProspeccaoDialog({
             {t("Configurar a prospecção")}
           </DialogTitle>
           <DialogDescription className="text-sm">
-            {t("Vale só para você, neste navegador. O modo prospecção sempre abre a lista que está filtrada na tela.")}
+            {t(
+              "Vale só para você, neste navegador. O modo prospecção sempre abre a lista que está filtrada na tela.",
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overflow-x-hidden bg-background px-5 py-4">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-x-hidden overflow-y-auto bg-background px-5 py-4">
           {bloco(
             t("Ligar hoje — quem entra na fila"),
             "border-l-blue-500",
@@ -181,7 +210,10 @@ export function ConfigDaProspeccaoDialog({
                   onChange={(e) =>
                     setC({
                       ...c,
-                      fila: { ...c.fila, horasSemResposta: Math.max(1, Number(e.target.value) || 24) },
+                      fila: {
+                        ...c.fila,
+                        horasSemResposta: Math.max(1, Number(e.target.value) || 24),
+                      },
                     })
                   }
                   className={cn(entrada, "w-24 text-right tabular-nums")}
@@ -189,8 +221,10 @@ export function ConfigDaProspeccaoDialog({
                 />
                 {t("horas")}
               </label>
-              {caixa(t("Oportunidade aberta sem nenhuma próxima ação escrita"), c.fila.semProximaAcao, (v) =>
-                setC({ ...c, fila: { ...c.fila, semProximaAcao: v } }),
+              {caixa(
+                t("Oportunidade aberta sem nenhuma próxima ação escrita"),
+                c.fila.semProximaAcao,
+                (v) => setC({ ...c, fila: { ...c.fila, semProximaAcao: v } }),
               )}
             </div>,
           )}
@@ -208,7 +242,9 @@ export function ConfigDaProspeccaoDialog({
                     min={0}
                     max={500}
                     value={c.quantidade}
-                    onChange={(e) => setC({ ...c, quantidade: Math.max(0, Number(e.target.value) || 0) })}
+                    onChange={(e) =>
+                      setC({ ...c, quantidade: Math.max(0, Number(e.target.value) || 0) })
+                    }
                     className={cn(entrada, "tabular-nums")}
                   />
                 </label>
@@ -220,7 +256,11 @@ export function ConfigDaProspeccaoDialog({
                     opcoes={TIPOS_DE_PROSPECCAO.map((x) => ({ id: x, rotulo: rotuloDoTipo[x] }))}
                     // Trocar o tipo já ajusta as propriedades; depois dá para refinar uma a uma.
                     aoEscolher={(v) =>
-                      setC({ ...c, tipo: v as TipoDeProspeccao, propriedades: propriedadesDoTipo(v as TipoDeProspeccao) })
+                      setC({
+                        ...c,
+                        tipo: v as TipoDeProspeccao,
+                        propriedades: propriedadesDoTipo(v as TipoDeProspeccao),
+                      })
                     }
                     className="min-h-10 rounded-xl"
                   />
@@ -265,16 +305,21 @@ export function ConfigDaProspeccaoDialog({
           {bloco(
             t("Botões de resultado"),
             "border-l-orange-500",
-            t("Os atalhos 1, 2, 3… seguem a ordem dos botões ativos deste tipo de prospecção."),
+            t(
+              "Os atalhos 1, 2, 3… seguem a ordem dos botões ativos. Cada botão pode mudar o status do lead, somar uma tag e marcar a próxima ação. Os de Ligação valem também na ficha e na tabela.",
+            ),
             <div className="grid gap-2.5">
               {lista.map((r, i) => {
                 const posicao = lista.slice(0, i + 1).filter((x) => x.ativo).length;
                 return (
                   <div
                     key={r.id}
-                    className={cn("grid gap-2.5 rounded-xl border p-3", r.ativo ? "bg-card" : "bg-secondary/40")}
+                    className={cn(
+                      "grid gap-2.5 rounded-xl border p-3",
+                      r.ativo ? "bg-card" : "bg-secondary/40",
+                    )}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 max-sm:flex-wrap">
                       <Switch
                         checked={r.ativo}
                         onCheckedChange={(v) => mudar(i, { ativo: v })}
@@ -288,15 +333,35 @@ export function ConfigDaProspeccaoDialog({
                         maxLength={40}
                         onChange={(e) => mudar(i, { rotulo: e.target.value })}
                         placeholder={t("Nome do botão")}
-                        className={cn(entrada, "h-9 min-w-0 flex-1 font-medium")}
+                        className={cn(
+                          entrada,
+                          "h-9 min-w-0 flex-1 font-medium max-sm:order-last max-sm:basis-full",
+                        )}
                       />
-                      <button type="button" disabled={i === 0} onClick={() => mover(i, -1)} aria-label={t("Subir")} className={botaoIcone}>
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => mover(i, -1)}
+                        aria-label={t("Subir")}
+                        className={botaoIcone}
+                      >
                         <ArrowUp size={14} aria-hidden />
                       </button>
-                      <button type="button" disabled={i === lista.length - 1} onClick={() => mover(i, 1)} aria-label={t("Descer")} className={botaoIcone}>
+                      <button
+                        type="button"
+                        disabled={i === lista.length - 1}
+                        onClick={() => mover(i, 1)}
+                        aria-label={t("Descer")}
+                        className={botaoIcone}
+                      >
                         <ArrowDown size={14} aria-hidden />
                       </button>
-                      <button type="button" onClick={() => remover(i)} aria-label={t("Remover")} className={cn(botaoIcone, "hover:text-error-fg")}>
+                      <button
+                        type="button"
+                        onClick={() => remover(i)}
+                        aria-label={t("Remover")}
+                        className={cn(botaoIcone, "hover:text-error-fg")}
+                      >
                         <Trash size={14} aria-hidden />
                       </button>
                     </div>
@@ -316,16 +381,54 @@ export function ConfigDaProspeccaoDialog({
                             min={0}
                             max={60}
                             value={r.diasUteis ?? 1}
-                            onChange={(e) => mudar(i, { diasUteis: Math.max(0, Number(e.target.value) || 0) })}
+                            onChange={(e) =>
+                              mudar(i, { diasUteis: Math.max(0, Number(e.target.value) || 0) })
+                            }
                             className={cn(entrada, "h-9 w-16 text-right tabular-nums")}
                           />
                           {t("dias úteis")}
                         </label>
                       ) : null}
                     </div>
+                    {r.perde ? null : (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                          {t("Muda o status para")}
+                          <SeletorEmPopup
+                            rotulo={`${t("Muda o status para")}: ${r.rotulo}`}
+                            valor={statusDe(r)}
+                            rotuloVazio={t("Não muda")}
+                            opcoes={opcoesDeStatus}
+                            aoEscolher={(id) => {
+                              const g = etapasPorNome.get(id);
+                              mudar(i, { etapa: g ? { ids: g.ids, nomes: [g.nome] } : undefined });
+                            }}
+                            className="min-h-10 rounded-xl"
+                          />
+                        </div>
+                        <label className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+                          {t("Tag com contagem")}
+                          <input
+                            value={r.tag ?? ""}
+                            maxLength={30}
+                            onChange={(e) => mudar(i, { tag: e.target.value })}
+                            placeholder={t("Ex.: Não atendeu")}
+                            className={cn(entrada, "text-foreground max-sm:text-base")}
+                          />
+                        </label>
+                        {r.tag?.trim() ? (
+                          <p className="text-sm text-muted-foreground sm:col-span-2">
+                            {`Primeira vez: “${r.tag.trim()}”. Depois: “${r.tag.trim()}: 2x”, “${r.tag.trim()}: 3x”…`}
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
+                          ...(statusDe(r) && !r.perde
+                            ? ([["podeVoltar", t("Pode voltar o status")]] as const)
+                            : []),
                           ["agenda", t("Abrir a agenda para marcar")],
                           ["pedeData", t("Perguntar a data do retorno")],
                           ["exigeComentario", t("Pedir o que foi conversado")],
@@ -360,7 +463,10 @@ export function ConfigDaProspeccaoDialog({
                 <button
                   type="button"
                   onClick={() =>
-                    setLista([...lista, { id: `p-${Date.now().toString(36)}`, rotulo: "", ativo: true, diasUteis: 1 }])
+                    setLista([
+                      ...lista,
+                      { id: `p-${Date.now().toString(36)}`, rotulo: "", ativo: true, diasUteis: 1 },
+                    ])
                   }
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary/10 px-3 text-sm font-medium text-primary hover:bg-primary/15"
                 >

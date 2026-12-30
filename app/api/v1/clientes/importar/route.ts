@@ -29,6 +29,7 @@ import { CSV_MAX_DATA_ROWS } from "@/lib/contacts/csv";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { traduzir } from "@/lib/i18n/dicionario";
 import {
+  chaveDoCampo,
   lerLinhasDeClientes,
   type ErroDaLinha,
   type LinhaDeCliente,
@@ -67,17 +68,6 @@ interface Resumo {
   lps_criadas: number;
   campanhas_criadas: number;
 }
-
-const chaveDoCampo = (rotulo: string) => {
-  const base = rotulo
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 36);
-  return /^[a-z]/.test(base) ? base : `campo_${base}`;
-};
 
 export async function POST(req: NextRequest): Promise<Response> {
   const negado = await requireSupportWrite();

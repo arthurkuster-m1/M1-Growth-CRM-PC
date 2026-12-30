@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 import { apiClient } from "@/lib/api/client";
 
 /**
@@ -15,15 +17,25 @@ export async function aplicarResultadoRapido(args: {
   meio?: "ligacao" | "whatsapp" | "instagram" | "email" | "outro";
   /** A abordagem (roteiro) em uso. */
   abordagemId?: string;
-}): Promise<void> {
+  /** Tag somada ao cliente, com contagem. */
+  tag?: string;
+  /** O status (etapa) para onde o lead vai; de fábrica, só para a frente. */
+  etapa?: { id: string; podeVoltar?: boolean };
+}): Promise<{ etapaId: string | null }> {
   const meio = args.meio ?? "ligacao";
-  await apiClient.post(`/api/v1/contacts/${args.contactId}/atividades`, {
+  const r = await apiClient.post<{
+    data?: { etapa?: { atual: string | null; recusa: string | null } };
+  }>(`/api/v1/contacts/${args.contactId}/atividades`, {
     acao: meio === "ligacao" ? "ligacao" : meio === "email" ? "email" : "mensagem",
     meio,
     ...(args.abordagemId ? { abordagem_id: args.abordagemId } : {}),
     resultado: args.resultado,
     lead_id: args.leadId,
     ...(args.comentario?.trim() ? { comentario: args.comentario.trim() } : {}),
+    ...(args.tag?.trim() ? { tag: args.tag.trim() } : {}),
+    ...(args.etapa
+      ? { etapa_id: args.etapa.id, etapa_pode_voltar: args.etapa.podeVoltar === true }
+      : {}),
   });
   if (args.proximo) {
     await apiClient.put(`/api/v1/leads/${args.leadId}/proxima-acao`, {
@@ -31,4 +43,7 @@ export async function aplicarResultadoRapido(args: {
       proxima_acao_em: args.proximo.em,
     });
   }
+  const etapa = r?.data?.etapa;
+  if (etapa?.recusa) toast.warning(`Resultado registrado, mas o status não mudou. ${etapa.recusa}`);
+  return { etapaId: etapa?.atual ?? null };
 }

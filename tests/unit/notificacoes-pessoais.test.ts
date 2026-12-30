@@ -182,7 +182,7 @@ describe("quem recebe a mensagem nova", () => {
 });
 
 describe("lead novo e lead atribuído", () => {
-  it("lead novo sem dono → gestores; título com o nome, corpo com telefone e funil", async () => {
+  it("lead novo sem dono → gestores; título com o nome, corpo sem telefone nem etapa", async () => {
     const e = await montarAvisoDeLeadNovo(
       mundo({ crm_leads: [lead()], conversations: [conversa()] }),
       ORG,
@@ -191,9 +191,28 @@ describe("lead novo e lead atribuído", () => {
     );
     expect(e?.destinatarios.sort()).toEqual(["admin-1", "gestor-1"]);
     expect(e?.aviso.titulo).toBe("Novo lead: Maria Souza");
-    expect(e?.aviso.corpo).toContain("Vendas › Novo");
-    expect(e?.aviso.corpo).toMatch(/98888/);
+    expect(e?.aviso.corpo).not.toMatch(/98888|›|Origem/);
     expect(e?.aviso.acoes.map((a) => a.rotulo)).toEqual(["Abrir no CRM", "Abrir conversa"]);
+  });
+
+  it("o corpo é só a campanha e o criativo que trouxeram o lead", async () => {
+    const corpoCom = async (l: Linha) =>
+      (
+        await montarAvisoDeLeadNovo(
+          mundo({
+            crm_leads: [lead(l)],
+            demand_campaigns: [{ id: "ca-1", organization_id: ORG, name: "Verão" }],
+            demand_campaign_creatives: [{ id: "cr-1", organization_id: ORG, name: "Vídeo 2" }],
+          }),
+          ORG,
+          "ld-1",
+          {},
+        )
+      )?.aviso.corpo;
+    expect(await corpoCom({ demand_campaign_id: "ca-1", demand_creative_id: "cr-1" })).toBe(
+      "Verão - Vídeo 2",
+    );
+    expect(await corpoCom({ demand_campaign_id: "ca-1" })).toBe("Verão");
   });
 
   it("webhook com o aviso desligado na campanha não avisa; fora de campanha, sempre avisa", async () => {
@@ -304,7 +323,7 @@ describe("avisos da Central", () => {
 });
 
 describe("texto, botões e tela", () => {
-  it("mensagem de lead recém-nascido anuncia o lead novo com nome e telefone", () => {
+  it("mensagem de lead recém-nascido anuncia o lead novo só com o nome", () => {
     const a = avisoDeMensagem({
       pessoa: { nome: "Maria Souza", telefone: "(11) 98888-7777" },
       preview: "oi",
@@ -313,7 +332,7 @@ describe("texto, botões e tela", () => {
       leadId: "ld-1",
       leadNovo: true,
     });
-    expect(a.titulo).toBe("Novo lead: Maria Souza · (11) 98888-7777");
+    expect(a.titulo).toBe("Novo lead: Maria Souza");
   });
 
   it("o push leva os mesmos botões e o toque abre o primeiro", () => {

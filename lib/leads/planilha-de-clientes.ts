@@ -70,6 +70,26 @@ const semAcento = (x: string) =>
     .trim()
     .toLowerCase();
 
+/** O nome da coluna vira a chave estável do campo personalizado do contato. */
+export const chaveDoCampo = (rotulo: string) => {
+  const base = rotulo
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 36);
+  return /^[a-z]/.test(base) ? base : `campo_${base}`;
+};
+
+/** A coluna que acha quem já está no CRM, ao ATUALIZAR em vez de importar. */
+export type ReferenciaDoLead = "telefone" | "email" | "titulo";
+const NOME_DA_REFERENCIA: Record<ReferenciaDoLead, string> = {
+  telefone: "telefone",
+  email: "e-mail",
+  titulo: "nome",
+};
+
 function statusDaVenda(texto: string): StatusDeVendaDaPlanilha | null {
   const t = semAcento(texto);
   if (!t) return null;
@@ -83,6 +103,8 @@ function statusDaVenda(texto: string): StatusDeVendaDaPlanilha | null {
 export function lerLinhasDeClientes(
   celulas: string[][],
   t: (texto: string) => string = (x) => x,
+  /** Atualizar: só esta coluna é obrigatória; sem ela, valem as regras de importar. */
+  referencia?: ReferenciaDoLead,
 ): ResultadoDaLeituraDeClientes | { erro: string } {
   const linhas = celulas.filter((l) => l.some((c) => c.trim() !== ""));
   if (linhas.length === 0) return { erro: t("A planilha está vazia.") };
@@ -96,7 +118,10 @@ export function lerLinhasDeClientes(
     else if (titulo.trim() !== "") personalizadas.set(i, titulo.trim().slice(0, 60));
   });
   const campos = new Set(mapa.values());
-  if (!campos.has("titulo") && !campos.has("contato")) {
+  if (referencia && !campos.has(referencia)) {
+    return { erro: `${t("Falta a coluna que encontra o lead:")} ${NOME_DA_REFERENCIA[referencia]}.` };
+  }
+  if (!referencia && !campos.has("titulo") && !campos.has("contato")) {
     return {
       erro:
         t("A planilha precisa de uma coluna com o nome. Encontrei: ") +
@@ -104,7 +129,7 @@ export function lerLinhasDeClientes(
         ".",
     };
   }
-  if (!campos.has("telefone") && !campos.has("email")) {
+  if (!referencia && !campos.has("telefone") && !campos.has("email")) {
     return { erro: t("A planilha precisa de uma coluna de telefone ou de e-mail.") };
   }
 
@@ -119,7 +144,7 @@ export function lerLinhasDeClientes(
     };
 
     const nome = (valor("titulo") || valor("contato")).replace(/\s+/g, " ").slice(0, 200);
-    if (nome.length < 2) {
+    if (nome.length < 2 && (!referencia || referencia === "titulo" || nome !== "")) {
       erros.push({ linha: numero, motivo: t("sem nome") });
       continue;
     }
@@ -136,7 +161,11 @@ export function lerLinhasDeClientes(
       continue;
     }
     const email = emailTexto === "" ? null : emailTexto;
-    if (!telefone && !email) {
+    if (referencia && valor(referencia) === "") {
+      erros.push({ linha: numero, motivo: `${t("sem")} ${NOME_DA_REFERENCIA[referencia]}` });
+      continue;
+    }
+    if (!referencia && !telefone && !email) {
       erros.push({ linha: numero, motivo: t("sem telefone nem e-mail") });
       continue;
     }

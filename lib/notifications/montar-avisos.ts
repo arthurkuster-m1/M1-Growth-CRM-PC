@@ -150,10 +150,12 @@ interface Lead {
   source: string | null;
   status: string | null;
   created_at: string | null;
+  demand_campaign_id: string | null;
+  demand_creative_id: string | null;
 }
 
 const COLUNAS_DO_LEAD =
-  "id, contact_id, owner_user_id, title, pipeline_id, stage_id, source, status, created_at";
+  "id, contact_id, owner_user_id, title, pipeline_id, stage_id, source, status, created_at, demand_campaign_id, demand_creative_id";
 
 async function lerLead(admin: Admin, org: string, id: string | null): Promise<Lead | null> {
   if (!id) return null;
@@ -253,15 +255,34 @@ async function fotoDoContato(admin: Admin, c: Contato | null): Promise<string | 
   return data?.signedUrl ?? null;
 }
 
+/** O nome da campanha ou do criativo que trouxe o lead. */
+async function nomeDaOrigem(
+  admin: Admin,
+  org: string,
+  tabela: "demand_campaigns" | "demand_campaign_creatives",
+  id: string | null | undefined,
+): Promise<string | null> {
+  if (!id) return null;
+  const { data } = await admin
+    .from(tabela)
+    .select("name")
+    .eq("organization_id", org)
+    .eq("id", id)
+    .maybeSingle();
+  return (data as { name?: string | null } | null)?.name?.trim() || null;
+}
+
 async function dadosDoLead(
   admin: Admin,
   org: string,
   lead: Lead,
 ): Promise<{ l: LeadDoAviso; contato: Contato | null }> {
-  const [contato, conversaId, nomes] = await Promise.all([
+  const [contato, conversaId, nomes, campanha, criativo] = await Promise.all([
     lerContato(admin, org, lead.contact_id),
     conversaDoContato(admin, org, lead.contact_id),
     nomesDoFunil(admin, org, lead.pipeline_id, lead.stage_id),
+    nomeDaOrigem(admin, org, "demand_campaigns", lead.demand_campaign_id),
+    nomeDaOrigem(admin, org, "demand_campaign_creatives", lead.demand_creative_id),
   ]);
   return {
     contato,
@@ -273,6 +294,8 @@ async function dadosDoLead(
       funil: nomes.funil,
       etapa: nomes.etapa,
       origem: origemLegivel(lead.source),
+      campanha,
+      criativo,
     },
   };
 }

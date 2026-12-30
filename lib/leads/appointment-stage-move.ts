@@ -213,6 +213,8 @@ export interface PedidoDeMovimento {
   sourceModule: string;
   /** Também é o `id` do ator e o `source` do evento. */
   actorId: string;
+  /** Quem pediu, quando foi uma pessoa: a linha do tempo mostra o nome dela. */
+  actorUserId?: string;
   metadataExtra?: Record<string, unknown>;
 }
 
@@ -284,7 +286,9 @@ export async function moverLeadParaEtapa(
     type: "stage_changed",
     sourceModule,
     sourceId: leadRow.id,
-    actor: { type: "webhook_source", id: actorId },
+    actor: pedido.actorUserId
+      ? { type: "user", id: pedido.actorUserId }
+      : { type: "webhook_source", id: actorId },
     reason: stageChangeReason((origem as { name: string } | null)?.name ?? null, etapaRow.name),
     payload: { motivo_do_movimento: motivoDoMovimento, de: leadRow.stage_id, para: etapaRow.id },
   });

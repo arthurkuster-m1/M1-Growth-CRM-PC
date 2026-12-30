@@ -75,8 +75,7 @@ describe("Fazer agendamento na prospecção", () => {
       },
     });
   });
-  const rotulos = () =>
-    carregarConfigDaProspeccao().resultadosPorTipo.ligacao.map((r) => r.rotulo);
+  const rotulos = () => carregarConfigDaProspeccao().resultadosPorTipo.ligacao.map((r) => r.rotulo);
 
   it("é um dos resultados de todos os tipos", () => {
     for (const tipo of TIPOS_DE_PROSPECCAO)
@@ -91,7 +90,13 @@ describe("Fazer agendamento na prospecção", () => {
         ],
       },
     });
-    expect(rotulos()).toEqual(["Decisor", "Fazer agendamento", "Retorno"]);
+    expect(rotulos()).toEqual([
+      "Decisor",
+      "Fazer agendamento",
+      "Retorno",
+      "Mensagem enviada",
+      "Lead qualificado",
+    ]);
   });
   it("quem apagou o botão depois fica sem ele", () => {
     const c = carregarConfigDaProspeccao();
@@ -103,5 +108,37 @@ describe("Fazer agendamento na prospecção", () => {
       },
     });
     expect(rotulos()).not.toContain("Fazer agendamento");
+  });
+  it("de fábrica, cada resultado já muda o status e soma a tag", () => {
+    const de = (id: string) => resultadosPadraoDoTipo("ligacao").find((r) => r.id === id)!;
+    expect(de("nao_atendeu")).toMatchObject({
+      tag: "Não atendeu",
+      etapa: { nomes: ["Em contato", "Contatado", "Abordagem"] },
+    });
+    expect(de("mensagem_enviada").etapa?.nomes).toContain("Em contato");
+    expect(de("qualificado").etapa?.nomes).toContain("Qualificado");
+    expect(de("decisor").etapa?.nomes).toContain("Qualificado");
+    for (const tipo of TIPOS_DE_PROSPECCAO) {
+      const ids = resultadosPadraoDoTipo(tipo).map((r) => r.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).toContain("qualificado");
+    }
+  });
+  it("quem tirou a tag, o status ou o botão novo fica sem eles", () => {
+    const c = carregarConfigDaProspeccao();
+    salvarConfigDaProspeccao({
+      ...c,
+      resultadosPorTipo: {
+        ...c.resultadosPorTipo,
+        ligacao: c.resultadosPorTipo.ligacao
+          .filter((r) => r.id !== "qualificado")
+          .map((r) => (r.id === "nao_atendeu" ? { ...r, tag: "", etapa: undefined } : r)),
+      },
+    });
+    const lista = carregarConfigDaProspeccao().resultadosPorTipo.ligacao;
+    expect(lista.some((r) => r.id === "qualificado")).toBe(false);
+    const naoAtendeu = lista.find((r) => r.id === "nao_atendeu")!;
+    expect(naoAtendeu.tag ?? "").toBe("");
+    expect(naoAtendeu.etapa).toBeUndefined();
   });
 });

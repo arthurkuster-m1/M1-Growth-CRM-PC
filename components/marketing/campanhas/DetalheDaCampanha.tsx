@@ -21,6 +21,7 @@ import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
 import { LandingPagesDaCampanha } from "@/components/marketing/campanhas/LandingPagesDaCampanha";
 import { OrigemDosLeads } from "@/components/marketing/campanhas/OrigemDosLeads";
 import { WebhooksDaCampanha } from "@/components/marketing/campanhas/WebhooksDaCampanha";
+import { DistribuicaoDeLeads } from "@/components/marketing/campanhas/DistribuicaoDeLeads";
 import { EntradaDeLeads } from "@/components/marketing/campanhas/EntradaDeLeads";
 import { FunilDeConversao } from "@/components/marketing/campanhas/FunilDeConversao";
 import { AbordagensDaCampanha } from "@/components/marketing/campanhas/AbordagensDaCampanha";
@@ -485,6 +486,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
             podeEditar={podeEditar}
             temFunil={Boolean(c.pipeline_id)}
           />
+          <DistribuicaoDeLeads campanhaId={c.id} podeEditar={podeEditar} />
         </>
       ) : null}
 
@@ -526,6 +528,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
             podeEditar={podeEditar}
             temFunil={Boolean(c.pipeline_id)}
           />
+          <DistribuicaoDeLeads campanhaId={c.id} podeEditar={podeEditar} />
         </>
       ) : null}
 

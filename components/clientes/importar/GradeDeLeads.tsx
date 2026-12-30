@@ -193,6 +193,7 @@ export default function GradeDeLeads({
   aoMudar,
   aoMoverColuna,
   aoOcultarColuna,
+  aoColarTabela,
 }: {
   colunas: ColunaDaGrade[];
   linhas: LinhaGrade[];
@@ -201,6 +202,8 @@ export default function GradeDeLeads({
   aoMoverColuna: (idMovido: string, idAlvo: string) => void;
   /** Clicou no × do título. */
   aoOcultarColuna: (id: string) => void;
+  /** Colou uma tabela com a linha de títulos, ou sem célula escolhida: `true` = já entrou. */
+  aoColarTabela: (matriz: string[][], temCelulaEscolhida: boolean) => boolean;
 }) {
   // Larguras que a pessoa definiu arrastando a borda do título (id → px); as demais usam a sugerida.
   const [larguras, setLarguras] = useState<Record<string, number>>({});
@@ -238,11 +241,11 @@ export default function GradeDeLeads({
   const ocultar = useRef(aoOcultarColuna);
   // A seleção atual (várias células) e o que a tela tem agora, para o colar como o do Excel.
   const selecao = useRef<SelecaoDaGrade | null>(null);
-  const ultimas = useRef({ colunas, linhas, aoMudar, larg });
+  const ultimas = useRef({ colunas, linhas, aoMudar, larg, aoColarTabela });
   useEffect(() => {
     mover.current = aoMoverColuna;
     ocultar.current = aoOcultarColuna;
-    ultimas.current = { colunas, linhas, aoMudar, larg };
+    ultimas.current = { colunas, linhas, aoMudar, larg, aoColarTabela };
   });
 
   // A grade remonta quando as colunas mudam: a seleção de antes não existe mais.
@@ -257,13 +260,18 @@ export default function GradeDeLeads({
   useEffect(() => {
     function aoColar(e: ClipboardEvent) {
       const sel = selecao.current;
-      if (!sel) return;
       const foco = document.activeElement;
       // Escrevendo num campo (a célula em edição, o custo, a caixa de colar): o colar é dele.
       if (foco instanceof HTMLElement && foco.closest("input, textarea, select")) return;
       const texto = e.clipboardData?.getData("text/plain");
       if (!texto) return;
       const { colunas: cols, linhas: ls, aoMudar: mudar } = ultimas.current;
+      if (ultimas.current.aoColarTabela(matrizDoTextoColado(texto), sel !== null)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (!sel) return;
       const novas = colarNaSelecao(
         ls.map(semSituacao),
         cols.map((c) => c.id),

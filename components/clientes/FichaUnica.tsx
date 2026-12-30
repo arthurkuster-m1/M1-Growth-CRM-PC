@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ClienteDaLista } from "@/app/api/v1/clientes/route";
@@ -57,8 +57,12 @@ import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import { origemDoContato } from "@/lib/leads/origem-do-contato";
 import { moedaDoNumero } from "@/lib/marketing/produtos-csv";
 import type { CorDaOpcao } from "@/lib/tarefas/opcoes-de-status";
+import type { ResultadoDaProspeccao } from "@/lib/leads/config-de-prospeccao";
 import type { Contact } from "@/lib/types/contacts";
+import { ATALHO_ANTERIOR, ATALHO_PROXIMO, direcaoDoAtalho } from "@/lib/ui/atalho-de-navegacao";
 import {
+  ArrowLeft,
+  ArrowRight,
   CalendarBlank,
   ChatCircle,
   CheckSquare,
@@ -110,6 +114,9 @@ const dia = (iso: string | null | undefined) =>
 const BOTAO =
   "inline-flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border bg-card px-2 text-sm font-medium hover:bg-secondary sm:h-10 sm:flex-row sm:gap-1.5 sm:px-3";
 
+const SETA =
+  "grid size-11 place-items-center rounded-xl border bg-card text-foreground hover:bg-secondary disabled:opacity-40";
+
 interface Props {
   /** O cliente como a lista o vê (já traz negócios, tentativas, LTV…): a ficha acompanha a lista. */
   cliente: ClienteDaLista;
@@ -120,6 +127,15 @@ interface Props {
   radarDe: (leadId: string) => { rotulo: string; cor: CorDaOpcao } | null;
   cadenciaDe: (leadId: string) => string | null;
   nomeDaCampanha: (id: string | null) => string;
+  /** Os botões de resultado da ligação, como estão em "Configurar a prospecção". */
+  resultadosDaLigacao: readonly ResultadoDaProspeccao[];
+  etapasDoFunil: (funilId: string) => ReadonlyArray<{ id: string; rotulo: string }>;
+  /** O lugar deste cliente na lista da tela, para ir ao próximo e voltar sem fechar a ficha. */
+  navegacao?: {
+    posicao: number;
+    total: number;
+    aoIr: (passo: 1 | -1, aba: AbaDaFicha) => void;
+  };
   aoFechar: () => void;
 }
 
@@ -140,7 +156,7 @@ export function FichaUnica(props: Props) {
 }
 
 function FichaAberta(props: Props) {
-  const { cliente, negocioInicial = null, abaInicial = "atendimento", aoFechar } = props;
+  const { cliente, negocioInicial = null, abaInicial = "atendimento", navegacao, aoFechar } = props;
   const t = useT();
   const queryClient = useQueryClient();
   const sairComAviso = useSairComAviso();
@@ -207,6 +223,38 @@ function FichaAberta(props: Props) {
     }
   }
 
+  const caixa = useRef<HTMLDivElement>(null);
+  const irPara = (passo: 1 | -1) => {
+    if (!navegacao) return;
+    const { posicao, total, aoIr } = navegacao;
+    if (posicao + passo < 1 || posicao + passo > total) return;
+    // Sair do campo grava o que foi digitado neste cliente, antes de trocar para o outro.
+    const campo = document.activeElement;
+    if (campo instanceof HTMLElement && caixa.current?.contains(campo)) campo.blur();
+    sairComAviso(() => aoIr(passo, aba));
+  };
+  const irParaRef = useRef(irPara);
+  useEffect(() => {
+    irParaRef.current = irPara;
+  });
+  useEffect(() => {
+    const aoTecla = (e: KeyboardEvent) => {
+      const direcao = direcaoDoAtalho(e);
+      if (direcao === 0) return;
+      e.preventDefault();
+      // Outra janela por cima da ficha (nova venda, reunião, uma lista aberta): ela vem primeiro.
+      const janela = (e.target as HTMLElement | null)?.closest?.(
+        "[role='dialog'], [role='alertdialog']",
+      );
+      if (janela && janela !== caixa.current) return;
+      if (!janela && document.querySelectorAll("[role='dialog'], [role='alertdialog']").length > 1)
+        return;
+      irParaRef.current(direcao);
+    };
+    document.addEventListener("keydown", aoTecla);
+    return () => document.removeEventListener("keydown", aoTecla);
+  }, []);
+
   const contact = contato.data?.data;
   const corpo = (partes: PartesDaOportunidade | null) =>
     contact ? (
@@ -228,6 +276,7 @@ function FichaAberta(props: Props) {
   return (
     <Dialog open onOpenChange={(a) => !a && sairComAviso(aoFechar)}>
       <DialogContent
+        ref={caixa}
         // Abre para ler: sem foco no primeiro campo, que levantaria o teclado no celular.
         onOpenAutoFocus={(e) => e.preventDefault()}
         className="flex h-[94dvh] max-h-[94dvh] w-[calc(100vw-1rem)] max-w-5xl flex-col gap-0 overflow-hidden bg-background p-0 sm:w-[calc(100vw-3rem)] [&>button]:z-40"
@@ -236,6 +285,39 @@ function FichaAberta(props: Props) {
         <DialogDescription className="sr-only">
           {t("Tudo do cliente: atendimento, vendas, dados e histórico.")}
         </DialogDescription>
+        {navegacao ? (
+          <div
+            role="group"
+            aria-label={t("Trocar de cliente")}
+            className="absolute top-1.5 right-12 z-40 flex items-center gap-1"
+          >
+            <button
+              type="button"
+              onClick={() => irPara(-1)}
+              disabled={navegacao.posicao <= 1}
+              aria-label={t("Cliente anterior")}
+              title={`${t("Cliente anterior")} (${ATALHO_ANTERIOR})`}
+              aria-keyshortcuts={ATALHO_ANTERIOR}
+              className={SETA}
+            >
+              <ArrowLeft size={16} weight="bold" aria-hidden />
+            </button>
+            <span className="min-w-12 text-center text-sm text-muted-foreground tabular-nums max-sm:hidden">
+              {navegacao.posicao} {t("de")} {navegacao.total}
+            </span>
+            <button
+              type="button"
+              onClick={() => irPara(1)}
+              disabled={navegacao.posicao >= navegacao.total}
+              aria-label={t("Próximo cliente")}
+              title={`${t("Próximo cliente")} (${ATALHO_PROXIMO})`}
+              aria-keyshortcuts={ATALHO_PROXIMO}
+              className={SETA}
+            >
+              <ArrowRight size={16} weight="bold" aria-hidden />
+            </button>
+          </div>
+        ) : null}
         {contato.isError || vendas.isError ? (
           <div className="m-4 rounded-2xl border bg-card p-4 pr-12 text-sm text-error-fg">
             {t("Não foi possível abrir a ficha. Feche e tente de novo.")}
@@ -301,6 +383,9 @@ function Corpo({
   radarDe,
   cadenciaDe,
   nomeDaCampanha,
+  resultadosDaLigacao,
+  etapasDoFunil,
+  navegacao,
 }: Props & {
   contact: Contact;
   venda: Venda | null;
@@ -512,7 +597,12 @@ function Corpo({
       data-testid="ficha-unica"
     >
       {/* O nome fica sempre à vista; o X do pop-up mora no canto desta faixa. */}
-      <div className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-background pr-12 pl-4 sm:pl-6">
+      <div
+        className={cn(
+          "sticky top-0 z-30 flex h-14 items-center gap-2 bg-background pr-12 pl-4 sm:pl-6",
+          navegacao && "pr-38 sm:pr-56",
+        )}
+      >
         <CampoInline
           valor={nome}
           placeholder={t("Adicionar nome")}
@@ -817,6 +907,8 @@ function Corpo({
                         contactId={contactId}
                         aberta
                         podeEditar={podeEditar}
+                        resultados={resultadosDaLigacao}
+                        etapas={p ? etapasDoFunil(p.funil_id) : []}
                         aoPerder={partes.marcarPerdida}
                         aoFeito={() => void aoRecarregar()}
                       />
