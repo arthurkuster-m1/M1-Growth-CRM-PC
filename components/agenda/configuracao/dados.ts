@@ -38,6 +38,7 @@ export function useConfiguracaoDaAgenda() {
     situacaoDoTipo(
       tipo.horarios,
       quemAtende(tipo).map((p) => p.horarios),
+      Boolean(tipo.evento),
     );
   const ativos = lista.filter((t) => t.is_active);
   const tiposDe = (userId: string) =>

@@ -3,10 +3,12 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { ehConflitoDeHorario } from "@/lib/agenda/conflito";
+import { aconteceNoDia, lerEventoDoTipo, resumoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +56,26 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     .maybeSingle();
   if (!tipo || !tipo.is_active)
     return fail("not_found", "Tipo de agendamento não encontrado.", 404, { requestId });
+
+  // Um evento só existe nos dias dele: o compromisso não pode virar "evento" num dia qualquer.
+  const { data: empresa, error: erroDaEmpresa } = await admin
+    .from("organizations")
+    .select("settings, timezone")
+    .eq("id", org)
+    .maybeSingle();
+  if (erroDaEmpresa)
+    return fail("internal_error", "Não foi possível trocar o tipo.", 500, { requestId });
+  const evento = lerEventoDoTipo(empresa?.settings, tipo.id);
+  if (
+    evento &&
+    !aconteceNoDia(evento, new Date(a.starts_at as string), fusoUtilizavel(empresa?.timezone))
+  )
+    return fail(
+      "validation_failed",
+      `Este evento só acontece em ${resumoDoEvento(evento)}. Mude o dia do compromisso ou escolha outro tipo.`,
+      422,
+      { requestId },
+    );
 
   // O fim primeiro: serviço mais longo pode não caber antes do próximo cliente, e aí nada muda.
   const novoFim = new Date(Date.parse(a.starts_at as string) + tipo.duration_minutes * 60_000);

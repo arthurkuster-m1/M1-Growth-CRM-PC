@@ -459,7 +459,21 @@ describe("GET /api/v1/agenda/tipos", () => {
         error: null,
       }),
     };
-    vi.mocked(createAdminClient).mockReturnValue({ from: () => empresa } as never);
+    // As campanhas ligadas aos tipos: também só as DESTA organização.
+    const ligacoes = {
+      select: () => ligacoes,
+      eq: (coluna: string, valor: unknown) => {
+        expect([coluna, valor]).toEqual(["organization_id", ORG]);
+        return ligacoes;
+      },
+      not: async () => ({
+        data: [{ id: TIPO_DA_ORG, demand_campaign_id: USER }],
+        error: null,
+      }),
+    };
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: (tabela: string) => (tabela === "organizations" ? empresa : ligacoes),
+    } as never);
     vi.mocked(listaTiposDeAtendimento).mockResolvedValue({
       ok: true,
       tipos: [

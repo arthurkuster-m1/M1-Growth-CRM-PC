@@ -31,6 +31,7 @@ import {
 import { cruzaBloqueio } from "@/lib/agenda/bloqueios";
 import { ehConflitoDeHorario, MENSAGEM_DE_HORARIO_OCUPADO } from "@/lib/agenda/conflito";
 import { coletaOQueOcupa, horariosLivresDaOrg } from "@/lib/agenda/consulta";
+import { aconteceNoDia, resumoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { aplicarFluxoAntiNoShow } from "@/lib/agenda/anti-no-show";
 import { encerrarRemarcacoesDoContato } from "@/lib/agenda/remarcacao";
 import { colide } from "@/lib/agenda/horarios-livres";
@@ -1117,6 +1118,17 @@ async function exigeHorarioLivre(
       undefined,
       ctx.requestId,
       "Este responsável ainda não publicou horários de atendimento.",
+    );
+  }
+
+  // O evento só existe nos dias dele: nem o encaixe de quem atende passa para outro dia.
+  if (consulta.evento && !aconteceNoDia(consulta.evento, args.inicio, consulta.fusoDaRegra)) {
+    throw new ApiError(
+      422,
+      "agenda_horario_indisponivel",
+      undefined,
+      ctx.requestId,
+      `Este evento só acontece em ${resumoDoEvento(consulta.evento)}. Escolha um desses dias.`,
     );
   }
 

@@ -283,6 +283,8 @@ Organiza a produção, da ideia ao resultado.
 - Dia, semana e mês, por atendente, só com horários realmente livres.
 - **Configuração com guia passo a passo:** quem atende, o que dá para marcar e, se quiser, o Google.
 - Tipos de agendamento com duração, horários próprios e roteiro de atendimento.
+- **Evento:** um tipo que só acontece nos dias escolhidos no calendário, com horário e atendentes próprios e a conta de vagas.
+- **Ligado à campanha:** a campanha mostra quantos agendamentos e pessoas cada tipo gerou, e o tipo já vem escolhido ao agendar com um lead dela.
 - **Roteiro na tela durante a reunião.** O botão "Responder objeção" traz na hora a resposta que a empresa já aprovou. 🟡 Se nenhuma servir, dá para pedir uma sugestão à IA (precisa da chave).
 - **Google Agenda** nos dois sentidos, com link do Meet. 🟡 O app do Google está em modo de teste: só entram contas cadastradas.
 - **Contra faltas:** lembretes por WhatsApp, confirmação, tarefa de ligar para quem não confirmou e tentativa de remarcar.

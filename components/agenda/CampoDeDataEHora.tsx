@@ -32,7 +32,12 @@ export function CampoDeDataEHora({
    * Com o tipo (e o atendente), o campo só oferece os HORÁRIOS LIVRES dele: dias sem vaga ficam
    * desligados e o horário se escolhe numa lista. Sem isto, é o seletor livre de data e hora.
    */
-  horariosLivres?: { eventTypeId: string; ownerId?: string | null; ignorarId?: string };
+  horariosLivres?: {
+    eventTypeId: string;
+    ownerId?: string | null;
+    ignorarId?: string;
+    dias?: string[];
+  };
   /** ISO com fuso, ou `null` enquanto nada foi escolhido. */
   valor: string | null;
   fuso: string;
@@ -86,6 +91,7 @@ export function CampoDeDataEHora({
       eventTypeId={horariosLivres.eventTypeId}
       ownerId={horariosLivres.ownerId}
       ignorarId={horariosLivres.ignorarId}
+      dias={horariosLivres.dias}
       fuso={fuso}
       tag={tag}
       hoje={hojeNoFuso(agora, fuso)}
@@ -114,8 +120,13 @@ export function CampoDeDataEHora({
       <>
         {gatilho}
         <Sheet open={aberto} onOpenChange={abrirOuFechar}>
-          <SheetContent side="bottom" className="max-h-[92dvh] gap-3 overflow-y-auto rounded-t-3xl p-4 pb-8">
-            <SheetTitle className="text-center text-base font-semibold">{t("Data e horário")}</SheetTitle>
+          <SheetContent
+            side="bottom"
+            className="max-h-[92dvh] gap-3 overflow-y-auto rounded-t-3xl p-4 pb-8"
+          >
+            <SheetTitle className="text-center text-base font-semibold">
+              {t("Data e horário")}
+            </SheetTitle>
             {seletor}
           </SheetContent>
         </Sheet>

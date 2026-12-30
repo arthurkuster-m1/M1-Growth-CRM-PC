@@ -44,7 +44,7 @@ let fonte: Record<string, unknown> | null = null;
 const admin = {
   from: (tabela: string) => {
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q;
+    for (const m of ["select", "eq", "not", "order", "limit"]) q[m] = () => q;
     q.maybeSingle = async () => ({
       data:
         tabela === "crm_leads"

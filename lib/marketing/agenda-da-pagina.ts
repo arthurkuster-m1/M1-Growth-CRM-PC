@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { PeriodoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { QUALQUER_PROFISSIONAL } from "@/lib/agenda/pagina-publica";
 
 /**
@@ -42,6 +43,25 @@ export function lerAgendaDaPagina(tecnico: unknown): AgendaDaPagina {
   );
   return lida.success ? lida.data : agendaDaPaginaSchema.parse({});
 }
+
+/**
+ * O tipo que vale quando a página não escolheu um: o ligado à campanha dela; senão o primeiro que
+ * acontece toda semana. Um evento de outra campanha nunca vira o padrão sozinho se houver outro.
+ */
+export function servicoPadrao<T extends { id: string; evento?: PeriodoDoEvento[] | null }>(
+  servicos: readonly T[],
+  daCampanha: ReadonlySet<string>,
+): T | undefined {
+  return (
+    servicos.find((s) => daCampanha.has(s.id)) ?? servicos.find((s) => !s.evento) ?? servicos[0]
+  );
+}
+
+/** No evento aparecem todos os dias dele: "os próximos 3 dias" esconderia o resto do evento. */
+export const regrasDoServico = (
+  regras: AgendaDaPagina,
+  servico: { evento?: PeriodoDoEvento[] | null },
+): AgendaDaPagina => (servico.evento ? { ...regras, dias: 0 } : regras);
 
 export interface HorarioDaPagina {
   /** O instante, para marcar. */
@@ -95,11 +115,15 @@ export function horariosQueAPaginaMostra(
 /** O que a ficha lê para configurar e mostrar a prévia. */
 export interface DadosDaAgendaDaPagina {
   fuso: string;
-  /** Na ordem da Agenda: o primeiro é o padrão. */
+  /** O tipo que a página usa quando nenhum foi escolhido; vazio só quando não há tipo nenhum. */
+  padrao: string;
+  /** Na ordem da Agenda. */
   servicos: {
     id: string;
     nome: string;
     minutos: number;
+    /** Os dias do evento; `null` = toda semana. */
+    evento: PeriodoDoEvento[] | null;
     profissionais: { id: string; nome: string }[];
   }[];
   /** Quem atende e tem o Google conectado e saudável. */

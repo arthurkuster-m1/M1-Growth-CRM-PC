@@ -70,7 +70,9 @@ import { lerCorposDoLembrete } from "./lembretes";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { nomeDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-contato";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 
+import { lerEventoDoTipo, type PeriodoDoEvento } from "./evento-do-tipo";
 import { diaLocalISO, instanteDe } from "./fuso";
 import { lerHorariosDoTipo } from "./horarios-do-tipo";
 import { horariosLivres, type ExcecaoDeData, type Slot } from "./horarios-livres";
@@ -134,6 +136,8 @@ export type ResultadoDaConsulta =
       fusoDaRegra: string;
       /** DECISÃO 1.1: "não publiquei" e "não tenho vaga" não podem chegar como a mesma lista vazia. */
       publicouHorarios: boolean;
+      /** Os dias em que este tipo acontece, quando ele é um evento; `null` = toda semana. */
+      evento: PeriodoDoEvento[] | null;
       /** DECISÃO 20.2: o fuso veio do default, ninguém escolheu — e a IA oferece horário com ele. */
       fusoSuposto: boolean;
       fontesDefasadas: SituacaoDaConexao[];
@@ -237,22 +241,43 @@ export async function horariosLivresDaOrg(
     };
   }
 
-  const { data: disponibilidade, error: erroDisp } = await supabase
-    .from("attendant_availability")
-    .select("schedule")
-    .eq("organization_id", organizationId)
-    .eq("user_id", donoId)
-    .maybeSingle();
-  if (erroDisp) {
+  // O horário do próprio tipo ("Reunião só à tarde") e os dias do evento moram nas configurações da
+  // empresa. Vêm ANTES da jornada: no evento, quem atende não precisa ter horário semanal.
+  const [{ data: disponibilidade, error: erroDisp }, empresa] = await Promise.all([
+    supabase
+      .from("attendant_availability")
+      .select("schedule")
+      .eq("organization_id", organizationId)
+      .eq("user_id", donoId)
+      .maybeSingle(),
+    supabase
+      .from("organizations")
+      .select("settings, timezone")
+      .eq("id", organizationId)
+      .maybeSingle(),
+  ]);
+  // Sem conseguir ler o limite do tipo, oferecer tudo seria oferecer o que ele proíbe.
+  const erroDaLeitura = erroDisp ?? empresa.error;
+  if (erroDaLeitura) {
     return {
       ok: false,
       codigo: "erro_interno",
-      motivoParaOperador: erroDisp.message,
+      motivoParaOperador: erroDaLeitura.message,
       motivoParaCliente: `Não consegui consultar a agenda agora. ${NAO_OFERECA}`,
     };
   }
 
-  const leitura = lerJornadaDoBanco(disponibilidade?.schedule);
+  const evento = lerEventoDoTipo(empresa.data?.settings, tipo.id);
+  const daPessoa = lerJornadaDoBanco(disponibilidade?.schedule);
+  const leitura: typeof daPessoa =
+    evento && !daPessoa.ok
+      ? {
+          ok: true,
+          jornada: { timezone: fusoUtilizavel(empresa.data?.timezone), windows: [] },
+          publicouHorarios: true,
+          fusoSuposto: false,
+        }
+      : daPessoa;
   if (!leitura.ok) {
     // Falha fechada na AÇÃO, aberta na INFORMAÇÃO: schedule corrompido não pode
     // virar lista vazia, senão o dono conclui que está sem vaga e essa conclusão
@@ -290,7 +315,7 @@ export async function horariosLivresDaOrg(
   const primeiroDiaDaRegra = diaLocalISO(new Date(params.de.getTime() - DIA), fusoDaRegra);
   const ultimoDiaDaRegra = diaLocalISO(new Date(params.ate.getTime() + DIA), fusoDaRegra);
 
-  const [{ data: excecoesRaw, error: erroExc }, oQueOcupa, empresa] = await Promise.all([
+  const [{ data: excecoesRaw, error: erroExc }, oQueOcupa] = await Promise.all([
     supabase
       .from("calendar_availability_exceptions")
       .select("exception_date, is_unavailable, start_minute, end_minute")
@@ -306,17 +331,13 @@ export async function horariosLivresDaOrg(
       // janela alargada acima é justamente o que o fazia parecer um vizinho.
       ignorarAgendamentoId: params.ignorarAgendamentoId,
     }),
-    // O horário do próprio tipo ("Reunião só à tarde") mora nas configurações da empresa.
-    supabase.from("organizations").select("settings").eq("id", organizationId).maybeSingle(),
   ]);
 
-  // Sem conseguir ler o limite do tipo, oferecer tudo seria oferecer o que ele proíbe.
-  const erroDeConfiguracao = erroExc ?? empresa.error;
-  if (erroDeConfiguracao) {
+  if (erroExc) {
     return {
       ok: false,
       codigo: "erro_interno",
-      motivoParaOperador: erroDeConfiguracao.message,
+      motivoParaOperador: erroExc.message,
       motivoParaCliente: `Não consegui consultar a agenda agora. ${NAO_OFERECA}`,
     };
   }
@@ -364,6 +385,7 @@ export async function horariosLivresDaOrg(
       intervaloMin: tipo.slot_interval_minutes,
       janelaDias: tipo.booking_window_days,
       janelas: lerHorariosDoTipo(empresa.data?.settings, tipo.id),
+      evento,
     },
     de: params.de,
     ate: params.ate,
@@ -391,7 +413,9 @@ export async function horariosLivresDaOrg(
     googleCoberturaParcial,
     slots,
     fusoDaRegra: leitura.jornada.timezone,
-    publicouHorarios: leitura.publicouHorarios,
+    // O evento traz o próprio horário: quem atende não precisa ter publicado o dele.
+    publicouHorarios: leitura.publicouHorarios || evento !== null,
+    evento,
     fusoSuposto: leitura.fusoSuposto,
     fontesDefasadas,
     agendaExternaNuncaLida: agendaExternaNuncaLida(conexoesRaw ?? []),

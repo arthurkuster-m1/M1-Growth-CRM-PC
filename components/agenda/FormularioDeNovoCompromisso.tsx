@@ -12,6 +12,7 @@ import { useModeloDeCrm } from "@/hooks/crm/useModeloDeCrm";
 import { usePalavrasDaAgenda } from "@/hooks/agenda/usePalavrasDaAgenda";
 import { useT } from "@/hooks/i18n/useT";
 import type { PedidoDeNovoCompromisso } from "@/lib/agenda/abrir-novo";
+import { diasDoEvento, resumoDoEvento, type PeriodoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { apiClient } from "@/lib/api/client";
 
 import { CampoDeDataEHora } from "./CampoDeDataEHora";
@@ -31,6 +32,10 @@ export type ContextoDeMarcacao = {
     slug: string;
     duracaoMin: number;
     donoId: string | null;
+    /** Os dias do evento; `null` = toda semana. */
+    evento?: PeriodoDoEvento[] | null;
+    /** O nome da campanha ligada a este tipo. */
+    campanha?: string | null;
   }>;
   oportunidades: Array<{
     id: string;
@@ -38,6 +43,8 @@ export type ContextoDeMarcacao = {
     funil: string | null;
     etapa: string | null;
     responsavel_id: string | null;
+    /** O tipo ligado à campanha desta oportunidade: já vem escolhido. */
+    tipo_da_campanha?: string | null;
   }>;
   responsavel_padrao: { user_id: string; origem: "oportunidade" | "cliente" } | null;
   /** O e-mail da ficha do cliente: é para ele que vai o convite do Google. */
@@ -118,7 +125,16 @@ export function FormularioDeNovoCompromisso({
   const pessoas = usePessoasDaEquipe();
   const matriz = useMatrizDeAtendentes();
   const ctx = contexto.data;
-  const tipo = ctx?.tipos.find((x) => x.id === tipoId) ?? ctx?.tipos[0] ?? null;
+  // Sem ninguém escolher, vale o tipo ligado à campanha do lead; senão, o primeiro de toda semana.
+  const daCampanha = (
+    ctx?.oportunidades.find((o) => o.id === leadId) ?? (simples ? ctx?.oportunidades[0] : undefined)
+  )?.tipo_da_campanha;
+  const tipo =
+    ctx?.tipos.find((x) => x.id === tipoId) ??
+    ctx?.tipos.find((x) => x.id === daCampanha) ??
+    ctx?.tipos.find((x) => !x.evento) ??
+    ctx?.tipos[0] ??
+    null;
 
   // A oportunidade: a escolhida, senão a única/mais recente aberta do cliente.
   React.useEffect(() => {
@@ -131,19 +147,24 @@ export function FormularioDeNovoCompromisso({
 
   // O responsável: da oportunidade escolhida (prioridade), senão do cliente, senão do tipo, senão quem marca.
   const daOportunidade = ctx?.oportunidades.find((o) => o.id === leadId)?.responsavel_id ?? null;
-  const sugerido = daOportunidade ?? ctx?.responsavel_padrao?.user_id ?? tipo?.donoId ?? usuarioId;
-  const origemDoSugerido: keyof typeof ROTULO_DA_ORIGEM_DO_RESPONSAVEL | null = daOportunidade
-    ? "oportunidade"
-    : ctx?.responsavel_padrao
-      ? ctx.responsavel_padrao.origem
-      : null;
+  const doTipo = tipo ? atendentesDoTipoNaMatriz(matriz.data, tipo.id) : [];
+  const natural = daOportunidade ?? ctx?.responsavel_padrao?.user_id ?? tipo?.donoId ?? usuarioId;
+  // No evento atende quem está nele: o responsável do lead só vem escolhido se for um deles.
+  const foraDoEvento = Boolean(tipo?.evento) && doTipo.length > 0 && !doTipo.includes(natural);
+  const sugerido = foraDoEvento ? QUALQUER_ATENDENTE : natural;
+  const origemDoSugerido: keyof typeof ROTULO_DA_ORIGEM_DO_RESPONSAVEL | null = foraDoEvento
+    ? null
+    : daOportunidade
+      ? "oportunidade"
+      : ctx?.responsavel_padrao
+        ? ctx.responsavel_padrao.origem
+        : null;
   React.useEffect(() => {
     if (!responsavelTocado && !caiuParaQualquer) setResponsavelId(sugerido);
   }, [sugerido, responsavelTocado, caiuParaQualquer]);
 
   const nomeDe = (id: string) =>
     (pessoas.data ?? []).find((p) => p.user_id === id)?.full_name?.trim() || t("Pessoa da equipe");
-  const doTipo = tipo ? atendentesDoTipoNaMatriz(matriz.data, tipo.id) : [];
   const qualquer = responsavelId === QUALQUER_ATENDENTE;
 
   // Escolhi o HORÁRIO: só os atendentes do tipo que estão livres nele.
@@ -333,6 +354,14 @@ export function FormularioDeNovoCompromisso({
               setCaiuParaQualquer(false);
             }}
           />
+          {tipo?.evento ? (
+            <p className="text-sm text-text-muted">Evento: {resumoDoEvento(tipo.evento)}</p>
+          ) : null}
+          {tipo?.campanha ? (
+            <p className="text-sm text-text-muted" data-testid="campanha-do-tipo">
+              Conta na campanha {tipo.campanha}
+            </p>
+          ) : null}
         </div>
 
         <div className="grid gap-1">
@@ -345,7 +374,13 @@ export function FormularioDeNovoCompromisso({
             rotulo={t("Data e horário do compromisso")}
             desabilitado={!tipo}
             horariosLivres={
-              tipo ? { eventTypeId: tipo.id, ownerId: responsavelId || null } : undefined
+              tipo
+                ? {
+                    eventTypeId: tipo.id,
+                    ownerId: responsavelId || null,
+                    dias: tipo.evento ? diasDoEvento(tipo.evento) : undefined,
+                  }
+                : undefined
             }
           />
           <p className="text-xs text-text-muted">

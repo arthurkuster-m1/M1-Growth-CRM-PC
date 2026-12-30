@@ -3265,6 +3265,7 @@ export type Database = {
       }
       calendar_appointments: {
         Row: {
+          demand_campaign_id: string | null
           meeting_state: string
           meeting_request_id: string | null
           meeting_requested_at: string | null
@@ -3334,6 +3335,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          demand_campaign_id?: string | null
           meeting_state?: string
           meeting_request_id?: string | null
           meeting_requested_at?: string | null
@@ -3403,6 +3405,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          demand_campaign_id?: string | null
           meeting_state?: string
           meeting_request_id?: string | null
           meeting_requested_at?: string | null
@@ -3735,6 +3738,7 @@ export type Database = {
       }
       calendar_event_types: {
         Row: {
+          demand_campaign_id: string | null
           booking_window_days: number
           buffer_after_minutes: number
           buffer_before_minutes: number
@@ -3764,6 +3768,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          demand_campaign_id?: string | null
           booking_window_days?: number
           buffer_after_minutes?: number
           buffer_before_minutes?: number
@@ -3793,6 +3798,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          demand_campaign_id?: string | null
           booking_window_days?: number
           buffer_after_minutes?: number
           buffer_before_minutes?: number

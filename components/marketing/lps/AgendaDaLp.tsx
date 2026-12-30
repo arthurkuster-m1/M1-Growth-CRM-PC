@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 import { BOTAO, CAMPO } from "@/components/conteudo/Pecas";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
 import { useAgendaDaPagina } from "@/hooks/marketing/useLandingPages";
+import { resumoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { QUALQUER_PROFISSIONAL } from "@/lib/agenda/pagina-publica";
 import {
   DIAS_QUE_A_AGENDA_OLHA,
   horariosQueAPaginaMostra,
   PARTE_DOS_HORARIOS,
+  regrasDoServico,
   ROTULO_DA_PARTE,
   type AgendaDaPagina,
   type DadosDaAgendaDaPagina,
@@ -109,13 +111,19 @@ function Regras({
   mudar: (parte: Partial<AgendaDaPagina>) => void;
 }) {
   const escolhido = dados.servicos.find((s) => s.id === regras.servico);
-  const servico = escolhido ?? dados.servicos[0]!;
+  const padrao = dados.servicos.find((s) => s.id === dados.padrao) ?? dados.servicos[0]!;
+  const servico = escolhido ?? padrao;
   const quem =
     regras.profissional === QUALQUER_PROFISSIONAL
       ? servico.profissionais
       : servico.profissionais.filter((p) => p.id === regras.profissional);
   const semGoogle = quem.filter((p) => !dados.com_google.includes(p.id)).map((p) => p.nome);
-  const mostrados = horariosQueAPaginaMostra(dados.livres, regras, pagina, dados.fuso);
+  const mostrados = horariosQueAPaginaMostra(
+    dados.livres,
+    regrasDoServico(regras, servico),
+    pagina,
+    dados.fuso,
+  );
   // Todas as horas que a agenda oferece, com as escondidas, para poder devolver.
   const horas = [
     ...new Set([
@@ -149,7 +157,7 @@ function Regras({
               mudar({ servico: e.target.value, profissional: QUALQUER_PROFISSIONAL, esconder: [] })
             }
           >
-            <option value="">Padrão: {dados.servicos[0]!.nome}</option>
+            <option value="">Padrão: {padrao.nome}</option>
             {regras.servico && !escolhido ? (
               <option value={regras.servico}>Desligado</option>
             ) : null}
@@ -177,20 +185,24 @@ function Regras({
           </SelectDoApp>
         </Campo>
         <Campo rotulo="Quantos dias mostrar">
-          <SelectDoApp
-            aria-label="Quantos dias mostrar"
-            className={CAMPO}
-            disabled={!podeEditar}
-            value={String(regras.dias)}
-            onChange={(e) => mudar({ dias: Number(e.target.value) })}
-          >
-            {dias.map((d) => (
-              <option key={d} value={d}>
-                {d === 1 ? "Só o próximo dia com vaga" : `Os próximos ${d} dias com vaga`}
-              </option>
-            ))}
-            <option value="0">Todos, até {DIAS_QUE_A_AGENDA_OLHA} dias à frente</option>
-          </SelectDoApp>
+          {servico.evento ? (
+            <p className={AVISO}>Todos os dias do evento: {resumoDoEvento(servico.evento)}.</p>
+          ) : (
+            <SelectDoApp
+              aria-label="Quantos dias mostrar"
+              className={CAMPO}
+              disabled={!podeEditar}
+              value={String(regras.dias)}
+              onChange={(e) => mudar({ dias: Number(e.target.value) })}
+            >
+              {dias.map((d) => (
+                <option key={d} value={d}>
+                  {d === 1 ? "Só o próximo dia com vaga" : `Os próximos ${d} dias com vaga`}
+                </option>
+              ))}
+              <option value="0">Todos, até {DIAS_QUE_A_AGENDA_OLHA} dias à frente</option>
+            </SelectDoApp>
+          )}
         </Campo>
         <Campo rotulo="Quantos horários mostrar">
           <SelectDoApp
@@ -251,7 +263,9 @@ function Regras({
         <h4 className="text-sm font-medium">O que a página mostra agora</h4>
         {mostrados.length === 0 ? (
           <p className={AVISO}>
-            Nenhum horário livre nos próximos {DIAS_QUE_A_AGENDA_OLHA} dias com estas escolhas.
+            {servico.evento
+              ? "Nenhum horário livre nos dias do evento com estas escolhas."
+              : `Nenhum horário livre nos próximos ${DIAS_QUE_A_AGENDA_OLHA} dias com estas escolhas.`}
           </p>
         ) : (
           <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">

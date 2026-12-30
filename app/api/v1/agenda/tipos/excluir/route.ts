@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { comEventoDoTipo } from "@/lib/agenda/evento-do-tipo";
 import { comHorariosDoTipo } from "@/lib/agenda/horarios-do-tipo";
 import { foiExcluido, slugDeExcluido } from "@/lib/agenda/tipo-excluido";
 import { fail, ok } from "@/lib/api/wrappers";
@@ -77,7 +78,9 @@ export async function POST(req: Request) {
     if (error) return fail("internal_error", NAO_DEU, 500, { requestId });
   }
   // Sobra de configuração: se falhar, ninguém a lê mais.
-  await trocarSettings(admin, org, (s) => comHorariosDoTipo(s, id, null));
+  await trocarSettings(admin, org, (s) =>
+    comEventoDoTipo(comHorariosDoTipo(s, id, null), id, null),
+  );
 
   await audit({
     action: "agenda.tipo_excluido",

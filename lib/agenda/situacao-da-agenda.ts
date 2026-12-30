@@ -7,8 +7,11 @@ export function situacaoDoTipo(
   horariosDoTipo: ScheduleWindow[] | null,
   /** Os horários de cada pessoa que atende o tipo. */
   atendentes: ScheduleWindow[][],
+  /** O evento traz os próprios dias e horários: basta ter quem atenda. */
+  ehEvento = false,
 ): SituacaoDoTipo {
   if (atendentes.length === 0) return "sem-atendente";
+  if (ehEvento) return "pronto";
   const deles = atendentes.flat();
   if (deles.length === 0) return "sem-horario";
   if (!horariosDoTipo) return "pronto";
@@ -30,7 +33,6 @@ export function passoQueFalta(estado: {
   comHorario: number;
   tiposProntos: number;
 }): Exclude<PassoDaAgenda, "google"> | null {
-  if (estado.comHorario === 0) return "atendentes";
-  if (estado.tiposProntos === 0) return "tipos";
-  return null;
+  if (estado.tiposProntos > 0) return null;
+  return estado.comHorario === 0 ? "atendentes" : "tipos";
 }

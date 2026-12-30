@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 
+import type { PeriodoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 
 const CHAVE = "pagina_de_agendamento";
@@ -104,6 +105,8 @@ export interface ServicoPublico {
   preco_centavos: number | null;
   /** Até quantos dias à frente dá para marcar. */
   janela_em_dias: number;
+  /** Os dias em que ele acontece, quando é um evento; `null` = toda semana. */
+  evento?: PeriodoDoEvento[] | null;
   profissionais: ProfissionalPublico[];
 }
 

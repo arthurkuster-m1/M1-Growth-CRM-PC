@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
+import type { PeriodoDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { apiClient } from "@/lib/api/client";
 import type { ScheduleWindow } from "@/lib/schemas/routing";
 
@@ -25,6 +26,10 @@ export type Servico = {
   reminder_bodies: Record<string, string> | null;
   /** Os dias e horários em que ele é oferecido; `null` = o horário inteiro de quem atende. */
   horarios: ScheduleWindow[] | null;
+  /** Os dias em que ele acontece, quando é um evento; `null` = toda semana. */
+  evento?: PeriodoDoEvento[] | null;
+  /** A campanha que recebe os agendamentos dele. */
+  demand_campaign_id?: string | null;
 };
 
 export type Profissional = {

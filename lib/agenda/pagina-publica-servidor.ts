@@ -4,6 +4,7 @@ import { patchContactHandler, createContactHandler } from "@/app/api/v1/contacts
 import { marcarAgendamentoHandler } from "@/app/api/v1/agenda/agendamentos/_handler";
 import { horariosLivresDaOrg } from "@/lib/agenda/consulta";
 import { atendentesDoTipo } from "@/lib/agenda/equipe";
+import { eventoJaPassou, lerEventoDoTipo } from "@/lib/agenda/evento-do-tipo";
 import {
   caminhoDaPaginaPublica,
   DIAS_POR_VEZ,
@@ -115,7 +116,7 @@ async function nomeDoProfissional(admin: Admin, id: string): Promise<string> {
 
 /** Os serviços que dá para marcar: ligados e com alguém da empresa que atende e tem horário. */
 export async function servicosDaPagina(admin: Admin, orgId: string): Promise<ServicoPublico[]> {
-  const [tipos, equipe, membros, jornadas] = await Promise.all([
+  const [tipos, equipe, membros, jornadas, empresa] = await Promise.all([
     admin
       .from("calendar_event_types")
       .select(
@@ -137,8 +138,9 @@ export async function servicosDaPagina(admin: Admin, orgId: string): Promise<Ser
       .eq("organization_id", orgId)
       .is("revoked_at", null),
     admin.from("attendant_availability").select("user_id, schedule").eq("organization_id", orgId),
+    admin.from("organizations").select("settings, timezone").eq("id", orgId).maybeSingle(),
   ]);
-  if (tipos.error || membros.error || jornadas.error)
+  if (tipos.error || membros.error || jornadas.error || empresa.error)
     throw new Error("página de agendamento: não foi possível ler os serviços");
   const ativos = new Set((membros.data ?? []).map((m) => m.user_id));
   const atende = new Set(
@@ -149,16 +151,21 @@ export async function servicosDaPagina(admin: Admin, orgId: string): Promise<Ser
       })
       .map((j) => j.user_id),
   );
+  const eventoDe = (tipoId: string) => lerEventoDoTipo(empresa.data?.settings, tipoId);
   const doServico = (tipo: { id: string; default_owner_user_id: string | null }): string[] => {
     const lista = (equipe.data ?? [])
       .filter((e) => e.event_type_id === tipo.id)
       .map((e) => e.user_id);
     const quem = lista.length > 0 ? lista : [tipo.default_owner_user_id];
-    return quem.filter((id): id is string => id !== null && atende.has(id));
+    // No evento vale o horário do evento: quem atende não precisa ter horário semanal.
+    const podem = eventoDe(tipo.id) ? ativos : atende;
+    return quem.filter((id): id is string => id !== null && podem.has(id));
   };
+  const hoje = chaveDoDia(new Date(), fusoUtilizavel(empresa.data?.timezone));
   const comGente = (tipos.data ?? [])
-    .map((tipo) => ({ tipo, quem: doServico(tipo) }))
-    .filter((s) => s.quem.length > 0);
+    .map((tipo) => ({ tipo, quem: doServico(tipo), evento: eventoDe(tipo.id) }))
+    // Evento que já aconteceu não tem o que oferecer.
+    .filter((s) => s.quem.length > 0 && !(s.evento && eventoJaPassou(s.evento, hoje)));
   const pessoas = new Map<string, ProfissionalPublico>(
     await Promise.all(
       [...new Set(comGente.flatMap((s) => s.quem))].map(
@@ -166,12 +173,13 @@ export async function servicosDaPagina(admin: Admin, orgId: string): Promise<Ser
       ),
     ),
   );
-  return comGente.map(({ tipo, quem }) => ({
+  return comGente.map(({ tipo, quem, evento }) => ({
     id: tipo.id,
     nome: tipo.name,
     minutos: tipo.duration_minutes,
     preco_centavos: tipo.default_price_cents,
     janela_em_dias: tipo.booking_window_days,
+    evento,
     profissionais: quem.map((id) => pessoas.get(id)!),
   }));
 }

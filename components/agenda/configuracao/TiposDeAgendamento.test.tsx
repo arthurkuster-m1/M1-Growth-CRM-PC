@@ -165,6 +165,37 @@ describe("o formulário", () => {
     });
   });
 
+  it("vira evento: escolhe os dias, mostra as vagas e manda só os dias escolhidos", async () => {
+    servir({ equipe: [pessoa(ANA, "Ana"), pessoa(BIA, "Bia", [])] });
+    montar();
+    await userEvent.click(await screen.findByTestId(`editar-${ID}`));
+    const form = screen.getByTestId("form-do-tipo");
+    await userEvent.click(within(form).getByRole("button", { name: "Evento, só em alguns dias" }));
+    expect(screen.getByTestId("salvar-tipo")).toBeDisabled();
+    await userEvent.click(within(form).getByRole("button", { name: "Próximo mês" }));
+    const dias = within(within(form).getByRole("group", { name: "Dias do evento" }));
+    await userEvent.click(dias.getAllByRole("button")[15]!);
+    await userEvent.click(dias.getAllByRole("button")[16]!);
+    // Bia não tem horário semanal: no evento, atende do mesmo jeito.
+    await userEvent.click(within(form).getByRole("button", { name: "Bia" }));
+    expect(screen.getByTestId("vagas-do-evento")).toHaveTextContent(
+      "2 atendentes: até 2 pessoas por horário, 72 vagas no evento.",
+    );
+    await userEvent.click(screen.getByTestId("salvar-tipo"));
+
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalled());
+    const campos = vi.mocked(apiClient.patch).mock.calls[0]![1] as {
+      horarios: unknown;
+      evento: Array<{ data: string; inicio: string; fim: string }>;
+    };
+    expect(campos.horarios).toBeNull();
+    expect(campos.evento).toHaveLength(2);
+    expect(campos.evento[0]).toMatchObject({ inicio: "09:00", fim: "18:00" });
+    expect(campos.evento[0]!.data < campos.evento[1]!.data).toBe(true);
+    // Ninguém mexeu na campanha: ela não é gravada.
+    expect(apiClient.patch).toHaveBeenCalledTimes(1);
+  });
+
   it("se a segunda etapa falha, salvar de novo não cria outro tipo igual", async () => {
     servir({ tipos: [] });
     vi.mocked(apiClient.put).mockRejectedValueOnce(new Error("caiu"));

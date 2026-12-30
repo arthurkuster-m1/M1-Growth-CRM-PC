@@ -58,6 +58,7 @@
  */
 import type { ScheduleWindow } from "@/lib/schemas/routing";
 
+import type { PeriodoDoEvento } from "./evento-do-tipo";
 import { diaDaSemanaLocal, diaLocalISO, instanteDe, type HoraDeParede } from "./fuso";
 
 /**
@@ -113,6 +114,11 @@ export interface TipoDeAgendamento {
   janelaDias: number;
   /** O horário do próprio tipo: só ESTREITA o de quem atende. `null`/ausente ⇒ sem limite próprio. */
   janelas?: ScheduleWindow[] | null;
+  /**
+   * O tipo EVENTO: só acontece nestes dias, e neles o horário daqui vale NO LUGAR da jornada (e da
+   * janela de reserva). Bloqueios e ocupados continuam valendo. `null`/ausente ⇒ toda semana.
+   */
+  evento?: readonly PeriodoDoEvento[] | null;
 }
 
 /** Um horário oferecível. Instantes — quem exibe escolhe o fuso. */
@@ -266,6 +272,12 @@ function faixasDoDia(windows: ScheduleWindow[], dow: number): FaixaEmMinutos[] {
     .map((w) => ({ inicio: hhmmParaMinutos(w.start), fim: hhmmParaMinutos(w.end) }));
 }
 
+function faixasDoEvento(evento: readonly PeriodoDoEvento[], dataISO: string): FaixaEmMinutos[] {
+  return evento
+    .filter((p) => p.data === dataISO)
+    .map((p) => ({ inicio: hhmmParaMinutos(p.inicio), fim: hhmmParaMinutos(p.fim) }));
+}
+
 /** O que as duas listas têm em comum. */
 export function cruzarFaixas(a: FaixaEmMinutos[], b: FaixaEmMinutos[]): FaixaEmMinutos[] {
   return a.flatMap((x) =>
@@ -325,7 +337,11 @@ export function horariosLivres(entrada: EntradaDeHorariosLivres): Slot[] {
   // o que se pediu e o aviso mínimo; o fim, o mais cedo entre o que se pediu e
   // a janela de agendamento.
   const naoAntesDe = Math.max(de.getTime(), agora.getTime() + tipo.avisoMinimoMin * MINUTO);
-  const naoDepoisDe = Math.min(ate.getTime(), agora.getTime() + tipo.janelaDias * DIA);
+  // O evento já diz até quando vai: a janela de reserva ("até 60 dias à frente") não o esconde.
+  const evento = tipo.evento ?? null;
+  const naoDepoisDe = evento
+    ? ate.getTime()
+    : Math.min(ate.getTime(), agora.getTime() + tipo.janelaDias * DIA);
   if (naoAntesDe > naoDepoisDe) return [];
 
   // Os compromissos, em instantes. Os bloqueios por exceção entram por dia, no
@@ -395,7 +411,10 @@ export function horariosLivres(entrada: EntradaDeHorariosLivres): Slot[] {
       ...excecoesDoDia.filter((e) => e.indisponivel).map(emInstantes),
     ];
 
-    for (const faixa of janelasDoDia(jornada, excecoesDoDia, dow, tipo.janelas)) {
+    const faixasQueValem = evento
+      ? faixasDoEvento(evento, dataISO)
+      : janelasDoDia(jornada, excecoesDoDia, dow, tipo.janelas);
+    for (const faixa of faixasQueValem) {
       const fimDaFaixa = instanteDe(paredeDeMinutos(ano, mes, dia, faixa.fim), fuso).getTime();
 
       for (let minuto = faixa.inicio; ; minuto += passo) {

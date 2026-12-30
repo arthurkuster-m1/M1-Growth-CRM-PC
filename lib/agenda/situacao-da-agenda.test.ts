@@ -21,6 +21,12 @@ describe("o que falta para um tipo ter horário", () => {
     expect(situacaoDoTipo([seg("11:00", "17:00")], [[seg("09:00", "12:00")]])).toBe("pronto");
   });
 
+  it("o evento traz o próprio horário: basta ter quem atenda", () => {
+    expect(situacaoDoTipo(null, [], true)).toBe("sem-atendente");
+    expect(situacaoDoTipo(null, [[]], true)).toBe("pronto");
+    expect(passoQueFalta({ comHorario: 0, tiposProntos: 1 })).toBeNull();
+  });
+
   it("o guia pede primeiro quem atende, depois o tipo, e nunca obriga o Google", () => {
     expect(passoQueFalta({ comHorario: 0, tiposProntos: 0 })).toBe("atendentes");
     expect(passoQueFalta({ comHorario: 1, tiposProntos: 0 })).toBe("tipos");

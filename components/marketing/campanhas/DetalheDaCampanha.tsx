@@ -18,6 +18,7 @@ import {
   rotuloDoStatus,
 } from "@/components/marketing/campanhas/rotulos";
 import { useConfirmar } from "@/components/marketing/campanhas/useConfirmar";
+import { AgendamentosDaCampanha } from "@/components/marketing/campanhas/AgendamentosDaCampanha";
 import { LandingPagesDaCampanha } from "@/components/marketing/campanhas/LandingPagesDaCampanha";
 import { OrigemDosLeads } from "@/components/marketing/campanhas/OrigemDosLeads";
 import { WebhooksDaCampanha } from "@/components/marketing/campanhas/WebhooksDaCampanha";
@@ -426,6 +427,11 @@ export function DetalheDaCampanha({ id }: { id: string }) {
             coorte={dias.coorte}
             podeEditar={podeEditar}
             aoGravarComentarios={(comments) => grava({ comments })}
+          />
+          <AgendamentosDaCampanha
+            campanhaId={c.id}
+            podeEditar={podeEditar}
+            periodoPadrao={periodoPadrao}
           />
           <OrigemDosLeads campanhaId={c.id} campanha={c} periodoPadrao={periodoPadrao} />
         </>

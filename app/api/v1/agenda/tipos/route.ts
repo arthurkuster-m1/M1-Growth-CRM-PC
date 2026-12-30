@@ -43,10 +43,17 @@ import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import {
+  comEventoDoTipo,
+  eventoDoTipoSchema,
+  lerEventoDoTipo,
+  type PeriodoDoEvento,
+} from "@/lib/agenda/evento-do-tipo";
+import {
   comHorariosDoTipo,
   horariosDoTipoSchema,
   lerHorariosDoTipo,
 } from "@/lib/agenda/horarios-do-tipo";
+import { campanhaDeCadaTipo, colunaNaoExiste } from "@/lib/agenda/campanha-do-tipo";
 import { camposDoLembrete, lerMensagens } from "@/lib/agenda/mensagens";
 import { PADRAO_DE_EXCLUIDO } from "@/lib/agenda/tipo-excluido";
 import { trocarSettings } from "@/lib/organizacao/trocar-settings";
@@ -178,6 +185,10 @@ const camposDoTipo = {
     .optional(),
   /** Os dias e horários em que ESTE tipo é oferecido. `null` = o horário inteiro de quem atende. */
   horarios: horariosDoTipoSchema.optional(),
+  /** Os dias em que ele acontece, quando é um EVENTO. `null` = toda semana. */
+  evento: eventoDoTipoSchema.optional(),
+  /** A campanha que recebe os agendamentos deste tipo. `null` = nenhuma. */
+  demand_campaign_id: z.string().uuid().nullable().optional(),
 };
 
 const criarSchema = z.object(camposDoTipo);
@@ -263,9 +274,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   // `incluirInativos: true` porque quem chama esta rota administra o cadastro:
   // esconder o tipo desativado tiraria dele a única porta para reativá-lo.
   const admin = createAdminClient();
-  const [r, empresa] = await Promise.all([
+  const [r, empresa, campanhas] = await Promise.all([
     listaTiposDeAtendimento(admin, authz.organizationId, { incluirInativos: true }),
     admin.from("organizations").select("settings").eq("id", authz.organizationId).maybeSingle(),
+    campanhaDeCadaTipo(admin, authz.organizationId),
   ]);
   if (!r.ok) return fail("internal_error", r.motivoParaOperador, 500, { requestId });
   // Mostrar "sem limite" por falha de leitura faria a próxima gravação apagar o limite.
@@ -300,19 +312,86 @@ export async function GET(req: NextRequest): Promise<Response> {
       reminder_bodies: t.lembreteMensagens,
       default_price_cents: t.precoPadraoCents,
       horarios: lerHorariosDoTipo(empresa.data?.settings, t.id),
+      evento: lerEventoDoTipo(empresa.data?.settings, t.id),
+      demand_campaign_id: campanhas.get(t.id) ?? null,
     })),
     { requestId },
   );
 }
 
-const SEM_HORARIOS = "O tipo foi salvo, mas os horários dele não. Salve de novo.";
+const SEM_HORARIOS = "O tipo foi salvo, mas os dias e horários dele não. Salve de novo.";
 
-const gravarHorarios = (
+interface QuandoAcontece {
+  horarios?: ScheduleWindow[] | null;
+  evento?: PeriodoDoEvento[] | null;
+}
+
+/** Horário próprio e dias do evento, numa gravação só: duas seguidas poderiam apagar uma à outra. */
+async function gravarQuandoAcontece(
   admin: ReturnType<typeof createAdminClient>,
   orgId: string,
   tipoId: string,
-  horarios: ScheduleWindow[] | null,
-) => trocarSettings(admin, orgId, (s) => comHorariosDoTipo(s, tipoId, horarios));
+  { horarios, evento }: QuandoAcontece,
+): Promise<boolean> {
+  if (horarios === undefined && evento === undefined) return true;
+  return trocarSettings(admin, orgId, (s) => {
+    let novo: unknown = s;
+    if (horarios !== undefined) novo = comHorariosDoTipo(novo, tipoId, horarios);
+    if (evento !== undefined) novo = comEventoDoTipo(novo, tipoId, evento);
+    return novo as Record<string, unknown>;
+  });
+}
+
+type RecusaDaCampanha = { codigo: string; http: number; mensagem: string };
+
+/**
+ * Liga o tipo à campanha (a do gatilho da 0753, que carimba os compromissos). Em gravação própria: sem
+ * a migration a coluna não existe, e isso não pode impedir de salvar o resto do tipo.
+ */
+async function ligarACampanha(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  tipoId: string,
+  campanhaId: string | null | undefined,
+): Promise<RecusaDaCampanha | null> {
+  if (campanhaId === undefined) return null;
+  const { error } = await admin
+    .from("calendar_event_types")
+    .update({ demand_campaign_id: campanhaId })
+    .eq("organization_id", orgId)
+    .eq("id", tipoId);
+  if (!error) return null;
+  if (colunaNaoExiste(error.code))
+    return campanhaId === null
+      ? null
+      : {
+          codigo: "migration_pendente",
+          http: 409,
+          mensagem:
+            "O tipo foi salvo, mas a campanha não: falta atualizar o banco de dados (migration 0753).",
+        };
+  return {
+    codigo: "internal_error",
+    http: 500,
+    mensagem: "O tipo foi salvo, mas a campanha dele não. Salve de novo.",
+  };
+}
+
+/** A campanha escolhida é desta empresa? O id vem do navegador. */
+async function campanhaEhDaEmpresa(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  campanhaId: string | null | undefined,
+): Promise<boolean> {
+  if (!campanhaId) return true;
+  const { data } = await admin
+    .from("demand_campaigns")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("id", campanhaId)
+    .maybeSingle();
+  return Boolean(data);
+}
 
 /** No Essencial o lembrete é um só para a empresa: serviço novo nasce com ele. */
 async function lembreteDaEmpresa(admin: ReturnType<typeof createAdminClient>, orgId: string) {
@@ -355,7 +434,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { horarios, ...colunas } = lido.data;
+  const { horarios, evento, demand_campaign_id: campanhaId, ...colunas } = lido.data;
+  if (!(await campanhaEhDaEmpresa(admin, authz.organizationId, campanhaId)))
+    return fail("not_found", t("Campanha não encontrada."), 404, { requestId });
   const lembrete = await lembreteDaEmpresa(admin, authz.organizationId);
   const { data, error } = await admin
     .from("calendar_event_types")
@@ -377,8 +458,19 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
     return fail("internal_error", error.message, 500, { requestId });
   }
-  if (horarios && !(await gravarHorarios(admin, authz.organizationId, data.id, horarios)))
+  if (
+    !(await gravarQuandoAcontece(admin, authz.organizationId, data.id, {
+      horarios: horarios ?? undefined,
+      evento: evento ?? undefined,
+    }))
+  )
     return fail("internal_error", SEM_HORARIOS, 500, { requestId });
+  const semCampanha = await ligarACampanha(
+    admin,
+    authz.organizationId,
+    data.id,
+    campanhaId ?? undefined,
+  );
 
   await audit({
     actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
@@ -391,9 +483,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       nome: lido.data.name,
       categoria: lido.data.category,
       duracao: lido.data.duration_minutes,
+      ...(evento ? { evento: evento.length } : {}),
+      ...(campanhaId ? { demand_campaign_id: campanhaId } : {}),
     },
   });
-  return ok(data, { requestId, status: 201 });
+  // O tipo já existe: a tela guarda o id e, ao salvar de novo, corrige este em vez de criar outro.
+  return ok(
+    { ...data, ...(semCampanha ? { aviso: semCampanha.mensagem } : {}) },
+    { requestId, status: 201 },
+  );
 }
 
 export async function PATCH(req: NextRequest): Promise<Response> {
@@ -421,15 +519,19 @@ export async function PATCH(req: NextRequest): Promise<Response> {
       requestId,
     });
   }
-  const { id, horarios, ...bruto } = lido.data;
+  const { id, horarios, evento, demand_campaign_id: campanhaId, ...bruto } = lido.data;
   const campos = Object.fromEntries(Object.entries(bruto).filter(([, v]) => v !== undefined));
-  if (Object.keys(campos).length === 0 && horarios === undefined) {
+  const foraDaTabela = { horarios, evento, demand_campaign_id: campanhaId };
+  const extras = Object.entries(foraDaTabela).flatMap(([k, v]) => (v === undefined ? [] : [k]));
+  if (Object.keys(campos).length === 0 && extras.length === 0) {
     // Recusa em vez de UPDATE vazio: "alterei" sobre nada é a mesma família de
     // mentira que o "Marcado ✓" sem linha no banco.
     return fail("validation_failed", t("Nenhum campo para alterar."), 422, { requestId });
   }
 
   const admin = createAdminClient();
+  if (!(await campanhaEhDaEmpresa(admin, authz.organizationId, campanhaId)))
+    return fail("not_found", t("Campanha não encontrada."), 404, { requestId });
   const tabela = admin.from("calendar_event_types");
   const { data, error } = await (
     Object.keys(campos).length > 0 ? tabela.update(campos).select("id") : tabela.select("id")
@@ -441,8 +543,9 @@ export async function PATCH(req: NextRequest): Promise<Response> {
 
   if (error) return fail("internal_error", error.message, 500, { requestId });
   if (!data) return fail("not_found", t("Tipo de agendamento não encontrado."), 404, { requestId });
-  if (horarios !== undefined && !(await gravarHorarios(admin, authz.organizationId, id, horarios)))
+  if (!(await gravarQuandoAcontece(admin, authz.organizationId, id, { horarios, evento })))
     return fail("internal_error", SEM_HORARIOS, 500, { requestId });
+  const semCampanha = await ligarACampanha(admin, authz.organizationId, id, campanhaId);
 
   await audit({
     actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
@@ -452,9 +555,11 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     resourceType: "calendar_event_types",
     resourceId: id,
     metadata: {
-      campos: [...Object.keys(campos), ...(horarios === undefined ? [] : ["horarios"])],
+      campos: [...Object.keys(campos), ...extras],
     },
   });
+  if (semCampanha)
+    return fail(semCampanha.codigo, semCampanha.mensagem, semCampanha.http, { requestId });
   return ok(data, { requestId });
 }
 

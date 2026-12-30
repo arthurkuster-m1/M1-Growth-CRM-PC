@@ -14,6 +14,7 @@ import type { DadosDaAgendaDaPagina } from "@/lib/marketing/agenda-da-pagina";
 import {
   empresaDaLandingPage,
   livresDaLandingPage,
+  padraoDaLandingPage,
   servicosDaLandingPage,
 } from "@/lib/marketing/agenda-da-pagina-servidor";
 import { autorizarCampanhas } from "@/lib/marketing/campanhas-servidor";
@@ -26,9 +27,17 @@ const buscaSchema = z.object({
   profissional: z.string().uuid().optional().catch(undefined),
 });
 
-export async function GET(req: NextRequest): Promise<Response> {
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   const a = await autorizarCampanhas("manager", false);
   if (!a.ok) return a.response;
+  const pagina = z
+    .string()
+    .uuid()
+    .safeParse((await ctx.params).id);
+  if (!pagina.success)
+    return fail("not_found", a.t("Landing page não encontrada."), 404, { requestId: a.requestId });
   const busca = buscaSchema.parse(Object.fromEntries(req.nextUrl.searchParams));
   // A chave de serviço lê o nome de quem atende; a empresa vem da sessão.
   const admin = createAdminClient();
@@ -44,21 +53,24 @@ export async function GET(req: NextRequest): Promise<Response> {
         .eq("status", "healthy"),
     ]);
     if (!empresa) return fail("not_found", a.t("Empresa não encontrada."), 404);
-    const servico = servicos.find((s) => s.id === busca.servico) ?? servicos[0];
+    const padrao = await padraoDaLandingPage(admin, a.orgId, pagina.data, servicos);
+    const servico = servicos.find((s) => s.id === busca.servico) ?? padrao;
     const livres = servico
       ? await livresDaLandingPage(
           admin,
           empresa,
-          servico.id,
+          servico,
           busca.profissional ?? QUALQUER_PROFISSIONAL,
         )
       : null;
     const dados: DadosDaAgendaDaPagina = {
       fuso: empresa.fuso,
-      servicos: servicos.map(({ id, nome, minutos, profissionais }) => ({
+      padrao: padrao?.id ?? "",
+      servicos: servicos.map(({ id, nome, minutos, evento, profissionais }) => ({
         id,
         nome,
         minutos,
+        evento: evento ?? null,
         profissionais,
       })),
       com_google: (conexoes.data ?? []).map((c) => c.user_id),

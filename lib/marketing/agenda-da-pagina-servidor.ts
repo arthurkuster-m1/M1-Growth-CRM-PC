@@ -1,4 +1,6 @@
 import { marcarAgendamentoHandler } from "@/app/api/v1/agenda/agendamentos/_handler";
+import { campanhaDeCadaTipo } from "@/lib/agenda/campanha-do-tipo";
+import { diasDoEvento } from "@/lib/agenda/evento-do-tipo";
 import { QUALQUER_PROFISSIONAL, type ServicoPublico } from "@/lib/agenda/pagina-publica";
 import {
   avisarAEquipe,
@@ -18,6 +20,8 @@ import {
   DIAS_QUE_A_AGENDA_OLHA,
   horariosQueAPaginaMostra,
   lerAgendaDaPagina,
+  regrasDoServico,
+  servicoPadrao,
   type AgendaDaPagina,
   type DiaDaAgenda,
 } from "@/lib/marketing/agenda-da-pagina";
@@ -64,19 +68,49 @@ export async function servicosDaLandingPage(
   return servicos.sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
 }
 
-export const livresDaLandingPage = (
+/** O tipo que esta página usa sem ninguém escolher: o da campanha dela vem primeiro. */
+export async function padraoDaLandingPage(
+  admin: Admin,
+  organizationId: string,
+  paginaId: string,
+  servicos: readonly ServicoPublico[],
+): Promise<ServicoPublico | undefined> {
+  const [campanhaPorTipo, { data }] = await Promise.all([
+    campanhaDeCadaTipo(admin, organizationId),
+    admin
+      .from("demand_campaign_landing_pages")
+      .select("campaign_id")
+      .eq("organization_id", organizationId)
+      .eq("landing_page_id", paginaId),
+  ]);
+  const daPagina = new Set((data ?? []).map((l) => String(l.campaign_id)));
+  return servicoPadrao(
+    servicos,
+    new Set([...campanhaPorTipo].filter(([, c]) => daPagina.has(c)).map(([tipo]) => tipo)),
+  );
+}
+
+/** Os horários livres: os próximos 30 dias ou, no evento, do primeiro ao último dia dele. */
+export function livresDaLandingPage(
   admin: Admin,
   empresa: EmpresaDaPagina,
-  servico: string,
+  servico: Pick<ServicoPublico, "id" | "evento">,
   profissional: string,
-): Promise<Record<string, string[]> | null> =>
-  horariosDaPagina(
+): Promise<Record<string, string[]> | null> {
+  const agora = new Date();
+  const hoje = chaveDoDia(agora, empresa.fuso);
+  const dias = servico.evento ? diasDoEvento(servico.evento).filter((d) => d >= hoje) : [];
+  const de = dias[0] ?? hoje;
+  return horariosDaPagina(
     admin,
     empresa,
-    { servico, profissional, de: chaveDoDia(new Date(), empresa.fuso) },
-    new Date(),
-    DIAS_QUE_A_AGENDA_OLHA,
+    { servico: servico.id, profissional, de },
+    agora,
+    dias.length > 0
+      ? Math.round((Date.parse(dias.at(-1)!) - Date.parse(de)) / 86_400_000) + 1
+      : DIAS_QUE_A_AGENDA_OLHA,
   );
+}
 
 export interface PaginaComAgenda {
   id: string;
@@ -127,14 +161,21 @@ export async function agendaPublicada(
   p: PaginaComAgenda,
 ): Promise<AgendaPublicada | null> {
   const servicos = await servicosDaLandingPage(admin, p.empresa.id);
-  const servico = p.regras.servico ? servicos.find((s) => s.id === p.regras.servico) : servicos[0];
+  const servico = p.regras.servico
+    ? servicos.find((s) => s.id === p.regras.servico)
+    : await padraoDaLandingPage(admin, p.empresa.id, p.id, servicos);
   if (!servico) return null;
-  const livres = await livresDaLandingPage(admin, p.empresa, servico.id, p.regras.profissional);
+  const livres = await livresDaLandingPage(admin, p.empresa, servico, p.regras.profissional);
   if (!livres) return null;
   return {
     fuso: p.empresa.fuso,
     servico: { id: servico.id, nome: servico.nome, minutos: servico.minutos },
-    dias: horariosQueAPaginaMostra(livres, p.regras, p.id, p.empresa.fuso),
+    dias: horariosQueAPaginaMostra(
+      livres,
+      regrasDoServico(p.regras, servico),
+      p.id,
+      p.empresa.fuso,
+    ),
   };
 }
 

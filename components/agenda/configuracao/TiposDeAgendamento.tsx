@@ -20,16 +20,25 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SeletorEmPopup } from "@/components/ui/SeletorEmPopup";
 import { Switch } from "@/components/ui/switch";
+import { useCampanhasDeDemanda } from "@/hooks/marketing/useCampanhasDeDemanda";
 import { resumoDaJornada } from "@/lib/agenda/editor-de-jornada";
+import {
+  eventoJaPassou,
+  resumoDoEvento,
+  vagasDoEvento,
+  type PeriodoDoEvento,
+} from "@/lib/agenda/evento-do-tipo";
 import { LOCAIS_DE_ATENDIMENTO, rotuloDoLocal } from "@/lib/agenda/locais";
 import { diaComErro, horariosDaSemana, semanaParaEditar } from "@/lib/agenda/semana-de-trabalho";
 import type { SituacaoDoTipo } from "@/lib/agenda/situacao-da-agenda";
 import { CATEGORIAS_DE_AGENDAMENTO, ROTULO_DA_CATEGORIA } from "@/lib/agenda/tipos";
 import { apiClient } from "@/lib/api/client";
+import { hojeNoFuso } from "@/lib/motor/datas-do-campo";
 import { CaretDown, PencilSimple, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { nomeDe, useConfiguracaoDaAgenda } from "./dados";
+import { EditorDoEvento, eventoValido } from "./EditorDoEvento";
 import { avisoForaDaFaixa, camposDosLembretes, Lembretes, lembretesParaEditar } from "./Lembretes";
 
 const DURACOES = [15, 30, 45, 60, 90];
@@ -49,15 +58,19 @@ export const O_QUE_FALTA: Record<Exclude<SituacaoDoTipo, "pronto">, string> = {
   "sem-cruzamento": "Os horários deste tipo não batem com os de quem atende.",
 };
 
-export const resumoDosHorarios = (horarios: Servico["horarios"]) =>
-  horarios
-    ? resumoDaJornada(horariosDaSemana(semanaParaEditar(horarios)), (x) => x).join(" · ")
-    : "Todo o horário de quem atende";
+export const resumoDosHorarios = ({ horarios, evento }: Pick<Servico, "horarios" | "evento">) =>
+  evento
+    ? `Evento: ${resumoDoEvento(evento)}`
+    : horarios
+      ? resumoDaJornada(horariosDaSemana(semanaParaEditar(horarios)), (x) => x).join(" · ")
+      : "Todo o horário de quem atende";
 
 /** O que dá para marcar: criar, editar, ligar, desligar e excluir. */
 export function TiposDeAgendamento({ noGuia = false }: { noGuia?: boolean }) {
   const c = useConfiguracaoDaAgenda();
   const atualizar = useAtualizarAgenda();
+  const { campanhas } = useCampanhasDeDemanda();
+  const hoje = hojeNoFuso(new Date(), c.equipe[0]?.fuso ?? "America/Sao_Paulo");
   const [aberto, setAberto] = React.useState<Servico | "novo" | null>(null);
   const [excluindo, setExcluindo] = React.useState<Servico | null>(null);
 
@@ -104,14 +117,24 @@ export function TiposDeAgendamento({ noGuia = false }: { noGuia?: boolean }) {
                           Desativado
                         </Badge>
                       )}
+                      {tipo.evento && eventoJaPassou(tipo.evento, hoje) ? (
+                        <Badge variant="neutral" className="rounded-full">
+                          Já aconteceu
+                        </Badge>
+                      ) : null}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {tipo.duration_minutes} min · {rotuloDoLocal(tipo.location_kind)}
                     </p>
                     {quem ? <p className="text-sm text-muted-foreground">Com {quem}</p> : null}
-                    <p className="text-sm text-muted-foreground">
-                      {resumoDosHorarios(tipo.horarios)}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{resumoDosHorarios(tipo)}</p>
+                    {campanhas
+                      .filter((x) => x.id === tipo.demand_campaign_id)
+                      .map((x) => (
+                        <p key={x.id} className="text-sm text-muted-foreground">
+                          Conta na campanha {x.name}
+                        </p>
+                      ))}
                   </div>
                   <Switch
                     aria-label={`${tipo.name}: ${tipo.is_active ? "desativar" : "ativar"}`}
@@ -160,7 +183,9 @@ export function TiposDeAgendamento({ noGuia = false }: { noGuia?: boolean }) {
         <FormularioDoTipo
           key={aberto === "novo" ? "novo" : aberto.id}
           tipo={aberto === "novo" ? null : aberto}
-          equipe={aberto === "novo" ? c.atendentes : c.equipe}
+          equipe={c.equipe}
+          hoje={hoje}
+          campanhas={campanhas.map((x) => ({ id: x.id, rotulo: x.name }))}
           atendentes={c.atendentes}
           quemAntes={aberto === "novo" ? [] : c.quemAtende(aberto).map((p) => p.user_id)}
           prioridadeDe={(userId) =>
@@ -243,12 +268,61 @@ function ExcluirTipo({
   );
 }
 
+/** No evento, quem vai atender pode ser alguém de fora: entra só pelo nome, sem login. */
+function NovoAtendente({ aoCriar }: { aoCriar: (id: string) => void }) {
+  const atualizar = useAtualizarAgenda();
+  const [nome, setNome] = React.useState("");
+  const criar = useMutation({
+    mutationFn: () =>
+      apiClient.post<{ data: { user_id: string } }>("/api/v1/agenda/profissionais", {
+        nome: nome.trim(),
+      }),
+    onSuccess: (r) => {
+      setNome("");
+      aoCriar(r.data.user_id);
+    },
+    onError: showApiError,
+    onSettled: atualizar,
+  });
+  const criarAgora = () => {
+    if (nome.trim().length >= 2 && !criar.isPending) criar.mutate();
+  };
+  return (
+    <div className="flex gap-2">
+      <input
+        aria-label="Nome de outro atendente"
+        className={CAMPO}
+        value={nome}
+        maxLength={80}
+        placeholder="Outra pessoa: escreva o nome"
+        onChange={(e) => setNome(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          criarAgora();
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 shrink-0 rounded-full"
+        disabled={nome.trim().length < 2 || criar.isPending}
+        onClick={criarAgora}
+      >
+        {criar.isPending ? "Adicionando…" : "Adicionar"}
+      </Button>
+    </div>
+  );
+}
+
 function FormularioDoTipo({
   tipo,
   equipe,
   atendentes,
   quemAntes,
   prioridadeDe,
+  hoje,
+  campanhas,
   aoFechar,
 }: {
   tipo: Servico | null;
@@ -256,16 +330,25 @@ function FormularioDoTipo({
   atendentes: Profissional[];
   quemAntes: string[];
   prioridadeDe: (userId: string) => number | undefined;
+  /** AAAA-MM-DD, no relógio da empresa. */
+  hoje: string;
+  campanhas: Array<{ id: string; rotulo: string }>;
   aoFechar: () => void;
 }) {
   const atualizar = useAtualizarAgenda();
-  const opcoes = equipe.filter((p) => atendentes.includes(p) || quemAntes.includes(p.user_id));
+  const [ehEvento, setEhEvento] = React.useState(Boolean(tipo?.evento));
+  const [evento, setEvento] = React.useState<PeriodoDoEvento[]>(tipo?.evento ?? []);
+  const campanhaAntes = tipo?.demand_campaign_id ?? "";
+  const [campanha, setCampanha] = React.useState(campanhaAntes);
+  // No evento vale o horário dele, então qualquer pessoa da equipe pode atender.
+  const comHorario = equipe.filter((p) => atendentes.includes(p) || quemAntes.includes(p.user_id));
+  const opcoes = ehEvento ? equipe : comHorario;
   const [idCriado, setIdCriado] = React.useState<string | null>(tipo?.id ?? null);
   const [nome, setNome] = React.useState(tipo?.name ?? "");
   const [duracao, setDuracao] = React.useState(String(tipo?.duration_minutes ?? 30));
   // Com uma pessoa só, é ela; com várias, quem cadastra escolhe.
   const [quem, setQuem] = React.useState<string[]>(
-    tipo ? quemAntes : opcoes.length === 1 ? [opcoes[0]!.user_id] : [],
+    tipo ? quemAntes : comHorario.length === 1 ? [comHorario[0]!.user_id] : [],
   );
   const [proprio, setProprio] = React.useState(Boolean(tipo?.horarios));
   const [semana, setSemana] = React.useState(() =>
@@ -299,7 +382,9 @@ function FormularioDoTipo({
     Number.isInteger(minutos) &&
     minutos >= 5 &&
     minutos <= 1440 &&
-    !(proprio && (horarios.length === 0 || diaComErro(semana) !== null)) &&
+    (ehEvento
+      ? eventoValido(evento)
+      : !(proprio && (horarios.length === 0 || diaComErro(semana) !== null))) &&
     !avisoForaDaFaixa(lembretes);
 
   const salvar = useMutation({
@@ -311,7 +396,8 @@ function FormularioDoTipo({
         location_kind: local,
         location_details: detalhe.trim() || null,
         minimum_notice_minutes: Number(antecedencia),
-        horarios: proprio ? horarios : null,
+        horarios: proprio && !ehEvento ? horarios : null,
+        evento: ehEvento ? evento : null,
       };
       let id = idCriado;
       if (!id) {
@@ -333,6 +419,12 @@ function FormularioDoTipo({
           return priority === undefined ? { user_id } : { user_id, priority };
         }),
       });
+      // Por último e sozinha: se o banco ainda não souber ligar campanha, o resto já está salvo.
+      if (campanha !== campanhaAntes)
+        await apiClient.patch("/api/v1/agenda/tipos", {
+          id,
+          demand_campaign_id: campanha || null,
+        });
     },
     onSuccess: () => {
       toast.success(tipo ? "Tipo salvo." : "Tipo criado.");
@@ -372,7 +464,22 @@ function FormularioDoTipo({
               onChange={(e) => setNome(e.target.value)}
             />
           </Rotulo>
-          <Rotulo titulo="Quanto tempo leva">
+          <Rotulo titulo="Quando acontece">
+            <div className="flex flex-wrap gap-2">
+              <Pilula ligada={!ehEvento} aoClicar={() => setEhEvento(false)}>
+                Toda semana
+              </Pilula>
+              <Pilula ligada={ehEvento} aoClicar={() => setEhEvento(true)}>
+                Evento, só em alguns dias
+              </Pilula>
+            </div>
+            {ehEvento ? (
+              <div className="mt-2">
+                <EditorDoEvento evento={evento} aoMudar={setEvento} hoje={hoje} />
+              </div>
+            ) : null}
+          </Rotulo>
+          <Rotulo titulo={ehEvento ? "Quanto tempo leva cada atendimento" : "Quanto tempo leva"}>
             <div className="flex flex-wrap items-center gap-2">
               {DURACOES.map((d) => (
                 <Pilula key={d} ligada={minutos === d} aoClicar={() => setDuracao(String(d))}>
@@ -395,8 +502,8 @@ function FormularioDoTipo({
               </label>
             </div>
           </Rotulo>
-          <Rotulo titulo="Quem atende">
-            {opcoes.length === 0 ? (
+          <Rotulo titulo={ehEvento ? "Quem atende no evento" : "Quem atende"}>
+            {opcoes.length === 0 && ehEvento ? null : opcoes.length === 0 ? (
               <span className="rounded-xl bg-warning-bg px-3 py-2 text-sm">
                 Nenhum atendente ainda. Adicione em Atendentes e volte aqui.
               </span>
@@ -419,32 +526,64 @@ function FormularioDoTipo({
                 ))}
               </div>
             )}
-          </Rotulo>
-          <Rotulo titulo="Em quais horários">
-            <div className="flex flex-wrap gap-2">
-              <Pilula ligada={!proprio} aoClicar={() => setProprio(false)}>
-                Todo o horário de quem atende
-              </Pilula>
-              <Pilula ligada={proprio} aoClicar={() => setProprio(true)}>
-                Só em alguns horários
-              </Pilula>
-            </div>
-            {proprio ? (
-              <div className="mt-2 grid gap-2">
-                <EditorDaSemana
-                  semana={semana}
-                  aoMudar={setSemana}
-                  verbo="Oferece"
-                  diaDesligado="Não oferece"
-                />
-                {horarios.length === 0 ? (
-                  <p role="alert" className="text-sm text-error-fg">
-                    Ligue pelo menos um dia.
-                  </p>
-                ) : null}
-              </div>
+            {ehEvento ? (
+              <>
+                <NovoAtendente aoCriar={(id) => setQuem((q) => [...q, id])} />
+                <p
+                  data-testid="vagas-do-evento"
+                  className="rounded-xl bg-secondary/50 px-3 py-2 text-sm"
+                >
+                  {quem.length === 0
+                    ? "Escolha quem vai atender: cada pessoa atende uma por vez."
+                    : `${quem.length === 1 ? "1 atendente" : `${quem.length} atendentes`}: até ${quem.length} ${quem.length === 1 ? "pessoa" : "pessoas"} por horário, ${vagasDoEvento(evento, minutos, quem.length)} vagas no evento.`}
+                </p>
+              </>
             ) : null}
           </Rotulo>
+          {ehEvento ? null : (
+            <Rotulo titulo="Em quais horários">
+              <div className="flex flex-wrap gap-2">
+                <Pilula ligada={!proprio} aoClicar={() => setProprio(false)}>
+                  Todo o horário de quem atende
+                </Pilula>
+                <Pilula ligada={proprio} aoClicar={() => setProprio(true)}>
+                  Só em alguns horários
+                </Pilula>
+              </div>
+              {proprio ? (
+                <div className="mt-2 grid gap-2">
+                  <EditorDaSemana
+                    semana={semana}
+                    aoMudar={setSemana}
+                    verbo="Oferece"
+                    diaDesligado="Não oferece"
+                  />
+                  {horarios.length === 0 ? (
+                    <p role="alert" className="text-sm text-error-fg">
+                      Ligue pelo menos um dia.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </Rotulo>
+          )}
+          {campanhas.length > 0 ? (
+            <Rotulo titulo="Campanha (opcional)">
+              <SeletorEmPopup
+                rotulo="Campanha"
+                className="min-h-11 text-base"
+                valor={campanha}
+                rotuloVazio="Nenhuma campanha"
+                opcoes={campanhas}
+                aoEscolher={setCampanha}
+              />
+              <span className="text-sm text-muted-foreground">
+                {campanha
+                  ? "Tudo que for marcado neste tipo conta nesta campanha."
+                  : "Escolha para contar na campanha tudo que for marcado neste tipo."}
+              </span>
+            </Rotulo>
+          ) : null}
           <Rotulo titulo="Onde acontece">
             <SeletorEmPopup
               rotulo="Onde acontece"

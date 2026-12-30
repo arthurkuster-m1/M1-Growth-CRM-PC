@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { carimbadosDaCampanha, osCarimbados } from "@/lib/marketing/agendamentos-da-campanha";
 import { campanhaDaOportunidade, type CampanhaDoFunil } from "@/lib/marketing/atribuicao";
 
 /** O que o CRM sabe de uma campanha, dia a dia (o dia é o da data/hora no fuso da empresa). */
@@ -105,25 +106,42 @@ export async function crmDaCampanhaPorDia(
     dia(d).faturamento += totalDaVenda.get(lead) ?? 0;
   }
 
-  // Agendamentos e reuniões feitas: os compromissos e as ações registradas nas oportunidades.
+  // Agendamentos e reuniões feitas: os compromissos e as ações registradas nas oportunidades. O
+  // compromisso de um tipo LIGADO a uma campanha é contado por ela, logo abaixo, e não pelo lead.
+  const atividades: Array<{
+    type: string;
+    payload: { acao?: string } | null;
+    performed_at: string;
+    source_id: string | null;
+  }> = [];
   for (let i = 0; i < ids.length; i += 200) {
     const { data } = await supabase
       .from("crm_lead_activities")
-      .select("type, payload, performed_at")
+      .select("type, payload, performed_at, source_id")
       .eq("organization_id", orgId)
       .in("lead_id", ids.slice(i, i + 200))
       .in("type", ["note", "appointment_scheduled", "appointment_completed"])
       .limit(10000);
-    for (const at of (data ?? []) as Array<{
-      type: string;
-      payload: { acao?: string } | null;
-      performed_at: string;
-    }>) {
-      const d = dia(diaNoFusoDaEmpresa(at.performed_at, fuso));
-      if (at.type === "appointment_scheduled") d.agendamentos += 1;
-      else if (at.type === "appointment_completed") d.reunioes += 1;
-      else if (at.payload?.acao === "reuniao") d.reunioes += 1;
-    }
+    atividades.push(...((data ?? []) as typeof atividades));
+  }
+  const [carimbados, comCampanhaPropria] = await Promise.all([
+    carimbadosDaCampanha(supabase, orgId, campaignId),
+    osCarimbados(
+      supabase,
+      orgId,
+      atividades.flatMap((at) => (at.type !== "note" && at.source_id ? [at.source_id] : [])),
+    ),
+  ]);
+  for (const at of atividades) {
+    if (at.type !== "note" && at.source_id && comCampanhaPropria.has(at.source_id)) continue;
+    const d = dia(diaNoFusoDaEmpresa(at.performed_at, fuso));
+    if (at.type === "appointment_scheduled") d.agendamentos += 1;
+    else if (at.type === "appointment_completed") d.reunioes += 1;
+    else if (at.payload?.acao === "reuniao") d.reunioes += 1;
+  }
+  for (const c of carimbados) {
+    dia(diaNoFusoDaEmpresa(c.created_at, fuso)).agendamentos += 1;
+    if (c.status === "completed") dia(diaNoFusoDaEmpresa(c.starts_at, fuso)).reunioes += 1;
   }
   return porDia;
 }
