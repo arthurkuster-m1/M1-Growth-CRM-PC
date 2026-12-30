@@ -5,31 +5,31 @@ import { redirect } from "next/navigation";
 import { ListaDeLps } from "@/components/marketing/lps/ListaDeLps";
 import { PaginaDeMarketing } from "@/components/marketing/PaginaDeMarketing";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
-import { ehDaAgencia } from "@/lib/marketing/so-agencia";
+import { montaOSite } from "@/lib/marketing/so-agencia";
 import { planoDaOrganizacao } from "@/lib/plano/servidor";
 import { lerSite } from "@/lib/site/site";
 import { createClient } from "@/lib/supabase/server";
 import { Globe } from "@/lib/ui/icons";
 
+import { PreviaDoSite } from "./_previa-do-site";
 import { SiteSimples } from "./_site-simples";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu site" };
 
 /**
- * MEU SITE. No plano Completo, para a agência (gerente ou acima), é a central de landing pages:
- * construir, acompanhar os números e ver cada página. No Essencial, e para quem não é da agência, é o
- * site de uma página da empresa.
+ * MEU SITE. Para a agência é a central de landing pages, nos dois planos: construir, acompanhar os
+ * números e ver cada página. Quem não é da agência vê, no Essencial, só a prévia do que está no ar; no
+ * Completo, o site de uma página da empresa.
  */
 export default async function MeuSitePage() {
   const org = await resolveActiveOrg(await requireAuth());
   if (!org) redirect("/app");
   const supabase = await createClient();
-  const [plano, daAgencia] = await Promise.all([
-    planoDaOrganizacao(supabase, org.orgId),
-    ehDaAgencia(),
-  ]);
-  if (plano === "essencial" || !daAgencia) return <SiteSimples />;
+  if (!(await montaOSite())) {
+    const plano = await planoDaOrganizacao(supabase, org.orgId);
+    return plano === "essencial" ? <PreviaDoSite orgId={org.orgId} /> : <SiteSimples />;
+  }
 
   const { data } = await supabase
     .from("organizations")

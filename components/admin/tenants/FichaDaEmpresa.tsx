@@ -483,6 +483,12 @@ export function FichaDaEmpresa({
 
       {partes.includes("crm") ? (
         <SecaoDaFicha id="empresa-crm" titulo="Tipo de CRM">
+          {org.plano === "essencial" ? (
+            <p className="rounded-xl bg-secondary/60 p-3 text-sm">
+              No plano Essencial o CRM é sempre o simples, com a tabela de clientes e as vendas. A
+              escolha de tipo abaixo só vale se a empresa voltar ao Completo.
+            </p>
+          ) : null}
           <TipoDeCrm
             key={JSON.stringify(crmModelo)}
             valor={crmModelo}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useActiveOrgSeguro } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { Archive, Star, Trash } from "@/lib/ui/icons";
@@ -53,6 +54,7 @@ export function AnotacoesDoLead({
   aoAdicionar?: () => void;
 }) {
   const t = useT();
+  const essencial = useActiveOrgSeguro()?.plano === "essencial";
   const locale = useLocaleDeData();
   const qc = useQueryClient();
   const base = ["anotacoes-do-lead", contactId] as const;
@@ -137,7 +139,11 @@ export function AnotacoesDoLead({
                 rows={3}
                 value={texto}
                 maxLength={4000}
-                placeholder={t("O que vale lembrar sobre este lead?")}
+                placeholder={
+                  essencial
+                    ? t("O que vale lembrar sobre este cliente?")
+                    : t("O que vale lembrar sobre este lead?")
+                }
                 onChange={(e) => setTexto(e.target.value)}
               />
               <div className="flex justify-end">

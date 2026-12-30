@@ -28,6 +28,7 @@ import {
   pct,
   PeriodoDasLps,
   reais,
+  useComCampanhas,
   usePeriodoDasLps,
 } from "@/components/marketing/lps/comum";
 import { CelulaDeTexto } from "@/components/motor/CelulaDeTexto";
@@ -58,6 +59,16 @@ import { ArrowRight, Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const OPCOES_DE_ESTILO = ESTILOS.map((e) => ({ id: e.id, rotulo: e.rotulo, cor: "blue" as const }));
+/** Só existem com campanhas: sem elas (plano Essencial) ficariam sempre em zero. */
+const DAS_CAMPANHAS: ReadonlySet<string> = new Set([
+  "campanhas",
+  "visitas",
+  "leads",
+  "conversao",
+  "cpl",
+  "vendas",
+  "faturamento",
+]);
 const resultadoDe = (p: PaginaDaLista) => p.resultado ?? SEM_RESULTADO;
 
 /** TODAS as landing pages da empresa, com ou sem campanha: cartões ou tabela, com os resultados. */
@@ -66,6 +77,7 @@ export function ListaDeLps() {
   const { paginas, resultadosOk, podeEditar, carregando, erro, tentarDeNovo } =
     useLandingPages(periodo);
   const { editar, apagar } = useAcoesDasLandingPages();
+  const comCampanhas = useComCampanhas();
   const [criando, setCriando] = useState(false);
 
   if (carregando) return <CartaoCarregando />;
@@ -265,7 +277,7 @@ export function ListaDeLps() {
         <h2 className="mr-auto text-base font-semibold">
           {paginas.length === 1 ? "1 landing page" : `${paginas.length} landing pages`}
         </h2>
-        <PeriodoDasLps periodo={periodo} setPeriodo={setPeriodo} />
+        {comCampanhas ? <PeriodoDasLps periodo={periodo} setPeriodo={setPeriodo} /> : null}
         {podeEditar ? (
           <button
             type="button"
@@ -284,8 +296,8 @@ export function ListaDeLps() {
       )}
       {paginas.length === 0 ? (
         <CartaoVazio titulo="Nenhuma landing page ainda">
-          Crie a primeira, mesmo que seja só uma ideia. As que você cadastrar numa campanha aparecem
-          aqui sozinhas.
+          Crie a primeira, mesmo que seja só uma ideia.
+          {comCampanhas ? " As que você cadastrar numa campanha aparecem aqui sozinhas." : null}
         </CartaoVazio>
       ) : (
         <ColecaoDaCampanha
@@ -295,8 +307,8 @@ export function ListaDeLps() {
           podeEditar={podeEditar}
           vazio="Nenhuma landing page com esses filtros."
           rotuloDaTabela="Landing pages"
-          campos={campos}
-          colunas={colunas}
+          campos={campos.filter((c) => comCampanhas || !DAS_CAMPANHAS.has(c.id))}
+          colunas={colunas.filter((c) => comCampanhas || !DAS_CAMPANHAS.has(c.id))}
           semAbrir
           textoDaBusca={(p) =>
             `${p.name} ${p.code} ${p.url} ${p.campanhas.map((c) => c.name).join(" ")}`
@@ -346,6 +358,7 @@ function CartaoDaLp({
   propriedades: React.ReactNode;
 }) {
   const r = resultadoDe(pagina);
+  const comCampanhas = useComCampanhas();
   return (
     <article className="grid h-full grid-cols-1 content-start gap-3 rounded-2xl border bg-background p-4">
       {/* O canto direito é das setas de ordem do cartão. */}
@@ -368,12 +381,14 @@ function CartaoDaLp({
                 .join(" · ")}
             </span>
           </div>
-          <dl className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
-            <Numero rotulo="Leads" valor={inteiro(r.leads)} />
-            <Numero rotulo="Conversão" valor={pct(conversaoDaPagina(r))} />
-            <Numero rotulo="Vendas" valor={inteiro(r.vendas)} />
-            <Numero rotulo="Faturamento" valor={reais(r.recebido)} />
-          </dl>
+          {comCampanhas ? (
+            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
+              <Numero rotulo="Leads" valor={inteiro(r.leads)} />
+              <Numero rotulo="Conversão" valor={pct(conversaoDaPagina(r))} />
+              <Numero rotulo="Vendas" valor={inteiro(r.vendas)} />
+              <Numero rotulo="Faturamento" valor={reais(r.recebido)} />
+            </dl>
+          ) : null}
         </>
       )}
       <Link href={enderecoDaLp(pagina.id)} className={cn(BOTAO, "mt-auto")}>
@@ -395,6 +410,7 @@ function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
 
 function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () => void }) {
   const { criar } = useAcoesDasLandingPages();
+  const comCampanhas = useComCampanhas();
   const router = useRouter();
   const [ocupado, setOcupado] = useState(false);
   const [estilo, setEstilo] = useState<EstiloDaPagina>("");
@@ -451,14 +467,16 @@ function NovaLandingPage({ aberto, aoFechar }: { aberto: boolean; aoFechar: () =
               ))}
             </SelectDoApp>
           </div>
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Campanha</span>
-            <SeletorDeCampanha
-              valor={campanha}
-              vazio="Nenhuma por enquanto"
-              aoMudar={setCampanha}
-            />
-          </div>
+          {comCampanhas ? (
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium">Campanha</span>
+              <SeletorDeCampanha
+                valor={campanha}
+                vazio="Nenhuma por enquanto"
+                aoMudar={setCampanha}
+              />
+            </div>
+          ) : null}
           <label className="grid gap-1.5 text-sm font-medium">
             Link
             <input

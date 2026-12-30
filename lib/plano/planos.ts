@@ -3,7 +3,7 @@
  * leem daqui.
  *
  *  - `completo`: tudo (o que toda empresa tinha antes dos planos).
- *  - `essencial`: Início, Agenda, Inbox, Clientes, Kanban e Meu site, mais o que essas telas precisam para
+ *  - `essencial`: Início, Agenda, Inbox, Clientes e Meu site, mais o que essas telas precisam para
  *    funcionar (equipe, perfil, dados da empresa, LGPD).
  *
  * A lista é do que o Essencial PODE, e não do que não pode: área nova nasce fechada para ele até
@@ -38,7 +38,6 @@ export const DESTINOS_DO_ESSENCIAL: readonly NavDestinationId[] = [
   "/app/inbox/configuracoes",
   "/app/clientes",
   "/app/clientes/importar",
-  "/app/kanban",
   "/app/site",
   "/app/settings/tenant",
   "/app/settings/profile",
@@ -56,8 +55,6 @@ const PAGINAS: readonly string[] = [
   "/app/clientes",
   "/app/contacts",
   "/app/leads",
-  "/app/kanban",
-  "/app/pipelines",
   "/app/site",
   "/app/team",
   "/app/lgpd",
@@ -98,6 +95,10 @@ const APIS: readonly string[] = [
   "lgpd",
   "lixeira",
   "marca",
+  // As landing pages do cliente, que a agência monta em "Meu site" (o portão é de cada rota), e as
+  // imagens das anotações delas.
+  "marketing/imagens",
+  "marketing/landing-pages",
   // Criar um serviço na hora de registrar a venda.
   "marketing/ofertas/importar",
   "marketing/origem-opcoes",
@@ -128,6 +129,12 @@ const APIS: readonly string[] = [
   "tenants",
   "webhooks",
 ];
+
+/**
+ * Abre só este endereço, e não o que mora dentro dele: a lista dos serviços e produtos que a venda usa.
+ * As páginas de estratégia (`/marketing/pages/<chave>`) seguem fechadas.
+ */
+const API_EXATA = "/api/v1/marketing/pages";
 
 /** Exceções DENTRO das áreas abertas: só no Completo. */
 const SO_NO_COMPLETO: readonly string[] = [
@@ -164,7 +171,7 @@ export function planoPermite(plano: Plano, caminho: string): boolean {
     );
   }
   if (dentro(caminho, "/api/v1")) {
-    return APIS.some((area) => dentro(caminho, `/api/v1/${area}`));
+    return caminho === API_EXATA || APIS.some((area) => dentro(caminho, `/api/v1/${area}`));
   }
   return true;
 }

@@ -15,8 +15,8 @@ import { Globe } from "@/lib/ui/icons";
 import { MeuSiteClient } from "./_client";
 
 /**
- * O SITE DE UMA PÁGINA da empresa: os textos, se está no ar e a prévia. É o "Meu site" do plano
- * Essencial e o de quem não é da agência; no Completo, a agência vê a central de landing pages.
+ * O SITE DE UMA PÁGINA da empresa: os textos, se está no ar e a prévia. É o "Meu site" de
+ * quem não é da agência no plano Completo; a agência chega a ele pela central de landing pages.
  */
 export async function SiteSimples({ titulo = "Meu site" }: { titulo?: string }) {
   const user = await requireAuth();

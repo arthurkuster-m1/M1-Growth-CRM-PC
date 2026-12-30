@@ -16,8 +16,9 @@ const LIMITE = 500;
  * mesmo negócio. A rota só lista quem saiu do "em dia"; negócio aberto que não está na lista está
  * em dia.
  */
-export function useRadarDasOportunidades() {
+export function useRadarDasOportunidades(ligado = true) {
   return useQuery({
+    enabled: ligado,
     queryKey: ["leads-at-risk", "crm", LIMITE],
     refetchInterval: 60_000,
     queryFn: () =>

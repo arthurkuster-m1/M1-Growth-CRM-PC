@@ -36,9 +36,14 @@ const VISOES_DA_UNICA = ["clientes", "vendas", "listas", "avancado", "lixeira"] 
  *
  * Empresa com o CRM SIMPLES (escolha da agência, `lib/crm/modelo.ts`) vê outra página: só clientes
  * e as vendas de cada um.
+ *
+ * Empresa no plano ESSENCIAL vê a mesma tabela da lista única, com as Vendas (ela não tem Finanças) e
+ * sem Avançado nem Listas, seja qual for o tipo de CRM escolhido.
  */
 export function PaginaDoCRM() {
-  return useModeloDeCrm().tipo === "simples" ? <CrmSimples /> : <CrmCompleto />;
+  const essencial = useActiveOrg()?.plano === "essencial";
+  const { tipo } = useModeloDeCrm();
+  return tipo === "simples" && !essencial ? <CrmSimples /> : <CrmCompleto />;
 }
 
 const CLIENTES_DO_FINANCEIRO = "/app/financas/clientes";
@@ -55,7 +60,10 @@ function CrmCompleto() {
   const org = useActiveOrg();
   const role = org?.role ?? "viewer";
   const daEquipe = ROLE_RANK[role] >= ROLE_RANK.agent;
-  const { recursos, lista_unica: unica } = useModeloDeCrm();
+  const { recursos, lista_unica: listaUnica } = useModeloDeCrm();
+  const essencial = org?.plano === "essencial";
+  const unica = essencial || listaUnica;
+  const temAvancado = recursos.avancado && !essencial;
   const podeVerVendas = daEquipe && recursos.vendas;
 
   // As vendas se gerem no Financeiro. Quem não entra lá (a equipe de atendimento) consulta por aqui.
@@ -74,7 +82,7 @@ function CrmCompleto() {
       (v) =>
         v === alvo &&
         (v !== "vendas" || podeVerVendas) &&
-        (v !== "avancado" || recursos.avancado) &&
+        (v !== "avancado" || temAvancado) &&
         (v !== "lixeira" || daEquipe) &&
         (v !== "listas" || podeVerListas),
     ) ?? inicial;
@@ -91,7 +99,7 @@ function CrmCompleto() {
     .filter(
       (v) =>
         (v !== "vendas" || podeVerVendas) &&
-        (v !== "avancado" || recursos.avancado) &&
+        (v !== "avancado" || temAvancado) &&
         (v !== "lixeira" || daEquipe) &&
         (v !== "listas" || podeVerListas),
     )
@@ -104,9 +112,11 @@ function CrmCompleto() {
         aria-label={t("CRM")}
         className="sticky top-0 z-30 -mx-1 flex [scrollbar-width:none] items-center gap-1 overflow-x-auto border-b bg-background px-1 [&::-webkit-scrollbar]:hidden"
       >
-        <span className="mr-3 text-sm font-bold tracking-wide text-foreground uppercase">
-          {t("CRM")}
-        </span>
+        {essencial ? null : (
+          <span className="mr-3 text-sm font-bold tracking-wide text-foreground uppercase">
+            {t("CRM")}
+          </span>
+        )}
         {abas.map((a) => (
           <Link
             key={a.id}

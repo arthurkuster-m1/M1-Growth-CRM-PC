@@ -54,10 +54,11 @@ export function MenuDaFichaUnica({
   podeEditar,
   podeGerir,
   ehAdmin,
-  isMql,
+  simples = false,
+  isMql = false,
   aoAlternarMql,
-  instagram,
-  conversaParaVideo,
+  instagram = null,
+  conversaParaVideo = null,
   aoCriarNegocio,
   aoPerder,
   aoExcluirNegocio,
@@ -69,12 +70,14 @@ export function MenuDaFichaUnica({
   /** Gerente em diante: campanha, juntar repetidos e contato pessoal. */
   podeGerir: boolean;
   ehAdmin: boolean;
-  isMql: boolean;
-  aoAlternarMql: () => void;
-  instagram: string | null;
+  /** A ficha do plano Essencial: sem negócio, MQL, lista nem contato pessoal. */
+  simples?: boolean;
+  isMql?: boolean;
+  aoAlternarMql?: () => void;
+  instagram?: string | null;
   /** A conversa em que a videochamada é aberta (nulo = sem conversa ou sem vídeo ligado). */
-  conversaParaVideo: string | null;
-  aoCriarNegocio: () => void;
+  conversaParaVideo?: string | null;
+  aoCriarNegocio?: () => void;
   aoPerder?: () => void;
   aoExcluirNegocio?: () => void;
   classeDoBotao: string;
@@ -114,8 +117,10 @@ export function MenuDaFichaUnica({
         <PopoverContent align="end" className="max-h-[60dvh] w-64 overflow-y-auto p-1.5">
           {podeEditar ? (
             <>
-              {item(t("Novo negócio"), aoCriarNegocio)}
-              {item(isMql ? t("Desmarcar MQL") : t("Marcar como MQL"), aoAlternarMql)}
+              {aoCriarNegocio ? item(t("Novo negócio"), aoCriarNegocio) : null}
+              {aoAlternarMql
+                ? item(isMql ? t("Desmarcar MQL") : t("Marcar como MQL"), aoAlternarMql)
+                : null}
               {aoPerder ? item(t("Marcar como perdido"), aoPerder) : null}
             </>
           ) : null}
@@ -129,19 +134,21 @@ export function MenuDaFichaUnica({
               {t("Videochamada (no Inbox)")}
             </Link>
           ) : null}
-          <DialButton contactId={contact.id} hasPhone={Boolean(contact.phone_number)} />
+          {simples ? null : (
+            <DialButton contactId={contact.id} hasPhone={Boolean(contact.phone_number)} />
+          )}
           {podeEditar ? (
             <>
-              {item(t("Adicionar à lista"), () => setJanela("lista"))}
+              {simples ? null : item(t("Adicionar à lista"), () => setJanela("lista"))}
               {podeGerir && temCampanhas
                 ? item(t("Adicionar em campanha"), () => setJanela("campanha"))
                 : null}
               {podeGerir ? item(t("Juntar contatos repetidos"), () => setJanela("juntar")) : null}
-              <hr className="my-1.5 border-border" />
+              {simples && !podeGerir ? null : <hr className="my-1.5 border-border" />}
               {contact.is_blocked && ehAdmin
                 ? item(t("Desbloquear"), () => setJanela("desbloquear"))
                 : null}
-              {podeGerir
+              {podeGerir && !simples
                 ? contact.is_personal
                   ? item(t("Desmarcar pessoal"), () => desmarcarPessoal.mutate())
                   : item(t("Marcar como pessoal"), () => setJanela("pessoal"))

@@ -4,10 +4,14 @@ import { useState } from "react";
 
 import { SeletorDePeriodo } from "@/components/motor/CalendarioDePeriodo";
 import { useAtalhosDePeriodo } from "@/components/motor/atalhos-de-periodo";
+import { usePlanoAbre } from "@/hooks/auth/usePlano";
 import type { PeriodoDasPaginas } from "@/hooks/marketing/useLandingPages";
 
 export const ENDERECO_DAS_LPS = "/app/site";
 export const enderecoDaLp = (id: string) => `${ENDERECO_DAS_LPS}/${id}`;
+
+/** O plano tem campanhas? Sem elas (Essencial) não há funil para escolher nem números de anúncio. */
+export const useComCampanhas = () => usePlanoAbre("/app/marketing/geracao-de-demanda");
 
 const COMECO = "2020-01-01";
 

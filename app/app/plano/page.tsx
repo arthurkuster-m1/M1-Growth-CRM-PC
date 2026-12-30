@@ -25,7 +25,7 @@ export default async function ForaDoPlanoPage() {
       icone={<Lock weight="duotone" aria-hidden />}
       superior="Seu plano: Essencial"
       titulo="Esta página é do plano Completo"
-      descricao="O plano Essencial tem Início, Agenda, Inbox, Clientes, Kanban e Meu site."
+      descricao="O plano Essencial tem Início, Agenda, Inbox, Clientes e Meu site."
     >
       <section className="grid gap-4 rounded-2xl border bg-card p-4 sm:p-5">
         <p className="text-sm">
