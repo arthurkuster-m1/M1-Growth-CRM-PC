@@ -555,6 +555,7 @@ function PaginaExistente({
               {podeEditar && !encerrado && cfg.blocos.roteiro ? (
                 <IniciarReuniao
                   id={a.id}
+                  tipo={a.tipo?.id ?? null}
                   titulo={a.title}
                   quando={new Intl.DateTimeFormat(tag, {
                     timeZone: a.time_zone,

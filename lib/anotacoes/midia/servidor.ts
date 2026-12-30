@@ -32,12 +32,19 @@ const JANELA_SEGUNDOS = 300;
  */
 export async function receberArquivo(
   req: Request,
-  quem: { userId: string; orgId: string; requestId: string; t: (texto: string) => string },
+  quem: {
+    userId: string;
+    orgId: string;
+    requestId: string;
+    t: (texto: string) => string;
+    /** Quem envia muitos arquivos de uma vez conta à parte (os slides da apresentação). */
+    limite?: { nome: string; teto: number };
+  },
 ): Promise<Response> {
   const { requestId, t } = quem;
   const limite = await checkRateLimit(
-    `notas-arquivo:${quem.userId}`,
-    TETO_POR_USUARIO,
+    `${quem.limite?.nome ?? "notas-arquivo"}:${quem.userId}`,
+    quem.limite?.teto ?? TETO_POR_USUARIO,
     JANELA_SEGUNDOS,
   );
   if (!limite.allowed) {

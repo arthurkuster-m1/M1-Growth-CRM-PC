@@ -73,6 +73,8 @@ export interface Andamento {
   etapa: number;
   /** Quando começou, em milissegundos. */
   inicio: number;
+  /** O slide que o cliente está vendo. */
+  slide: number;
 }
 /** Recarregou a página no meio da reunião: continua de onde estava. Depois de 12 horas, é outra reunião. */
 export function lerAndamento(bruto: string | null, total: number, agora: number): Andamento | null {
@@ -80,7 +82,11 @@ export function lerAndamento(bruto: string | null, total: number, agora: number)
     const x = JSON.parse(bruto ?? "null") as Partial<Andamento> | null;
     if (!x || !Number.isInteger(x.etapa) || typeof x.inicio !== "number") return null;
     if (agora - x.inicio > 12 * 3_600_000 || x.inicio > agora || total === 0) return null;
-    return { etapa: Math.min(Math.max(x.etapa!, 0), total - 1), inicio: x.inicio };
+    return {
+      etapa: Math.min(Math.max(x.etapa!, 0), total - 1),
+      inicio: x.inicio,
+      slide: Number.isInteger(x.slide) && x.slide! > 0 ? x.slide! : 0,
+    };
   } catch {
     return null;
   }
