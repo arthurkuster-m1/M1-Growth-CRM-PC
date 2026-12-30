@@ -85,8 +85,11 @@ export function Escolha<T extends string>({
   valor,
   aoEscolher,
   limpa = false,
+  rotuloEscondido = false,
 }: {
   rotulo: string;
+  /** Quando o título do cartão já diz a mesma coisa na tela. */
+  rotuloEscondido?: boolean;
   opcoes: ReadonlyArray<{ id: T; rotulo: string }>;
   valor: T | null;
   aoEscolher: (v: T | null) => void;
@@ -95,7 +98,7 @@ export function Escolha<T extends string>({
   const id = useId();
   return (
     <div className="grid gap-1.5">
-      <span id={id} className="text-base font-medium">
+      <span id={id} className={rotuloEscondido ? "sr-only" : "text-base font-medium"}>
         {rotulo}
       </span>
       <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
