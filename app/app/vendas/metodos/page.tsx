@@ -8,8 +8,13 @@ import { exigirVendedor } from "@/lib/vendas/pagina";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Métodos · Vendas" };
 
-export default async function MetodosPage() {
+export default async function MetodosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ licao?: string }>;
+}) {
   await exigirVendedor();
+  const { licao } = await searchParams;
   return (
     <PaginaDeMarketing
       larga
@@ -19,7 +24,7 @@ export default async function MetodosPage() {
       titulo="Métodos"
       descricao="SPIN e CLOSER em lições curtas, com exemplo de fala e exercício."
     >
-      <Metodos />
+      <Metodos key={licao} inicial={licao} />
     </PaginaDeMarketing>
   );
 }

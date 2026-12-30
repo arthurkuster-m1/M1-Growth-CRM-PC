@@ -6,6 +6,7 @@ import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
+import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
 import type { Resultado, RespostaDoTreino } from "@/lib/vendas/treino";
@@ -122,3 +123,15 @@ export function useEditarLicao() {
     onSettled: () => qc.invalidateQueries({ queryKey: METODOS }),
   });
 }
+
+/** O painel do gerente. */
+export const usePainelDaEquipe = () =>
+  useQuery({
+    queryKey: ["vendas", "equipe"],
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: PainelDaEquipe & { semBanco: boolean } }>(
+          "/api/v1/treino-de-vendas/equipe",
+        )
+      ).data,
+  });

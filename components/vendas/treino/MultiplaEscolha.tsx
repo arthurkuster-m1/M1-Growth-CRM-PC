@@ -65,6 +65,14 @@ export function MultiplaEscolha({
       </ul>
       {escolhida !== null ? (
         <>
+          {opcoes[escolhida]!.reacao ? (
+            <div className="grid gap-1 rounded-xl bg-secondary px-4 py-3">
+              <span className="text-sm text-muted-foreground">O que aconteceu</span>
+              <p className="text-base leading-relaxed font-medium break-words">
+                {opcoes[escolhida]!.reacao}
+              </p>
+            </div>
+          ) : null}
           <p role="status" className="text-center text-lg font-semibold">
             {acertou ? "Isso mesmo!" : "Ainda não. Veja o porquê de cada uma."}
           </p>

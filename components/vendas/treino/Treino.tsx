@@ -8,10 +8,18 @@ import {
   useGuardarResposta,
   useRespostasDoTreino,
 } from "@/hooks/vendas/useTreinoDeVendas";
-import { ArrowRight, Cards, CheckCircle, ListChecks, Microphone } from "@/lib/ui/icons";
+import {
+  ArrowRight,
+  Cards,
+  ChatsCircle,
+  CheckCircle,
+  ListChecks,
+  Microphone,
+} from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { aprovadas, type ItemDoBanco } from "@/lib/vendas/banco";
 import { TIPOS_DE_OBJECAO, rotuloDaObjecao, type TipoDeObjecao } from "@/lib/vendas/objecoes";
+import { SITUACOES, itemDaSituacao, type Situacao } from "@/lib/vendas/situacoes";
 import {
   TAMANHO_DA_RODADA,
   escolherRodada,
@@ -25,6 +33,7 @@ import {
 import { RespostaDaObjecao } from "./BancoDeObjecoes";
 import { MultiplaEscolha } from "./MultiplaEscolha";
 import { AVISO_SEM_BANCO, Aviso, Cartao, PRIMARIO, SECUNDARIO } from "./pecas";
+import { SituacaoAberta } from "./Situacoes";
 
 type JogoDeObjecao = "cartoes" | "escolha";
 interface Rodada {
@@ -63,6 +72,27 @@ function novaRodada(
   };
 }
 
+const COM_CHAVE = SITUACOES.map((s) => ({ ...s, chave: itemDaSituacao(s.id) }));
+const CARTAO_DE_JOGO =
+  "grid h-full w-full content-start gap-2 rounded-xl border p-4 text-left hover:border-primary hover:bg-secondary/40 disabled:opacity-50";
+
+interface VezDaSituacao {
+  situacao: Situacao;
+  semente: number;
+}
+/** A que a pessoa errou, a nunca vista ou a mais antiga; nunca a mesma duas vezes seguidas. */
+function novaSituacao(respostas: readonly RespostaDoTreino[], anterior?: string): VezDaSituacao {
+  const agora = Date.now();
+  const [situacao] = escolherRodada(
+    COM_CHAVE.filter((s) => s.id !== anterior),
+    respostas,
+    agora,
+    sorteador(agora),
+    1,
+  );
+  return { situacao: situacao!, semente: agora };
+}
+
 /** TREINO (Vendas › Treino): o progresso, a escolha do jogo e a rodada. */
 export function Treino() {
   const banco = useBancoDeObjecoes();
@@ -70,6 +100,7 @@ export function Treino() {
   const guardar = useGuardarResposta();
   const [tipo, setTipo] = useState<TipoDeObjecao | null>(null);
   const [rodada, setRodada] = useState<Rodada | null>(null);
+  const [vez, setVez] = useState<VezDaSituacao | null>(null);
 
   if (banco.isPending || treino.isPending)
     return (
@@ -101,6 +132,26 @@ export function Treino() {
     setRodada(novaRodada(jogo, daVez, respostas, itens));
   };
 
+  if (vez)
+    return (
+      <SituacaoAberta
+        key={vez.semente}
+        situacao={vez.situacao}
+        semente={vez.semente}
+        aoTerminar={(resultado) =>
+          guardar({
+            jogo: "situacoes",
+            item: itemDaSituacao(vez.situacao.id),
+            tipo: null,
+            resultado,
+          })
+        }
+        aoProxima={() => setVez(novaSituacao(respostas, vez.situacao.id))}
+        aoRefazer={() => setVez({ ...vez, semente: vez.semente + 1000 })}
+        aoSair={() => setVez(null)}
+      />
+    );
+
   if (rodada)
     return (
       <RodadaDeTreino
@@ -119,7 +170,7 @@ export function Treino() {
       {treino.data.semBanco ? <Aviso>{AVISO_SEM_BANCO}</Aviso> : null}
       <Progresso respostas={respostas} aoTreinar={setTipo} />
       <Cartao>
-        <h2 className="text-lg font-semibold">O que você quer treinar?</h2>
+        <h2 className="text-lg font-semibold">Treinar objeções</h2>
         <div role="group" aria-label="Tipo de objeção" className="flex flex-wrap gap-2">
           {[{ id: null, rotulo: "Tudo misturado" }, ...TIPOS_DE_OBJECAO].map((o) => {
             if (o.id && !prontas.some((i) => i.tipo === o.id)) return null;
@@ -141,14 +192,14 @@ export function Treino() {
             );
           })}
         </div>
-        <ul className="grid gap-3 md:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {JOGOS_NA_TELA.map(({ id, nome, texto, icone: Icone }) => (
             <li key={id}>
               <button
                 type="button"
                 disabled={daVez.length === 0}
                 onClick={() => comecar(id)}
-                className="grid h-full w-full content-start gap-2 rounded-xl border p-4 text-left hover:border-primary hover:bg-secondary/40 disabled:opacity-50"
+                className={CARTAO_DE_JOGO}
               >
                 <Icone size={28} weight="duotone" aria-hidden className="text-primary" />
                 <span className="text-lg font-semibold">{nome}</span>
@@ -159,11 +210,29 @@ export function Treino() {
               </button>
             </li>
           ))}
+        </ul>
+      </Cartao>
+      <Cartao>
+        <h2 className="text-lg font-semibold">Treinar a conversa</h2>
+        <ul className="grid gap-3 sm:grid-cols-2">
           <li>
-            <Link
-              href="/app/vendas/roteiro"
-              className="grid h-full content-start gap-2 rounded-xl border p-4 hover:border-primary hover:bg-secondary/40"
+            <button
+              type="button"
+              onClick={() => setVez(novaSituacao(respostas))}
+              className={CARTAO_DE_JOGO}
             >
+              <ChatsCircle size={28} weight="duotone" aria-hidden className="text-primary" />
+              <span className="text-lg font-semibold">Situações</span>
+              <span className="text-base text-muted-foreground">
+                Um cliente, uma cena e três decisões. Veja como ele reage a cada uma.
+              </span>
+              <span className="text-sm font-medium text-primary">
+                {SITUACOES.length} situações para treinar
+              </span>
+            </button>
+          </li>
+          <li>
+            <Link href="/app/vendas/roteiro" className={CARTAO_DE_JOGO}>
               <Microphone size={28} weight="duotone" aria-hidden className="text-primary" />
               <span className="text-lg font-semibold">Treinar o roteiro</span>
               <span className="text-base text-muted-foreground">
@@ -218,6 +287,9 @@ function Progresso({
           <ArrowRight size={18} aria-hidden className="shrink-0" />
         </button>
       ) : null}
+      <p className="text-sm text-muted-foreground">
+        O gerente acompanha o treino da equipe em Vendas › Equipe.
+      </p>
     </Cartao>
   );
 }

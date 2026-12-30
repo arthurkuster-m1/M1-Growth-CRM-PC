@@ -28,9 +28,9 @@ import { MultiplaEscolha } from "./MultiplaEscolha";
 import { CAMPO, Cartao, Janela, PRIMARIO, Rotulado, SECUNDARIO } from "./pecas";
 
 /** MÉTODOS (Vendas › Métodos): SPIN e CLOSER em lições curtas. A lição conta como feita ao acertar o exercício. */
-export function Metodos() {
+export function Metodos({ inicial }: { inicial?: string }) {
   const licoes = useLicoes();
-  const [aberta, setAberta] = useState<string | null>(null);
+  const [aberta, setAberta] = useState<string | null>(inicial ?? null);
   const topo = useRef<HTMLDivElement>(null);
 
   if (licoes.isPending)

@@ -8,7 +8,7 @@ import { respostaCompleta, type ItemDoBanco } from "./banco";
 import { ERROS_COMUNS } from "./base-de-objecoes";
 import { IDS_DAS_OBJECOES, type TipoDeObjecao } from "./objecoes";
 
-export const JOGOS = ["cartoes", "escolha", "roteiro"] as const;
+export const JOGOS = ["cartoes", "escolha", "roteiro", "situacoes"] as const;
 export type Jogo = (typeof JOGOS)[number];
 export type Resultado = 0 | 1 | 2;
 
@@ -75,22 +75,22 @@ export function embaralhar<T>(lista: readonly T[], sorteio: () => number): T[] {
 }
 
 /** Primeiro as que errou, depois as nunca vistas, as que já venceram e, se faltar, as mais antigas. */
-export function escolherRodada(
-  itens: readonly ItemDoBanco[],
+export function escolherRodada<T extends { chave: string }>(
+  itens: readonly T[],
   respostas: readonly RespostaDoTreino[],
   agora: number,
   sorteio: () => number,
   quantas = TAMANHO_DA_RODADA,
-): ItemDoBanco[] {
+): T[] {
   const m = memoria(respostas);
-  const grupo = (i: ItemDoBanco): number => {
+  const grupo = (i: T): number => {
     const e = m.get(i.chave);
     if (!e) return 1;
     if (e.nivel === 0) return 0;
     const vence = new Date(e.vistoEm).getTime() + ESPERA_EM_DIAS[e.nivel]! * DIA;
     return vence <= agora ? 2 : 3;
   };
-  const visto = (i: ItemDoBanco) => m.get(i.chave)?.vistoEm ?? "";
+  const visto = (i: T) => m.get(i.chave)?.vistoEm ?? "";
   return embaralhar(itens, sorteio)
     .map((i) => ({ i, g: grupo(i) }))
     .sort((a, b) => a.g - b.g || (a.g >= 2 ? visto(a.i).localeCompare(visto(b.i)) : 0))
@@ -102,6 +102,8 @@ export interface Opcao {
   texto: string;
   certa: boolean;
   porque: string;
+  /** O que o cliente faz depois dessa escolha (só nas situações). */
+  reacao?: string;
 }
 
 /** Quatro caminhos: a resposta aprovada e três erros comuns daquele tipo de objeção. */
@@ -124,13 +126,26 @@ export function opcoesDaObjecao(item: ItemDoBanco, sorteio: () => number): Opcao
   );
 }
 
+export const taxaDeAcerto = (rs: readonly RespostaDoTreino[]): number =>
+  rs.filter((r) => r.resultado === 2).length / rs.length;
+
+/** O tipo de objeção com menor acerto (mínimo de 3 respostas e abaixo de 80%). */
+export function tipoMaisFraco(respostas: readonly RespostaDoTreino[]): TipoDeObjecao | null {
+  const fracos = IDS_DAS_OBJECOES.map((tipo) => ({
+    tipo,
+    rs: respostas.filter((r) => r.tipo === tipo),
+  }))
+    .filter(({ rs }) => rs.length >= 3 && taxaDeAcerto(rs) < 0.8)
+    .sort((a, b) => taxaDeAcerto(a.rs) - taxaDeAcerto(b.rs));
+  return fracos[0]?.tipo ?? null;
+}
+
 export interface ResumoDoTreino {
   /** Dias seguidos treinando, contando hoje ou ontem como último. */
   diasSeguidos: number;
   hoje: number;
   /** % de "sabia" nos últimos 30 dias; `null` sem resposta nenhuma. */
   acerto: number | null;
-  /** O tipo com menor acerto (mínimo de 3 respostas e abaixo de 80%). */
   treinarMais: TipoDeObjecao | null;
 }
 
@@ -151,18 +166,10 @@ export function resumoDoTreino(
   const recentes = respostas.filter(
     (r) => r.jogo !== "roteiro" && new Date(r.em).getTime() >= agora - 30 * DIA,
   );
-  const taxa = (rs: readonly RespostaDoTreino[]) =>
-    rs.filter((r) => r.resultado === 2).length / rs.length;
-  const fracos = IDS_DAS_OBJECOES.map((tipo) => ({
-    tipo,
-    rs: recentes.filter((r) => r.tipo === tipo),
-  }))
-    .filter(({ rs }) => rs.length >= 3 && taxa(rs) < 0.8)
-    .sort((a, b) => taxa(a.rs) - taxa(b.rs));
   return {
     diasSeguidos,
     hoje: respostas.filter((r) => diaDe(r.em) === hoje).length,
-    acerto: recentes.length ? Math.round(taxa(recentes) * 100) : null,
-    treinarMais: fracos[0]?.tipo ?? null,
+    acerto: recentes.length ? Math.round(taxaDeAcerto(recentes) * 100) : null,
+    treinarMais: tipoMaisFraco(recentes),
   };
 }

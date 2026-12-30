@@ -458,7 +458,7 @@ export const NAV_CATALOG = [
   {
     href: "/app/vendas/treino",
     label: "Treino",
-    description: "Jogos de cartões e de múltipla escolha para treinar a quebra de objeções.",
+    description: "Cartões, múltipla escolha e situações de venda para treinar todo dia.",
     icon: "Cards",
     group: "vendas",
     minRole: "agent",
@@ -480,6 +480,15 @@ export const NAV_CATALOG = [
     icon: "Microphone",
     group: "vendas",
     minRole: "agent",
+    sidebar: true,
+  },
+  {
+    href: "/app/vendas/equipe",
+    label: "Equipe",
+    description: "Quem está treinando, o acerto de cada pessoa e onde a equipe mais erra.",
+    icon: "UsersThree",
+    group: "vendas",
+    minRole: "manager",
     sidebar: true,
   },
   // PRODUÇÃO DE CONTEÚDO: um toggle próprio no menu, logo abaixo de Atendimento (pedido do Arthur).

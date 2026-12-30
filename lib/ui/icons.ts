@@ -219,6 +219,7 @@ export {
   MapTrifold,
   Presentation,
   Circle,
+  TrendDown,
   TrendUp,
   Wallet,
   Hourglass,
