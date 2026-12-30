@@ -23,9 +23,10 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 1. **Início:** o que treinar hoje, a sequência de dias e o que a equipe mais erra.
 2. **Objeções:** o banco. Cada item tem a objeção, o tipo, o que a pessoa quer dizer de verdade, a resposta em três passos (reconhecer, aproximar, perguntar), o que não dizer e a oferta a que pertence.
 3. **Roteiro:** o que a empresa usa agora, etapa por etapa, com as objeções de cada etapa. Editar aqui ou na Agenda é a mesma coisa.
-4. **Métodos:** a teoria, em lições curtas com exemplo e um exercício. Começa com SPIN e CLOSER (Hormozi). Cada lição mostra em que parte do roteiro ela entra.
-5. **Treino:** os três jogos abaixo.
-6. **Equipe** (gerente): quem treinou, acerto por tipo de objeção e evolução.
+4. **Métodos:** a teoria, em lições curtas com exemplo e um exercício: SPIN, CLOSER (Hormozi), Sandler e Challenger. Cada lição mostra em que parte do roteiro ela entra.
+5. **Técnicas:** jogadas para um momento da conversa (abrir, descobrir, falar o preço, tratar a dúvida, fechar, retomar), com a fala pronta, quando usar, quando não usar e um exercício.
+6. **Treino:** os três jogos abaixo.
+7. **Equipe** (gerente): quem treinou, acerto por tipo de objeção e evolução.
 
 ## Os jogos
 
@@ -35,7 +36,7 @@ Os tipos de objeção já moram num lugar só: `lib/vendas/objecoes.ts`.
 
 ## A ordem de construção
 
-**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. Da parte 5, está pronto em 30/12/2026 o **cliente com IA** (dentro do Treino): conversa por mensagem e avaliação no fim; e o **Criar com IA**, que escreve cartões (em Objeções) e situações (em Treino) a partir de uma oferta publicada, para o gerente aprovar; e o **Responder objeção**, botão que acompanha o roteiro na página da reunião (Agenda) e mostra a resposta aprovada na hora, ou uma sugestão da IA marcada como não aprovada. Com isso a parte 5 fecha. **Falta** a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
+**Prontas em 29/12/2026:** partes 1 e 2 e, da parte 3, a tela Roteiro com o modo "Treinar roteiro" (ler em voz alta e apagar uma palavra por vez até decorar). **Pronta em 30/12/2026:** a tela Métodos, com as lições de SPIN e CLOSER editáveis pela agência, que fecha a parte 3; e a parte 4, com o jogo de situações (dentro do Treino) e a tela Equipe. Da parte 5, está pronto em 30/12/2026 o **cliente com IA** (dentro do Treino): conversa por mensagem e avaliação no fim; e o **Criar com IA**, que escreve cartões (em Objeções) e situações (em Treino) a partir de uma oferta publicada, para o gerente aprovar; e o **Responder objeção**, botão que acompanha o roteiro na página da reunião (Agenda) e mostra a resposta aprovada na hora, ou uma sugestão da IA marcada como não aprovada. Com isso a parte 5 fecha. Também em 30/12/2026 entraram a tela **Técnicas** (18, em `lib/vendas/tecnicas.ts`) e os métodos **Sandler** e **Challenger**, editáveis pela agência como as lições. **Falta** juntar as técnicas que o Arthur tem anotadas; o **modo reunião** (guia do roteiro, objeções e técnicas ao lado da chamada, e a apresentação controlada pelo app), que ele propôs em 30/12/2026; e a edição, pelo aplicativo, das objeções e situações da agência (hoje em `lib/vendas/base-de-objecoes.ts` e `lib/vendas/situacoes.ts`).
 
 | Parte                             | O que entra                                                                                                  | Banco |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |

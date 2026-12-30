@@ -46,6 +46,14 @@ import {
   sorteador,
   type RespostaDoTreino,
 } from "./treino";
+import {
+  MOMENTOS,
+  TECNICAS,
+  buscarTecnicas,
+  lerTextoDaTecnica,
+  tecnicasEmVigor,
+  textoDaTecnica,
+} from "./tecnicas";
 
 const linha = (l: Partial<LinhaDoBanco> & { chave: string }): LinhaDoBanco => ({
   tipo: "preco",
@@ -243,6 +251,45 @@ describe("o roteiro", () => {
   });
 });
 
+describe("técnicas", () => {
+  it("cada uma cabe no limite de edição, tem id próprio aceito pelo banco e fala simples", () => {
+    const ids = [...LICOES, ...TECNICAS].map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const t of TECNICAS) {
+      const texto = textoDaTecnica(t);
+      expect(lerTextoDaTecnica(JSON.stringify(texto)), t.id).toEqual(texto);
+      expect(t.id).toMatch(/^vendas-tecnica-[a-z0-9-]{1,44}$/);
+      expect(JSON.stringify(t), t.id).not.toMatch(/—/);
+    }
+    expect(MOMENTOS.every((m) => TECNICAS.some((t) => t.momento === m.id))).toBe(true);
+    // Entram em etapas que existem no roteiro pronto.
+    for (const m of MOMENTOS) expect(falasDaEtapa(ROTEIRO_PRONTO, m.etapa), m.id).not.toEqual([]);
+    // A certa não se entrega pela posição.
+    expect(new Set(TECNICAS.map((t) => opcoesDaLicao(t).findIndex((o) => o.certa))).size).toBe(3);
+  });
+
+  it("a edição da agência entra por cima, e texto estragado não derruba a original", () => {
+    const t = TECNICAS[0]!;
+    const editada = { ...textoDaTecnica(t), nome: "Outro nome" };
+    expect(tecnicasEmVigor({ [t.id]: editada })[0]).toEqual({ ...t, nome: "Outro nome" });
+    expect(lerTextoDaTecnica("{}")).toBeNull();
+    // Uma lição não tem "quando usar": não serve de técnica.
+    expect(lerTextoDaTecnica(JSON.stringify(textoDe(LICOES[0]!)))).toBeNull();
+  });
+
+  it.each([
+    ["nota", "vendas-tecnica-zero-a-dez"],
+    ["0 a 10", "vendas-tecnica-zero-a-dez"],
+    ["SILENCIO preço", "vendas-tecnica-preco-e-silencio"],
+    ["sócio", "vendas-tecnica-proximo-passo"],
+    ["retomar motivo", "vendas-tecnica-motivo-novo"],
+  ])("a busca por “%s” acha", (busca, id) => {
+    const achadas = buscarTecnicas(TECNICAS, busca);
+    expect(achadas.map((t) => t.id)).toContain(id);
+    expect(achadas.length).toBeLessThan(TECNICAS.length);
+  });
+});
+
 describe("métodos", () => {
   it("cada lição cabe no próprio limite de edição, tem id aceito pelo banco e fala simples", () => {
     expect(new Set(LICOES.map((l) => l.id)).size).toBe(LICOES.length);
@@ -253,7 +300,12 @@ describe("métodos", () => {
       expect(JSON.stringify(textoDe(l)).length).toBeGreaterThan(40);
       expect(JSON.stringify(l), l.id).not.toMatch(/—/);
     }
-    expect(METODOS.map((m) => m.licoes.map((l) => l.letra).join(""))).toEqual(["SPIN", "CLOSER"]);
+    expect(METODOS.map((m) => m.licoes.map((l) => l.letra).join(""))).toEqual([
+      "SPIN",
+      "CLOSER",
+      "1234567",
+      "123",
+    ]);
   });
 
   it("o texto mais longo que a agência pode salvar cabe na tabela", () => {

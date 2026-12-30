@@ -10,6 +10,7 @@ import type { AcaoNoBanco, ItemDoBanco } from "@/lib/vendas/banco";
 import type { AcaoNaSituacao, OQueCriar, SituacaoDaEmpresa } from "@/lib/vendas/criar-com-ia";
 import type { PainelDaEquipe } from "@/lib/vendas/equipe";
 import { itemDaLicao, type LicoesEditadas, type TextoDaLicao } from "@/lib/vendas/metodos";
+import type { TecnicasEditadas, TextoDaTecnica } from "@/lib/vendas/tecnicas";
 import type { PedidoNaHora, RespostaNaHora } from "@/lib/vendas/na-hora";
 import type { RoteirosDaAgenda } from "@/lib/vendas/roteiro";
 import type { Avaliacao, DesfechoDaConversa, PedidoDaSimulacao } from "@/lib/vendas/simulacao";
@@ -92,7 +93,8 @@ export const useRoteiros = () =>
 
 interface LicoesDaPessoa {
   editadas: LicoesEditadas;
-  /** Os ids das lições cujo exercício a pessoa já acertou. */
+  tecnicasEditadas: TecnicasEditadas;
+  /** Os ids das lições e das técnicas cujo exercício a pessoa já acertou. */
   feitas: string[];
   podeEditar: boolean;
 }
@@ -117,11 +119,11 @@ export function useFazerLicao() {
   };
 }
 
-/** A agência edita uma lição, ou volta ao original (`texto: null`). Vale para todas as empresas. */
+/** A agência edita uma lição ou uma técnica, ou volta ao original (`texto: null`). Vale para todas as empresas. */
 export function useEditarLicao() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (x: { id: string; texto: TextoDaLicao | null }) =>
+    mutationFn: async (x: { id: string; texto: TextoDaLicao | TextoDaTecnica | null }) =>
       apiClient.put("/api/v1/admin/vendas/licoes", x),
     onError: showApiError,
     onSettled: () => qc.invalidateQueries({ queryKey: METODOS }),

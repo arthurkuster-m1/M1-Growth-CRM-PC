@@ -1,33 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
-import {
-  useEditarLicao,
-  useFazerLicao,
-  useLicoes,
-  useRoteiros,
-} from "@/hooks/vendas/useTreinoDeVendas";
+import { useFazerLicao, useLicoes } from "@/hooks/vendas/useTreinoDeVendas";
 import { CaretLeft, CaretRight, CheckCircle, PencilSimple } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
-import {
-  falasDaEtapa,
-  metodosEmVigor,
-  opcoesDaLicao,
-  textoDaLicaoSchema,
-  textoDe,
-  type Licao,
-  type Metodo,
-  type TextoDaLicao,
-} from "@/lib/vendas/metodos";
-import { roteirosDe } from "@/lib/vendas/roteiro";
+import { metodosEmVigor, opcoesDaLicao, textoDe, type Metodo } from "@/lib/vendas/metodos";
 
+import { JanelaDaLicao, NoRoteiro } from "./licao";
 import { MultiplaEscolha } from "./MultiplaEscolha";
-import { CAMPO, Cartao, Janela, PRIMARIO, Rotulado, SECUNDARIO } from "./pecas";
+import { Cartao, SECUNDARIO } from "./pecas";
 
-/** MÉTODOS (Vendas › Métodos): SPIN e CLOSER em lições curtas. A lição conta como feita ao acertar o exercício. */
+/** MÉTODOS (Vendas › Métodos): SPIN, CLOSER, Sandler e Challenger em lições curtas. A lição conta como feita ao acertar o exercício. */
 export function Metodos({ inicial }: { inicial?: string }) {
   const licoes = useLicoes();
   const [aberta, setAberta] = useState<string | null>(inicial ?? null);
@@ -218,131 +202,13 @@ function LicaoAberta({
         </button>
       ) : null}
       {editando ? (
-        <JanelaDaLicao licao={l} editada={editada} aoFechar={() => setEditando(false)} />
+        <JanelaDaLicao
+          id={l.id}
+          texto={textoDe(l)}
+          editada={editada}
+          aoFechar={() => setEditando(false)}
+        />
       ) : null}
     </Cartao>
-  );
-}
-
-/** A mesma etapa, no roteiro que a empresa usa. */
-function NoRoteiro({ etapa }: { etapa: string }) {
-  const roteiros = useRoteiros();
-  const roteiro = roteiros.data ? roteirosDe(roteiros.data)[0] : undefined;
-  const falas = roteiro ? falasDaEtapa(roteiro.etapas, etapa) : [];
-  return (
-    <div className="grid gap-1.5 rounded-xl border px-4 py-3">
-      <h3 className="text-sm font-medium text-muted-foreground">
-        No {roteiro?.pronto === false ? "seu roteiro" : "roteiro"}, entra em: {etapa}
-      </h3>
-      {falas.map((f, i) => (
-        <p key={i} className="text-base leading-relaxed break-words">
-          {f}
-        </p>
-      ))}
-      <Link
-        href="/app/vendas/roteiro"
-        className="inline-flex min-h-11 w-fit items-center text-base font-semibold text-primary"
-      >
-        Abrir o roteiro
-      </Link>
-    </div>
-  );
-}
-
-function JanelaDaLicao({
-  licao,
-  editada,
-  aoFechar,
-}: {
-  licao: Licao;
-  editada: boolean;
-  aoFechar: () => void;
-}) {
-  const editar = useEditarLicao();
-  const [x, setX] = useState<TextoDaLicao>(() => textoDe(licao));
-  const vale = textoDaLicaoSchema.safeParse(x).success;
-  const gravar = (texto: TextoDaLicao | null) =>
-    editar.mutate(
-      { id: licao.id, texto },
-      {
-        onSuccess: () => {
-          toast.success(texto ? "Lição salva." : "Voltou ao texto original.");
-          aoFechar();
-        },
-      },
-    );
-  const campo = (
-    rotulo: string,
-    valor: string,
-    maximo: number,
-    linhas: number,
-    aoMudar: (v: string) => void,
-  ) => (
-    <Rotulado rotulo={rotulo}>
-      {(id) => (
-        <textarea
-          id={id}
-          rows={linhas}
-          value={valor}
-          maxLength={maximo}
-          onChange={(e) => aoMudar(e.target.value)}
-          className={cn(CAMPO, "resize-y py-3")}
-        />
-      )}
-    </Rotulado>
-  );
-  const errada = (i: number, novo: Partial<TextoDaLicao["certa"]>) =>
-    setX({ ...x, erradas: x.erradas.map((e, k) => (k === i ? { ...e, ...novo } : e)) });
-  return (
-    <Janela
-      titulo="Editar lição"
-      descricao="A mudança vale para todas as empresas da agência."
-      aoFechar={aoFechar}
-      rodape={
-        <>
-          <button
-            type="button"
-            className={PRIMARIO}
-            disabled={!vale || editar.isPending}
-            onClick={() => gravar(x)}
-          >
-            {editar.isPending ? "Salvando…" : vale ? "Salvar lição" : "Preencha todos os campos"}
-          </button>
-          {editada ? (
-            <button
-              type="button"
-              className={SECUNDARIO}
-              disabled={editar.isPending}
-              onClick={() => gravar(null)}
-            >
-              Voltar ao original
-            </button>
-          ) : null}
-        </>
-      }
-    >
-      {campo("Nome", x.nome, 80, 1, (nome) => setX({ ...x, nome }))}
-      {campo("A ideia em uma frase", x.ideia, 160, 2, (ideia) => setX({ ...x, ideia }))}
-      {campo("Explicação", x.explicacao, 1200, 8, (explicacao) => setX({ ...x, explicacao }))}
-      {campo("Como falar", x.fale, 500, 3, (fale) => setX({ ...x, fale }))}
-      {campo("O erro mais comum", x.evite, 400, 2, (evite) => setX({ ...x, evite }))}
-      {campo("Exercício: a cena", x.cena, 400, 3, (cena) => setX({ ...x, cena }))}
-      {campo("Resposta certa", x.certa.texto, 300, 3, (texto) =>
-        setX({ ...x, certa: { ...x.certa, texto } }),
-      )}
-      {campo("Por que é a certa", x.certa.porque, 300, 2, (porque) =>
-        setX({ ...x, certa: { ...x.certa, porque } }),
-      )}
-      {x.erradas.flatMap((e, i) => [
-        <div key={`t${i}`}>
-          {campo(`Resposta errada ${i + 1}`, e.texto, 300, 3, (texto) => errada(i, { texto }))}
-        </div>,
-        <div key={`p${i}`}>
-          {campo(`Por que a errada ${i + 1} é pior`, e.porque, 300, 2, (porque) =>
-            errada(i, { porque }),
-          )}
-        </div>,
-      ])}
-    </Janela>
   );
 }
