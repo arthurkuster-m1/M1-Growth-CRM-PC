@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { CompartilharPagina } from "@/components/marketing/CompartilharPagina";
+import { AtualizarPeloGuia } from "@/components/marketing/cronograma/AtualizarPeloGuia";
 import { AutoavaliacaoDaSemana } from "@/components/marketing/cronograma/AutoavaliacaoDaSemana";
 import { EdicaoDaSemana } from "@/components/marketing/cronograma/EdicaoDaSemana";
 import {
@@ -10,6 +11,7 @@ import {
   GavetaDoCronograma,
   type VistaDaGaveta,
 } from "@/components/marketing/cronograma/GavetaDoCronograma";
+import { FichaDaTarefa } from "@/components/marketing/cronograma/FichaDaTarefa";
 import { HistoricoPorSemana } from "@/components/marketing/cronograma/HistoricoPorSemana";
 import { TarefasAdiadas } from "@/components/marketing/cronograma/TarefasAdiadas";
 import {
@@ -63,6 +65,8 @@ export function CronogramaDoCliente() {
   const baixar = useBaixarImagem();
 
   const [gaveta, setGaveta] = useState<VistaDaGaveta | null>(null);
+  /** A tarefa aberta na ficha: por uma linha do cronograma ou pela lista da semana. */
+  const [ficha, setFicha] = useState<{ tipo: "acao" | "tarefa"; id: string } | null>(null);
 
   const c = useCronograma(inicio, false);
   const acoes = useEdicaoDoCronograma(c, c.dados?.itens ?? [], c.dados?.metas ?? []);
@@ -93,6 +97,9 @@ export function CronogramaDoCliente() {
 
   const concluidasAbertas = itens.filter((i) => i.status === "concluido" && !i.arquivado);
   const editandoGeral = podeEditar && editando && aba === "geral";
+  // A ficha da meta abre em qualquer modo; o resto da gaveta é só da edição.
+  const gavetaAberta = aba === "geral" && !!gaveta && (editandoGeral || gaveta.tipo === "meta");
+  const itemDaFicha = ficha?.tipo === "acao" ? itens.find((i) => i.id === ficha.id) : undefined;
   const selecao: SelecaoDoCronograma =
     gaveta?.tipo === "meta" || gaveta?.tipo === "acao"
       ? { tipo: gaveta.tipo, id: gaveta.id }
@@ -161,7 +168,7 @@ export function CronogramaDoCliente() {
   ];
 
   return (
-    <div className={cn("flex flex-col gap-4", editandoGeral && gaveta && "lg:pr-[27.5rem]")}>
+    <div className={cn("flex flex-col gap-4", gavetaAberta && "lg:pr-[27.5rem]")}>
       <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         {/* Celular: uma visão por vez; toca e abre a lista com as outras. */}
         <Popover open={menuDeVisoes} onOpenChange={setMenuDeVisoes}>
@@ -333,6 +340,13 @@ export function CronogramaDoCliente() {
         </div>
       ) : null}
 
+      {podeEditar && aba === "geral" ? (
+        <AtualizarPeloGuia
+          ocultas={c.dados.metas_ocultas ?? []}
+          aoMostrarMeta={(id) => void c.editarMeta(id, { oculta: false })}
+        />
+      ) : null}
+
       {aba === "historico" ? (
         <HistoricoPorSemana />
       ) : aba === "adiadas" ? (
@@ -388,6 +402,11 @@ export function CronogramaDoCliente() {
                   }
                 : undefined
             }
+            aoAbrir={(alvo) =>
+              alvo.tipo === "meta"
+                ? setGaveta({ tipo: "meta", id: alvo.id })
+                : setFicha({ tipo: alvo.tipo, id: alvo.id })
+            }
           />
         </div>
       )}
@@ -423,7 +442,7 @@ export function CronogramaDoCliente() {
         </section>
       ) : null}
 
-      {editandoGeral && gaveta ? (
+      {gavetaAberta && gaveta ? (
         <GavetaDoCronograma
           vista={gaveta}
           itens={itens}
@@ -432,9 +451,26 @@ export function CronogramaDoCliente() {
           config={cfg}
           aoSalvarConfig={c.salvarConfig}
           acoes={acoes}
+          podeEditar={podeEditar}
+          aoAbrirFicha={(id) => setFicha({ tipo: "acao", id })}
           aoMudarVista={setGaveta}
           aoNovaAcao={(fase) => void novaAcao(fase)}
           aoFechar={() => setGaveta(null)}
+        />
+      ) : null}
+
+      {ficha && (ficha.tipo === "tarefa" || itemDaFicha) ? (
+        <FichaDaTarefa
+          key={ficha.id}
+          taskId={ficha.tipo === "tarefa" ? ficha.id : (itemDaFicha?.task_id ?? null)}
+          item={itemDaFicha ?? null}
+          config={cfg}
+          podeEditar={podeEditar}
+          aoCriarTarefa={c.criarTarefaDoItem}
+          aoFechar={() => {
+            setFicha(null);
+            void c.recarregarTudo();
+          }}
         />
       ) : null}
 
@@ -448,9 +484,9 @@ export function CronogramaDoCliente() {
           temPublicado
         />
       ) : null}
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <CalendarBlank size={14} aria-hidden />
-        {t("As tarefas da semana vêm da base de Tarefas: o que muda lá aparece aqui.")}
+      <p className="flex items-center gap-3 rounded-2xl border bg-card p-4 text-base sm:text-sm">
+        <CalendarBlank size={18} className="shrink-0" aria-hidden />
+        {t("O cronograma e a aba Tarefas são a mesma lista: o que muda em um aparece no outro.")}
       </p>
     </div>
   );

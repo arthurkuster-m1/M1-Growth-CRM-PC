@@ -9,15 +9,12 @@ import { type NextRequest } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import {
   COLUNAS_DA_CONFIG,
-  COLUNAS_DA_META,
-  COLUNAS_DO_ITEM,
   CONFIG_PADRAO,
   configSchema,
   type ConfigDoCronograma,
-  itemDaLinha,
-  metaDaLinha,
   type TarefaDoCronograma,
 } from "@/lib/marketing/cronograma";
+import { lerItensDoCronograma, lerMetasDoCronograma } from "@/lib/marketing/cronograma-leitura";
 import { autorizarCronograma } from "@/lib/marketing/cronograma-servidor";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 
@@ -26,25 +23,13 @@ export const dynamic = "force-dynamic";
 export async function GET(): Promise<Response> {
   const a = await autorizarCronograma("viewer", false);
   if (!a.ok) return a.response;
-  const [{ data: cfg }, { data: itens, error }, { data: metas }] = await Promise.all([
-    a.supabase
-      .from("marketing_cronograma_config")
-      .select(COLUNAS_DA_CONFIG)
-      .eq("organization_id", a.orgId)
-      .maybeSingle(),
-    a.supabase
-      .from("marketing_cronograma_itens")
-      .select(COLUNAS_DO_ITEM)
-      .eq("organization_id", a.orgId)
-      .order("ordem", { ascending: true })
-      .limit(520),
-    a.supabase
-      .from("marketing_cronograma_metas")
-      .select(COLUNAS_DA_META)
-      .eq("organization_id", a.orgId)
-      .order("ordem", { ascending: true })
-      .limit(12),
-  ]);
+  const { data: cfg } = await a.supabase
+    .from("marketing_cronograma_config")
+    .select(COLUNAS_DA_CONFIG)
+    .eq("organization_id", a.orgId)
+    .maybeSingle();
+  const config = (cfg as ConfigDoCronograma | null) ?? CONFIG_PADRAO;
+  const admin = createAdminClient();
   // As tarefas ligadas às ações (migration 0693). Sem ela, a coluna não existe: segue sem vínculos.
   const { data: ligadas } = await a.supabase
     .from("crm_tasks")
@@ -54,20 +39,23 @@ export async function GET(): Promise<Response> {
     .neq("status", "cancelled")
     .order("due_date", { ascending: true })
     .limit(1000);
-  if (error)
+  const lidos = await Promise.all([
+    lerItensDoCronograma(a.supabase, a.orgId, config),
+    lerMetasDoCronograma(a.supabase, admin, a.orgId, a.podeEditar),
+  ]).catch(() => null);
+  if (!lidos)
     return fail("internal_error", a.t("Erro ao carregar o cronograma."), 500, {
       requestId: a.requestId,
     });
+  const [{ itens }, { metas, ocultas }] = lidos;
   return ok(
     {
-      config: ((cfg as ConfigDoCronograma | null) ?? CONFIG_PADRAO) as ConfigDoCronograma,
-      itens: ((itens ?? []) as Array<Record<string, unknown>>).map(itemDaLinha),
+      config,
+      itens,
       // As metas ligadas ao CRM trazem o número real (o cronograma é da própria empresa).
-      metas: await aplicarMetasAutomaticas(
-        createAdminClient(),
-        a.orgId,
-        ((metas ?? []) as Array<Record<string, unknown>>).map(metaDaLinha),
-      ),
+      metas: await aplicarMetasAutomaticas(admin, a.orgId, metas),
+      /** As do Guia que alguém tirou da tela, para poder trazer de volta. */
+      metas_ocultas: a.podeEditar ? ocultas.map((m) => ({ id: m.id, titulo: m.titulo })) : [],
       pode_editar: a.podeEditar,
       ligadas: ((ligadas ?? []) as unknown as Array<Record<string, unknown>>).map((l) => ({
         id: String(l.id),

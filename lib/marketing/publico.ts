@@ -23,19 +23,17 @@ import type { Documento } from "@/lib/anotacoes/documento";
 import { arquivosDoDocumento, lerPublicado } from "./blocos-no-documento";
 import {
   COLUNAS_DA_CONFIG,
-  COLUNAS_DA_META,
   COLUNAS_DA_TAREFA_NO_CRONOGRAMA,
-  COLUNAS_DO_ITEM,
   CONFIG_PADRAO,
   tarefaDoCronograma,
   tarefasDaSemana,
   type ConfigDoCronograma,
-  itemDaLinha,
-  metaDaLinha,
   type ItemDoCronograma,
   type MetaDoCronograma,
   type TarefaDoCronograma,
 } from "./cronograma";
+import { notasDaPessoa } from "./cronograma-do-guia";
+import { lerItensDoCronograma, lerMetasDoCronograma } from "./cronograma-leitura";
 import { linkVigente, tokenSchema } from "./links";
 import { lerChaveDePagina } from "./modulos";
 
@@ -256,25 +254,12 @@ export async function cronogramaPublico(
   const org = link.organizationId;
   const de = new Date(`${somarDias(domingo, -1)}T00:00:00Z`).toISOString();
   const ate = new Date(`${somarDias(domingo, 8)}T00:00:00Z`).toISOString();
-  const [cfg, itens, metas, tarefas] = await Promise.all([
+  const [cfg, tarefas] = await Promise.all([
     admin
       .from("marketing_cronograma_config")
       .select(COLUNAS_DA_CONFIG)
       .eq("organization_id", org)
       .maybeSingle(),
-    admin
-      .from("marketing_cronograma_itens")
-      .select(COLUNAS_DO_ITEM)
-      .eq("organization_id", org)
-      .eq("arquivado", false)
-      .order("ordem", { ascending: true })
-      .limit(520),
-    admin
-      .from("marketing_cronograma_metas")
-      .select(COLUNAS_DA_META)
-      .eq("organization_id", org)
-      .order("ordem", { ascending: true })
-      .limit(12),
     admin
       .from("crm_tasks")
       .select(COLUNAS_DA_TAREFA_NO_CRONOGRAMA)
@@ -285,16 +270,27 @@ export async function cronogramaPublico(
       .order("due_date", { ascending: true })
       .limit(500),
   ]);
+  const config = (cfg.data as ConfigDoCronograma | null) ?? CONFIG_PADRAO;
+  // As ações já como a tarefa delas está agora; as metas, com o valor do Guia (só as que a agência guardou).
+  const [itens, { metas }] = await Promise.all([
+    lerItensDoCronograma(admin, org, config).then(
+      (r) => r.itens.filter((i) => !i.arquivado),
+      () => [],
+    ),
+    lerMetasDoCronograma(admin, admin, org, false),
+  ]);
   const todas = ((tarefas.data ?? []) as Array<Parameters<typeof tarefaDoCronograma>[0]>).map(
     tarefaDoCronograma,
   );
   return {
-    config: (cfg.data as ConfigDoCronograma | null) ?? CONFIG_PADRAO,
-    itens: ((itens.data ?? []) as Array<Record<string, unknown>>).map(itemDaLinha),
-    metas: await aplicarMetasAutomaticas(
-      admin,
-      org,
-      ((metas.data ?? []) as Array<Record<string, unknown>>).map(metaDaLinha),
+    config,
+    // Os ids de dentro do app e as notas que o app escreveu não vão para quem não tem login.
+    itens: itens.map(({ task_id: _t, guia_acao_id: _g, ...i }) => ({
+      ...i,
+      notas: notasDaPessoa(i.notas),
+    })),
+    metas: (await aplicarMetasAutomaticas(admin, org, metas)).map(
+      ({ valor_do_guia: _v, guia_meta: _m, alvo_manual: _a, oculta: _o, ...m }) => m,
     ),
     tarefas: tarefasDaSemana(todas, domingo),
   };

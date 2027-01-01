@@ -2,6 +2,7 @@
 import { type NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import {
   COLUNAS_DA_META,
   colunasDaMeta,
@@ -37,6 +38,15 @@ export async function POST(req: NextRequest): Promise<Response> {
     .single();
   if (error || !data)
     return fail("internal_error", a.t("Erro ao salvar a meta."), 500, { requestId: a.requestId });
+  await audit({
+    organizationId: a.orgId,
+    actorUserId: a.userId,
+    action: "marketing_cronograma.goal_saved",
+    resourceType: "marketing_cronograma_metas",
+    resourceId: (data as { id: string }).id,
+    requestId: a.requestId,
+    metadata: { criada: true },
+  });
   return ok(
     { meta: metaDaLinha(data as Record<string, unknown>) },
     { requestId: a.requestId, status: 201 },

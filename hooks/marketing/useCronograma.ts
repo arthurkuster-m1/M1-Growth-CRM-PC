@@ -11,14 +11,18 @@ import type {
   MetaDoCronograma,
   TarefaDoCronograma,
 } from "@/lib/marketing/cronograma";
+import type { PreviaDoGuia } from "@/lib/marketing/cronograma-do-guia";
 
 const BASE = "/api/v1/marketing/cronograma";
+export const CHAVE_DA_PREVIA_DO_GUIA = ["cronograma-guia"] as const;
 
 export interface DadosDoCronograma {
   config: ConfigDoCronograma;
   itens: ItemDoCronograma[];
   metas: MetaDoCronograma[];
   pode_editar: boolean;
+  /** Metas do Guia que alguém tirou da tela. */
+  metas_ocultas?: Array<{ id: string; titulo: string }>;
   /** As tarefas ligadas a alguma ação (de qualquer semana), para o andamento de cada ação. */
   ligadas?: TarefaLigada[];
 }
@@ -79,7 +83,12 @@ export function useCronograma(inicioDaSemana: string, ativarHistorico: boolean) 
     staleTime: 10_000,
   });
 
-  const recarregarGeral = () => qc.invalidateQueries({ queryKey: chaveGeral });
+  // As linhas são as tarefas: mexer numa muda também a aba Tarefas e a prévia do Guia.
+  const recarregarGeral = async () => {
+    void qc.invalidateQueries({ queryKey: ["crm_tasks"] });
+    void qc.invalidateQueries({ queryKey: CHAVE_DA_PREVIA_DO_GUIA });
+    await qc.invalidateQueries({ queryKey: chaveGeral });
+  };
   const recarregarSemana = async () => {
     await qc.invalidateQueries({ queryKey: ["cronograma-semana"] });
     await qc.invalidateQueries({ queryKey: ["cronograma-historico"] });
@@ -110,12 +119,29 @@ export function useCronograma(inicioDaSemana: string, ativarHistorico: boolean) 
       executar(() => apiClient.post(`${BASE}/itens`, i), recarregarGeral),
     editarItem: (id: string, i: Partial<Omit<ItemDoCronograma, "id">>) =>
       executar(() => apiClient.patch(`${BASE}/itens/${id}`, i), recarregarGeral),
-    apagarItem: (id: string) =>
-      executar(() => apiClient.delete(`${BASE}/itens/${id}`), recarregarGeral),
+    apagarItem: (id: string, comTarefa = false) =>
+      executar(
+        () => apiClient.delete(`${BASE}/itens/${id}${comTarefa ? "?com_tarefa=1" : ""}`),
+        recarregarGeral,
+      ),
+    /** Cria em Tarefas a tarefa desta linha e devolve o id dela. */
+    criarTarefaDoItem: (id: string) =>
+      executar(
+        async () =>
+          (await apiClient.post<{ data: { task_id: string } }>(`${BASE}/itens/${id}/tarefa`, {}))
+            .data.task_id,
+        recarregarGeral,
+      ),
+    /** Tudo o que mostra tarefas, depois que a ficha fecha. */
+    recarregarTudo: async () => {
+      await Promise.all([recarregarGeral(), recarregarSemana()]);
+    },
     criarMeta: (m: DadosDaMeta) =>
       executar(() => apiClient.post(`${BASE}/metas`, m), recarregarGeral),
-    editarMeta: (id: string, m: Partial<DadosDaMeta>) =>
-      executar(() => apiClient.patch(`${BASE}/metas/${id}`, m), recarregarGeral),
+    editarMeta: (
+      id: string,
+      m: Partial<DadosDaMeta> & { alvo_manual?: boolean; oculta?: boolean },
+    ) => executar(() => apiClient.patch(`${BASE}/metas/${id}`, m), recarregarGeral),
     apagarMeta: (id: string) =>
       executar(() => apiClient.delete(`${BASE}/metas/${id}`), recarregarGeral),
     adicionarTarefa: (t: {
@@ -177,6 +203,33 @@ export function useCronograma(inicioDaSemana: string, ativarHistorico: boolean) 
         }>(`${BASE}/disponiveis?q=${encodeURIComponent(q)}`)
       ).data.tarefas,
   };
+}
+
+/** O que falta para o cronograma ficar igual ao plano do Guia, e o botão que atualiza. */
+export function useGuiaNoCronograma(ativo: boolean) {
+  const qc = useQueryClient();
+  const previa = useQuery({
+    queryKey: CHAVE_DA_PREVIA_DO_GUIA,
+    queryFn: async () => (await apiClient.get<{ data: PreviaDoGuia }>(`${BASE}/guia`)).data,
+    enabled: ativo,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const atualizar = useMutation({
+    mutationFn: async (grupos: string[]) => apiClient.post(`${BASE}/guia`, { grupos }),
+    onError: showApiError,
+    onSettled: () =>
+      Promise.all(
+        [
+          ["cronograma"],
+          ["cronograma-semana"],
+          CHAVE_DA_PREVIA_DO_GUIA,
+          ["crm_tasks"],
+          ["guia"],
+        ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      ),
+  });
+  return { previa, atualizar };
 }
 
 /** Baixar o painel como imagem (o "print" para mandar ao cliente), no tema que está na tela (o do app/sistema). */

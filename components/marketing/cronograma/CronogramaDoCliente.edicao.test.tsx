@@ -12,6 +12,13 @@ vi.mock("@/lib/api/client", () => ({
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ name: "Clínica Teste" }),
+  useUsuarioSeguro: () => null,
+}));
+// A ficha é a tela de Tarefas em formato de janela, com testes próprios.
+vi.mock("@/app/app/tarefas/_components/TarefasMotorClient", () => ({
+  TarefasMotorClient: ({ abrirInicial }: { abrirInicial: string }) => (
+    <div role="dialog" aria-label={`ficha ${abrirInicial}`} />
+  ),
 }));
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), warning: vi.fn(), info: vi.fn(), success: vi.fn() },
@@ -53,9 +60,12 @@ const meta = (over: Record<string, unknown> = {}) => ({
 
 let itens: ReturnType<typeof item>[];
 let metas: ReturnType<typeof meta>[];
+let previa: Record<string, unknown>;
 
 function simular() {
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+    if (url.endsWith("/guia")) return { data: previa };
+    if (url.includes("/explicacao")) return { data: { explicacao: null } };
     if (url.includes("/semana")) return { data: { inicio: "2026-10-18", tarefas: [] } };
     return {
       data: {
@@ -88,6 +98,15 @@ describe("cronograma — edição no próprio painel", () => {
     limparDesfazer();
     itens = [item()];
     metas = [meta()];
+    previa = {
+      disponivel: true,
+      respondeu: true,
+      grupos: [],
+      ajustes: [],
+      sair: [],
+      semTarefa: [],
+      metas: [],
+    };
     simular();
   });
 
@@ -161,11 +180,68 @@ describe("cronograma — edição no próprio painel", () => {
     );
   });
 
-  it("fora do modo de edição nada é clicável e a gaveta não existe", async () => {
+  it("fora da edição, clicar na tarefa abre a mesma ficha de Tarefas", async () => {
+    itens = [item({ task_id: "t1", notas: "Quem: agência. No app: Site. Guia F1.ON.01" })];
     montar();
     await screen.findByText("Montar a página");
-    expect(document.querySelector("[data-editavel]")).toBeNull();
+    expect(screen.queryByText(/Quem: agência/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir: Montar a página" }));
+    expect(await screen.findByRole("dialog", { name: "ficha t1" })).toBeTruthy();
     expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("a ação que não está em Tarefas abre a ficha com o botão que a cria lá", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { task_id: "t9" } });
+    montar();
+    await screen.findByText("Montar a página");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir: Montar a página" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Criar em Tarefas" }));
+    expect(await screen.findByRole("dialog", { name: "ficha t9" })).toBeTruthy();
+    expect(apiClient.post).toHaveBeenCalledWith("/api/v1/marketing/cronograma/itens/i1/tarefa", {});
+  });
+
+  it("clicar na meta abre a ficha dela, e o alvo trocado à mão volta ao do Guia", async () => {
+    vi.mocked(apiClient.patch).mockResolvedValue({ data: { meta: meta() } });
+    metas = [
+      meta({
+        guia_meta: "faturamento",
+        alvo_manual: true,
+        valor_do_guia: 15000,
+        valor_atual: 4000,
+      }),
+    ];
+    montar();
+    await userEvent.click(await screen.findByRole("button", { name: "Abrir: Faturamento" }));
+    const ficha = await screen.findByRole("complementary", { name: "Meta" });
+    expect(within(ficha).getByTestId("resumo-da-meta").textContent).toMatch(
+      /Faltam R\$\s*6\.000,00/,
+    );
+    await userEvent.click(within(ficha).getByRole("button", { name: /Voltar ao valor do Guia/ }));
+    await waitFor(() =>
+      expect(apiClient.patch).toHaveBeenCalledWith("/api/v1/marketing/cronograma/metas/m1", {
+        alvo_manual: false,
+      }),
+    );
+  });
+
+  it("mostra o que o Guia mudou e só grava quando a pessoa pede", async () => {
+    previa = {
+      ...previa,
+      grupos: [
+        { id: "etapa-1", nome: "Arrumar o Google", doPlano: true, novas: ["Criar perfil"] },
+        { id: "fase-2", nome: "Fase 2", doPlano: false, novas: ["Landing page"] },
+      ],
+    };
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    montar();
+    await screen.findByText("O Guia tem novidades para o cronograma");
+    expect(apiClient.post).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar pelo Guia" }));
+    await waitFor(() =>
+      expect(apiClient.post).toHaveBeenCalledWith("/api/v1/marketing/cronograma/guia", {
+        grupos: ["etapa-1"],
+      }),
+    );
   });
 
   it("a configuração fica no fim do cronograma, só no modo de edição", async () => {

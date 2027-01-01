@@ -30,9 +30,13 @@ export function rotulosDoCronograma(t: Traduz, empresa?: string): RotulosDoCrono
     anterior: t("Semanas anteriores"),
     proxima: t("Próximas semanas"),
     semanas: t("Semanas"),
-    arraste: t("Clique e arraste para andar pelos dias · a linha do tempo não tem fim"),
-    acao: t("Ação"),
+    arraste: t("Clique e arraste para andar pelos dias"),
+    acao: t("Tarefa"),
     dia: t("Dia"),
+    lista: t("Lista"),
+    linhaDoTempo: t("Linha do tempo"),
+    abrir: t("Abrir"),
+    doGuia: t("Do Guia"),
     resumo: [t("concluídas"), t("em andamento"), t("a fazer")],
   };
 }

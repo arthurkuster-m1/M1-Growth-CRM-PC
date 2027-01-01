@@ -14,6 +14,7 @@ import { SeletorDeData } from "@/components/marketing/cronograma/SeletorDeData";
 import { SeletorDePeriodo } from "@/components/motor/CalendarioDePeriodo";
 import { CaixaRedonda } from "@/components/ui/CaixaRedonda";
 import { SelectDoApp } from "@/components/ui/SelectDoApp";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { TarefaLigada } from "@/hooks/marketing/useCronograma";
 import type { useEdicaoDoCronograma } from "@/hooks/marketing/useEdicaoDoCronograma";
@@ -25,6 +26,8 @@ import {
   STATUS_DO_ITEM,
   TIPOS_DE_META,
   domingoDe,
+  formatarValorDaMeta,
+  leituraDaMeta,
   type CalculoDaMeta,
   type ConfigDoCronograma,
   type FonteDaMeta,
@@ -33,6 +36,7 @@ import {
   type StatusDoItem,
   type TipoDeMeta,
 } from "@/lib/marketing/cronograma";
+import { metaDoId, notasDaPessoa } from "@/lib/marketing/cronograma-do-guia";
 import { moverAcao, moverFase, naOrdem, nomesDasFases } from "@/lib/marketing/cronograma-ordem";
 import type { Periodo } from "@/lib/marketing/periodos";
 import { ArrowDown, ArrowUp, Archive, Plus, Trash, X } from "@/lib/ui/icons";
@@ -126,7 +130,98 @@ function CampoDeTexto({
   );
 }
 
+const ROTULO_DA_FONTE: Record<FonteDaMeta, string> = {
+  manual: "Digitado por mim",
+  leads: "Leads do CRM",
+  vendas: "Vendas fechadas",
+  faturamento: "Faturamento recebido",
+  a_receber: "A receber (previsto)",
+  investido: "Investimento em anúncios",
+  cpl: "CPL (custo por lead)",
+  roas: "ROAS (retorno sobre o investido)",
+};
+
 // ── Meta ─────────────────────────────────────────────────────────────────────────
+/** A meta em palavras: onde queremos chegar, onde estamos, o que falta e de onde vem cada número. */
+function ResumoDaMeta({
+  meta,
+  aoVoltarAoGuia,
+}: {
+  meta: MetaDoCronograma;
+  /** Só para quem edita: o alvo volta a seguir o Guia. */
+  aoVoltarAoGuia?: () => void;
+}) {
+  const t = useT();
+  const tag = useTagDeIdioma();
+  const valor = (n: number | null) => formatarValorDaMeta(n, meta.tipo, meta.unidade, tag);
+  const leitura = leituraDaMeta(meta);
+  const { valor_alvo: alvo, valor_atual: atual } = meta;
+  const falta =
+    alvo === null
+      ? t("O alvo ainda não foi definido.")
+      : atual === null
+        ? t("Ainda não há número de hoje para comparar.")
+        : leitura?.bom
+          ? t("A meta está batida.")
+          : leitura?.menorEMelhor
+            ? `${t("Precisa baixar")} ${valor(atual - alvo)}.`
+            : `${t("Faltam")} ${valor(alvo - atual)}.`;
+  const numeros: Array<[string, string]> = [
+    [t("Onde queremos chegar"), valor(alvo)],
+    [t("Onde estamos hoje"), valor(atual)],
+  ];
+  return (
+    <div className="grid gap-3 rounded-2xl border bg-card p-4" data-testid="resumo-da-meta">
+      <h3 className="text-lg leading-snug font-semibold">{meta.titulo}</h3>
+      <dl className="grid grid-cols-2 gap-2">
+        {numeros.map(([nome, v]) => (
+          <div key={nome} className="rounded-xl bg-secondary/60 p-3">
+            <dt className="text-sm text-muted-foreground">{nome}</dt>
+            <dd className="text-xl font-semibold [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p
+        className={cn(
+          "rounded-xl px-3 py-2 text-base font-medium",
+          leitura?.bom ? "bg-success-bg text-success-fg" : "bg-secondary/60",
+        )}
+      >
+        {falta}
+      </p>
+      {meta.descricao ? <p className="text-base leading-relaxed">{meta.descricao}</p> : null}
+      <ul className="grid gap-1 text-sm text-muted-foreground">
+        {meta.guia_meta ? (
+          <li>
+            {meta.alvo_manual
+              ? t("O alvo foi trocado à mão.")
+              : t("O alvo vem das respostas do Guia e muda junto com elas.")}
+          </li>
+        ) : null}
+        {meta.fonte !== "manual" ? (
+          <li>
+            {t("O número de hoje vem do CRM")}: {t(ROTULO_DA_FONTE[meta.fonte])}.
+          </li>
+        ) : null}
+        {meta.so_agencia ? (
+          <li>
+            {t("Só a agência vê. O cliente passa a ver quando você salvar ou atualizar pelo Guia.")}
+          </li>
+        ) : null}
+      </ul>
+      {aoVoltarAoGuia && meta.alvo_manual && meta.valor_do_guia != null ? (
+        <button
+          type="button"
+          onClick={aoVoltarAoGuia}
+          className="min-h-11 rounded-xl border px-4 text-base font-medium hover:bg-secondary sm:text-sm"
+        >
+          {t("Voltar ao valor do Guia")} ({valor(meta.valor_do_guia)})
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function FormularioDaMeta({
   meta,
   acoes,
@@ -147,16 +242,6 @@ function FormularioDaMeta({
       : tipo === "percentual"
         ? t("Porcentagem (%)")
         : t("Quantidade");
-  const rotuloDaFonte: Record<FonteDaMeta, string> = {
-    manual: t("Digitado por mim"),
-    leads: t("Leads do CRM"),
-    vendas: t("Vendas fechadas"),
-    faturamento: t("Faturamento recebido"),
-    a_receber: t("A receber (previsto)"),
-    investido: t("Investimento em anúncios"),
-    cpl: t("CPL (custo por lead)"),
-    roas: t("ROAS (retorno sobre o investido)"),
-  };
   const hoje = chaveDoDia(new Date(), FUSO_DO_CRONOGRAMA);
 
   return (
@@ -206,7 +291,7 @@ function FormularioDaMeta({
         >
           {FONTES_DA_META.map((f) => (
             <option key={f} value={f}>
-              {rotuloDaFonte[f]}
+              {t(ROTULO_DA_FONTE[f])}
             </option>
           ))}
         </SelectDoApp>
@@ -310,7 +395,7 @@ function FormularioDaMeta({
         <CampoDeTexto
           valor={meta.descricao}
           rotulo={t("Descrição")}
-          maximo={300}
+          maximo={200}
           multilinha
           vazioPermitido
           aoSalvar={(descricao) => editar({ descricao })}
@@ -325,7 +410,7 @@ function FormularioDaMeta({
         className="inline-flex h-10 w-fit items-center gap-2 rounded-xl px-3 text-sm text-error-fg hover:bg-error-bg"
       >
         <Trash size={14} aria-hidden />
-        {t("Apagar meta")}
+        {meta.guia_meta ? t("Tirar esta meta da tela") : t("Apagar meta")}
       </button>
     </div>
   );
@@ -378,6 +463,7 @@ function FormularioDaAcao({
   config,
   aoSalvarConfig,
   acoes,
+  aoAbrirFicha,
   aoFechar,
 }: {
   item: ItemDoCronograma;
@@ -386,6 +472,7 @@ function FormularioDaAcao({
   config: ConfigDoCronograma;
   aoSalvarConfig: (c: ConfigDoCronograma) => Promise<unknown>;
   acoes: Acoes;
+  aoAbrirFicha: (id: string) => void;
   aoFechar: () => void;
 }) {
   const t = useT();
@@ -399,6 +486,13 @@ function FormularioDaAcao({
 
   return (
     <div className="grid gap-3">
+      <button
+        type="button"
+        onClick={() => aoAbrirFicha(item.id)}
+        className="min-h-11 rounded-xl bg-primary px-4 text-base font-medium text-primary-foreground sm:text-sm"
+      >
+        {t("Abrir a ficha da tarefa")}
+      </button>
       <Rotulo texto={t("Ação")}>
         <CampoDeTexto
           valor={item.acao}
@@ -455,9 +549,9 @@ function FormularioDaAcao({
         />
         {t("Destacar no cronograma")}
       </label>
-      <Rotulo texto={t("Notas (aparecem abaixo da ação)")}>
+      <Rotulo texto={t("Notas (aparecem na ficha da tarefa)")}>
         <CampoDeTexto
-          valor={item.notas}
+          valor={notasDaPessoa(item.notas)}
           rotulo={t("Notas")}
           maximo={500}
           multilinha
@@ -755,6 +849,8 @@ export function GavetaDoCronograma({
   config,
   aoSalvarConfig,
   acoes,
+  podeEditar = true,
+  aoAbrirFicha,
   aoMudarVista,
   aoNovaAcao,
   aoFechar,
@@ -767,6 +863,10 @@ export function GavetaDoCronograma({
   config: ConfigDoCronograma;
   aoSalvarConfig: (c: ConfigDoCronograma) => Promise<unknown>;
   acoes: Acoes;
+  /** Sem isto, a meta abre só para ler. */
+  podeEditar?: boolean;
+  /** Abre a ficha da tarefa de uma ação (a mesma de Tarefas). */
+  aoAbrirFicha: (id: string) => void;
   aoMudarVista: (v: VistaDaGaveta) => void;
   aoNovaAcao: (fase: string) => void;
   aoFechar: () => void;
@@ -784,7 +884,13 @@ export function GavetaDoCronograma({
     return () => window.removeEventListener("keydown", tecla);
   }, [aoFechar]);
 
-  const meta = vista.tipo === "meta" ? metas.find((m) => m.id === vista.id) : undefined;
+  // A meta do Guia troca de id quando é guardada (`guia:vendas` → o da linha): continua a mesma.
+  const meta =
+    vista.tipo === "meta"
+      ? metas.find(
+          (m) => m.id === vista.id || (!!m.guia_meta && m.guia_meta === metaDoId(vista.id)),
+        )
+      : undefined;
   const item = vista.tipo === "acao" ? itens.find((i) => i.id === vista.id) : undefined;
   const existeAFase =
     vista.tipo === "fase" && itens.some((i) => !i.arquivado && i.fase.trim() === vista.nome);
@@ -801,12 +907,24 @@ export function GavetaDoCronograma({
   let corpo: ReactNode = null;
   if (vista.tipo === "meta" && meta) {
     corpo = (
-      <FormularioDaMeta
-        key={`${meta.id}-${meta.tipo}`}
-        meta={meta}
-        acoes={acoes}
-        aoFechar={aoFechar}
-      />
+      <div className="grid gap-4">
+        <ResumoDaMeta
+          meta={meta}
+          aoVoltarAoGuia={
+            podeEditar ? () => void acoes.editarMeta(meta.id, { alvo_manual: false }) : undefined
+          }
+        />
+        {podeEditar ? (
+          <section aria-label={t("Editar a meta")} className="rounded-2xl border bg-card p-4">
+            <FormularioDaMeta
+              key={`${vista.id}-${meta.tipo}-${meta.alvo_manual ?? false}`}
+              meta={meta}
+              acoes={acoes}
+              aoFechar={aoFechar}
+            />
+          </section>
+        ) : null}
+      </div>
     );
   } else if (vista.tipo === "acao" && item) {
     corpo = (
@@ -818,6 +936,7 @@ export function GavetaDoCronograma({
         config={config}
         aoSalvarConfig={aoSalvarConfig}
         acoes={acoes}
+        aoAbrirFicha={aoAbrirFicha}
         aoFechar={aoFechar}
       />
     );

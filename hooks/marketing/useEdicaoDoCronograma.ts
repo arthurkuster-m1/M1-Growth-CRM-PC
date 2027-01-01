@@ -49,7 +49,7 @@ export function useEdicaoDoCronograma(
       if (item) {
         registrarDesfazer({
           rotulo: t("Nova ação"),
-          desfazer: () => c.apagarItem(item.id),
+          desfazer: () => c.apagarItem(item.id, true),
         });
       }
       return item;
@@ -115,9 +115,20 @@ export function useEdicaoDoCronograma(
       }
       return meta;
     },
-    editarMeta: async (id: string, patch: Partial<DadosDaMeta>) => {
+    editarMeta: async (
+      id: string,
+      patch: Partial<DadosDaMeta> & { alvo_manual?: boolean; oculta?: boolean },
+    ) => {
       const atual = metas.find((m) => m.id === id);
-      const antes = atual ? valoresAntes(atual, patch) : null;
+      const antes = atual
+        ? {
+            ...valoresAntes(atual, patch),
+            // O alvo que vinha do Guia volta a seguir o Guia, não a ser um número fixo.
+            ...(atual.guia_meta && ("valor_alvo" in patch || "alvo_manual" in patch)
+              ? { alvo_manual: atual.alvo_manual ?? false }
+              : {}),
+          }
+        : null;
       const r = await c.editarMeta(id, patch);
       if (r && antes) {
         registrarDesfazer({
@@ -133,7 +144,8 @@ export function useEdicaoDoCronograma(
       if (r && atual) {
         registrarDesfazer({
           rotulo: t("Meta apagada"),
-          desfazer: () => c.criarMeta(dadosDaMeta(atual)),
+          desfazer: () =>
+            atual.guia_meta ? c.editarMeta(id, { oculta: false }) : c.criarMeta(dadosDaMeta(atual)),
         });
       }
       return r;

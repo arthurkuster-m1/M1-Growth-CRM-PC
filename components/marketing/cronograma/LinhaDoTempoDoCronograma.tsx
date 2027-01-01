@@ -121,7 +121,7 @@ export function LinhaDoTempoDoCronograma({
 
   const rolagem = useRef<HTMLDivElement>(null);
   const aplicarScroll = useRef<number | null>(null);
-  const [larguraEsq, setLarguraEsq] = useState(260);
+  const [larguraEsq, setLarguraEsq] = useState(320);
   const [arrastandoFundo, setArrastandoFundo] = useState(false);
   const [arrasto, setArrasto] = useState<{
     id: string;
@@ -135,11 +135,11 @@ export function LinhaDoTempoDoCronograma({
     [origem, larguraDia],
   );
 
-  // Coluna das ações: 260px, menos no celular.
+  // Coluna das ações: 320px, menos no celular.
   useEffect(() => {
     const el = rolagem.current;
     if (!el) return;
-    const ler = () => setLarguraEsq(el.clientWidth < 560 ? 150 : 260);
+    const ler = () => setLarguraEsq(el.clientWidth < 560 ? 170 : 320);
     ler();
     const ro = new ResizeObserver(ler);
     ro.observe(el);
@@ -377,7 +377,7 @@ export function LinhaDoTempoDoCronograma({
                     className={`${lt.esq} ${classeDe(linhaProps({ tipo: "fase", nome: g.nome }))}`}
                     style={{ width: larguraEsq }}
                   >
-                    <span className="truncate">{g.nome}</span>
+                    <span className={lt.faseNome}>{g.nome}</span>
                     <span className={lt.faseContagem}>
                       {g.itens.filter((i) => i.status === "concluido").length}/{g.itens.length}
                     </span>
@@ -402,10 +402,7 @@ export function LinhaDoTempoDoCronograma({
                       className={`${lt.esq} ${classeDe(propsDaLinha)}`}
                       style={{ width: larguraEsq }}
                     >
-                      <div className={lt.acaoTexto}>
-                        <span className={lt.acao}>{i.acao}</span>
-                        {i.notas ? <span className={lt.acaoNotas}>{i.notas}</span> : null}
-                      </div>
+                      <span className={lt.acao}>{i.acao}</span>
                     </div>
                     <div className={lt.corpo} style={{ width: larguraEixo, ...grade }}>
                       <span
@@ -439,7 +436,6 @@ export function LinhaDoTempoDoCronograma({
                         {movel ? (
                           <span className={`${lt.alca} ${lt.alcaIni}`} data-alca="inicio" />
                         ) : null}
-                        <span className={lt.barraRotulo} data-rotulo={i.acao} aria-hidden />
                         {movel ? (
                           <span className={`${lt.alca} ${lt.alcaFim}`} data-alca="fim" />
                         ) : null}

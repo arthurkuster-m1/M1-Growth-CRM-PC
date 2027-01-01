@@ -105,6 +105,8 @@ import {
   UserCircle,
 } from "@/lib/ui/icons";
 
+import { ExplicacaoDaTarefa } from "@/components/guia/ExplicacaoDaTarefa";
+
 import { AcoesEmMassa } from "./AcoesEmMassa";
 import { CelulaDePropriedade } from "./CelulaDePropriedade";
 import { EditorDeOpcoesDeStatus } from "./EditorDeOpcoesDeStatus";
@@ -1145,6 +1147,10 @@ export function TarefasMotorClient({
     if (deuCerto) aoFecharPainel?.();
   }
 
+  // O que o Guia diz da tarefa aberta (por que, como, onde). Quem abre com `topo` já trouxe o seu.
+  const explicacao = (id: string | null) =>
+    podeConfigurar && id ? <ExplicacaoDaTarefa tarefa={id} /> : null;
+
   if (soPainel) {
     const aberta = rascunhoInicial
       ? rascunho
@@ -1158,7 +1164,7 @@ export function TarefasMotorClient({
           colunas={colunas}
           podeEditar={podeEditar}
           formato={popup ? "popup" : "gaveta"}
-          topo={topo}
+          topo={topo ?? (rascunhoInicial ? null : explicacao(aberta?.id ?? null))}
           aviso={
             popup && !aberta && !apagarId && abertaId
               ? carregando
@@ -1704,6 +1710,7 @@ export function TarefasMotorClient({
 
       <PainelDaTarefa
         tarefa={tarefas.find((x) => x.id === abertaId) ?? null}
+        topo={explicacao(tarefas.some((x) => x.id === abertaId) ? abertaId : null)}
         colunas={colunas}
         podeEditar={podeEditar}
         aoSalvarDescricao={(tarefa, description) =>

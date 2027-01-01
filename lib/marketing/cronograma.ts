@@ -35,6 +35,10 @@ export interface ItemDoCronograma {
   /** Concluída e tirada do gráfico (volta ao desarquivar). */
   arquivado: boolean;
   ordem: number;
+  /** A ação do Guia de onde veio (0754); ausente ou nula = criada à mão. */
+  guia_acao_id?: string | null;
+  /** A tarefa desta ação em Tarefas: o título, a situação e as datas são os dela. */
+  task_id?: string | null;
 }
 
 /** Como o valor da meta é lido e mostrado: R$, número (com unidade: leads, vendas…) ou %. */
@@ -75,6 +79,16 @@ export interface MetaDoCronograma {
   periodo_de: string | null;
   periodo_ate: string | null;
   calculo: CalculoDaMeta;
+  /** O número do Guia que dá o alvo (0754); ausente ou nulo = criada à mão. */
+  guia_meta?: "faturamento" | "vendas" | "leads" | "investido" | "cpl" | null;
+  /** O alvo foi trocado à mão: não segue mais o Guia. */
+  alvo_manual?: boolean;
+  /** Tirada da tela (as do Guia não se apagam, senão voltariam). */
+  oculta?: boolean;
+  /** O que o Guia diz hoje, quando ele tem esse número. */
+  valor_do_guia?: number | null;
+  /** Ainda não foi guardada no cronograma: o cliente não vê. */
+  so_agencia?: boolean;
 }
 
 export type DadosDaMeta = Pick<
@@ -94,6 +108,8 @@ export type DadosDaMeta = Pick<
 
 export const COLUNAS_DA_META =
   "id, titulo, tipo, unidade, valor_alvo, valor_atual, descricao, ordem, source, period, period_from, period_to, aggregation";
+/** As mesmas, mais a ligação com o Guia (precisa da migration 0754). */
+export const COLUNAS_DA_META_COM_GUIA = `${COLUNAS_DA_META}, guia_meta, alvo_manual, oculta`;
 
 const comoNumero = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -126,6 +142,9 @@ export function metaDaLinha(linha: Record<string, unknown>): MetaDoCronograma {
     periodo_de: typeof linha.period_from === "string" ? linha.period_from.slice(0, 10) : null,
     periodo_ate: typeof linha.period_to === "string" ? linha.period_to.slice(0, 10) : null,
     calculo: linha.aggregation === "media_diaria" ? "media_diaria" : "soma",
+    guia_meta: (linha.guia_meta as MetaDoCronograma["guia_meta"]) ?? null,
+    alvo_manual: linha.alvo_manual === true,
+    oculta: linha.oculta === true,
   };
 }
 
@@ -159,6 +178,8 @@ export const CONFIG_PADRAO: ConfigDoCronograma = {
 
 export const COLUNAS_DO_ITEM =
   "id, acao, semana_inicio, semana_fim, status, destaque, notas, fase, arquivado, ordem";
+/** As mesmas, mais a ligação com o Guia e com a tarefa (precisa da migration 0754). */
+export const COLUNAS_DO_ITEM_COM_GUIA = `${COLUNAS_DO_ITEM}, guia_acao_id, task_id`;
 
 /** A linha do banco (ordem é numeric) como `ItemDoCronograma`. */
 export function itemDaLinha(linha: Record<string, unknown>): ItemDoCronograma {
@@ -178,6 +199,13 @@ export const itemSchema = z
     notas: z.string().trim().max(500).default(""),
     fase: z.string().trim().max(80).default(""),
     arquivado: z.boolean().default(false),
+    /** Só ao desfazer um apagar: a linha volta ligada à mesma ação e à mesma tarefa. */
+    guia_acao_id: z
+      .string()
+      .regex(/^F[123]\.[A-Z]{2}\.[0-9]{2}$/)
+      .nullable()
+      .optional(),
+    task_id: z.string().uuid().nullable().optional(),
   })
   .refine((v) => v.semana_fim >= v.semana_inicio, { message: "O fim vem depois do início." });
 
@@ -227,6 +255,9 @@ export const edicaoDeMetaSchema = z
     periodo_de: chaveDeData.nullable(),
     periodo_ate: chaveDeData.nullable(),
     calculo: z.enum(CALCULOS_DA_META),
+    /** `false` = voltar ao valor do Guia. */
+    alvo_manual: z.boolean(),
+    oculta: z.boolean(),
   })
   .partial();
 

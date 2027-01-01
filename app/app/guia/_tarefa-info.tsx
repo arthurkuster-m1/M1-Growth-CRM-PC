@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { NOME_DO_GRUPO, type TarefaDoCaminho } from "@/lib/guia/caminho";
 import { destinosDaAcao, destinosDaConfiguracao, type Destino } from "@/lib/guia/destinos";
+import { oQueSignifica } from "@/lib/guia/o-que-significa";
 import { comRetornoAoGuia } from "@/lib/guia/retorno";
 import {
   NOME_DA_AREA,
@@ -131,6 +132,7 @@ export function InfoDaTarefa({
   onMarcar,
   configuracoes,
   aoVerMotores,
+  semLinks = false,
 }: {
   caminho: TarefaDoCaminho | null;
   acao: AcaoDaTrilha | null;
@@ -139,6 +141,8 @@ export function InfoDaTarefa({
   onMarcar?: (itemId: string, feito: boolean) => void;
   configuracoes: ReturnType<typeof configuracoesQueValem>;
   aoVerMotores: () => void;
+  /** Sem os botões que levam às telas do app (no Modo agência eles abririam outra empresa). */
+  semLinks?: boolean;
 }) {
   const doApp = passoDoApp(acao?.passo);
   const detectada = !!acao?.passo && passosFeitos.has(acao.passo);
@@ -148,6 +152,8 @@ export function InfoDaTarefa({
     caminho?.onde && !daAcao.some((d) => d.href === caminho.onde!.href)
       ? [caminho.onde, ...daAcao]
       : daAcao;
+  // A linha do Caminho já diz por quê e como; a ação sozinha diz o que é.
+  const significado = acao && !caminho ? oQueSignifica(acao) : null;
   return (
     <section
       aria-label="O que fazer"
@@ -174,8 +180,15 @@ export function InfoDaTarefa({
           {caminho.como ? <p className="whitespace-pre-line">{caminho.como}</p> : null}
         </>
       ) : null}
+      {significado ? (
+        <p>
+          <b>O que é:</b> {significado}
+        </p>
+      ) : null}
       {acao?.dica ? <p>{acao.dica}</p> : null}
-      <LinksDeDestino destinos={destinos} titulo="Onde fazer" aoVerMotores={aoVerMotores} />
+      {semLinks ? null : (
+        <LinksDeDestino destinos={destinos} titulo="Onde fazer" aoVerMotores={aoVerMotores} />
+      )}
       {configuracoes.length === 0 && doApp ? (
         <p
           className={cn(
@@ -222,7 +235,7 @@ export function InfoDaTarefa({
                     ) : null}
                   </span>
                 </label>
-                {feitaNoApp ? null : (
+                {feitaNoApp || semLinks ? null : (
                   <LinksDeDestino
                     destinos={destinosDaConfiguracao(c, acao)}
                     titulo="Configurar"

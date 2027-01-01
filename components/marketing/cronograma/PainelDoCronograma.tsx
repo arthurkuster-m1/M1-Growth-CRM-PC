@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import css from "@/components/marketing/cronograma/Cronograma.module.css";
 import { LinhaDoTempoDoCronograma } from "@/components/marketing/cronograma/LinhaDoTempoDoCronograma";
+import { periodoEmPalavras } from "@/components/marketing/cronograma/periodo";
 import { chaveDoDia } from "@/lib/inicio/datas";
 import {
   FUSO_DO_CRONOGRAMA,
@@ -17,6 +18,7 @@ import {
   type ItemDoCronograma,
   type MetaDoCronograma,
   type SituacaoDaTarefa,
+  type StatusDoItem,
   type TarefaDoCronograma,
 } from "@/lib/marketing/cronograma";
 
@@ -61,6 +63,13 @@ export interface RotulosDoCronograma {
   /** Título da 1ª coluna da linha do tempo ("Ação") e botão de escala em dias. */
   acao: string;
   dia: string;
+  /** As duas formas de ver o caminho. */
+  lista: string;
+  linhaDoTempo: string;
+  /** Começo do nome do botão que abre a ficha ("Abrir: …"). */
+  abrir: string;
+  /** A marca da meta que vem do Guia. */
+  doGuia: string;
   /** "concluídas", "em andamento", "a fazer" — o painel monta a frase com os números. */
   resumo: readonly [string, string, string];
 }
@@ -89,12 +98,25 @@ export interface EdicaoDoPainel {
   ) => Promise<unknown> | unknown;
 }
 
+/** O que se abre na ficha quando não se está editando. */
+export type AlvoDaFicha = { tipo: "meta" | "acao" | "tarefa"; id: string };
+
 const PONTO_DA_SITUACAO: Record<SituacaoDaTarefa, string> = {
   feita: css.pontoFeita!,
   andamento: css.pontoAndamento!,
   a_fazer: css.pontoAtencao!,
   atrasada: css.pontoAtraso!,
   cancelada: "",
+};
+const SITUACAO_DO_ITEM = {
+  concluido: "feita",
+  andamento: "andamento",
+  planejado: "a_fazer",
+} as const satisfies Record<StatusDoItem, SituacaoDaTarefa>;
+const PONTO_DO_ITEM: Record<StatusDoItem, string> = {
+  concluido: css.pontoFeita!,
+  andamento: css.pontoAndamento!,
+  planejado: "",
 };
 const ETIQUETA_DA_SITUACAO: Record<SituacaoDaTarefa, string> = {
   feita: css.etiquetaFeita!,
@@ -136,6 +158,7 @@ export function PainelDoCronograma({
   tema,
   tag,
   edicao,
+  aoAbrir,
 }: {
   vista: "geral" | "semana";
   config: ConfigDoCronograma;
@@ -155,7 +178,14 @@ export function PainelDoCronograma({
   /** Etiqueta do idioma (para formatar R$ e números). */
   tag: string;
   edicao?: EdicaoDoPainel;
+  /** Clicar numa meta ou tarefa abre a ficha dela (fora da edição). O link sem login não passa. */
+  aoAbrir?: (alvo: AlvoDaFicha) => void;
 }) {
+  // No celular a lista lê melhor que a linha do tempo; quem quiser troca.
+  const [emLista, setEmLista] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia?.("(max-width: 640px)").matches) setEmLista(true);
+  }, []);
   const visiveis = itens.filter((i) => !i.arquivado);
   const feitas = visiveis.filter((i) => i.status === "concluido").length;
   const andando = visiveis.filter((i) => i.status === "andamento").length;
@@ -193,9 +223,33 @@ export function PainelDoCronograma({
       };
     });
 
-  /** As propriedades de um item clicável no modo de edição (vazio fora dele). */
-  const editavel = (selecao: Exclude<SelecaoDoCronograma, null>) => {
-    if (!edicao) return {};
+  const aoTeclar = (abrir: () => void) => (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      abrir();
+    }
+  };
+  /** As propriedades de quem abre a ficha (vazio no link sem login). */
+  const abrivel = (alvo: AlvoDaFicha, nome: string) => {
+    if (!aoAbrir) return {};
+    const abrir = () => {
+      if (!houveArraste.consumir()) aoAbrir(alvo);
+    };
+    return {
+      role: "button" as const,
+      tabIndex: 0,
+      "aria-label": `${rotulos.abrir}: ${nome}`,
+      "data-abre-ficha": "",
+      onClick: abrir,
+      onKeyDown: aoTeclar(abrir),
+      className: css.editavel,
+    };
+  };
+
+  /** As propriedades de um item clicável: na edição, as configurações; fora dela, a ficha. */
+  const editavel = (selecao: Exclude<SelecaoDoCronograma, null>, nome = "") => {
+    if (!edicao) return selecao.tipo === "fase" ? {} : abrivel(selecao, nome);
     const atual = edicao.selecao;
     const ativo =
       atual !== null &&
@@ -214,13 +268,7 @@ export function PainelDoCronograma({
       "aria-pressed": ativo,
       "data-editavel": "",
       onClick: abrir,
-      onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          abrir();
-        }
-      },
+      onKeyDown: aoTeclar(abrir),
       className: `${css.editavel} ${ativo ? css.selecionado : ""}`,
     };
   };
@@ -231,10 +279,14 @@ export function PainelDoCronograma({
         className={css.tema}
         data-theme={tema === "escuro" ? "dark" : tema === "claro" ? "light" : undefined}
       >
-        <h2 className={css.titulo}>
-          {rotulos.titulo} <b>{rotulos.destaqueDoTitulo}</b>
-        </h2>
-        {config.subtitulo_geral ? <p className={css.subtitulo}>{config.subtitulo_geral}</p> : null}
+        <header className={`${css.painel} ${css.cabecalho}`}>
+          <h2 className={css.titulo}>
+            {rotulos.titulo} <b>{rotulos.destaqueDoTitulo}</b>
+          </h2>
+          {config.subtitulo_geral ? (
+            <p className={css.subtitulo}>{config.subtitulo_geral}</p>
+          ) : null}
+        </header>
 
         <section className={css.painel} aria-label={rotulos.metas}>
           <h3 className={css.secao}>{rotulos.metas}</h3>
@@ -246,11 +298,14 @@ export function PainelDoCronograma({
                 const leitura = leituraDaMeta(m);
                 const p = leitura?.barra ?? null;
                 const ruim = leitura?.bom === false;
-                const ed = editavel({ tipo: "meta", id: m.id });
+                const ed = editavel({ tipo: "meta", id: m.id }, m.titulo);
                 const { className: classeEd, ...restoEd } = ed as { className?: string };
                 return (
                   <div key={m.id} className={`${css.meta} ${classeEd ?? ""}`} {...restoEd}>
-                    <p className={css.metaTitulo}>{m.titulo}</p>
+                    <p className={css.metaTitulo}>
+                      {m.titulo}
+                      {m.guia_meta ? <span className={css.etiqueta}>{rotulos.doGuia}</span> : null}
+                    </p>
                     <div className={css.metaValor}>
                       {formatarValorDaMeta(m.valor_alvo, m.tipo, m.unidade, tag)}
                     </div>
@@ -301,7 +356,10 @@ export function PainelDoCronograma({
                         {`Reduzir ${leitura.reduzir}% para bater a meta`}
                       </div>
                     ) : null}
-                    {m.descricao ? <div className={css.metaDescricao}>{m.descricao}</div> : null}
+                    {/* Quem pode abrir a ficha lê a descrição lá. */}
+                    {m.descricao && !aoAbrir && !edicao ? (
+                      <div className={css.metaDescricao}>{m.descricao}</div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -363,7 +421,29 @@ export function PainelDoCronograma({
         ) : null}
 
         <section className={`${css.painel} ${css.rolagem}`} aria-label={rotulos.caminho}>
-          <h3 className={css.secao}>{rotulos.caminho}</h3>
+          <div className={css.cabecaDoCaminho}>
+            <h3 className={css.secao}>{rotulos.caminho}</h3>
+            {visiveis.length > 0 ? (
+              <div
+                className={css.escolha}
+                role="group"
+                aria-label={rotulos.caminho}
+                data-sem-imagem=""
+              >
+                {[true, false].map((lista) => (
+                  <button
+                    key={String(lista)}
+                    type="button"
+                    aria-pressed={emLista === lista}
+                    className={emLista === lista ? css.escolhaAtiva : undefined}
+                    onClick={() => setEmLista(lista)}
+                  >
+                    {lista ? rotulos.lista : rotulos.linhaDoTempo}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           {visiveis.length === 0 ? (
             <>
               <p className={css.vazio}>{rotulos.nenhumaAcao}</p>
@@ -380,40 +460,90 @@ export function PainelDoCronograma({
             </>
           ) : (
             <>
-              <LinhaDoTempoDoCronograma
-                grupos={grupos}
-                dataInicio={config.data_inicio}
-                hoje={chaveDoDia(agora ?? new Date(), FUSO_DO_CRONOGRAMA)}
-                semanaAtual={semanaAtual}
-                rotulos={{
-                  acao: rotulos.acao,
-                  hoje: rotulos.hoje,
-                  dia: rotulos.dia,
-                  semana: rotulos.semanas,
-                  semanaCurta: rotulos.semanaCurta,
-                  arraste: rotulos.arraste,
-                }}
-                linhaProps={(alvo) =>
-                  editavel(alvo.tipo === "acao" ? alvo : { tipo: "fase", nome: alvo.nome })
-                }
-                aoAlterarSemanas={edicao?.aoAlterarSemanas}
-                marcarArraste={houveArraste.marcar}
-                rodape={(fase) =>
-                  edicao ? (
-                    <button
-                      type="button"
-                      data-sem-imagem=""
-                      className={`${css.novo} ${css.novoPequeno}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        edicao.aoNovaAcao(fase);
-                      }}
-                    >
-                      + {edicao.rotulos.novaAcao}
-                    </button>
-                  ) : null
-                }
-              />
+              {emLista ? (
+                <div className={css.grupos}>
+                  {grupos.map((g) => (
+                    <section key={g.nome || "sem-fase"} className={css.grupo}>
+                      {g.nome ? (
+                        <h4
+                          {...editavel({ tipo: "fase", nome: g.nome })}
+                          className={`${css.grupoNome} ${edicao ? css.editavel : ""}`}
+                        >
+                          {g.nome}
+                          <span className={css.grupoContagem}>
+                            {g.itens.filter((i) => i.status === "concluido").length}/
+                            {g.itens.length}
+                          </span>
+                        </h4>
+                      ) : null}
+                      <div className={css.lista}>
+                        {g.itens.map((i) => {
+                          const ed = editavel({ tipo: "acao", id: i.id }, i.acao) as {
+                            className?: string;
+                          };
+                          const { className: classeEd, ...restoEd } = ed;
+                          const s = SITUACAO_DO_ITEM[i.status];
+                          return (
+                            <div
+                              key={i.id}
+                              {...restoEd}
+                              className={`${css.tarefa} ${s === "feita" ? css.tarefaFeita : ""} ${classeEd ?? ""}`}
+                            >
+                              <span className={`${css.ponto} ${PONTO_DO_ITEM[i.status]}`} />
+                              <span className={css.tarefaTexto}>{i.acao}</span>
+                              <span className={css.tarefaPrazo}>
+                                {periodoEmPalavras(i, config)}
+                              </span>
+                              {i.status !== "planejado" ? (
+                                <span className={`${css.etiqueta} ${ETIQUETA_DA_SITUACAO[s]}`}>
+                                  {s === "feita" ? rotulos.concluido : rotulos.andamento}
+                                </span>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <LinhaDoTempoDoCronograma
+                  grupos={grupos}
+                  dataInicio={config.data_inicio}
+                  hoje={chaveDoDia(agora ?? new Date(), FUSO_DO_CRONOGRAMA)}
+                  semanaAtual={semanaAtual}
+                  rotulos={{
+                    acao: rotulos.acao,
+                    hoje: rotulos.hoje,
+                    dia: rotulos.dia,
+                    semana: rotulos.semanas,
+                    semanaCurta: rotulos.semanaCurta,
+                    arraste: rotulos.arraste,
+                  }}
+                  linhaProps={(alvo) =>
+                    alvo.tipo === "acao"
+                      ? editavel(alvo, visiveis.find((i) => i.id === alvo.id)?.acao)
+                      : editavel({ tipo: "fase", nome: alvo.nome })
+                  }
+                  aoAlterarSemanas={edicao?.aoAlterarSemanas}
+                  marcarArraste={houveArraste.marcar}
+                  rodape={(fase) =>
+                    edicao ? (
+                      <button
+                        type="button"
+                        data-sem-imagem=""
+                        className={`${css.novo} ${css.novoPequeno}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          edicao.aoNovaAcao(fase);
+                        }}
+                      >
+                        + {edicao.rotulos.novaAcao}
+                      </button>
+                    ) : null
+                  }
+                />
+              )}
               {edicao ? (
                 <div style={{ padding: "14px 0 4px" }}>
                   <button
@@ -473,8 +603,16 @@ export function PainelDoCronograma({
         <div className={css.lista}>
           {lista.map((t) => {
             const s = situacaoDaTarefa(t, agora);
+            const { className: classeDeAbrir, ...abre } = abrivel(
+              { tipo: "tarefa", id: t.id },
+              t.title,
+            ) as { className?: string };
             return (
-              <div key={t.id} className={`${css.tarefa} ${s === "feita" ? css.tarefaFeita : ""}`}>
+              <div
+                key={t.id}
+                {...abre}
+                className={`${css.tarefa} ${s === "feita" ? css.tarefaFeita : ""} ${classeDeAbrir ?? ""}`}
+              >
                 <span className={`${css.ponto} ${PONTO_DA_SITUACAO[s]}`} />
                 <span className={css.tarefaTexto}>{t.title}</span>
                 {t.item_id && visiveis.find((i) => i.id === t.item_id) ? (
@@ -501,10 +639,14 @@ export function PainelDoCronograma({
       className={css.tema}
       data-theme={tema === "escuro" ? "dark" : tema === "claro" ? "light" : undefined}
     >
-      <h2 className={css.titulo}>
-        {rotulos.semana} <b className={css.tituloData}>{periodoDaSemana(inicioDaSemana)}</b>
-      </h2>
-      {config.subtitulo_semana ? <p className={css.subtitulo}>{config.subtitulo_semana}</p> : null}
+      <header className={`${css.painel} ${css.cabecalho}`}>
+        <h2 className={css.titulo}>
+          {rotulos.semana} <b className={css.tituloData}>{periodoDaSemana(inicioDaSemana)}</b>
+        </h2>
+        {config.subtitulo_semana ? (
+          <p className={css.subtitulo}>{config.subtitulo_semana}</p>
+        ) : null}
+      </header>
       <section className={css.painel}>
         {tarefas.length === 0 ? (
           <p className={css.vazio}>{rotulos.nenhumaTarefa}</p>
