@@ -60,6 +60,13 @@ export interface CampoDaColecao<T> extends CampoConsultavel<T> {
   opcoes?: { id: string; rotulo: string; cor?: CorDaOpcao }[];
 }
 
+export interface ContextoDoCartao {
+  /** Os ids das propriedades ligadas na visualização. */
+  visiveis: ReadonlySet<string>;
+  /** As setas de ordem estão no canto direito de cima do cartão. */
+  comSetas: boolean;
+}
+
 interface Props<T extends { id: string; position: number }> {
   /** A chave da tela nas visualizações salvas (ex.: "campanha-lps"). */
   tela: string;
@@ -75,9 +82,12 @@ interface Props<T extends { id: string; position: number }> {
   /** O item como cartão (a edição completa). */
   /**
    * O item como cartão. `propriedades` são as propriedades que a visualização escolheu mostrar
-   * (as colunas visíveis), já prontas para ir dentro do cartão.
+   * (as colunas visíveis), já prontas para ir dentro do cartão. `contexto` é para o cartão que
+   * desenha algumas delas à sua maneira (ver `desenhadasNoCartao`).
    */
-  cartao: (item: T, propriedades: ReactNode) => ReactNode;
+  cartao: (item: T, propriedades: ReactNode, contexto: ContextoDoCartao) => ReactNode;
+  /** Propriedades que o próprio cartão desenha: ficam fora da grade de rótulo e valor. */
+  desenhadasNoCartao?: ReadonlySet<string>;
   /** Classe da grade de cartões. */
   gradeDosCartoes?: string;
   /** Muda a posição de um item (a ordem manual). */
@@ -126,6 +136,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   colunas,
   textoDaBusca,
   cartao,
+  desenhadasNoCartao,
   gradeDosCartoes = "grid grid-cols-1 gap-3 lg:grid-cols-2",
   aoMudarPosicao,
   destacarId,
@@ -277,9 +288,12 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
   );
   const resolvidas = resolverColunas(colunasComAbrir, preferencias);
   const mostradas = resolvidas.filter((c) => c.visivel);
+  const visiveis = new Set(mostradas.map((c) => c.id));
   /** As propriedades visíveis da visualização, como grade de rótulo e valor dentro do cartão. */
   const propriedadesDoCartao = (item: T): ReactNode => {
-    const lista = mostradas.filter((c) => !c.semOcultar && c.id !== "nome");
+    const lista = mostradas.filter(
+      (c) => !c.semOcultar && c.id !== "nome" && !desenhadasNoCartao?.has(c.id),
+    );
     if (lista.length === 0) return null;
     return (
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-secondary/40 p-3 sm:grid-cols-3">
@@ -439,6 +453,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
     };
   }, [destacarId]);
 
+  const comSetas = ordemManual && ordenadosPorPosicao.length > 1;
   const cartoes = (lista: readonly T[]) => (
     <div className={gradeDosCartoes}>
       {lista.map((item) => {
@@ -452,7 +467,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
               piscando === item.id && "ring-2 ring-primary ring-offset-2",
             )}
           >
-            {ordemManual && ordenadosPorPosicao.length > 1 ? (
+            {comSetas ? (
               <div className="absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border bg-card/90 p-0.5 shadow-sm">
                 <button
                   type="button"
@@ -474,7 +489,7 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
                 </button>
               </div>
             ) : null}
-            {cartao(item, propriedadesDoCartao(item))}
+            {cartao(item, propriedadesDoCartao(item), { visiveis, comSetas })}
           </div>
         );
       })}
@@ -681,7 +696,9 @@ export function ColecaoDaCampanha<T extends { id: string; position: number }>({
           <DialogDescription className="sr-only">
             {t("Edite os campos deste item.")}
           </DialogDescription>
-          {itemAberto ? cartao(itemAberto, propriedadesDoCartao(itemAberto)) : null}
+          {itemAberto
+            ? cartao(itemAberto, propriedadesDoCartao(itemAberto), { visiveis, comSetas: false })
+            : null}
         </DialogContent>
       </Dialog>
 

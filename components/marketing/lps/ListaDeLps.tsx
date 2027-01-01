@@ -6,7 +6,6 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import {
-  BOTAO,
   BOTAO_PRINCIPAL,
   CAMPO,
   CARTAO,
@@ -20,6 +19,7 @@ import {
   type CampoDaColecao,
 } from "@/components/marketing/campanhas/ColecaoDaCampanha";
 import { LinkComVer } from "@/components/marketing/campanhas/LinkComVer";
+import { CartaoDaLp, DESENHADAS_NO_CARTAO } from "@/components/marketing/lps/CartaoDaLp";
 import { SeletorDeCampanha } from "@/components/marketing/lps/EntradaDaLp";
 import {
   enderecoDaLp,
@@ -55,7 +55,7 @@ import {
   type StatusDaPagina,
 } from "@/lib/marketing/landing-pages-central";
 import { agruparDesfazer } from "@/lib/motor/desfazer";
-import { ArrowRight, Plus } from "@/lib/ui/icons";
+import { Plus } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const OPCOES_DE_ESTILO = ESTILOS.map((e) => ({ id: e.id, rotulo: e.rotulo, cor: "blue" as const }));
@@ -337,74 +337,14 @@ export function ListaDeLps() {
               }}
             />
           )}
-          cartao={(p, propriedades) => (
-            <CartaoDaLp pagina={p} status={status(p)} propriedades={propriedades} />
+          desenhadasNoCartao={DESENHADAS_NO_CARTAO}
+          cartao={(p, propriedades, contexto) => (
+            <CartaoDaLp pagina={p} propriedades={propriedades} {...contexto} />
           )}
         />
       )}
       <NovaLandingPage aberto={criando} aoFechar={() => setCriando(false)} />
     </section>
-  );
-}
-
-/** O título e o que a visão mostra. Sem propriedades na visão, os números principais. */
-function CartaoDaLp({
-  pagina,
-  status,
-  propriedades,
-}: {
-  pagina: PaginaDaLista;
-  status: React.ReactNode;
-  propriedades: React.ReactNode;
-}) {
-  const r = resultadoDe(pagina);
-  const comCampanhas = useComCampanhas();
-  return (
-    <article className="grid h-full grid-cols-1 content-start gap-3 rounded-2xl border bg-background p-4">
-      {/* O canto direito é das setas de ordem do cartão. */}
-      <Link
-        href={enderecoDaLp(pagina.id)}
-        className="mr-16 text-base font-semibold [overflow-wrap:anywhere] hover:text-primary hover:underline"
-      >
-        {pagina.name}
-      </Link>
-      {propriedades ?? (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            {status}
-            <span className="truncate text-sm text-muted-foreground">
-              {[
-                estiloDe(pagina.estilo)?.rotulo,
-                pagina.url ? linkCurto(pagina.url) : "Ainda sem link",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </div>
-          {comCampanhas ? (
-            <dl className="grid grid-cols-2 gap-3 rounded-xl bg-secondary/50 p-3 sm:grid-cols-4">
-              <Numero rotulo="Leads" valor={inteiro(r.leads)} />
-              <Numero rotulo="Conversão" valor={pct(conversaoDaPagina(r))} />
-              <Numero rotulo="Vendas" valor={inteiro(r.vendas)} />
-              <Numero rotulo="Faturamento" valor={reais(r.recebido)} />
-            </dl>
-          ) : null}
-        </>
-      )}
-      <Link href={enderecoDaLp(pagina.id)} className={cn(BOTAO, "mt-auto")}>
-        Abrir a ficha
-        <ArrowRight size={16} aria-hidden />
-      </Link>
-    </article>
-  );
-}
-
-function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="truncate text-sm text-muted-foreground">{rotulo}</dt>
-      <dd className="truncate text-base font-semibold tabular-nums">{valor}</dd>
-    </div>
   );
 }
 
