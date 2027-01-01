@@ -14,6 +14,7 @@ describe("colunas de resultado", () => {
   const a = {
     ...AGREGADO_VAZIO,
     impressoes: 10000,
+    alcance: 8000,
     cliques: 200,
     visitas: 150,
     leads: 30,
@@ -30,6 +31,8 @@ describe("colunas de resultado", () => {
     expect(col("cpc").valor(a)).toBe(3);
     expect(col("cpv").valor(a)).toBe(4);
     expect(col("cpl").valor(a)).toBe(20);
+    expect(col("conexao_lp").valor(a)).toBe(75);
+    expect(formatarResultado("decimal", col("frequencia").valor(a))).toBe("1,25");
     expect(col("conversao_lp").valor(a)).toBe(20);
     expect(col("custo_agendamento").valor(a)).toBe(60);
     expect(col("comparecimento").valor(a)).toBe(80);

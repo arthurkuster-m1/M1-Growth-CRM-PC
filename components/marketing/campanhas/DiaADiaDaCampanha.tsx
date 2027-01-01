@@ -17,21 +17,22 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   FiltroDePeriodoDaCampanha,
   usePeriodoDaCampanha,
 } from "@/components/marketing/campanhas/FiltroDePeriodoDaCampanha";
+import { PadroesDeColunas } from "@/components/marketing/campanhas/PadroesDeColunas";
 import { rotuloDaMetrica } from "@/components/marketing/campanhas/rotulos";
 import { CaixaRedonda } from "@/components/ui/CaixaRedonda";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
+import { usePadroesDeColunas } from "@/hooks/marketing/usePadroesDeColunas";
 import {
   COLUNAS_DE_RESULTADO,
   agregadoDoDia,
   formatarResultado,
-  ordemDasColunas,
   somarAgregados,
   type Agregado,
   type FormatoDaColuna,
@@ -45,6 +46,7 @@ import {
   type DiaDaCampanha,
 } from "@/lib/marketing/campanhas-resumo";
 import type { CampanhaDeDemanda, CanalDaCampanha } from "@/lib/marketing/campanhas";
+import { PADRAO_COMPLETO, colunasNaTela, etapaDaColuna } from "@/lib/marketing/padroes-de-colunas";
 import { periodoPadraoDaCampanha } from "@/lib/marketing/periodo-da-campanha";
 import { ArrowDown, ArrowUp, DotsSixVertical } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -75,7 +77,7 @@ function colunasDisponiveis(
         : ["leads", "vendas", "recebido"].includes(c.id) ||
           (c.id === "investido" && automatico.investimento),
     doDia: (d) => c.valor(agregadoDoDia(d)),
-    doTotal: (dias) => c.valor(somarAgregados(dias.map(agregadoDoDia))),
+    doTotal: (dias) => (c.semTotal ? null : c.valor(somarAgregados(dias.map(agregadoDoDia)))),
   }));
   const extras =
     canal === "trafego_pago"
@@ -98,12 +100,15 @@ function colunasDisponiveis(
   // Quem não é anúncio não tem impressões/cliques/visitas: some da lista de escolha.
   const semAnuncio = new Set([
     "impressoes",
+    "alcance",
+    "frequencia",
     "cliques",
     "visitas",
     "cpm",
     "ctr",
     "cpc",
     "cpv",
+    "conexao_lp",
     "conversao_lp",
   ]);
   return [
@@ -114,10 +119,6 @@ function colunasDisponiveis(
 
 /** A lista de colunas só anda para cima e para baixo: trava o arraste na vertical. */
 const soVertical: Modifier = ({ transform }) => ({ ...transform, x: 0 });
-
-function chaveSalva(canal: string) {
-  return `m1.diaadia.colunas.v1.${canal}`;
-}
 
 /** Uma coluna na lista do botão "Colunas": caixa redonda para mostrar e alça para mudar a ordem. */
 function LinhaDeColuna({
@@ -162,10 +163,13 @@ function CabecalhoOrdenavel({
   coluna,
   ordenacao,
   aoOrdenar,
+  abreEtapa,
 }: {
   coluna: Coluna;
   ordenacao: { id: string; dir: "asc" | "desc" } | null;
   aoOrdenar: (id: string) => void;
+  /** Primeira coluna de uma etapa do funil: ganha o risco que separa os grupos. */
+  abreEtapa: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: coluna.id,
@@ -177,6 +181,7 @@ function CabecalhoOrdenavel({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
         "px-2 py-2 text-right font-medium whitespace-nowrap",
+        abreEtapa && RISCO_DA_ETAPA,
         isDragging && "relative z-20 bg-card shadow-md",
       )}
       aria-sort={ativa ? (ordenacao!.dir === "asc" ? "ascending" : "descending") : "none"}
@@ -210,6 +215,8 @@ function CabecalhoOrdenavel({
   );
 }
 
+const RISCO_DA_ETAPA = "border-l border-border";
+
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 
 /**
@@ -223,6 +230,7 @@ export function DiaADiaDaCampanha({
   dias,
   funilDefinido,
   automatico,
+  podeEditar,
 }: {
   canal: CanalDaCampanha;
   campanha: Pick<CampanhaDeDemanda, "start_date" | "end_date" | "continuous">;
@@ -230,6 +238,8 @@ export function DiaADiaDaCampanha({
   dias: DiaDaCampanha[];
   /** Fora do tráfego pago: o que o sistema calcula sozinho (nada se digita). */
   automatico: { chaves: string[]; investimento: boolean };
+  /** Cria e muda padrões de colunas; quem só vê troca de padrão e mexe na própria tela. */
+  podeEditar: boolean;
 }) {
   const t = useT();
   const disponiveis = colunasDisponiveis(t, canal, automatico);
@@ -241,34 +251,19 @@ export function DiaADiaDaCampanha({
   );
   const fora = leadsForaDoPeriodo(campanha, dias);
   const [ordenacao, setOrdenacao] = useState<{ id: string; dir: "asc" | "desc" } | null>(null);
-  // Colunas escolhidas e a ordem delas: guardadas neste navegador, por canal.
-  const [escolha, setEscolha] = useState<{ visiveis: string[] | null; ordem: string[] }>({
-    visiveis: null,
-    ordem: [],
-  });
-  useEffect(() => {
-    try {
-      const bruto = window.localStorage.getItem(chaveSalva(canal));
-      if (bruto) setEscolha(JSON.parse(bruto) as typeof escolha);
-    } catch {
-      /* sem armazenamento: segue com o padrão */
-    }
-  }, [canal]);
-  function mudarEscolha(nova: typeof escolha) {
-    setEscolha(nova);
-    try {
-      window.localStorage.setItem(chaveSalva(canal), JSON.stringify(nova));
-    } catch {
-      /* o navegador pode bloquear: vale só nesta sessão */
-    }
-  }
-  const ids = disponiveis.map((c) => c.id);
-  const ordemIds = ordemDasColunas(escolha.ordem, ids);
-  const visiveisIds = escolha.visiveis ?? disponiveis.filter((c) => c.padrao).map((c) => c.id);
-  const colunas = ordemIds
-    .filter((id) => visiveisIds.includes(id))
+  const padroes = usePadroesDeColunas(canal, disponiveis, podeEditar);
+  const { ordem: ordemIds, visiveis: visiveisIds } = padroes.escolha;
+  const colunas = colunasNaTela(padroes.escolha)
     .map((id) => disponiveis.find((c) => c.id === id)!)
     .filter(Boolean);
+  // No Completo são muitas colunas: um risco separa as etapas do funil.
+  const abremEtapa = new Set(
+    padroes.ativo === PADRAO_COMPLETO
+      ? colunas
+          .filter((c, i) => i > 0 && etapaDaColuna(c.id) !== etapaDaColuna(colunas[i - 1]!.id))
+          .map((c) => c.id)
+      : [],
+  );
 
   const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   function aoSoltar(e: DragEndEvent) {
@@ -278,8 +273,8 @@ export function DiaADiaDaCampanha({
     const visiveis = colunas.map((c) => c.id);
     const nova = arrayMove(visiveis, visiveis.indexOf(de), visiveis.indexOf(para));
     // As escondidas ficam no fim, na ordem que tinham.
-    mudarEscolha({
-      visiveis: escolha.visiveis,
+    padroes.mudar({
+      visiveis: visiveisIds,
       ordem: [...nova, ...ordemIds.filter((id) => !nova.includes(id))],
     });
   }
@@ -341,7 +336,7 @@ export function DiaADiaDaCampanha({
                   const para = e.over?.id as string | undefined;
                   if (!para || de === para) return;
                   const nova = arrayMove(ordemIds, ordemIds.indexOf(de), ordemIds.indexOf(para));
-                  mudarEscolha({ visiveis: escolha.visiveis, ordem: nova });
+                  padroes.mudar({ visiveis: visiveisIds, ordem: nova });
                 }}
               >
                 <SortableContext items={ordemIds} strategy={verticalListSortingStrategy}>
@@ -355,7 +350,7 @@ export function DiaADiaDaCampanha({
                         coluna={c}
                         marcada={marcada}
                         aoAlternar={() =>
-                          mudarEscolha({
+                          padroes.mudar({
                             visiveis: marcada
                               ? visiveisIds.filter((v) => v !== id)
                               : [...visiveisIds, id],
@@ -370,14 +365,16 @@ export function DiaADiaDaCampanha({
             </div>
             <button
               type="button"
-              onClick={() => mudarEscolha({ visiveis: null, ordem: [] })}
-              className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-secondary"
+              disabled={!padroes.modificado}
+              onClick={padroes.desfazer}
+              className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-secondary disabled:opacity-50"
             >
               {t("Voltar ao padrão")}
             </button>
           </PopoverContent>
         </Popover>
       </div>
+      <PadroesDeColunas padroes={padroes} podeEditar={podeEditar} />
       <p className="text-xs text-muted-foreground">
         {funilDefinido
           ? t(
@@ -418,6 +415,7 @@ export function DiaADiaDaCampanha({
                         coluna={c}
                         ordenacao={ordenacao}
                         aoOrdenar={ordenarPor}
+                        abreEtapa={abremEtapa.has(c.id)}
                       />
                     ))}
                   </SortableContext>
@@ -434,7 +432,13 @@ export function DiaADiaDaCampanha({
                       {dataBr(d.day)}
                     </td>
                     {colunas.map((c) => (
-                      <td key={c.id} className="px-2 py-1.5 text-right tabular-nums">
+                      <td
+                        key={c.id}
+                        className={cn(
+                          "px-2 py-1.5 text-right tabular-nums",
+                          abremEtapa.has(c.id) && RISCO_DA_ETAPA,
+                        )}
+                      >
                         {formatarResultado(c.formato, c.doDia(d))}
                       </td>
                     ))}
@@ -447,7 +451,13 @@ export function DiaADiaDaCampanha({
                     {t("Total do período")}
                   </td>
                   {colunas.map((c) => (
-                    <td key={c.id} className="px-2 py-2 text-right tabular-nums">
+                    <td
+                      key={c.id}
+                      className={cn(
+                        "px-2 py-2 text-right tabular-nums",
+                        abremEtapa.has(c.id) && RISCO_DA_ETAPA,
+                      )}
+                    >
                       {formatarResultado(c.formato, c.doTotal(doPeriodo))}
                     </td>
                   ))}

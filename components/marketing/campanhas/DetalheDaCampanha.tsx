@@ -464,6 +464,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
                 dias={dias.dias}
                 funilDefinido={dias.funilDefinido}
                 automatico={dias.automatico}
+                podeEditar={podeEditar}
               />
             ) : null}
           </section>

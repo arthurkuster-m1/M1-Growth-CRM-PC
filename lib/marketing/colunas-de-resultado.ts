@@ -6,6 +6,8 @@
  */
 export interface Agregado {
   impressoes: number;
+  /** Pessoas alcançadas. Só vale dia a dia: a mesma pessoa se repete em dias diferentes. */
+  alcance: number;
   cliques: number;
   visitas: number;
   leads: number;
@@ -23,6 +25,7 @@ export interface Agregado {
 
 export const AGREGADO_VAZIO: Agregado = {
   impressoes: 0,
+  alcance: 0,
   cliques: 0,
   visitas: 0,
   leads: 0,
@@ -46,6 +49,7 @@ export function somarAgregados(lista: readonly Agregado[]): Agregado {
 /** O agregado de UM dia do dia a dia (os números do CRM vêm em `extras.crm_*`). */
 export function agregadoDoDia(d: {
   impressions: number;
+  reach: number;
   link_clicks: number;
   lp_views: number;
   leads: number;
@@ -55,6 +59,7 @@ export function agregadoDoDia(d: {
   const x = d.extras ?? {};
   return {
     impressoes: d.impressions,
+    alcance: d.reach,
     cliques: d.link_clicks,
     visitas: d.lp_views,
     leads: d.leads,
@@ -68,7 +73,7 @@ export function agregadoDoDia(d: {
   };
 }
 
-export type FormatoDaColuna = "inteiro" | "moeda" | "pct" | "x";
+export type FormatoDaColuna = "inteiro" | "decimal" | "moeda" | "pct" | "x";
 
 export interface ColunaDeResultado {
   id: string;
@@ -78,6 +83,8 @@ export interface ColunaDeResultado {
   valor: (a: Agregado) => number | null;
   /** Nas campanhas de anúncio, aparece de fábrica. */
   padrao: boolean;
+  /** Não se soma entre dias (o alcance repete pessoas): o total do período fica vazio. */
+  semTotal?: true;
 }
 
 const razao = (n: number, d: number, k = 1): number | null => (d > 0 ? (n / d) * k : null);
@@ -85,6 +92,8 @@ const custo = (inv: number, n: number): number | null => (inv > 0 && n > 0 ? inv
 
 export const COLUNAS_DE_RESULTADO: readonly ColunaDeResultado[] = [
   { id: "impressoes", rotulo: "Impressões", formato: "inteiro", valor: (a) => a.impressoes, padrao: true },
+  { id: "alcance", rotulo: "Alcance", formato: "inteiro", valor: (a) => a.alcance, padrao: false, semTotal: true },
+  { id: "frequencia", rotulo: "Frequência", formato: "decimal", valor: (a) => razao(a.impressoes, a.alcance), padrao: false },
   { id: "cliques", rotulo: "Cliques no link", formato: "inteiro", valor: (a) => a.cliques, padrao: true },
   { id: "visitas", rotulo: "Visitas à LP", formato: "inteiro", valor: (a) => a.visitas, padrao: true },
   { id: "leads", rotulo: "Leads (CRM)", formato: "inteiro", valor: (a) => a.leads, padrao: true },
@@ -93,6 +102,7 @@ export const COLUNAS_DE_RESULTADO: readonly ColunaDeResultado[] = [
   { id: "ctr", rotulo: "CTR", formato: "pct", valor: (a) => razao(a.cliques, a.impressoes, 100), padrao: false },
   { id: "cpc", rotulo: "CPC", formato: "moeda", valor: (a) => custo(a.investido, a.cliques), padrao: false },
   { id: "cpv", rotulo: "CPV (custo por visita à LP)", formato: "moeda", valor: (a) => custo(a.investido, a.visitas), padrao: false },
+  { id: "conexao_lp", rotulo: "Connect rate", formato: "pct", valor: (a) => razao(a.visitas, a.cliques, 100), padrao: false },
   { id: "cpl", rotulo: "CPL", formato: "moeda", valor: (a) => custo(a.investido, a.leads), padrao: true },
   { id: "conversao_lp", rotulo: "Conversão da LP", formato: "pct", valor: (a) => razao(a.leads, a.visitas, 100), padrao: false },
   { id: "agendamentos", rotulo: "Agendamentos", formato: "inteiro", valor: (a) => a.agendamentos, padrao: false },
@@ -113,6 +123,8 @@ export function formatarResultado(formato: FormatoDaColuna, v: number | null): s
   if (v === null || !Number.isFinite(v)) return "—";
   if (formato === "moeda") return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   if (formato === "pct") return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  if (formato === "decimal")
+    return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (formato === "x") return `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`;
   return Math.round(v).toLocaleString("pt-BR");
 }
